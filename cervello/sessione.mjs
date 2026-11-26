@@ -21,13 +21,30 @@ import { trovaProgramma } from '../lib/programmi.mjs';
 const QUI = path.dirname(fileURLToPath(import.meta.url));
 
 /**
- * L'ambiente per la sessione: quello della persona, senza le variabili che la farebbero nascere come figlia di
- * un'altra sessione di Claude Code o di un altro programma (identità e ganci sbagliati).
+ * L'ambiente per la sessione del cervello.
+ *
+ * Parte da quello del terminale, ma senza NESSUNA variabile che comincia per `CLAUDE_` o `ANTHROPIC_` (più
+ * `CLAUDECODE` e quelle di Orca): sono quelle che dicono a Claude Code con quale account e in quale cartella di
+ * configurazione lavorare, o che la farebbero nascere come figlia di un'altra sessione. Così l'account non si
+ * eredita mai dal terminale da cui parte. Poi si aggiungono quelle scritte in `cervello.ambiente` della
+ * configurazione, che vanno solo a questo processo, e la configurazione di Jarvis SBK.
+ *
+ * @param {object} ambiente l'ambiente del terminale
+ * @param {string} fileConfig il file di configurazione di Jarvis SBK
+ * @param {object} [suoAmbiente] `cervello.ambiente` della configurazione
  */
-export function ambientePulito(ambiente, fileConfig) {
+export function ambientePulito(ambiente, fileConfig, suoAmbiente = {}) {
   const pulito = {};
   for (const [nome, valore] of Object.entries(ambiente)) {
-    if (/^(CLAUDECODE|CLAUDE_CODE_.*|CLAUDE_PID|ORCA_.*)$/i.test(nome)) continue;
+    if (/^(CLAUDECODE$|CLAUDE_|ANTHROPIC_|ORCA_)/i.test(nome)) continue;
+    pulito[nome] = valore;
+  }
+  // su Windows i nomi delle variabili non distinguono maiuscole e minuscole: una scritta qui deve sostituire
+  // quella del terminale anche se è scritta in un altro modo
+  for (const [nome, valore] of Object.entries(suoAmbiente)) {
+    for (const esistente of Object.keys(pulito)) {
+      if (esistente.toLowerCase() === nome.toLowerCase()) delete pulito[esistente];
+    }
     pulito[nome] = valore;
   }
   // i comandi lanciati dalla sessione e il gancio devono leggere la stessa configurazione di chi l'ha accesa
@@ -98,7 +115,7 @@ export async function sessione({ config, fileConfig, ambiente = process.env, std
     return await new Promise((resolve, reject) => {
       const figlio = spawn(programma, [...primi, ...argomentiSessione(config, fileImpostazioni)], {
         cwd: QUI,
-        env: ambientePulito(ambiente, fileConfig),
+        env: ambientePulito(ambiente, fileConfig, config.cervello.ambiente),
         stdio,
         windowsHide: false,
       });

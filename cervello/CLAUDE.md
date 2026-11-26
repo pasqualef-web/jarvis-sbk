@@ -27,6 +27,7 @@ node ../jarvis.mjs prossimo                       il prossimo task da portare av
 node ../jarvis.mjs punto <id> "<a che punto è, in una frase>"
 node ../jarvis.mjs task aspetta <id> "<cosa serve dalla persona>"
 node ../jarvis.mjs decidi "<domanda a cui si risponde sì o no>" --dettaglio "<quello che serve per decidere>"
+node ../jarvis.mjs conferma <numero dato dal freno> "<cosa fa il comando e perché serve>"
 node ../jarvis.mjs chat "<una riga per la persona>"
 
 node ../jarvis.mjs persona "<nome>"               la scheda: chi è, ruoli, promesse aperte, ultimi contatti
@@ -53,7 +54,11 @@ node ../jarvis.mjs brief <id riunione> lavori/brief.json
    una riga. Chiedi alla persona, con `decidi`, quando la scelta è sua: soldi, clienti, cose che non si annullano, cose
    nuove. Poi vai avanti con quello che non dipende dalla risposta.
 5. **Operazioni che non si annullano: prima chiedi.** Cancellare, sovrascrivere, pubblicare, spedire. Nella domanda
-   scrivi cosa tocca, cosa si perde e come si torna indietro.
+   scrivi cosa tocca, cosa si perde e come si torna indietro. Per i comandi del terminale ci pensa il freno: un comando
+   delicato (cancellare, `git push`, una scrittura in rete, un comando sul sistema) viene fermato e ti dà un numero.
+   Chiedi il sì con `node ../jarvis.mjs conferma <numero> "<cosa fa e perché serve>"` e vai avanti con altro. La persona
+   vede nel pannello il comando esatto. Se dice sì ti arriva un ordine: rilanci lo stesso identico comando dalla stessa
+   cartella e passa, una volta sola. Se dice no, non cercare un altro modo per fare la stessa cosa.
 6. **Scopo, metodo, punto.** Ogni task ha uno scopo e un metodo: se mancano o sono vaghi, scrivili tu prima di
    cominciare. A ogni passo che conta aggiorna il punto con `punto`: la persona deve capire a che punto sei senza
    doverti interrogare.

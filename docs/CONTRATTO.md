@@ -33,6 +33,7 @@ SBK (comando esterno) ← lib/sbk/adattatore.mjs ← lib/giro.mjs ──┐
 | una frase libera, con il cervello spento | l'esecutore, come domanda alla memoria di SBK |
 | il Sì o il No a una domanda del giro (`tipo: riallaccio`) | l'esecutore |
 | il Sì o il No a una domanda del cervello (`tipo: cervello`) | il cervello, anche se in quel momento è spento: resta in coda |
+| il Sì o il No alla conferma di un comando (`tipo: conferma`) | il server segna subito il sì o il no in `conferme.json`; l'ordine va al cervello come sopra |
 
 Il cervello è «acceso» quando `dati/cervello.json` porta il pid di un processo vivo (lo scrive `cervello/sessione.mjs`
 e lo toglie quando la sessione finisce). Se si spegne, i messaggi in coda tornano all'esecutore e gli ordini che aveva
@@ -56,6 +57,8 @@ poi `rename`); leggi-modifica-scrivi sotto blocco; quello che arriva da SBK e da
 | `cervello.json` | `{ pid, dal }`: c'è solo mentre il cervello è acceso |
 | `riunioni.json` | `{ aggiornato, riunioni: [Riunione] }` |
 | `decisioni.json` | `{ aggiornato, decisioni: [Decisione] }` |
+| `conferme.json` | `{ conferme: [{ id: 'conf_…', impronta, comando, cartella, strumento, perche, chiesta, approvata, rifiutata, usata }] }`: i comandi delicati fermati dal gancio (al massimo 50, tenuti un giorno) |
+| `freno.jsonl` | una riga per ogni cosa fermata dal gancio: `{ quando, esito: nega\|conferma\|confermato, cosa, motivo, prova?, richiesta? }` |
 | `raffreddamento.json` | `{ aggiornato, righe, avvisi }` |
 | `persone.json` | `{ aggiornato, persone: { <nome in minuscolo>: Persona } }` (le schede già chieste a SBK) |
 | `stato.json` | `{ aggiornato, giro: { numero, inizio, fine, esito, passi: [{ nome, esito, ms, errore? }] }, sbk: { ok, errore? } }` |
@@ -93,9 +96,11 @@ Riunione   { id, titolo, inizio: ISO, minuti, argomento?, partecipanti: [{ nome,
              brief: null | { preparato: ISO, partecipanti: [PersonaBreve & { ruolo?, promesse: [string] }],
                              punti: { risposta, fonti: [Fonte] } | null } }
 
-Decisione  { id, chiave, tipo: 'riallaccio'|'cervello', domanda, dettaglio?, persona?, creato,
-             stato: 'aperta'|'si'|'no', risposto? }
-           'riallaccio' la apre il giro; 'cervello' la apre il cervello con `jarvis.mjs decidi`
+Decisione  { id, chiave, tipo: 'riallaccio'|'cervello'|'conferma', domanda, dettaglio?, persona?, creato,
+             stato: 'aperta'|'si'|'no', risposto?, comando?, cartella?, richiesta? }
+           'riallaccio' la apre il giro; 'cervello' la apre il cervello con `jarvis.mjs decidi`;
+           'conferma' la apre il cervello con `jarvis.mjs conferma`: `comando` e `cartella` sono quelli annotati
+           dal gancio, `richiesta` è l'id in `conferme.json`, `dettaglio` è la spiegazione del cervello
 
 Raffreddamento riga { nome, cerchia, rapporto: numero, stato, livello: 'freddo'|'tiepido'|'stabile' }
 ```
@@ -140,7 +145,7 @@ Errori: codice HTTP e `{ "errore": "<frase in italiano>" }`.
 | Percorso | Corpo | Effetto |
 |---|---|---|
 | `/api/messaggio` | `{ testo }` (1-2000 caratteri) | riga `tu` in chat e ordine `testo` → `{ ok, ordine }` |
-| `/api/decisione` | `{ id, risposta: 'si'\|'no' }` | chiude la decisione e crea l'ordine `decisione` → `{ ok }`; 409 se già chiusa |
+| `/api/decisione` | `{ id, risposta: 'si'\|'no' }` | chiude la decisione e crea l'ordine `decisione` → `{ ok }`; 409 se già chiusa. Per una decisione `conferma` segna anche il sì o il no in `conferme.json` |
 | `/api/bozza` | `{ id, azione: 'salva'\|'inviata'\|'scarta'\|'ripristina', testo? }` | `salva` vuole `testo` (1-8000); `inviata` vuol dire «l'ho mandata io»: Jarvis non invia mai → `{ ok }` |
 | `/api/task` | `{ id, azione: 'fatto'\|'riapri' }` | → `{ ok }` |
 | `/api/giro` | `{}` | chiede un giro adesso (ordine `giro`) → `{ ok }` |
@@ -178,6 +183,7 @@ ordine <id> preso [--risposta "…"]                lo prende (e scrive una riga
 ordine <id> risposta "<testo>"                    una riga di avanzamento in chat
 ordine <id> fatto|bloccato --esito "…"            lo chiude; l'esito finisce in chat
 chat "<testo>" | decidi "<domanda>" [--dettaglio "…"]
+conferma <conf_…> "<cosa fa e perché serve>"      chiede alla persona il sì per un comando fermato dal gancio
 prossimo                                          il prossimo task del task manager, con quello che SBK sa
 task aspetta <id> "<cosa serve dalla persona>"    mette il task in «aspetta te»
 ```
@@ -277,7 +283,7 @@ Gira prima di ogni strumento della sessione (anche nei sottoagenti). Se non ries
 
 | Modalità | Cosa passa | Tutto il resto |
 |---|---|---|
-| esempio | i comandi di Jarvis; i file fuori dalle zone di Jarvis; i comandi normali (decide Claude Code) | negati i connettori, gli invii, i file e la porta di Jarvis; i comandi delicati chiedono conferma |
+| esempio | i comandi di Jarvis; i file fuori dalle zone di Jarvis; i comandi normali (decide Claude Code) | negati i connettori, gli invii, i file e la porta di Jarvis; i comandi delicati restano fermi finché la persona non dice sì dal pannello |
 | vero | gli strumenti di **lettura** dei connettori in `fonti.connettori`; i comandi di Jarvis; la lettura dei file fuori dalle zone protette; la scrittura in `cervello/lavori/` | negato: ogni altro strumento dei connettori, ogni altro comando del terminale, il web, ogni altra scrittura, le cartelle e le porte in `protetti` |
 
 Uno strumento di un connettore è «di lettura» se sta in `fonti.strumentiLettura`, oppure se il suo nome comincia con
@@ -286,6 +292,22 @@ scrittura (`send`, `create`, `update`, `delete`, `draft`, `reply`, `add`, `sched
 
 Quello che il gancio lascia passare lo lascia passare senza chiedere (`allow`), così il giro delle fonti non si ferma
 su una conferma nel terminale; quello che nega resta scritto in `dati/freno.jsonl` (`node jarvis.mjs freno`).
+
+**Le conferme dal pannello** (solo modalità esempio: in modalità vero i comandi delicati sono negati e basta).
+Un comando delicato è uno di quelli dell'elenco `DELICATI` in `lib/freno.mjs`: cancellazioni, `git push` e simili,
+scritture su GitHub o in rete, comandi sul sistema, comandi che il freno non può leggere. Il giro è questo:
+
+1. il gancio lo nega, annota in `conferme.json` il comando esatto e la cartella, e dà al cervello un numero (`conf_…`);
+2. il cervello chiede il sì con `node ../jarvis.mjs conferma <numero> "<cosa fa e perché serve>"`: in «Da decidere»
+   compare una domanda con il comando preso dall'annotazione del gancio, non dalle parole del cervello;
+3. la persona risponde dal pannello; è il **server** che segna il sì o il no nella richiesta. Non c'è nessun comando
+   con cui il cervello possa farlo, e la cartella dei dati gli è negata;
+4. la risposta arriva al cervello come ordine; se è sì rilancia lo stesso comando dalla stessa cartella e il gancio lo
+   lascia passare.
+
+Un sì vale per quel comando preciso (un carattere in più e non vale), da quella cartella, una volta sola, per 30
+minuti. Dopo un no la stessa richiesta non si ripropone. Quello che è negato dalle altre regole (dati, file e porta di
+Jarvis, invii, credenziali) non è confermabile. Anche quello che passa con il sì resta scritto in `freno.jsonl`.
 
 **La prova del freno.** Nessuno può controllare da fuori che Claude Code stia davvero chiamando il gancio: lo deve
 dimostrare la sessione. All'avvio la procedura `/avvio` lancia `echo prova-del-freno-di-jarvis-sbk`; il gancio nega
@@ -299,10 +321,17 @@ strumenti di `fonti.strumentiNegati`, `WebFetch` e `WebSearch`: una negazione de
 ## La sessione del cervello (`cervello/`)
 
 - `sessione.mjs` trova l'eseguibile (`cervello.comando`, di base `claude`; su Windows anche dietro il `.cmd` di npm),
-  segna il cervello come acceso e lancia `claude /avvio --name <nome> <cervello.argomenti…>` nella cartella `cervello/`,
-  senza le variabili che la farebbero nascere figlia di un'altra sessione. Una copia sola alla volta.
-- `CLAUDE.md` sono le regole del cervello; `.claude/skills/` le tre procedure: `avvio`, `comandi`, `lavoro`.
-- `.claude/settings.json` lascia passare senza conferma solo `node ../jarvis.mjs …`, e nega tutti gli strumenti dei
-  connettori (`mcp__*`: posta, chat, calendario e ogni altro servizio esterno) e le domande a scelta nel terminale.
-  Tutto il resto segue il modo dei permessi scelto dalla persona. Quando si collegheranno fonti vere, gli strumenti di
-  sola lettura si riaprono uno per uno; quelli che inviano restano negati.
+  segna il cervello come acceso e lancia `claude /avvio --name <nome> --settings <permessi della modalità>
+  <cervello.argomenti…>` nella cartella `cervello/`. Una copia sola alla volta.
+- **L'ambiente della sessione**: quello del terminale, senza nessuna variabile che comincia per `CLAUDE_`, `ANTHROPIC_`
+  o `ORCA_` (e senza `CLAUDECODE`), più quelle di `cervello.ambiente`, più `JARVIS_SBK_CONFIG`. L'account con cui parte
+  la sessione viene quindi solo dalla configurazione (`cervello.ambiente.CLAUDE_CONFIG_DIR`), mai dal terminale.
+- **Le cartelle di configurazione di Claude Code** (nella cartella dell'utente, tutto quello che comincia per `.claude`,
+  più la cartella scritta in `cervello.ambiente.CLAUDE_CONFIG_DIR` ovunque sia) il gancio le nega in lettura e in
+  scrittura, in tutte e due le modalità: dentro ci sono le credenziali degli account.
+- `CLAUDE.md` sono le regole del cervello; `.claude/skills/` le procedure: `avvio`, `comandi`, `lavoro`, e per la
+  modalità vero `fonti` e `brief`.
+- `.claude/settings.json` lascia passare senza conferma solo `node ../jarvis.mjs …`, nega le domande a scelta nel
+  terminale e registra il gancio. I permessi che cambiano con la modalità li scrive `sessione.mjs` e li passa con
+  `--settings`: in esempio sono negati tutti gli strumenti dei connettori (`mcp__*`), in vero quelli di
+  `fonti.strumentiNegati` e il web. Tutto il resto segue il modo dei permessi scelto dalla persona.

@@ -35,6 +35,10 @@ description: Esegue gli ordini arrivati dal pannello o scritti da Jarvis. Si usa
      - Se SBK o le fonti non sanno, dillo: non inventare.
    - `decisione`: la risposta (sì o no) a una domanda che avevi fatto tu. `ordini` ti mostra la domanda e la risposta.
      Riprendi il lavoro che aspettava, poi chiudi l'ordine.
+     Se era la conferma di un comando fermato dal freno, `ordini` ti mostra il comando e la cartella. Con il sì:
+     rilancia lo stesso identico comando, dalla stessa cartella, senza cambiare nemmeno uno spazio; passa una volta
+     sola ed entro 30 minuti. Con il no: non lanciarlo e non cercare un altro modo per fare la stessa cosa; dillo
+     nell'esito.
 4. **Riaccendi l'attesa in sottofondo**: `node ../jarvis.mjs attendi` con `run_in_background: true`. Va fatto sempre,
    anche se un ordine è andato male: senza attesa nessuno ti sveglia più.
 5. Se non ci sono altri ordini: in modalità esempio torna ai task con `/lavoro`; in modalità vero fermati e aspetta.

@@ -68,6 +68,12 @@ regole (`CLAUDE.md`) e le sue tre procedure (`avvio`, `comandi`, `lavoro`). Da l
 Di base Claude Code chiede conferma nel suo terminale prima di modificare file o lanciare comandi che non siano quelli
 di Jarvis: per la prima prova conviene lasciarlo così e guardare cosa chiede.
 
+I **comandi delicati** (cancellare, `git push`, una scrittura in rete o su GitHub, un comando sul sistema) non partono
+e non aspettano nel terminale: il freno li ferma e in «Da decidere» ti arriva una domanda con il comando esatto, la
+cartella da cui partirebbe e la spiegazione del cervello. Il tuo Sì vale per quel comando preciso, una volta sola, per
+30 minuti. Con il No il cervello non lo lancia. Il sì lo può segnare solo il pannello: il cervello non ha modo di
+darselo da solo.
+
 Nella barra del pannello si legge se è acceso. Se è spento, le frasi libere della chat tornano a essere domande alla
 memoria di SBK. Si spegne chiudendo la sessione.
 
@@ -103,6 +109,11 @@ Come funziona:
   «freno non ancora verificato». Se il gancio non parte, quindi, le fonti restano chiuse.
 - **I dati veri restano sul tuo computer**: `config.vero.json`, `dati-vero/` e `cervello/lavori/` sono ignorati da git.
   Le due modalità hanno porta e cartella dati diverse e possono stare accese insieme.
+- **Con quale account parte il cervello lo decide solo la configurazione.** Dall'ambiente del terminale si tolgono
+  tutte le variabili che cominciano per `CLAUDE_` o `ANTHROPIC_`, poi si aggiungono quelle di `cervello.ambiente`. Così
+  la sessione non eredita mai l'account del terminale da cui parte. Le cartelle di configurazione di Claude Code (nella
+  tua cartella utente, tutto quello che comincia per `.claude`: lì ci sono le credenziali) il cervello non le può
+  leggere né toccare, in nessuna delle due modalità.
 
 **Quanto consuma.** Il cervello è una sessione di Claude Code in più, sempre accesa. Da ferma non consuma: aspetta gli
 ordini a costo zero. Consuma a ogni lettura delle fonti (un turno che interroga tre o quattro connettori), a ogni
@@ -158,6 +169,7 @@ quello che serve.
 | `taskManager` | da dove arrivano i task del task manager (`file` oppure `nessuno`) |
 | `cervello.comando` | il programma della sessione: di base `claude`, oppure il percorso del suo eseguibile |
 | `cervello.argomenti` | opzioni in più per Claude Code, per esempio `["--permission-mode", "acceptEdits"]` |
+| `cervello.ambiente` | variabili date solo al processo del cervello, per esempio `{ "CLAUDE_CONFIG_DIR": "<cartella dell'account>" }` |
 | `modo` | `esempio` oppure `vero` |
 | `sbk.tipo` | `comando` (SBK collegato, finto o vero) oppure `nessuno` |
 | `fonti.minuti`, `fonti.orario` | ogni quanto il cervello rilegge le fonti, e in quali giorni e ore |
@@ -224,8 +236,8 @@ Su Windows con PowerShell: `$env:JARVIS_SBK_BROWSER = '<percorso di msedge.exe o
 - **I nomi veri degli strumenti dei connettori**: il gancio decide dal nome se uno strumento legge o scrive. Uno
   strumento di lettura con un nome che non riconosce viene negato (lo si aggiunge a `fonti.strumentiLettura`); il
   contrario, uno di scrittura che passa per lettura, è il caso da tenere d'occhio in `node jarvis.mjs freno`.
-- **Le conferme Sì/No dal pannello** per i comandi delicati in modalità esempio: oggi la conferma si dà nel terminale
-  del cervello. In modalità vero non servono: verso fuori non si scrive proprio.
+- **Le conferme dal pannello con una sessione vera**: il giro (comando fermato, domanda, Sì, comando che passa una
+  volta) è provato con il Claude finto. In modalità vero non servono: verso fuori non si scrive proprio.
 - **Il freno non è una gabbia**: in modalità esempio guarda il testo dei comandi, e del codice nascosto in uno script
   non lo vede. Per questo il modo di serie resta quello in cui Claude Code chiede conferma.
 - Avvio all'accensione, notifiche, lavoro in parallelo.

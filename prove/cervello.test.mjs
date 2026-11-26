@@ -304,9 +304,35 @@ test('i permessi del cervello: senza conferma passano solo i comandi di Jarvis; 
   }
 });
 
-test('l\'ambiente della sessione: via le variabili che la farebbero nascere figlia di un\'altra', () => {
-  const pulito = ambientePulito({ PATH: '/bin', HOME: '/casa', CLAUDECODE: '1', CLAUDE_CODE_ENTRYPOINT: 'cli', claude_code_sse_port: '1', CLAUDE_PID: '9', ORCA_SESSION: 'x', CLAUDE_CONFIG_DIR: '/mio', ANTHROPIC_API_KEY: 'k' }, '/dove/config.json');
-  assert.deepEqual(pulito, { PATH: '/bin', HOME: '/casa', CLAUDE_CONFIG_DIR: '/mio', ANTHROPIC_API_KEY: 'k', JARVIS_SBK_CONFIG: '/dove/config.json' });
+test('l\'ambiente della sessione: l\'account non si eredita mai dal terminale, si prende solo dalla configurazione', () => {
+  const delTerminale = {
+    PATH: '/bin', HOME: '/casa', TERM: 'xterm',
+    // tutto quello che dice a Claude Code chi è e sotto chi gira: via
+    CLAUDECODE: '1', CLAUDE_CODE_ENTRYPOINT: 'cli', claude_code_sse_port: '1', CLAUDE_PID: '9', CLAUDE_CONFIG_DIR: '/account-del-terminale',
+    CLAUDE_QUALUNQUE_ALTRA: 'x', ANTHROPIC_API_KEY: 'chiave-del-terminale', ANTHROPIC_BASE_URL: 'u', anthropic_model: 'm', ORCA_SESSION: 'x',
+    // nomi che somigliano ma non lo sono: restano
+    CLAUDIO: 'resta', MIA_CLAUDE_COSA: 'resta',
+  };
+  assert.deepEqual(ambientePulito(delTerminale, '/dove/config.json'), { PATH: '/bin', HOME: '/casa', TERM: 'xterm', CLAUDIO: 'resta', MIA_CLAUDE_COSA: 'resta', JARVIS_SBK_CONFIG: '/dove/config.json' });
+
+  // quelle della configurazione si aggiungono dopo la pulizia: sono le sole da cui può venire l'account
+  const conLeSue = ambientePulito(delTerminale, '/dove/config.json', { CLAUDE_CONFIG_DIR: '/account-scelto', TELEGRAM_MCP_AUTOSTART: 'false' });
+  assert.equal(conLeSue.CLAUDE_CONFIG_DIR, '/account-scelto');
+  assert.equal(conLeSue.TELEGRAM_MCP_AUTOSTART, 'false');
+  assert.equal(conLeSue.ANTHROPIC_API_KEY, undefined);
+  // su Windows «Path» e «PATH» sono la stessa variabile: quella della configurazione sostituisce, non si affianca
+  assert.deepEqual(ambientePulito({ Path: 'del-terminale', Altro: '1' }, 'f', { PATH: 'scelto' }), { Altro: '1', PATH: 'scelto', JARVIS_SBK_CONFIG: 'f' });
+  // la configurazione di Jarvis SBK è sempre quella di chi accende, qualunque cosa ci sia scritta
+  assert.equal(ambientePulito({}, '/vera.json', { JARVIS_SBK_CONFIG: '/un-altra.json' }).JARVIS_SBK_CONFIG, '/vera.json');
+});
+
+test('configurazione: «cervello.ambiente» vuole coppie di testi', () => {
+  const con = (ambiente) => normalizzaConfig({ cervello: { ambiente } }, RADICE).cervello.ambiente;
+  assert.deepEqual(con(undefined), {});
+  assert.deepEqual(con({ CLAUDE_CONFIG_DIR: 'C:/account', UNA_COSA: '' }), { CLAUDE_CONFIG_DIR: 'C:/account', UNA_COSA: '' });
+  for (const sbagliato of [{ 'NOME CON SPAZI': 'x' }, { '1INIZIA_CON_UN_NUMERO': 'x' }, { NUMERO: 5 }, { SU_DUE_RIGHE: 'a\nb' }, ['elenco'], 'testo', Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`V${i}`, 'x']))]) {
+    assert.throws(() => con(sbagliato), (e) => e instanceof ErroreJarvis && e.codice === 2 && /cervello\.ambiente/.test(e.message), JSON.stringify(sbagliato));
+  }
 });
 
 /** Una configurazione su file (serve ai comandi lanciati dal claude finto) con il claude finto come cervello. */
@@ -327,9 +353,15 @@ function configSuFile(t, extra = {}) {
 }
 
 test('il lanciatore: avvia Claude Code nella cartella del cervello, da /avvio, e tiene il segno finché è acceso', async (t) => {
-  const { config, file, registro } = configSuFile(t);
+  const { config, file, registro } = configSuFile(t, {
+    cervello: { comando: ['node', CLAUDE_FINTO], argomenti: ['--permission-mode', 'acceptEdits'], ambiente: { CLAUDE_CONFIG_DIR: 'C:/account-di-prova', TELEGRAM_MCP_AUTOSTART: 'false' } },
+  });
   const dati = apriDati(config.cartellaDati);
-  const ambiente = { ...process.env, CLAUDECODE: '1', CLAUDE_CODE_ENTRYPOINT: 'cli', ORCA_SESSION: 'x', CLAUDE_FINTO_REGISTRO: registro, CLAUDE_FINTO_MS: '1500', CLAUDE_FINTO_CODICE: '7' };
+  // il terminale da cui parte ha un altro account e gira sotto un'altra sessione: non deve passare niente
+  const ambiente = {
+    ...process.env, CLAUDECODE: '1', CLAUDE_CODE_ENTRYPOINT: 'cli', ORCA_SESSION: 'x', CLAUDE_CONFIG_DIR: 'C:/account-del-terminale', ANTHROPIC_API_KEY: 'chiave-del-terminale',
+    FINTO_CLAUDE_REGISTRO: registro, FINTO_CLAUDE_MS: '1500', FINTO_CLAUDE_CODICE: '7',
+  };
 
   const inCorso = sessione({ config, fileConfig: file, ambiente, stdio: 'ignore' });
   await pausa(700);
@@ -348,9 +380,9 @@ test('il lanciatore: avvia Claude Code nella cartella del cervello, da /avvio, e
   assert.deepEqual(JSON.parse(fs.readFileSync(impostazioni, 'utf8')), { permissions: { deny: ['mcp__*'] } });
   assert.equal(path.resolve(righe[0].cartella), path.join(RADICE, 'cervello'));
   assert.equal(righe[0].ambiente.JARVIS_SBK_CONFIG, file);
-  assert.equal('CLAUDECODE' in righe[0].ambiente, false);
-  assert.equal('CLAUDE_CODE_ENTRYPOINT' in righe[0].ambiente, false);
-  assert.equal('ORCA_SESSION' in righe[0].ambiente, false);
+  // al processo arrivano solo l'account della configurazione e la configurazione di Jarvis SBK: di quello che
+  // comincia per CLAUDE_, ANTHROPIC_ o ORCA_ nel terminale non passa niente
+  assert.deepEqual(righe[0].ambiente, { CLAUDE_CONFIG_DIR: 'C:/account-di-prova', TELEGRAM_MCP_AUTOSTART: 'false', JARVIS_SBK_CONFIG: file });
 });
 
 test('il lanciatore: se Claude Code non si trova lo dice e non lascia il segno', async (t) => {
@@ -387,7 +419,7 @@ test('dall\'inizio alla fine con un cervello finto: il messaggio della chat arri
   assert.deepEqual((await chiedi('/api/tutto')).cervello, { acceso: false, dal: null, inCoda: 0, freno: false });
 
   // la sessione finta: aspetta un ordine con `node ../jarvis.mjs attendi`, lo prende, risponde, lo chiude, esce
-  const ambiente = { ...process.env, CLAUDE_FINTO_REGISTRO: registro, CLAUDE_FINTO_COPIONE: 'ordini' };
+  const ambiente = { ...process.env, FINTO_CLAUDE_REGISTRO: registro, FINTO_CLAUDE_COPIONE: 'ordini' };
   const fine = sessione({ config, fileConfig: file, ambiente, stdio: 'ignore' });
   await pausa(1200);
   const durante = await chiedi('/api/tutto');

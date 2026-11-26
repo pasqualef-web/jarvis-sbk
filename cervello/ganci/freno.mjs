@@ -2,8 +2,9 @@
 // Il gancio del freno. Claude Code lo lancia PRIMA di ogni strumento della sessione del cervello (anche dentro i
 // sottoagenti): riceve sullo stdin, in JSON, il nome dello strumento e i suoi argomenti, e risponde se può partire.
 //
-// Il giudizio sta in `lib/freno.mjs`. Qui c'è solo il contorno: leggere, rispondere nel formato di Claude Code,
-// e annotare quello che è stato negato in `dati/freno.jsonl`, così la persona può vedere cosa il freno ha fermato.
+// Il giudizio sta in `lib/freno.mjs`. Qui c'è il contorno: leggere, rispondere nel formato di Claude Code, gestire
+// le conferme dei comandi delicati (il sì della persona dal pannello vale per quel comando preciso, una volta
+// sola) e annotare quello che è stato fermato in `dati/freno.jsonl`, così la persona può vederlo.
 //
 // Regola di sicurezza: se qualcosa va storto (configurazione rotta, ingresso illeggibile) il gancio BLOCCA.
 // Meglio un cervello fermo che un cervello senza freno.
@@ -11,6 +12,9 @@
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { caricaConfig } from '../../lib/config.mjs';
+import { registraRichiesta, usaApprovazione } from '../../lib/conferme.mjs';
+import { apriDati } from '../../lib/dati.mjs';
+import { ErroreJarvis } from '../../lib/errori.mjs';
 import { aggiungiRiga } from '../../lib/file.mjs';
 import { giudica, riassunto, zone } from '../../lib/freno.mjs';
 
@@ -18,20 +22,42 @@ import { giudica, riassunto, zone } from '../../lib/freno.mjs';
  * Decide su una chiamata e restituisce cosa rispondere a Claude Code.
  * @param {object} evento quello che Claude Code manda sullo stdin (`tool_name`, `tool_input`, `cwd`…)
  * @param {object} config configurazione normalizzata
+ * @param {{ dati?: object }} [con] lo strato dati: con lui i comandi delicati passano dalle conferme del pannello;
+ *   senza, la conferma si chiede nel terminale
  * @returns {{ uscita: object|null, giudizio: object }} `uscita` è il JSON da stampare, oppure `null` per non dire niente
  */
-export function decidi(evento, config) {
+export function decidi(evento, config, { dati } = {}) {
   const giudizio = giudica({ strumento: evento.tool_name, ingresso: evento.tool_input, cartella: evento.cwd }, zone(config));
   const risposta = (decisione, motivo) => ({
     hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: decisione, permissionDecisionReason: motivo },
   });
   if (giudizio.esito === 'nega') return { giudizio, uscita: risposta('deny', giudizio.motivo) };
   if (giudizio.esito === 'permetti') return { giudizio, uscita: risposta('allow', 'Nell\'elenco delle cose permesse da Jarvis SBK.') };
-  if (giudizio.esito === 'conferma') {
-    // un comando delicato: la conferma la dà la persona nel terminale, con scritto perché
-    return { giudizio, uscita: risposta('ask', `Jarvis SBK: è ${giudizio.motivo}. Parte solo se dici di sì.`) };
+  if (giudizio.esito !== 'conferma') return { giudizio, uscita: null };
+
+  // un comando delicato: parte solo con il sì della persona
+  if (!dati) return { giudizio, uscita: risposta('ask', `Jarvis SBK: è ${giudizio.motivo}. Parte solo se dici di sì.`) };
+  const comando = String(evento.tool_input?.command ?? '');
+  const cartella = typeof evento.cwd === 'string' && evento.cwd ? evento.cwd : process.cwd();
+  if (usaApprovazione(dati, { comando, cartella })) {
+    return { giudizio: { ...giudizio, esito: 'confermato' }, uscita: risposta('allow', 'Confermato dalla persona dal pannello: passa questa volta sola.') };
   }
-  return { giudizio, uscita: null };
+  let richiesta;
+  try {
+    richiesta = registraRichiesta(dati, { comando, cartella, strumento: evento.tool_name, perche: giudizio.motivo });
+  } catch (errore) {
+    if (!(errore instanceof ErroreJarvis)) throw errore;
+    return { giudizio: { ...giudizio, esito: 'nega', motivo: errore.message }, uscita: risposta('deny', `${errore.message} Spezzalo in comandi più corti.`) };
+  }
+  return {
+    giudizio: { ...giudizio, richiesta: richiesta.id },
+    uscita: risposta(
+      'deny',
+      `Questo comando è ${giudizio.motivo}: parte solo con il sì della persona, dato dal pannello. ` +
+        `Chiedilo con: node ../jarvis.mjs conferma ${richiesta.id} "<cosa fa questo comando e perché serve, in parole semplici>". ` +
+        'Poi vai avanti con altro: la risposta ti arriva come ordine. Se è sì, rilancia lo stesso identico comando dalla stessa cartella: passa una volta sola, entro 30 minuti.',
+    ),
+  };
 }
 
 async function leggiStdin() {
@@ -44,8 +70,8 @@ async function principale() {
   const evento = JSON.parse(await leggiStdin());
   if (!evento || typeof evento !== 'object' || typeof evento.tool_name !== 'string') throw new Error('ingresso senza il nome dello strumento');
   const { config } = caricaConfig({ file: process.env.JARVIS_SBK_CONFIG });
-  const { uscita, giudizio } = decidi(evento, config);
-  if (giudizio.esito === 'nega' || giudizio.esito === 'conferma') {
+  const { uscita, giudizio } = decidi(evento, config, { dati: apriDati(config.cartellaDati) });
+  if (['nega', 'conferma', 'confermato'].includes(giudizio.esito)) {
     // Fra queste righe c'è anche la prova del freno: è da lì che il sistema sa che il gancio è attivo. Se non si
     // riesce a scriverla la decisione vale lo stesso, ma la prova non risulta e le fonti non partono: il lato sicuro.
     try {
@@ -55,6 +81,7 @@ async function principale() {
         cosa: riassunto(evento.tool_name, evento.tool_input),
         motivo: giudizio.motivo,
         ...(giudizio.prova ? { prova: true } : {}),
+        ...(giudizio.richiesta ? { richiesta: giudizio.richiesta } : {}),
       });
     } catch {
       // il registro è un di più: se non si riesce a scrivere, la decisione vale lo stesso

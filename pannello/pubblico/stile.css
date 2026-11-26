@@ -1244,6 +1244,28 @@ a.pr-mini:hover {
   min-width: 76px;
 }
 
+/* La conferma di un comando: il comando esatto, com'è, in un blocco a larghezza fissa. */
+.decisione-comando {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--bordo);
+  border-radius: var(--raggio-piccolo);
+  background: color-mix(in srgb, #000 40%, var(--sup-1));
+  color: var(--testo);
+  font-family: ui-monospace, "Cascadia Mono", "Cascadia Code", Consolas, "SF Mono", Menlo, monospace;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.decisione-dove {
+  margin-top: 6px;
+  color: var(--testo-3);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
 .giorno-data {
   display: flex;
   flex-wrap: wrap;

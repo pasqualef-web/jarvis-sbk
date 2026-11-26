@@ -7,6 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { normalizzaConfig, RADICE } from '../lib/config.mjs';
@@ -276,6 +277,58 @@ test('esempio: i comandi delicati chiedono conferma, quelli normali no', (t) => 
   assert.equal(c('   '), 'passa');
 });
 
+test('le cartelle di configurazione di Claude Code (con le credenziali) non si leggono e non si toccano, in nessuna modalità', (t) => {
+  const { esempio, vero, cartella, grezzi } = configurazioni(t);
+  const casa = os.homedir();
+  // nella cartella dell'utente, tutto quello che comincia per `.claude`: ogni account, e il file con i token
+  const bersagli = [
+    path.join(casa, '.claude-account-di-prova', '.credentials.json'), path.join(casa, '.claude-account-di-prova', 'projects', 'x', 'memory', 'MEMORY.md'),
+    path.join(casa, '.claude', '.credentials.json'), path.join(casa, '.claude', 'settings.json'), path.join(casa, '.claude.json'), path.join(casa, '.CLAUDE-altro', 'x.json'),
+  ];
+  for (const config of [esempio, vero]) {
+    for (const bersaglio of bersagli) {
+      for (const strumento of ['Read', 'Write', 'Edit', 'Grep', 'Glob']) {
+        const esito = prova(config, strumento, strumento === 'Glob' ? { pattern: '*', path: bersaglio } : { file_path: bersaglio, path: bersaglio });
+        assert.equal(esito.esito, 'nega', `${config.modo} ${strumento} ${bersaglio}`);
+        assert.match(esito.motivo, /credenziali/, `${config.modo} ${strumento}`);
+      }
+    }
+    // una ricerca che parte dalla cartella dell'utente, o più su, ci finirebbe dentro
+    assert.equal(prova(config, 'Grep', { pattern: 'token', path: casa }).esito, 'nega');
+    assert.equal(prova(config, 'Glob', { pattern: '**/.credentials.json', path: path.dirname(casa) }).esito, 'nega');
+    assert.equal(prova(config, 'Glob', { pattern: `${casa.replace(/\\/g, '/')}/.claude*/**` }).esito, 'nega');
+  }
+  // dal terminale, comunque le si chiami (in modalità vero sarebbero negati comunque: qui conta la modalità esempio)
+  const comandi = [
+    ['Bash', 'cat ~/.claude-account-di-prova/.credentials.json'], ['Bash', 'cat "$HOME/.claude/.credentials.json"'], ['Bash', 'ls ${HOME}/.claude-x'],
+    ['Bash', 'type %USERPROFILE%\\.claude.json'], ['Bash', 'ls $CLAUDE_CONFIG_DIR'], ['Bash', 'cat "${CLAUDE_CONFIG_DIR}/.credentials.json"'],
+    ['Bash', `cat "${path.join(casa, '.claude-account-di-prova', '.credentials.json')}"`], ['Bash', `grep -r token ${casa.replace(/\\/g, '/')}/.claude`],
+    ['PowerShell', 'Get-Content $env:USERPROFILE\\.claude-account-di-prova\\.credentials.json'], ['PowerShell', 'Get-ChildItem $env:CLAUDE_CONFIG_DIR'],
+    ['PowerShell', 'Copy-Item $env:USERPROFILE\\.claude.json lavori\\copia.json'],
+  ];
+  for (const [strumento, comando] of comandi) {
+    const esito = prova(esempio, strumento, { command: comando });
+    assert.equal(esito.esito, 'nega', comando);
+    assert.match(esito.motivo, /credenziali/, comando);
+    assert.equal(prova(vero, strumento, { command: comando }).esito, 'nega', `vero: ${comando}`);
+  }
+
+  // la cartella dell'account scritta in `cervello.ambiente` è protetta anche se sta altrove, perfino dentro il progetto
+  const altrove = path.join(cartella, 'account-altrove');
+  for (const modo of ['esempio', 'vero']) {
+    const config = normalizzaConfig({ ...grezzi[modo], cervello: { ambiente: { Claude_Config_Dir: altrove } } }, cartella);
+    assert.equal(prova(config, 'Read', { file_path: path.join(altrove, '.credentials.json') }).esito, 'nega', modo);
+    assert.equal(prova(config, 'Grep', { pattern: 'x', path: altrove }).esito, 'nega', modo);
+    assert.equal(prova(config, 'Write', { file_path: path.join(altrove, 'x') }).esito, 'nega', modo);
+  }
+  assert.equal(prova(vero, 'Read', { file_path: path.join(altrove, '.credentials.json') }).esito, 'permetti', 'senza quella voce sarebbe un file del progetto come gli altri');
+
+  // quello che NON è toccato dalla regola: la cartella `.claude` del progetto (regole e procedure del cervello)
+  assert.deepEqual(prova(esempio, 'Read', { file_path: path.join(cartella, 'cervello', '.claude', 'skills', 'avvio', 'SKILL.md') }), { esito: 'passa' });
+  assert.equal(prova(esempio, 'Bash', { command: 'cat .claude/skills/avvio/SKILL.md' }).esito, 'passa');
+  assert.equal(prova(esempio, 'Bash', { command: 'node ../jarvis.mjs chat "le credenziali stanno in ~/.claude: non le tocco"' }).esito, 'permetti', 'detto a parole in un messaggio va bene');
+});
+
 test('la prova del freno: un comando innocuo che il gancio nega sempre e annota, in tutte e due le modalità', (t) => {
   const { esempio, vero } = configurazioni(t);
   for (const config of [esempio, vero]) {
@@ -391,13 +444,18 @@ test('il gancio in modalità vero: legge sì, scrive no, e lo dice nel formato d
   assert.equal(leggiRighe(path.join(dati, 'freno.jsonl')).at(-1).prova, true);
 });
 
-test('il gancio in modalità esempio: connettori negati, comando delicato da confermare, il resto in silenzio', (t) => {
+test('il gancio in modalità esempio: connettori negati, comando delicato fermo finché la persona non dice sì, il resto in silenzio', (t) => {
   const { file } = configSuFile(t, 'esempio');
   assert.equal(gancio(file, evento('mcp__claude_ai_Slack__slack_search_public_and_private', {})).decisione, 'deny');
+  // un comando delicato non parte e non chiede niente nel terminale (la persona non lo guarda): il gancio dà il
+  // numero con cui chiedere il sì dal pannello. Il giro completo è provato in conferme.test.mjs
   const delicato = gancio(file, evento('Bash', { command: 'rm -rf build' }));
-  assert.equal(delicato.decisione, 'ask');
-  assert.match(delicato.uscita.hookSpecificOutput.permissionDecisionReason, /cancellazione/);
+  assert.equal(delicato.decisione, 'deny');
+  assert.match(delicato.uscita.hookSpecificOutput.permissionDecisionReason, /è una cancellazione: parte solo con il sì della persona, dato dal pannello\. Chiedilo con: node \.\.\/jarvis\.mjs conferma conf_[a-z0-9]{8} /);
   assert.deepEqual(gancio(file, evento('Bash', { command: 'npm test' })).uscita, null);
+  // senza lo strato dati (non è il caso del gancio vero) la stessa funzione ripiega sulla conferma nel terminale
+  const config = normalizzaConfig({ modo: 'esempio' }, RADICE);
+  assert.equal(decidi({ tool_name: 'Bash', tool_input: { command: 'rm -rf build' }, cwd: RADICE }, config).uscita.hookSpecificOutput.permissionDecision, 'ask');
 });
 
 test('il gancio blocca se non riesce a decidere: ingresso rotto, configurazione rotta', (t) => {

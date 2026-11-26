@@ -2,10 +2,11 @@
 //
 // Sta al posto dell'eseguibile vero quando le prove lanciano `cervello/sessione.mjs`, così nessuna prova avvia
 // una sessione vera. Fa tre cose, comandate da variabili d'ambiente:
-// - CLAUDE_FINTO_REGISTRO: scrive in quel file (una riga JSON) gli argomenti, la cartella e l'ambiente ricevuti;
-// - CLAUDE_FINTO_COPIONE=ordini: recita la parte del cervello usando SOLO i comandi veri (`node ../jarvis.mjs …`),
+// - FINTO_CLAUDE_REGISTRO: scrive in quel file (una riga JSON) gli argomenti, la cartella e l'ambiente ricevuti;
+// - FINTO_CLAUDE_COPIONE=ordini: recita la parte del cervello usando SOLO i comandi veri (`node ../jarvis.mjs …`),
 //   come dicono le skill: aspetta un ordine, lo prende, risponde, lo chiude. Un ordine solo, poi esce;
-// - CLAUDE_FINTO_MS e CLAUDE_FINTO_CODICE: quanto restare acceso e con che codice uscire.
+// - FINTO_CLAUDE_MS e FINTO_CLAUDE_CODICE: quanto restare acceso e con che codice uscire.
+// (I nomi non cominciano per CLAUDE_ apposta: chi lancia la sessione toglie dall'ambiente tutte quelle variabili.)
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,13 +14,14 @@ import { execFileSync, spawnSync } from 'node:child_process';
 
 const ambiente = process.env;
 
-if (ambiente.CLAUDE_FINTO_REGISTRO) {
+if (ambiente.FINTO_CLAUDE_REGISTRO) {
   const riga = {
     argomenti: process.argv.slice(2),
     cartella: process.cwd(),
-    ambiente: Object.fromEntries(Object.entries(ambiente).filter(([nome]) => /^(CLAUDE|ORCA|JARVIS)/i.test(nome) && !/^CLAUDE_FINTO/.test(nome))),
+    // le variabili che contano per sapere con quale account e sotto quale programma nascerebbe la sessione
+    ambiente: Object.fromEntries(Object.entries(ambiente).filter(([nome]) => /^(CLAUDE|ANTHROPIC|ORCA|JARVIS|TELEGRAM)/i.test(nome))),
   };
-  fs.appendFileSync(ambiente.CLAUDE_FINTO_REGISTRO, `${JSON.stringify(riga)}\n`, 'utf8');
+  fs.appendFileSync(ambiente.FINTO_CLAUDE_REGISTRO, `${JSON.stringify(riga)}\n`, 'utf8');
 }
 
 /** Lancia un comando di Jarvis come farebbe la sessione: dalla cartella del cervello, `node ../jarvis.mjs …`. */
@@ -27,7 +29,7 @@ function jarvis(...argomenti) {
   return execFileSync(process.execPath, [path.join('..', 'jarvis.mjs'), ...argomenti], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 }
 
-if (ambiente.CLAUDE_FINTO_COPIONE === 'ordini') {
+if (ambiente.FINTO_CLAUDE_COPIONE === 'ordini') {
   const sveglia = jarvis('attendi');
   const id = sveglia.match(/^ORDINI NUOVI: ([a-z0-9]+)/)?.[1];
   if (!id) throw new Error(`il copione si aspettava un ordine, l'attesa ha detto: ${sveglia}`);
@@ -40,8 +42,8 @@ if (ambiente.CLAUDE_FINTO_COPIONE === 'ordini') {
 
 // La parte del cervello in modalità vero: all'ordine «leggi le fonti» fa finta di averle lette (i dati sono
 // inventati e stanno in questo file) e le fa entrare con i comandi veri `fonte …`, come dice la procedura /fonti.
-// I file li scrive nella cartella indicata da CLAUDE_FINTO_LAVORI, non nel progetto.
-if (ambiente.CLAUDE_FINTO_COPIONE === 'fonti') {
+// I file li scrive nella cartella indicata da FINTO_CLAUDE_LAVORI, non nel progetto.
+if (ambiente.FINTO_CLAUDE_COPIONE === 'fonti') {
   // la prova del freno, come dice /avvio: Claude Code vero chiamerebbe il gancio prima di lanciare il comando;
   // qui il gancio si lancia a mano con lo stesso ingresso, e deve negare
   const prova = spawnSync(process.execPath, [path.join('ganci', 'freno.mjs')], {
@@ -55,7 +57,7 @@ if (ambiente.CLAUDE_FINTO_COPIONE === 'fonti') {
   if (!/esegui \/fonti/.test(jarvis('ordini'))) throw new Error('il copione si aspettava un ordine di tipo fonti');
   jarvis('ordine', id, 'preso');
   jarvis('cosa-leggere');
-  const lavori = ambiente.CLAUDE_FINTO_LAVORI;
+  const lavori = ambiente.FINTO_CLAUDE_LAVORI;
   const scrivi = (nome, dato) => {
     const file = path.join(lavori, nome);
     fs.writeFileSync(file, JSON.stringify(dato), 'utf8');
@@ -81,5 +83,32 @@ if (ambiente.CLAUDE_FINTO_COPIONE === 'fonti') {
   jarvis('ordine', id, 'fatto', '--esito', 'Fonti lette (cervello finto): 2 task, 1 riunione, 2 messaggi.');
 }
 
-const ms = Number(ambiente.CLAUDE_FINTO_MS ?? 0);
-setTimeout(() => process.exit(Number(ambiente.CLAUDE_FINTO_CODICE ?? 0)), ms);
+// La parte del cervello che incontra un comando delicato: il gancio lo ferma e gli dà un numero, lui chiede il sì
+// con il comando vero `conferma`, aspetta la risposta come ordine e riprova. Il comando delicato NON viene mai
+// lanciato davvero: qui si interroga solo il gancio, con lo stesso ingresso che gli manderebbe Claude Code.
+if (ambiente.FINTO_CLAUDE_COPIONE === 'conferma') {
+  const COMANDO = 'rm -rf build-di-prova';
+  const gancio = () =>
+    JSON.parse(
+      spawnSync(process.execPath, [path.join('ganci', 'freno.mjs')], {
+        input: JSON.stringify({ hook_event_name: 'PreToolUse', cwd: process.cwd(), tool_name: 'Bash', tool_input: { command: COMANDO } }),
+        encoding: 'utf8',
+      }).stdout,
+    ).hookSpecificOutput;
+  const primo = gancio();
+  const numero = primo.permissionDecisionReason.match(/conferma (conf_[a-z0-9]{8})/)?.[1];
+  if (primo.permissionDecision !== 'deny' || !numero) throw new Error('il gancio doveva fermare il comando e dare un numero');
+  jarvis('conferma', numero, 'Cancella la cartella della build vecchia: serve per rifarla pulita.');
+  const sveglia = jarvis('attendi');
+  const id = sveglia.match(/^ORDINI NUOVI: ([a-z0-9]+)/)?.[1];
+  const elenco = jarvis('ordini');
+  const haDettoSi = /Risposta della persona: sì/.test(elenco);
+  jarvis('ordine', id, 'preso');
+  const secondo = haDettoSi ? gancio().permissionDecision : null; // con il sì: passa
+  const terzo = gancio().permissionDecision; // una volta sola: di nuovo fermato
+  fs.appendFileSync(ambiente.FINTO_CLAUDE_REGISTRO, `${JSON.stringify({ conferma: { numero, primo: primo.permissionDecision, secondo, terzo, elenco } })}\n`, 'utf8');
+  jarvis('ordine', id, 'fatto', '--esito', haDettoSi ? 'Comando lanciato con il tuo sì (cervello finto).' : 'Non l\'ho lanciato: hai detto di no (cervello finto).');
+}
+
+const ms = Number(ambiente.FINTO_CLAUDE_MS ?? 0);
+setTimeout(() => process.exit(Number(ambiente.FINTO_CLAUDE_CODICE ?? 0)), ms);

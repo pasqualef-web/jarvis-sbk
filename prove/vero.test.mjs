@@ -457,7 +457,7 @@ test('dall\'inizio alla fine in modalità vero: Jarvis dice «leggi le fonti», 
   const lavori = path.join(cartella, 'lavori-finti');
   fs.mkdirSync(lavori);
   const registro = path.join(cartella, 'registro.jsonl');
-  const ambiente = { ...process.env, CLAUDE_FINTO_REGISTRO: registro, CLAUDE_FINTO_COPIONE: 'fonti', CLAUDE_FINTO_LAVORI: lavori };
+  const ambiente = { ...process.env, FINTO_CLAUDE_REGISTRO: registro, FINTO_CLAUDE_COPIONE: 'fonti', FINTO_CLAUDE_LAVORI: lavori };
   const fine = sessione({ config, fileConfig: file, ambiente, stdio: 'ignore' });
   // prima di tutto il cervello fa la prova del freno: il gancio vero la nega e la annota
   const datiVeri = apriDati(config.cartellaDati);

@@ -8,6 +8,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { frenoVerificato, statoCervello } from '../lib/cervello.mjs';
+import { rispondiRichiesta } from '../lib/conferme.mjs';
 import { ErroreJarvis } from '../lib/errori.mjs';
 import { leggiStatoFonti } from '../lib/fonti.mjs';
 import { giornoLocale } from '../lib/ore.mjs';
@@ -272,7 +273,13 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
     if (percorso === '/api/decisione') {
       if (typeof corpo.id !== 'string') throw new ErroreJarvis('Manca la domanda a cui rispondi.');
       const decisione = dati.rispondiDecisione(corpo.id, corpo.risposta);
-      dati.aggiungiMessaggio({ da: 'tu', testo: `${corpo.risposta === 'si' ? 'Sì' : 'No'} · ${decisione.domanda}` });
+      // la conferma di un comando: il sì si segna QUI, nel server, quando la persona preme il pulsante. È l'unico
+      // posto da cui un comando delicato può diventare «approvato»: il cervello non ha un comando per farlo.
+      const conferma = decisione.tipo === 'conferma' && decisione.richiesta;
+      if (conferma) rispondiRichiesta(dati, decisione.richiesta, corpo.risposta === 'si', orologio());
+      // in chat resta scritto a cosa si è risposto: per una conferma è il comando, non la domanda uguale per tutte
+      const aCosa = conferma ? String(decisione.comando ?? '').replace(/\s+/g, ' ').slice(0, 200) : decisione.domanda;
+      dati.aggiungiMessaggio({ da: 'tu', testo: `${corpo.risposta === 'si' ? (conferma ? 'Sì, una volta' : 'Sì') : 'No'} · ${aCosa}` });
       dati.creaOrdine({ tipo: 'decisione', decisione: { id: decisione.id, risposta: corpo.risposta } });
       ricalcola();
       dopoAzione();

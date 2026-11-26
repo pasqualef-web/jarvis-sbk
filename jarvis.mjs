@@ -34,6 +34,7 @@ import crypto from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { attendi, attesaViva, frenoVerificato, statoCervello } from './lib/cervello.mjs';
 import { caricaConfig } from './lib/config.mjs';
+import { leggiRichiesta } from './lib/conferme.mjs';
 import { apriDati } from './lib/dati.mjs';
 import { ErroreJarvis, ErroreSbk } from './lib/errori.mjs';
 import { leggiRighe } from './lib/file.mjs';
@@ -51,6 +52,7 @@ Per il cervello:
   attendi [--vivo] | ordini [--tutti]
   ordine <id> preso [--risposta "…"] | ordine <id> risposta "<testo>" | ordine <id> fatto|bloccato --esito "…"
   chat "<testo>" | decidi "<domanda>" [--dettaglio "…"] | prossimo | task aspetta <id> "<testo>"
+  conferma <numero dato dal freno> "<cosa fa il comando e perché serve>"
 Per le fonti vere (modalità vero):
   cosa-leggere | fonte task|riunioni|messaggi|scheda|giorno|stato <file.json> | brief <id riunione> <file.json> | freno`;
 
@@ -300,7 +302,18 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
           const testa = `${o.id} · ${o.tipo} · ${o.stato} · ${oraLocale(new Date(o.creato))}`;
           if (o.tipo === 'decisione') {
             const d = decisioni.find((x) => x.id === o.decisione.id);
-            return `${testa}\n  Avevi chiesto: «${d?.domanda ?? '(domanda non trovata)'}»\n  Risposta della persona: ${o.decisione.risposta === 'si' ? 'sì' : 'no'}`;
+            const si = o.decisione.risposta === 'si';
+            if (d?.tipo === 'conferma') {
+              return [
+                testa,
+                `  Avevi chiesto di lanciare: ${d.comando}`,
+                `  Nella cartella: ${d.cartella}`,
+                si
+                  ? '  Risposta della persona: sì. Rilancia lo stesso identico comando dalla stessa cartella: passa una volta sola, entro 30 minuti.'
+                  : '  Risposta della persona: no. Non lanciarlo: trova un\'altra strada, oppure chiudi il lavoro come bloccato dicendo perché.',
+              ].join('\n');
+            }
+            return `${testa}\n  Avevi chiesto: «${d?.domanda ?? '(domanda non trovata)'}»\n  Risposta della persona: ${si ? 'sì' : 'no'}`;
           }
           if (o.tipo === 'fonti') return `${testa}\n  È ora di rileggere le fonti: esegui /fonti`;
           if (o.tipo === 'brief') {
@@ -350,6 +363,32 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
       const chiave = `cervello:${crypto.createHash('sha1').update(domanda.toLowerCase()).digest('hex').slice(0, 12)}`;
       const { decisione, nuova } = dati.apriDecisione({ chiave, tipo: 'cervello', domanda, dettaglio: valori.dettaglio ?? null });
       return nuova ? `Domanda aperta in «Da decidere» (${decisione.id}). La risposta arriva come ordine.` : `Questa domanda è già aperta (${decisione.id}).`;
+    }
+    case 'conferma': {
+      // Il comando esatto non lo scrive il cervello: lo ha già annotato il gancio quando lo ha fermato. Qui il
+      // cervello aggiunge solo il perché, e la domanda finisce nel pannello con il comando com'è davvero.
+      const [id, ...parole] = resto;
+      if (!id || !/^conf_[a-z0-9]{8}$/.test(id)) throw uso('Uso: conferma <numero della richiesta dato dal freno> "<cosa fa il comando e perché serve>".');
+      const perche = parole.join(' ').replace(/\s+/g, ' ').trim();
+      if (!perche) throw uso('Scrivi cosa fa il comando e perché serve: la persona decide leggendo quello.');
+      if (perche.length > 600) throw new ErroreJarvis('La spiegazione deve stare in 600 caratteri.');
+      const richiesta = leggiRichiesta(dati, id);
+      if (!richiesta) throw new ErroreJarvis('Questa richiesta di conferma non c\'è. Lancia prima il comando: il freno lo ferma e ti dà il numero.', { http: 404 });
+      if (richiesta.usata) throw new ErroreJarvis('Questa conferma è già stata usata: per rilanciare il comando serve una richiesta nuova.', { http: 409 });
+      if (richiesta.rifiutata) throw new ErroreJarvis('La persona ha già detto di no a questo comando: non richiederlo.', { http: 409 });
+      if (richiesta.approvata) return 'La persona ha già detto di sì: rilancia lo stesso identico comando dalla stessa cartella.';
+      const { decisione, nuova } = dati.apriDecisione({
+        chiave: `conferma:${id}`,
+        tipo: 'conferma',
+        domanda: 'Il cervello vuole lanciare questo comando. Glielo lascio fare, una volta sola?',
+        dettaglio: perche,
+        comando: richiesta.comando,
+        cartella: richiesta.cartella,
+        richiesta: id,
+      });
+      return nuova
+        ? `Domanda aperta in «Da decidere» (${decisione.id}). La risposta ti arriva come ordine: intanto vai avanti con altro.`
+        : `Questa conferma è già stata chiesta (${decisione.id}): aspetta la risposta.`;
     }
     case 'prossimo': {
       const task = dati.leggiTask().filter((t) => t.fonte === 'manager' && (t.stato === 'in corso' || t.stato === 'da fare'));
@@ -434,7 +473,8 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
     case 'freno': {
       const righe = leggiRighe(path.join(dati.cartella, 'freno.jsonl')).slice(-20);
       if (righe.length === 0) return 'Il freno non ha fermato niente.';
-      return righe.map((r) => `${oraLocale(new Date(r.quando))} · ${r.esito === 'nega' ? 'negato' : 'da confermare'} · ${r.cosa}\n    ${r.motivo}`).join('\n');
+      const dice = { nega: 'negato', conferma: 'fermato in attesa del tuo sì', confermato: 'passato con il tuo sì' };
+      return righe.map((r) => `${oraLocale(new Date(r.quando))} · ${dice[r.esito] ?? r.esito} · ${r.cosa}\n    ${r.motivo}`).join('\n');
     }
     case undefined:
     case 'aiuto':

@@ -14,7 +14,8 @@
   "taskManager": { "tipo": "fonti" },
   "cervello": {
     "comando": ["claude"],
-    "argomenti": []
+    "argomenti": [],
+    "ambiente": {}
   },
   "fonti": {
     "minuti": 15,
