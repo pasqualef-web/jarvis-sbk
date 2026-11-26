@@ -333,9 +333,21 @@ function cercaBersaglio() {
     return;
   }
   stato.bersaglio = null;
+  apriFinoA(nodo);
   nodo.scrollIntoView({ block: 'start' });
   nodo.classList.add('evidenza');
   setTimeout(() => nodo.classList.remove('evidenza'), 1800);
+}
+
+// Molte cose nella pagina stanno chiuse in un <details>. Per portare in vista un elemento si aprono i blocchi
+// che lo contengono; se è lui stesso un blocco, o una scheda che ne ha uno dentro (una bozza), si apre anche quello.
+function apriFinoA(nodo) {
+  for (let su = nodo.parentElement; su; su = su.parentElement) {
+    if (su.nodeName === 'DETAILS') su.open = true;
+  }
+  if (nodo.nodeName === 'DETAILS') nodo.open = true;
+  const dentro = nodo.querySelector(':scope > details');
+  if (dentro) dentro.open = true;
 }
 
 // ───────────────────────────── indirizzo e viste ─────────────────────────────
@@ -374,7 +386,8 @@ function cambiaVista(primaVolta = false) {
   } else if (vista === 'rispondere' && parametro) {
     stato.bersaglio = V.idDom('bozza', parametro);
   } else if (vista === 'oggi' && parametro) {
-    stato.bersaglio = V.idDom('riunione', parametro);
+    // una riunione, oppure una delle ancore dei numeri in cima (urgenze, riunioni)
+    stato.bersaglio = V.bersaglioOggi(parametro);
   }
 
   stato.bersaglioFino = Date.now() + 8000;

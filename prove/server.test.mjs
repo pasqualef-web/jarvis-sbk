@@ -150,7 +150,8 @@ test('/api/tutto ha la forma del contratto', async (t) => {
   const r = await chiedi('/api/tutto');
   assert.equal(r.codice, 200);
   const s = r.json;
-  assert.deepEqual(Object.keys(s).sort(), ['accento', 'adesso', 'bozze', 'cervello', 'chat', 'decisioni', 'fonti', 'giorno', 'giro', 'modo', 'nome', 'ordini', 'persona', 'persone', 'pr', 'raffreddamento', 'riunioni', 'sbk', 'sessioni', 'task'].sort());
+  assert.deepEqual(Object.keys(s).sort(), ['accento', 'adesso', 'bozze', 'cervello', 'chat', 'collegamenti', 'decisioni', 'fonti', 'giorno', 'giro', 'modo', 'nome', 'ordini', 'persona', 'persone', 'pr', 'raffreddamento', 'riunioni', 'sbk', 'sessioni', 'task'].sort());
+  assert.equal(s.collegamenti, null, 'senza un elenco di fonti nella configurazione il riquadro non c\'è');
   assert.deepEqual(s.cervello, { acceso: false, dal: null, inCoda: 0, freno: false });
   assert.equal(s.modo, 'esempio');
   assert.deepEqual([s.pr, s.sessioni, s.fonti], [[], [], null], 'in modalità esempio le fonti vere non ci sono');

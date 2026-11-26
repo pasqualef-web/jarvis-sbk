@@ -43,7 +43,7 @@ function tag(html) {
 }
 
 const TAG_PERMESSI = new Set(['a', 'article', 'button', 'circle', 'dd', 'details', 'div', 'dl', 'dt', 'h1', 'h2', 'h3',
-  'h4', 'header', 'i', 'input', 'label', 'li', 'ol', 'p', 'path', 'q', 'rect', 's', 'section', 'span', 'strong',
+  'h4', 'header', 'i', 'input', 'label', 'li', 'nav', 'ol', 'p', 'path', 'q', 'rect', 's', 'section', 'span', 'strong',
   'summary', 'svg', 'textarea', 'time', 'ul']);
 
 /** Il valore di un attributo com'è scritto nell'HTML, con le entità rimesse in chiaro. */
@@ -286,9 +286,13 @@ test('tutto.json ha la forma di /api/tutto e solo persone e aziende inventate', 
   const d = tutto();
   assert.equal(d.adesso, ADESSO);
   for (const chiave of ['nome', 'persona', 'accento', 'sbk', 'giro', 'giorno', 'riunioni', 'bozze', 'task', 'decisioni',
-    'raffreddamento', 'persone', 'chat', 'ordini']) {
+    'raffreddamento', 'persone', 'chat', 'ordini', 'collegamenti']) {
     assert.ok(chiave in d, `manca ${chiave}`);
   }
+  // Le fonti a cui collegarsi: almeno una per stato, ognuna con tutti i suoi campi (anche quando sono vuoti).
+  assert.deepEqual([...new Set(d.collegamenti.voci.map((v) => v.stato))].sort(), ['collegata', 'da-collegare', 'errore', 'in-attesa']);
+  for (const v of d.collegamenti.voci) assert.deepEqual(Object.keys(v), ['id', 'nome', 'stato', 'letta', 'dettaglio', 'come'], v.id);
+  assert.ok(Date.parse(d.collegamenti.controllato) <= Date.parse(ADESSO));
   assert.deepEqual(d.giorno.sezioni.map((s) => s.chiave), ['urgente', 'storie', 'relazioni', 'conoscenza']);
   assert.equal(d.riunioni.length, 2);
   assert.deepEqual(d.riunioni.map((r) => V.minutiA(r.inizio, d.adesso)), [12, 50]);
@@ -302,7 +306,11 @@ test('tutto.json ha la forma di /api/tutto e solo persone e aziende inventate', 
     assert.ok(d.task.some((t) => t.fonte === 'sbk' && t.tipo === tipo), `manca il tipo ${tipo}`);
   }
   assert.ok(d.task.filter((t) => t.fonte === 'manager').every((t) => /^ES-\d+$/.test(t.codice)));
-  assert.deepEqual([...new Set(d.task.map((t) => t.stato))].sort(), ['aspetta te', 'da fare', 'fatto', 'in corso']);
+  assert.deepEqual([...new Set(d.task.map((t) => t.stato))].sort(), ['aspetta te', 'da fare', 'fatto', 'in attesa', 'in corso']);
+  // Arrivano già nell'ordine dei gruppi, e la mossa ce l'ha solo un task che aspetta la persona.
+  assert.deepEqual(d.task.map((t) => V.gruppoDi(t)), [...d.task.map((t) => V.gruppoDi(t))].sort((a, b) =>
+    V.GRUPPI_TASK.findIndex((g) => g.id === a) - V.GRUPPI_TASK.findIndex((g) => g.id === b)));
+  assert.deepEqual(d.task.filter((t) => t.mossa).map((t) => t.stato), ['aspetta te']);
   assert.ok(d.task.every((t) => t.scopo && t.metodo && 'punto' in t));
   assert.equal(d.decisioni.length, 1);
   assert.equal(d.decisioni[0].persona, 'Chiara Fontana');
@@ -350,8 +358,21 @@ test('la barra mostra nome, viste con contatore e stato del giro', () => {
   assert.equal(conta(html, 'aria-current="page"'), 1);
   assert.match(html, /data-azione="giro"/);
   assert.doesNotMatch(html, /class="avviso"/);
-  assert.deepEqual(V.contatori(d, ADESSO), { oggi: 2, rispondere: 4, task: 9, persone: 6, chat: 0 });
+  // I numeri accanto alle viste contano solo quello che aspetta una mossa: domande e riunioni tra poco, bozze
+  // pronte, task che aspettano la persona (non tutti quelli aperti). Dove non c'è niente del genere, nessun numero.
+  assert.deepEqual(V.contatori(d, ADESSO), { oggi: 2, rispondere: 4, task: 3, persone: 0, chat: 0 });
+  assert.ok(html.includes('<span class="voce-nome">Task</span><span class="conta conta-mossa num" title="3 task aspettano te" ' +
+    'aria-label="3 task aspettano te">3</span></a>'));
+  assert.ok(html.includes('<span class="conta conta-mossa num" title="4 bozze pronte" aria-label="4 bozze pronte">4</span>'));
+  assert.ok(html.includes('<span class="voce-nome">Persone</span></a>'), 'accanto a Persone non c\'è nessun numero');
+  assert.equal(conta(html, 'class="conta conta-mossa num"'), 3);
+  assert.equal(V.contatori({ ...d, task: d.task.filter((x) => x.stato !== 'aspetta te') }, ADESSO).task, 0);
   assert.match(V.barra(d, ADESSO, 'task'), /<a class="voce" href="#task" aria-current="page">/);
+  // Le viste stanno in un <nav> tutto loro; sotto, lo stato del giro; in fondo alla barra il riquadro delle fonti.
+  const ordine = ['<nav class="voci-nav"', '<div class="giro"', '<section class="fonti-riquadro"'].map((s) => html.indexOf(s));
+  assert.ok(ordine.every((p) => p >= 0), ordine.join());
+  assert.deepEqual([...ordine].sort((a, b) => a - b), ordine);
+  assert.ok(html.endsWith('</section>'), 'il riquadro delle fonti è l\'ultima cosa della barra');
 });
 
 test('la barra avvisa in rosso se SBK non risponde o il giro ha errori', () => {
@@ -387,10 +408,37 @@ test('la barra dice quando il giro è in corso o non è mai partito', () => {
 
 // ───────────── Oggi ─────────────
 
-test('Oggi: tra poco con il brief, più tardi, da decidere, il giorno, si raffreddano', () => {
+test('Oggi: in cima i numeri e quello che chiede una mossa; il resto è chiuso e si apre', () => {
   const d = tutto();
   const html = V.vistaOggi(d, ADESSO);
   const t = leggibile(html);
+
+  // La riga di sintesi: quattro numeri grandi, ognuno porta dove sta il resto.
+  assert.match(t, /^ Oggi giovedì 12 marzo 1 urgenza 2 riunioni tra 12 minuti 4 risposte da dare 11 task aperti 3 aspettano te Da decidere 1 /);
+  assert.deepEqual(V.numeriOggi(d, ADESSO), { urgenze: 1, riunioni: 2, risposte: 4, task: 11, aspettano: 3 });
+  assert.deepEqual([...html.matchAll(/<a class="numero[^"]*" href="([^"]*)">/g)].map((m) => m[1]),
+    ['#oggi/urgenze', '#oggi/riunioni', '#rispondere', '#task']);
+  assert.ok(html.includes('<a class="numero numero-rosso" href="#oggi/urgenze"><span class="numero-cifra num">1</span>' +
+    '<span class="numero-nome">urgenza</span></a>'));
+  assert.ok(html.includes('<span class="numero-cifra num">11</span><span class="numero-nome">task aperti</span>' +
+    '<span class="numero-sotto">3 aspettano te</span>'));
+  // Le ancore a cui portano i primi due numeri ci sono, e app.js le trova con bersaglioOggi.
+  assert.equal(conta(html, `id="${V.bersaglioOggi('urgenze')}"`), 1);
+  assert.equal(conta(html, `id="${V.bersaglioOggi('riunioni')}"`), 1);
+  assert.equal(V.bersaglioOggi('urgenze'), 'oggi-urgenze');
+  assert.equal(V.bersaglioOggi('evt_5521'), 'riunione-evt_5521');
+
+  // Niente nasce aperto: il brief, le riunioni più tardi, le altre voci del giorno, chi si raffredda.
+  assert.doesNotMatch(html, /<details[^>]* open/);
+  assert.deepEqual([...html.matchAll(/<details class="piega piega-([a-z]+)"/g)].map((m) => m[1]),
+    ['brief', 'piutardi', 'voci', 'voci', 'voci', 'raffreddano']);
+  assert.deepEqual([...html.matchAll(/<summary class="piega-testa">(.*?)<\/summary>/g)].map((m) => leggibile(m[1]).trim()),
+    ['Brief 2 persone · 1 promessa aperta · punti aperti', 'Più tardi 1 la prima alle ' + V.ora(d.riunioni[1].inizio), 'Le storie di oggi 2',
+      'Relazioni 2', 'Cosa è cambiato in memoria 1', 'Si raffreddano 3 1 freddo']);
+  // Fuori dai blocchi chiusi restano solo: i numeri, la domanda, la riunione tra poco, l'urgenza, il riassunto.
+  const fuori = leggibile(html.replace(/<details class="piega[\s\S]*?<\/details>/g, ''));
+  assert.match(fuori, /Da decidere 1 Preparo una bozza .* Sì No Apri la scheda di Chiara Fontana Tra poco Globex call tra 12 minuti .* Con Giulia Conti ?, Marco Ferri Urgenze 1 Globex terms .* Da fare: reply before Thursday\. Il giorno Globex sent a markup .* aggiornato 1 min fa ?$/);
+  assert.doesNotMatch(fuori, /Promesse aperte|Punti aperti|Initech intro|Three messages across email|Si raffreddano|Relazioni/);
 
   assert.match(t, /Tra poco/);
   assert.match(t, /Globex call/);
@@ -420,7 +468,7 @@ test('Oggi: tra poco con il brief, più tardi, da decidere, il giorno, si raffre
   assert.match(t, /Il giorno/);
   assert.match(t, /giovedì 12 marzo/);
   assert.match(t, /Globex sent a markup of the term sheet/);
-  for (const titolo of ['Urgente', 'Le storie di oggi', 'Relazioni', 'Cosa è cambiato in memoria']) {
+  for (const titolo of ['Urgenze', 'Le storie di oggi', 'Relazioni', 'Cosa è cambiato in memoria']) {
     assert.ok(t.includes(titolo), titolo);
   }
   for (const inglese of ['Urgent ', "Today's Stories", 'Relationships', 'Knowledge Updates']) {
@@ -444,9 +492,40 @@ test('Oggi: tra poco con il brief, più tardi, da decidere, il giorno, si raffre
   assert.equal(conta(html, 'pillola pillola-tiepido">tiepido<'), 2);
   assert.match(t, /3 avvisi oggi su 5 al massimo/);
 
-  // L'ordine delle sezioni è quello che la persona si aspetta.
-  const ordine = ['Tra poco', 'Più tardi', 'Da decidere', 'Il giorno', 'Si raffreddano'].map((s) => t.indexOf(s));
+  // L'ordine: prima le domande a cui rispondere, poi la riunione tra poco e le urgenze; sotto «Il giorno» tutto il resto.
+  const ordine = ['Da decidere', 'Tra poco', 'Urgenze', 'Il giorno', 'Più tardi', 'Le storie di oggi', 'Si raffreddano'].map((s) => t.indexOf(s));
+  assert.ok(ordine.every((p) => p >= 0), ordine.join());
   assert.deepEqual([...ordine].sort((a, b) => a - b), ordine);
+  assert.ok(html.indexOf('class="scheda decisione"') < html.indexOf('class="scheda riunione"'));
+});
+
+test('Oggi: i testi lunghi si tagliano a poche righe con «mostra tutto», quelli corti restano come sono', () => {
+  const css = leggi('../pannello/pubblico/stile.css');
+  const lungo = 'Una frase abbastanza lunga da non stare in due righe del pannello. '.repeat(5).trim();
+  const d = tutto();
+  d.giorno.sintesi = lungo;
+  d.giorno.sezioni[0].voci[0].testo = lungo;
+  d.giorno.sezioni[1].voci[0].testo = 'riga uno\nriga due\nriga tre';
+  const html = V.vistaOggi(d, ADESSO);
+  const mostra = '<details class="tutto"><summary><span class="tutto-apri">mostra tutto</span><span class="tutto-chiudi">mostra meno</span></summary></details>';
+  assert.ok(html.includes(`<p class="sintesi taglia" lang="en">${lungo}</p>${mostra}`));
+  assert.ok(html.includes(`<p class="testo-sbk taglia" lang="en">${lungo}</p>${mostra}`));
+  assert.ok(html.includes(`<p class="testo-sbk taglia" lang="en">riga uno\nriga due\nriga tre</p>${mostra}`), 'anche tre righe corte sono troppe');
+  assert.equal(conta(html, mostra), 3);
+  // Il testo è lì una volta sola e intero: tagliarlo e riaprirlo è solo stile, senza codice.
+  assert.equal(conta(html, lungo), 2);
+  assert.match(css, /\.taglia\s*\{[^}]*-webkit-line-clamp:\s*2;[^}]*overflow:\s*hidden;/);
+  assert.match(css, /\.taglia:has\(\+ \.tutto\[open\]\)\s*\{[^}]*display:\s*block;/);
+  assert.match(css, /\.tutto\[open\] \.tutto-apri,\s*\.tutto:not\(\[open\]\) \.tutto-chiudi\s*\{\s*display:\s*none;/);
+  // Con i testi dell'esempio, che sono corti, non c'è niente da tagliare.
+  const corto = V.vistaOggi(tutto(), ADESSO);
+  assert.doesNotMatch(corto, /taglia|mostra tutto/);
+  assert.ok(corto.includes('<p class="sintesi" lang="en">Globex sent a markup'));
+  // Il messaggio ricevuto in una bozza si taglia a tre righe.
+  const v = vero();
+  v.bozze[0].estratto = lungo + '\n' + lungo;
+  assert.ok(V.vistaRispondere(v, ADESSO).includes(`<p class="estratto-testo taglia taglia-3">${lungo}\n${lungo}</p>${mostra}`));
+  assert.match(css, /\.taglia-3\s*\{[^}]*-webkit-line-clamp:\s*3;/);
 });
 
 test('Oggi: i casi vuoti', () => {
@@ -458,9 +537,18 @@ test('Oggi: i casi vuoti', () => {
   primo.raffreddamento = null;
   const t1 = leggibile(V.vistaOggi(primo, ADESSO));
   assert.match(t1, /Sto facendo il primo giro…/);
-  for (const assente of ['Tra poco', 'Più tardi', 'Da decidere', 'Si raffreddano']) {
+  for (const assente of ['Tra poco', 'Più tardi', 'Da decidere', 'Urgenze', 'Si raffreddano']) {
     assert.ok(!t1.includes(assente), `non doveva esserci: ${assente}`);
   }
+  // Quando niente chiede una mossa lo si dice in una riga; i numeri restano, a zero; non c'è nessun blocco vuoto.
+  assert.match(t1, /0 urgenze 0 riunioni 4 risposte da dare 11 task aperti 3 aspettano te Adesso niente chiede una tua mossa\. Il giorno Sto facendo il primo giro…/);
+  assert.doesNotMatch(V.vistaOggi(primo, ADESSO), /<details|class="pieghe"|id="oggi-/);
+  assert.doesNotMatch(leggibile(V.vistaOggi(tutto(), ADESSO)), /niente chiede una tua mossa/);
+  // Con le sole riunioni più tardi, l'ancora «riunioni» sta sul loro blocco.
+  const soloTardi = tutto();
+  soloTardi.riunioni.shift();
+  assert.match(V.vistaOggi(soloTardi, ADESSO), /<details class="piega piega-piutardi" data-k="piutardi" id="oggi-riunioni">/);
+  assert.match(leggibile(V.vistaOggi(soloTardi, ADESSO)), new RegExp(`1 riunione alle ${V.ora(soloTardi.riunioni[0].inizio)} 4 risposte da dare`));
 
   const senza = tutto();
   senza.giorno = null;
@@ -548,7 +636,23 @@ test('Da rispondere: le bozze pronte con i loro pulsanti', () => {
   assert.match(t, /Inviate e scartate oggi 2/);
   assert.match(t, /inviata da te Tom Baker/);
   assert.match(t, /scartata Anna Greco/);
-  assert.ok(html.indexOf('<details') > html.lastIndexOf('<textarea'));
+  assert.ok(html.indexOf('<details class="ripiegate"') > html.lastIndexOf('<textarea'));
+
+  // Una cosa alla volta: nasce aperta solo la prima bozza; le altre mostrano una riga e si aprono con un clic.
+  assert.deepEqual([...html.matchAll(/<details class="bozza-apri" data-k="apri"( open)?>/g)].map((m) => Boolean(m[1])), [true, false, false, false]);
+  const giulia = articolo(html, 'bozza-bz_giulia');
+  assert.match(giulia, /^<article class="scheda bozza" id="bozza-bz_giulia" data-k="bz_giulia"><details class="bozza-apri" data-k="apri" open><summary class="bozza-testa">/);
+  // Nella riga che si vede sempre: chi, perché, e una riga della bozza (o del messaggio ricevuto, quando c'è).
+  assert.match(leggibile(/<summary class="bozza-testa">.*?<\/summary>/s.exec(giulia)[0]),
+    /^ GC Giulia Conti Globex · punteggio 81,2 · ultimo contatto ieri Risponde a Term sheet markup · ricevuta ieri Bozza: Hi Giulia, thanks for the markup\. .*… $/);
+  assert.equal(conta(html, '<span class="anteprima-cosa">Bozza:</span>'), 4);
+  // Tutto il resto (campi, casella, pulsanti) sta dentro, dopo la riga.
+  for (const dentro of ['<dl class="campi"', '<textarea', 'data-azione="bozza-copia"']) {
+    assert.ok(giulia.indexOf(dentro) > giulia.indexOf('</summary><div class="bozza-corpo">'), dentro);
+  }
+  // Restano aperte anche le bozze in cui si sta scrivendo o in cui un'azione è andata male.
+  const conTesto = V.vistaRispondere(d, ADESSO, { testi: { bz_paolo: 'x' }, errori: { 'bozza:bz_lucia': 'Non ha funzionato.' } });
+  assert.deepEqual([...conTesto.matchAll(/<details class="bozza-apri" data-k="apri"( open)?>/g)].map((m) => Boolean(m[1])), [true, false, true, true]);
 });
 
 test('Da rispondere: il mailto porta destinatario, oggetto e testo della bozza', () => {
@@ -623,27 +727,44 @@ test('Da rispondere: nessuna bozza', () => {
 
 // ───────────── Task ─────────────
 
-test('Task: filtri, righe e dettagli aperti', () => {
+test('Task: i gruppi nell\'ordine giusto, ognuno con il suo numero; «Fatti» chiuso', () => {
   const d = tutto();
   const chiuso = V.vistaTask(d, ADESSO);
   const t = leggibile(chiuso);
-  for (const filtro of ['Tutti 11', 'Aspettano te 3', 'Da SBK 7', 'Dal task manager 4', 'Fatti 2']) {
-    assert.ok(t.includes(filtro), filtro);
-  }
-  assert.match(chiuso, /data-filtro="tutti" aria-pressed="true"/);
-  assert.equal(conta(chiuso, 'class="task-riga"'), 11);
-  assert.equal(conta(chiuso, 'aria-expanded="false"'), 11);
+  assert.match(t, /^ Task 11 aperti su 13 3 aspettano te 3 in corso 2 in attesa di altri 3 da fare 2 fatti Tutti 13 Da SBK 8 Dal task manager 5 Aspettano te 3 /);
+  // I gruppi: stato → nome, nell'ordine in cui si leggono, ognuno con quanti task ha.
+  assert.deepEqual(V.GRUPPI_TASK.map((g) => [g.stato, g.nome]), [['aspetta te', 'Aspettano te'], ['in corso', 'In corso'],
+    ['in attesa', 'In attesa di altri'], ['da fare', 'Da fare'], ['fatto', 'Fatti']]);
+  assert.deepEqual([...chiuso.matchAll(/<details class="gruppo gruppo-([a-z]+)" data-k="\1"( open)?><summary class="gruppo-testa">(.*?)<\/summary>/g)]
+    .map((m) => [m[1], Boolean(m[2]), leggibile(m[3]).trim()]),
+  [['aspetta', true, 'Aspettano te 3'], ['incorso', true, 'In corso 3'], ['attesa', true, 'In attesa di altri 2'],
+    ['dafare', true, 'Da fare 3'], ['fatto', false, 'Fatti 2']]);
+  assert.deepEqual(V.gruppiTask(d.task).map((g) => g.task.length), [3, 3, 2, 3, 2]);
+  // Ogni task sta nel gruppo del suo stato, e dentro il gruppo resta l'ordine del server.
+  const righeDi = (html, gruppo) => [...new RegExp(`<details class="gruppo gruppo-${gruppo}"[\\s\\S]*?</details>`).exec(html)[0]
+    .matchAll(/<li class="task stato-([a-z]+)[^"]*" id="task-([^"]*)"/g)].map((m) => [m[1], m[2]]);
+  assert.deepEqual(righeDi(chiuso, 'aspetta'), [['aspetta', 'task_4be2d0'], ['aspetta', 'task_77a3f9'], ['aspetta', 'ES-15']]);
+  assert.deepEqual(righeDi(chiuso, 'attesa'), [['attesa', 'task_6ad19e'], ['attesa', 'ES-16']]);
+  assert.deepEqual(righeDi(chiuso, 'fatto'), [['fatto', 'task_c2f605'], ['fatto', 'ES-9']]);
+  assert.equal(conta(chiuso, 'class="task-riga"'), 13);
+  assert.equal(conta(chiuso, 'aria-expanded="false"'), 13);
   assert.doesNotMatch(t, /Scopo/);
-  assert.match(t, /9 aperti su 11/);
-  assert.match(t, /aspetta te Reply · Giulia Conti, term sheet SBK Email Q1 · 88 scade oggi Giulia Conti/);
-  assert.match(t, /in corso Preparare la demo per Initech ES-12 Task manager entro martedì 17 marzo Paolo Riva/);
-  assert.match(chiuso, /class="pallino pallino-aspetta"/);
-  assert.match(chiuso, /class="pallino pallino-incorso"/);
-  assert.match(chiuso, /class="pallino pallino-dafare"/);
-  assert.match(chiuso, /class="pallino pallino-fatto"/);
+  // Lo stato non si ripete su ogni riga: lo dice il gruppo, con il suo pallino e la sua parola.
+  for (const g of ['aspetta', 'incorso', 'attesa', 'dafare', 'fatto']) {
+    assert.equal(conta(chiuso, `class="pallino pallino-${g}"`), 2, `${g}: uno nella riga di sintesi, uno nella testa del gruppo`);
+  }
+  assert.doesNotMatch(chiuso, /class="task-stato"/);
   assert.match(chiuso, /class="task stato-fatto" id="task-ES-9"/);
-  // Un task fatto non risulta «scaduto».
-  assert.doesNotMatch(chiuso, /class="task-scadenza scaduta"/);
+
+  // Dentro la riga: la mossa che tocca alla persona, poi tipo, fonte, persona; a destra la scadenza.
+  assert.match(t, /Reply · Giulia Conti, term sheet Email SBK Q1 · 88 Giulia Conti scade oggi Reconnect/);
+  assert.match(t, /Approvare il preventivo del pilot Acme Manca solo il tuo sì al preventivo\. ES-15 Task manager Mario Rossi scade domani In corso 3/);
+  assert.match(t, /Preparare la demo per Initech ES-12 Task manager Paolo Riva tra 5 giorni In attesa di altri 2/);
+  assert.match(t, /Waiting · signed NDA from Globex Impegno SBK Q2 · 54 Giulia Conti scade domani Far firmare l'ordine ad Acme ES-16 Task manager Tom Baker tra 6 giorni Da fare 3/);
+  assert.ok(chiuso.includes('<span class="task-titolo">Approvare il preventivo del pilot Acme</span><span class="task-mossa">'));
+  assert.equal(conta(chiuso, 'class="task-mossa"'), 1);
+  // Un task fatto non ha più una scadenza da guardare.
+  assert.doesNotMatch(/<details class="gruppo gruppo-fatto"[\s\S]*?<\/details>/.exec(chiuso)[0], /task-scadenza|scadut/);
 
   const aperto = V.vistaTask(d, ADESSO, { aperti: ['task_4be2d0', 'task_58e0b4', 'ES-9', 'task_9c41aa'] });
   const ta = leggibile(aperto);
@@ -651,7 +772,7 @@ test('Task: filtri, righe e dettagli aperti', () => {
   assert.match(ta, /Scopo Rispondere a Giulia Conti sui due punti aperti/);
   assert.match(ta, /Metodo Ho chiesto a SBK la bozza/);
   assert.match(ta, /A che punto è Bozza pronta in «Da rispondere»: aspetta che tu la legga\. · aggiornato 1 ora fa/);
-  assert.match(ta, /Perché, secondo SBK Markup received last night/);
+  assert.match(ta, /Perché, secondo SBK Markup received last night, answer expected before today's call Scadenza giovedì 12 marzo 2026 Fatto Vai alla bozza/);
   assert.match(aperto, /href="#rispondere\/bz_giulia"[^>]*>.*?Vai alla bozza/);
   assert.match(aperto, /href="#oggi\/evt_5521"[^>]*>.*?Vai al brief/);
   assert.match(aperto, /data-azione="task-fatto" data-id="task_4be2d0"/);
@@ -660,34 +781,109 @@ test('Task: filtri, righe e dettagli aperti', () => {
   assert.doesNotMatch(aperto, /data-azione="task-fatto" data-id="ES-9"/);
   assert.match(aperto, /aria-controls="task-corpo-task_4be2d0"/);
   assert.match(aperto, /id="task-corpo-task_4be2d0"/);
+  // Se la persona ha aperto un task fatto, il gruppo «Fatti» nasce aperto: altrimenti non lo vedrebbe.
+  assert.match(aperto, /<details class="gruppo gruppo-fatto" data-k="fatto" open>/);
 
   // Le righe aperte si possono dare anche come Set (così le tiene app.js).
   assert.equal(V.vistaTask(d, ADESSO, { aperti: new Set(['ES-12']) }), V.vistaTask(d, ADESSO, { aperti: ['ES-12'] }));
 });
 
-test('Task: ogni filtro mostra le righe giuste, quelle fatte in fondo', () => {
+test('Task: un gruppo vuoto non si mostra, tranne «Aspettano te»; lo stato «in attesa» può non arrivare mai', () => {
+  // Il server di prima non conosce «in attesa» né la mossa: quattro gruppi al massimo, e niente si rompe.
+  const diPrima = tutto();
+  diPrima.task = diPrima.task.filter((x) => x.stato !== 'in attesa').map(({ mossa, ...resto }) => resto);
+  const html = V.vistaTask(diPrima, ADESSO);
+  assert.deepEqual([...html.matchAll(/<details class="gruppo gruppo-([a-z]+)"/g)].map((m) => m[1]), ['aspetta', 'incorso', 'dafare', 'fatto']);
+  assert.match(leggibile(html), /9 aperti su 11 3 aspettano te 3 in corso 0 in attesa di altri 3 da fare 2 fatti/);
+  assert.ok(html.includes('<li class="conto conto-attesa conto-zero" data-k="attesa">'));
+  assert.doesNotMatch(html, /In attesa di altri|task-mossa|gruppo-attesa/);
+  assert.equal(conta(html, 'class="task-riga"'), 11);
+  controllaSicuro(html, 'task senza «in attesa»');
+
+  // Nessun task aspetta la persona: lo si dice in una riga, al posto del gruppo.
+  const nessuno = tutto();
+  nessuno.task = nessuno.task.filter((x) => x.stato !== 'aspetta te');
+  const hn = V.vistaTask(nessuno, ADESSO);
+  assert.match(hn, /<div class="gruppi" data-k="gruppi"><p class="gruppo-vuoto" data-k="aspetta"><svg[^>]*>.*?<\/svg><span>Nessun task aspetta te\.<\/span><\/p><details class="gruppo gruppo-incorso"/);
+  assert.doesNotMatch(hn, /gruppo-aspetta|Aspettano te/);
+  // Gli altri gruppi, vuoti, spariscono e basta.
+  const soloFatti = tutto();
+  soloFatti.task = soloFatti.task.filter((x) => x.stato === 'fatto');
+  assert.deepEqual([...V.vistaTask(soloFatti, ADESSO).matchAll(/<details class="gruppo gruppo-([a-z]+)"/g)].map((m) => m[1]), ['fatto']);
+  assert.match(leggibile(V.vistaTask(soloFatti, ADESSO)), /0 aperti su 2 .* Nessun task aspetta te\. Fatti 2/);
+
+  // Uno stato mai visto vale «da fare»: il task non sparisce e il suo stato non diventa una classe.
+  const strano = tutto();
+  strano.task[0].stato = 'constructor';
+  strano.task[1].stato = 'IN CORSO';
+  strano.task[3].stato = null;
+  const hs = V.vistaTask(strano, ADESSO);
+  assert.equal(conta(hs, 'class="task-riga"'), 13);
+  assert.deepEqual(V.gruppiTask(strano.task).map((g) => g.task.length), [1, 2, 2, 6, 2]);
+  assert.equal(V.gruppoDi({ stato: 'constructor' }), 'dafare');
+  assert.equal(V.gruppoDi(null), 'dafare');
+  assert.equal(V.gruppoDi({ stato: 'in attesa' }), 'attesa');
+  assert.deepEqual(V.gruppiTask(null).map((g) => g.task.length), [0, 0, 0, 0, 0]);
+
+  const vuoto = tutto();
+  vuoto.task = [];
+  const hv = V.vistaTask(vuoto, ADESSO);
+  assert.match(leggibile(hv), /^ Task Nessun task per ora\. I task arrivano da SBK e dal task manager a ogni giro\. ?$/);
+  assert.doesNotMatch(hv, /gruppo|conti|filtri/);
+});
+
+test('Task: il filtro per fonte c\'è solo con più fonti, e la fonte si legge sulle righe solo quando serve', () => {
   const d = tutto();
-  const righe = (filtro) => conta(V.vistaTask(d, ADESSO, { filtro }), 'class="task-riga"');
-  assert.equal(righe('aspettano'), 3);
-  assert.equal(righe('sbk'), 7);
-  assert.equal(righe('manager'), 4);
-  assert.equal(righe('fatti'), 2);
-  assert.equal(righe('inventato'), 11);
-  assert.match(V.vistaTask(d, ADESSO, { filtro: 'fatti' }), /data-filtro="fatti" aria-pressed="true"/);
+  const tutti = V.vistaTask(d, ADESSO);
+  assert.deepEqual(V.FILTRI_TASK.map((f) => f.id), ['tutti', 'sbk', 'manager']);
+  assert.equal(conta(tutti, 'data-azione="task-filtro"'), 3);
+  assert.match(tutti, /data-filtro="tutti" aria-pressed="true"/);
+  // Con due fonti nell'elenco ogni riga dice la sua.
+  assert.equal(conta(tutti, '<span class="etichetta etichetta-fonte fonte-sbk">SBK</span>'), 8);
+  assert.equal(conta(tutti, '<span class="etichetta etichetta-fonte fonte-manager">Task manager</span>'), 5);
+  assert.equal(conta(leggibile(tutti), 'Task manager '), 5, 'il nome della fonte una volta sola per riga (più il filtro, in minuscolo)');
+  // Il codice del task manager c'è sempre: è il nome del task, non la sua fonte.
+  assert.equal(conta(tutti, '<span class="task-codice num">ES-'), 5);
+
+  // Filtrando resta una fonte sola: sulle righe non si ripete più.
+  const manager = V.vistaTask(d, ADESSO, { filtro: 'manager' });
+  assert.match(manager, /data-filtro="manager" aria-pressed="true"/);
+  assert.equal(conta(manager, 'class="task-riga"'), 5);
+  assert.doesNotMatch(manager, /etichetta-fonte|>Task manager</);
+  assert.match(leggibile(manager), /Aspettano te 1 Approvare il preventivo del pilot Acme Manca solo il tuo sì al preventivo\. ES-15 Mario Rossi scade domani In corso 1/);
+  assert.match(leggibile(manager), /1 aspettano te 1 in corso 1 in attesa di altri 1 da fare 1 fatti/);
+  const sbk = V.vistaTask(d, ADESSO, { filtro: 'sbk' });
+  assert.equal(conta(sbk, 'class="task-riga"'), 8);
+  assert.doesNotMatch(sbk, /etichetta-fonte|task-codice/);
+  // Un filtro che non esiste (anche quelli di una volta) vale «Tutti».
+  for (const filtro of ['inventato', 'aspettano', 'fatti', '', null]) {
+    assert.equal(V.vistaTask(d, ADESSO, { filtro }), tutti, String(filtro));
+  }
+
+  // Con una fonte sola (il caso dei dati veri: tutto dal task manager) niente filtro e niente fonte sulle righe.
+  const una = tutto();
+  una.task = una.task.filter((x) => x.fonte === 'manager');
+  const hu = V.vistaTask(una, ADESSO, { filtro: 'manager' });
+  assert.doesNotMatch(hu, /class="filtri"|data-azione="task-filtro"|etichetta-fonte|Task manager/);
+  assert.equal(conta(hu, 'class="task-riga"'), 5);
 
   const mescolati = [{ id: 'a', stato: 'fatto' }, { id: 'b', stato: 'da fare' }, { id: 'c', stato: 'fatto' }, { id: 'd', stato: 'in corso' }];
   assert.deepEqual(V.filtraTask(mescolati, 'tutti').map((x) => x.id), ['b', 'd', 'a', 'c']);
   assert.deepEqual(V.filtraTask(null, 'tutti'), []);
-
-  const vuoto = tutto();
-  vuoto.task = [];
-  assert.match(leggibile(V.vistaTask(vuoto, ADESSO)), /Nessun task per ora\./);
-  const nessuno = tutto();
-  nessuno.task = nessuno.task.filter((x) => x.stato !== 'fatto');
-  assert.match(leggibile(V.vistaTask(nessuno, ADESSO, { filtro: 'fatti' })), /Nessun task con questo filtro\./);
 });
 
-test('Task: scadenza passata in rosso, errore e attesa sul pulsante', () => {
+test('Task: la scadenza si legge a colpo d\'occhio, in colore; la mossa sta sulla riga; errore e attesa sul pulsante', () => {
+  assert.deepEqual(V.scadenzaBreve('2026-03-10', ADESSO), { testo: 'scaduto da 2 giorni', tono: 'rossa' });
+  assert.deepEqual(V.scadenzaBreve('2026-03-11', ADESSO), { testo: 'scaduto ieri', tono: 'rossa' });
+  assert.deepEqual(V.scadenzaBreve('2026-03-12', ADESSO), { testo: 'scade oggi', tono: 'ambra' });
+  assert.deepEqual(V.scadenzaBreve('2026-03-13', ADESSO), { testo: 'scade domani', tono: 'ambra' });
+  assert.deepEqual(V.scadenzaBreve('2026-03-14', ADESSO), { testo: 'tra 2 giorni', tono: '' });
+  assert.deepEqual(V.scadenzaBreve('2026-03-25', ADESSO), { testo: 'tra 13 giorni', tono: '' });
+  assert.deepEqual(V.scadenzaBreve('2026-03-26', ADESSO), { testo: 'entro 26 mar', tono: '' });
+  assert.deepEqual(V.scadenzaBreve('2027-01-05', ADESSO), { testo: 'entro 5 gen', tono: '' });
+  assert.deepEqual(V.scadenzaBreve('presto', ADESSO), { testo: 'presto', tono: '' });
+  assert.deepEqual(V.scadenzaBreve(null, ADESSO), { testo: '', tono: '' });
+
   const d = tutto();
   d.task[2].scadenza = '2026-03-10';
   const html = V.vistaTask(d, ADESSO, {
@@ -695,9 +891,37 @@ test('Task: scadenza passata in rosso, errore e attesa sul pulsante', () => {
     errori: { 'task:ES-15': 'Il task manager non risponde.' },
     inCorso: { 'task:ES-15': true },
   });
-  assert.match(html, /class="task-scadenza scaduta">scaduto da 2 giorni</);
+  // Rossa se è passata, ambra se è oggi o domani, senza colore le altre; nel titolo la data intera.
+  assert.ok(html.includes('<span class="task-scadenza scaduta" title="martedì 10 marzo 2026">scaduto da 2 giorni</span>'));
+  assert.ok(html.includes('<span class="task-scadenza vicina" title="giovedì 12 marzo 2026">scade oggi</span>'));
+  assert.ok(html.includes('<span class="task-scadenza" title="martedì 17 marzo 2026">tra 5 giorni</span>'));
+  assert.ok(html.includes('<span class="task-scadenza" title="giovedì 2 aprile 2026">entro 2 apr</span>'));
+  assert.match(leggibile(html), /11 aperti su 13 · 1 scaduto 3 aspettano te/);
   assert.match(leggibile(html), /Il task manager non risponde\./);
   assert.match(html, /data-azione="task-fatto" data-id="ES-15" disabled/);
+  // La scadenza sta dopo il centro della riga e prima della freccia: è la colonna di destra.
+  assert.match(html, /<\/span><\/span><span class="task-scadenza scaduta"[^>]*>scaduto da 2 giorni<\/span><span class="task-freccia">/);
+
+  // La mossa: solo per chi aspetta la persona, sulla riga, sotto il titolo.
+  const riga = (h, id) => new RegExp(`<li class="task[^"]*" id="task-${id}"[\\s\\S]*?</button>`).exec(h)[0];
+  assert.match(leggibile(riga(html, 'ES-15')), /^ Approvare il preventivo del pilot Acme Manca solo il tuo sì al preventivo\. ES-15 Task manager Mario Rossi scaduto da 2 giorni ?$/);
+  const mosse = tutto();
+  mosse.task[0].mossa = 'Scade oggi.';
+  mosse.task[1].mossa = 'Ti ha scritto due volte.';
+  mosse.task[3].mossa = 'Non è la tua mossa.';
+  const hm = V.vistaTask(mosse, ADESSO);
+  // Se la mossa dice soltanto la scadenza non si scrive due volte: la dice l'etichetta a destra (e la porta nel titolo).
+  assert.doesNotMatch(riga(hm, 'task_4be2d0'), /task-mossa/);
+  assert.ok(riga(hm, 'task_4be2d0').includes('<span class="task-scadenza vicina" title="Scade oggi. giovedì 12 marzo 2026">scade oggi</span>'));
+  assert.ok(riga(hm, 'task_77a3f9').includes('<span class="task-mossa">'));
+  assert.match(leggibile(riga(hm, 'task_77a3f9')), /^ Reconnect · Chiara Fontana Ti ha scritto due volte\. Riallaccio SBK/);
+  // Senza scadenza la stessa frase resta sulla riga: è l'unico posto in cui si legge.
+  assert.match(leggibile(riga(V.vistaTask(con(mosse, (c) => { c.task[0].scadenza = null; }), ADESSO), 'task_4be2d0')), /term sheet Scade oggi\. Email/);
+  assert.doesNotMatch(hm, /Non è la tua mossa/, 'la mossa di un task che non aspetta la persona non si mostra');
+  for (const frase of ['Scade domani.', 'scade oggi', 'Scaduto da ieri.', 'Scaduto da 12 giorni.', 'Scaduto ieri']) {
+    assert.doesNotMatch(riga(V.vistaTask(con(mosse, (c) => { c.task[0].mossa = frase; }), ADESSO), 'task_4be2d0'), /task-mossa/, frase);
+  }
+  assert.match(riga(V.vistaTask(con(mosse, (c) => { c.task[0].mossa = 'Scade domani: serve la tua firma.'; }), ADESSO), 'task_4be2d0'), /task-mossa/);
 });
 
 // ───────────── Persone ─────────────
@@ -971,8 +1195,15 @@ test('dati ostili nei contenuti: la pagina ha gli stessi tag che avrebbe con un 
   assert.equal(conta(visteOstili.rispondere, '<textarea'), 4);
   assert.equal(conta(visteOstili.rispondere, '</textarea>'), 4);
   assert.equal(conta(visteOstili.rispondere, '<article class="scheda bozza"'), 4);
-  assert.equal(conta(visteOstili.task, 'class="task-riga"'), 11);
+  assert.equal(conta(visteOstili.rispondere, '<details class="bozza-apri"'), 4);
+  assert.equal(conta(visteOstili.task, 'class="task-riga"'), 13);
+  assert.equal(conta(visteOstili.task, '<details class="gruppo '), 5);
   assert.equal(conta(visteOstili.chat, '<li class="messaggio '), 7);
+  // I pezzi nuovi ci sono tutti anche con i dati ostili: le cinque fonti, i quattro numeri, i blocchi chiusi di Oggi.
+  assert.equal(conta(visteOstili.barra, '<li class="fonte fonte-'), 5);
+  assert.equal(conta(visteOstili.oggi, '<a class="numero'), 4);
+  assert.equal(conta(visteOstili.oggi, '<details class="piega '), 6);
+  assert.equal(conta(visteOstili.oggi, 'class="task-mossa"') + conta(visteOstili.task, 'class="task-mossa"'), 1);
 });
 
 test('dati ostili nei punti più esposti: nomi, testi di bozza, messaggi, titoli', () => {
@@ -1056,9 +1287,13 @@ test("nell'HTML generato non ci sono mai style=, gestori on…= né javascript:"
 });
 
 // Classi che servono solo come appiglio (per le prove o per leggere l'HTML), senza uno stile loro.
-const SOLO_APPIGLIO = new Set(['riunione', 'bozza', 'bozze', 'sez-giorno', 'sez-trapoco', 'sez-piutardi', 'sez-decidere',
-  'sez-raffreddano', 'sez-pr', 'voce-oggi', 'voce-rispondere', 'voce-task', 'voce-persone', 'stato-dafare', 'stato-incorso',
-  'pallino-dafare', 'l0', 'quadrante', 'quadrante-q2', 'quadrante-q3', 'quadrante-q4', 'quadrante-qx',
+const SOLO_APPIGLIO = new Set(['riunione', 'bozza', 'bozze', 'sez-giorno', 'sez-trapoco', 'sez-decidere', 'sez-urgenze',
+  'piega-piutardi', 'piega-pr', 'piega-voci', 'piega-raffreddano', 'tardi-elenco', 'pr-elenco', 'raffreddano',
+  'voce-oggi', 'voce-rispondere', 'voce-task', 'voce-persone',
+  'task-elenco', 'stato-aspetta', 'stato-incorso', 'stato-attesa', 'stato-dafare',
+  'gruppo-incorso', 'gruppo-attesa', 'gruppo-dafare', 'gruppo-fatto', 'gruppo-nome',
+  'conto-incorso', 'conto-attesa', 'conto-dafare', 'conto-fatto', 'conto-nome',
+  'pallino-dafare', 'fonte-collegata', 'fonte-in-attesa', 'l0', 'quadrante', 'quadrante-q2', 'quadrante-q3', 'quadrante-q4', 'quadrante-qx',
   'etichetta-fonte']);
 
 test('ogni classe usata nelle viste esiste nel foglio di stile', () => {
@@ -1122,7 +1357,11 @@ test('index.html e stile.css: niente script o stili in linea, niente indirizzi e
     assert.equal(conta(html, `id="${id}"`), 1, `id ${id}`);
   }
   assert.match(html, /Il pannello non risponde, riprovo…/);
-  assert.match(html, /Chiedi alla memoria, oppure: chi è Mario Rossi · bozza per Lucia Bianchi · giro/);
+  // Prima che arrivino i dati la pagina non sa se sono veri: sotto la chat una riga neutra, senza nomi inventati.
+  assert.match(html, /<p class="chat-aiuto" id="chat-aiuto">Scrivi un ordine o una domanda\.<\/p>/);
+  assert.doesNotMatch(html, /Mario Rossi|Lucia Bianchi|chi è/);
+  // La barra è un <aside> (dentro ci sono le viste, lo stato e le fonti): il <nav> delle viste lo mette viste.js.
+  assert.match(html, /<aside class="barra" id="barra" aria-label="[^"]+">/);
 
   assert.doesNotMatch(css, /@import/i);
   assert.doesNotMatch(css, /url\(/i);
@@ -1206,13 +1445,24 @@ function pagineVere(d = vero()) {
   pagine.inAttesa = V.vistaOggi(con(d, (c) => { c.riunioni[0].brief = null; c.pr = []; c.decisioni = []; }), ADESSO);
   pagine.chatVuota = V.vistaChat(con(d, (c) => { c.chat = []; }), ADESSO);
   pagine.lavora = V.vistaChat(con(d, (c) => { c.ordini.aperti = 1; }), ADESSO);
-  pagine.spento = V.barra(con(d, (c) => { c.cervello = { acceso: false, dal: null, inCoda: 0 }; c.fonti = null; }), ADESSO, 'task');
+  pagine.spento = V.barra(con(d, (c) => { c.cervello = { acceso: false, dal: null, inCoda: 0 }; c.fonti = null; c.collegamenti = null; }), ADESSO, 'task');
+  // Il server di prima non manda `collegamenti`: il riquadro delle fonti ripiega sull'ultima lettura.
   pagine.guasta = V.barra(con(d, (c) => {
     c.sbk.ok = false;
     c.sbk.errore = 'le fonti non si leggono';
     c.giro.errori = ['pr: gh non risponde'];
+    delete c.collegamenti;
     c.fonti.voci[1] = { nome: 'Slack', esito: 'manca' };
   }), ADESSO, 'oggi', { errori: { giro: 'Il giro è già in corso.' } });
+  pagine.fontiVuote = V.barra(con(d, (c) => { c.collegamenti.voci = []; }), ADESSO, 'oggi');
+  pagine.taskAperti = V.vistaTask(d, ADESSO, { aperti: d.task.map((t) => t.id), errori: { 'task:man_ES-15': 'Non ha funzionato.' } });
+  // Il giorno preparato dal cervello, con un riassunto lungo (si taglia), un'urgenza e un'altra sezione.
+  pagine.giorno = V.vistaOggi(con(d, (c) => {
+    c.giorno = { data: '2026-03-12', aggiornato: ADESSO, sintesi: 'Una frase lunga del riassunto. '.repeat(20), sezioni: [
+      { chiave: 'urgente', titolo: 'Urgente', voci: [{ titolo: 'Accordo con Globex', testo: 'Da chiudere oggi.', azione: 'rispondere a Giulia' }] },
+      { chiave: 'altro', titolo: 'Da tenere d\'occhio', voci: [{ titolo: 'Listino', testo: 'In scadenza a fine mese.' }] },
+    ] };
+  }), ADESSO);
   return pagine;
 }
 
@@ -1224,15 +1474,41 @@ test('tutto-vero.json ha la forma di /api/tutto in modalità vero e solo dati in
   assert.equal(d.giorno, null);
   assert.equal(d.raffreddamento, null);
   for (const chiave of ['nome', 'persona', 'accento', 'giro', 'riunioni', 'bozze', 'task', 'decisioni', 'persone', 'chat', 'ordini',
-    'cervello', 'pr', 'sessioni', 'fonti']) {
+    'cervello', 'pr', 'sessioni', 'fonti', 'collegamenti']) {
     assert.ok(chiave in d, `manca ${chiave}`);
   }
 
+  // `fonti` è l'ultima lettura del cervello, quello che manda anche un server di prima.
   assert.equal(d.fonti.voci.length, 4);
   assert.equal(d.fonti.voci.filter((v) => v.esito === 'ok').length, 3);
   assert.deepEqual(d.fonti.voci.filter((v) => v.esito !== 'ok').map((v) => [v.esito, Boolean(v.dettaglio)]), [['errore', true]]);
 
-  assert.ok(d.task.length >= 5 && d.task.length <= 6);
+  // `collegamenti`: le dieci fonti a cui la persona si deve collegare, con stati misti e, per ognuna, come ci si collega.
+  assert.deepEqual(d.collegamenti.voci.map((v) => v.nome), ['Task manager', 'Calendario', 'Posta', 'Slack', 'GitHub', 'CloudWatch (log AWS)',
+    'Database di produzione (sola lettura)', 'PostHog', 'Clarity', 'SBK']);
+  const perStato = (stato) => d.collegamenti.voci.filter((v) => v.stato === stato).length;
+  assert.deepEqual(['collegata', 'da-collegare', 'errore', 'in-attesa'].map(perStato), [5, 3, 1, 1]);
+  for (const v of d.collegamenti.voci) {
+    assert.deepEqual(Object.keys(v), ['id', 'nome', 'stato', 'letta', 'dettaglio', 'come'], v.id);
+    assert.match(v.id, /^[a-z-]+$/);
+    assert.ok(v.come.length > 10 && v.come.length < 90, `${v.id}: «come» è una riga corta`);
+    // generiche: niente indirizzi, percorsi, indirizzi email o nomi di account
+    assert.doesNotMatch(`${v.come} ${v.dettaglio ?? ''}`, /[\\/@]|https?:|\d{3,}/, v.id);
+    if (v.stato === 'collegata') assert.ok(v.letta, `${v.id}: una fonte collegata ha l'ora dell'ultima lettura`);
+  }
+  assert.ok(d.collegamenti.voci.some((v) => v.stato === 'collegata' && v.dettaglio), 'una collegata con un dettaglio');
+  assert.ok(d.collegamenti.voci.some((v) => v.stato !== 'collegata' && v.letta), 'una non collegata che è stata letta in passato');
+
+  // Un elenco lungo, come quello vero: stati e scadenze misti, già nell'ordine dei gruppi.
+  assert.ok(d.task.length >= 25, `solo ${d.task.length} task`);
+  assert.deepEqual(V.gruppiTask(d.task).map((g) => g.task.length), [4, 7, 5, 8, 3]);
+  assert.deepEqual(V.gruppiTask(d.task).flatMap((g) => g.task.map((t) => t.id)), d.task.map((t) => t.id), 'arrivano già ordinati per stato');
+  assert.deepEqual([...new Set(d.task.map((t) => t.statoFonte))].sort(), ['Doing', 'Prod', 'Rilasciato', 'Stage', 'To do', 'Waiting']);
+  assert.ok(d.task.every((t) => (t.stato === 'aspetta te') === Boolean(t.mossa)), 'la mossa ce l\'hanno tutti e soli i task che aspettano la persona');
+  const toni = d.task.filter((t) => t.stato !== 'fatto' && t.scadenza).map((t) => V.scadenzaBreve(t.scadenza, ADESSO));
+  assert.ok(toni.filter((s) => s.tono === 'rossa').length >= 2 && toni.filter((s) => s.tono === 'ambra').length >= 2);
+  assert.ok(toni.some((s) => /^tra \d+ giorni$/.test(s.testo)) && toni.some((s) => /^entro \d+ [a-z]{3}$/.test(s.testo)));
+  assert.ok(d.task.some((t) => !t.scadenza) && d.task.some((t) => !t.persona) && d.task.some((t) => !t.fase));
   for (const t of d.task) {
     assert.equal(t.fonte, 'manager');
     assert.match(t.codice, /^ES-\d+$/);
@@ -1244,7 +1520,7 @@ test('tutto-vero.json ha la forma di /api/tutto in modalità vero e solo dati in
   }
   assert.ok(d.task.filter((t) => t.fase).length >= 4);
   assert.ok(d.task.some((t) => t.sessioni.length === 2) && d.task.some((t) => t.pr.length === 2));
-  assert.deepEqual([...new Set(d.task.map((t) => t.stato))].sort(), ['aspetta te', 'da fare', 'fatto', 'in corso']);
+  assert.deepEqual([...new Set(d.task.map((t) => t.stato))].sort(), ['aspetta te', 'da fare', 'fatto', 'in attesa', 'in corso']);
 
   assert.equal(d.pr.length, 3);
   assert.deepEqual(d.pr.map((p) => [p.controlli, p.revisione, p.bozza]),
@@ -1357,7 +1633,7 @@ test('la modalità è scritta in grande nella barra: dati veri, dati di esempio,
   assert.ok(html.indexOf('class="marca-nome"') < html.indexOf('class="modo '));
   assert.ok(html.indexOf('class="modo ') < html.indexOf('class="voci"'));
   assert.equal(V.modoDi(d), 'vero');
-  assert.deepEqual(V.contatori(d, ADESSO), { oggi: 2, rispondere: 3, task: 5, persone: 1, chat: 0 });
+  assert.deepEqual(V.contatori(d, ADESSO), { oggi: 2, rispondere: 3, task: 4, persone: 0, chat: 0 });
 
   // Il server nuovo in modalità esempio: stessa etichetta, grande uguale, in ambra.
   const esempio = V.barra({ ...tutto(), modo: 'esempio' }, ADESSO, 'oggi');
@@ -1381,33 +1657,166 @@ test('la modalità è scritta in grande nella barra: dati veri, dati di esempio,
   // Nel foglio di stile: le due etichette sono grandi uguali (stessa classe), quella dei dati veri ha un colore
   // solo suo, e in modalità vero c'è la riga colorata in cima alla pagina.
   const colore = (nome) => new RegExp(`--${nome}:\\s*(#[0-9a-f]{6})`).exec(css)[1];
-  assert.match(css, /\.modo-nome\s*\{[^}]*font-size:\s*14px;[^}]*text-transform:\s*uppercase;/);
-  assert.match(css, /\.modo-vero\s*\{[^}]*background:\s*var\(--vero\);/);
+  assert.match(css, /\.modo-nome\s*\{[^}]*font-weight:\s*700;[^}]*text-transform:\s*uppercase;/);
+  assert.match(css, /\.modo-vero\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--vero\) \d+%, transparent\);[^}]*color:\s*var\(--vero\);/);
   assert.match(css, /\.modo-esempio\s*\{[^}]*color:\s*var\(--ambra\);/);
   for (const altro of ['accento', 'ambra', 'rosso', 'verde']) assert.notEqual(colore('vero'), colore(altro), altro);
   assert.match(css, /body\[data-modo="vero"\]::before\s*\{[^}]*position:\s*fixed;[^}]*top:\s*0;[^}]*background:\s*var\(--vero\);/);
   assert.doesNotMatch(css, /body\[data-modo="esempio"\]/);
 });
 
-test('la barra mostra le fonti lette dal cervello, solo in modalità vero', () => {
+/** Il riquadro «Fonti» dentro la barra: dalla sua <section> alla fine (è l'ultima cosa della barra). */
+function riquadroFonti(html) {
+  const trovato = /<section class="fonti-riquadro"[\s\S]*<\/section>$/.exec(html);
+  assert.ok(trovato, 'nella barra manca il riquadro delle fonti');
+  return trovato[0];
+}
+
+test('il riquadro «Fonti» in fondo alla barra: tutte le fonti a cui collegarsi, lo stato di ognuna e come ci si collega', () => {
   const d = vero();
   const html = V.barra(d, ADESSO, 'oggi');
-  const t = leggibile(html);
-  assert.equal(conta(html, '<li class="fonte-riga'), 4);
-  assert.equal(conta(html, '<span class="pallino pallino-ok" aria-hidden="true"></span>'), 3);
-  assert.equal(conta(html, '<span class="pallino pallino-errore" aria-hidden="true"></span>'), 1);
-  assert.ok(html.includes('<li class="fonte-riga"><span class="pallino pallino-ok" aria-hidden="true"></span>' +
-    '<span class="fonte-corpo"><span class="fonte-nome">Task manager</span><span class="solo-lettori">letta</span></span></li>'));
-  assert.ok(html.includes('<li class="fonte-riga fonte-errore"><span class="pallino pallino-errore" aria-hidden="true"></span>' +
-    '<span class="fonte-corpo"><span class="fonte-nome">Calendario</span>' +
-    '<span class="fonte-dettaglio">accesso scaduto: va rifatto il collegamento</span></span></li>'));
-  assert.match(t, /Fonti Task manager letta Slack letta Gmail letta Calendario accesso scaduto: va rifatto il collegamento lette 4 min fa ultimo giro 2 min fa/);
-  assert.equal(conta(html, 'class="fonte-dettaglio"'), 1);
-  // Stanno sopra lo stato del giro.
-  assert.ok(html.indexOf('class="giro"') < html.indexOf('class="fonti-stato"'));
-  assert.ok(html.indexOf('class="fonti-stato"') < html.indexOf('data-k="stato"'));
+  const riquadro = riquadroFonti(html);
+  assert.ok(riquadro.startsWith('<section class="fonti-riquadro" data-k="fonti" aria-label="Fonti a cui collegarsi">' +
+    '<div class="fonti-testa"><h2 class="fonti-titolo">Fonti</h2><span class="fonti-conto num">5 su 10 collegate</span></div>' +
+    '<ul class="fonti-voci" role="list"><li class="fonte fonte-errore" data-k="calendario"'));
+  assert.ok(riquadro.endsWith('</ul><p class="fonti-piede">controllate 2 min fa</p></section>'));
+  // Tutte e dieci, una riga ciascuna. In cima quelle che chiedono una mossa (in errore, da collegare, non ancora
+  // controllate), poi le collegate; dentro ogni stato resta l'ordine del server.
+  assert.deepEqual([...riquadro.matchAll(/<li class="fonte fonte-([a-z-]+)" data-k="([a-z-]+)"/g)].map((m) => `${m[2]}: ${m[1]}`), [
+    'calendario: errore', 'cloudwatch: da-collegare', 'database: da-collegare', 'sbk: da-collegare', 'clarity: in-attesa',
+    'task-manager: collegata', 'posta: collegata', 'slack: collegata', 'github: collegata', 'posthog: collegata']);
 
-  // Una fonte che manca è grigia; senza dettaglio si legge la parola; un esito mai visto vale «manca».
+  // Collegata: una riga sola con pallino, nome e quando è stata letta. La parola «collegata» c'è nel titolo e per
+  // i lettori di schermo; come ci si collega non si mostra mai (lo è già).
+  assert.ok(riquadro.includes('<li class="fonte fonte-collegata" data-k="github" title="GitHub: collegata · letta 2 min fa">' +
+    '<span class="fonte-riga"><span class="pallino pallino-collegata" aria-hidden="true"></span><span class="fonte-nome">GitHub</span>' +
+    '<span class="fonte-quando num"><span class="solo-lettori">collegata, letta </span>2 min fa</span></span></li>'));
+  // …e il dettaglio in piccolo, solo se c'è.
+  assert.ok(riquadro.includes('<span class="fonte-nome">PostHog</span><span class="fonte-quando num"><span class="solo-lettori">collegata, letta </span>' +
+    '2 min fa</span></span><span class="fonte-dettaglio">Chiave presente (non provata).</span></li>'));
+  const collegate = [...riquadro.matchAll(/<li class="fonte fonte-collegata"[\s\S]*?<\/li>/g)].map((m) => m[0]);
+  assert.equal(collegate.length, 5);
+  assert.equal(collegate.filter((r) => r.includes('fonte-dettaglio')).length, 1);
+  for (const r of collegate) assert.doesNotMatch(r, /fonte-come|fonte-parola/);
+  assert.doesNotMatch(riquadro, /gh auth login|Collega il connettore|Metti la tua chiave personale/);
+
+  // In errore, con una lettura passata: a destra quando, sotto il nome la parola, il dettaglio e come ci si collega.
+  assert.ok(riquadro.includes('<li class="fonte fonte-errore" data-k="calendario" title="Calendario: errore · letta ieri · Accesso scaduto. · ' +
+    'Rifai l&#39;accesso al connettore del calendario dalle impostazioni di Claude."><span class="fonte-riga">' +
+    '<span class="pallino pallino-errore" aria-hidden="true"></span><span class="fonte-nome">Calendario</span>' +
+    '<span class="fonte-quando num"><span class="solo-lettori">ultima lettura </span>ieri</span></span>' +
+    '<span class="fonte-dettaglio"><strong class="fonte-parola">errore</strong> · Accesso scaduto.</span>' +
+    '<span class="fonte-come">Rifai l&#39;accesso al connettore del calendario dalle impostazioni di Claude.</span></li>'));
+  // Da collegare e mai letta: niente a destra.
+  assert.ok(riquadro.includes('<span class="fonte-nome">SBK</span></span><span class="fonte-dettaglio"><strong class="fonte-parola">da collegare</strong>' +
+    ' · SBK non è collegato a questo pannello.</span><span class="fonte-come">Si collega dalla configurazione, quando SBK è installato.</span></li>'));
+  // Non ancora controllata: neutra.
+  assert.ok(riquadro.includes('<li class="fonte fonte-in-attesa" data-k="clarity" title="Clarity: in attesa · Non ancora controllata. · Metti la chiave nel file delle chiavi.">' +
+    '<span class="fonte-riga"><span class="pallino pallino-in-attesa" aria-hidden="true"></span><span class="fonte-nome">Clarity</span></span>' +
+    '<span class="fonte-dettaglio"><strong class="fonte-parola">in attesa</strong> · Non ancora controllata.</span>'));
+  assert.match(leggibile(riquadro), /^ Fonti 5 su 10 collegate Calendario ultima lettura ieri errore · Accesso scaduto\. Rifai l'accesso al connettore del calendario dalle impostazioni di Claude\. CloudWatch \(log AWS\) da collegare · Il controllo non è passato/);
+  assert.match(leggibile(riquadro), /Task manager collegata, letta 4 min fa Posta collegata, letta 4 min fa Slack collegata, letta 4 min fa GitHub collegata, letta 2 min fa PostHog collegata, letta 2 min fa Chiave presente \(non provata\)\. controllate 2 min fa ?$/);
+
+  // Niente è detto solo dal colore: ogni riga ha il pallino del suo stato, la parola (scritta o per i lettori di
+  // schermo) e il titolo che comincia con nome e stato.
+  const parole = { collegata: 'collegata', 'da-collegare': 'da collegare', errore: 'errore', 'in-attesa': 'in attesa' };
+  const righe = [...riquadro.matchAll(/<li class="fonte fonte-([a-z-]+)" data-k="[^"]*" title="([^"]*)">([\s\S]*?)<\/li>/g)];
+  assert.equal(righe.length, 10);
+  for (const [, stato, titolo, dentro] of righe) {
+    assert.ok(dentro.startsWith(`<span class="fonte-riga"><span class="pallino pallino-${stato}" aria-hidden="true"></span><span class="fonte-nome">`), stato);
+    assert.ok(leggibile(dentro).includes(parole[stato]), `${titolo}: manca la parola`);
+    assert.match(titolo, new RegExp(`^[^:]+: ${parole[stato]}( · |$)`));
+  }
+
+  // Si mostrano solo i campi del contratto: quello che arriva in più (una chiave, un comando, un percorso) non esce.
+  const curiosa = V.barra(con(d, (c) => {
+    Object.assign(c.collegamenti.voci[0], { chiave: 'sk-segreta-1', valore: 'abc', comando: ['gh', 'auth', 'status'], file: 'C:/cartella/.env', variabile: 'CHIAVE_X' });
+  }), ADESSO, 'oggi');
+  assert.equal(curiosa, html);
+
+  // Tutte collegate: il conto lo dice (in verde, con le parole). Nessuna voce: lo dice in una riga.
+  const tutte = riquadroFonti(V.barra(con(d, (c) => { for (const v of c.collegamenti.voci) v.stato = 'collegata'; }), ADESSO, 'oggi'));
+  assert.ok(tutte.includes('<span class="fonti-conto fonti-tutte num">10 su 10 collegate</span>'));
+  // …e una collegata che non ha mai avuto un'ora di lettura lo dice con la parola, a destra.
+  assert.ok(tutte.includes('<span class="fonte-nome">Clarity</span><span class="fonte-quando">collegata</span></span>'));
+  const nessuna = riquadroFonti(V.barra(con(d, (c) => { c.collegamenti.voci = []; c.collegamenti.controllato = null; }), ADESSO, 'oggi'));
+  assert.equal(nessuna, '<section class="fonti-riquadro" data-k="fonti" aria-label="Fonti a cui collegarsi"><div class="fonti-testa">' +
+    '<h2 class="fonti-titolo">Fonti</h2></div><p class="fonti-nota">Nessuna fonte in elenco.</p></section>');
+
+  // Forme strane: uno stato mai visto vale «in attesa» (e non diventa una classe), una data che non è una data non
+  // si mostra, quello che non è una voce si salta.
+  const strane = con(d, (c) => {
+    c.collegamenti.controllato = 'ieri sera';
+    c.collegamenti.voci = [
+      { id: 'a', nome: 'Uno', stato: 'constructor', letta: 'mai', dettaglio: null, come: null },
+      { id: 'b', nome: 'Due', stato: 'COLLEGATA', letta: null },
+      { nome: 'Tre', stato: 'errore' },
+      null, 'non una fonte', 12, ['x'],
+    ];
+  });
+  const hs = riquadroFonti(V.barra(strane, ADESSO, 'oggi'));
+  assert.deepEqual([...hs.matchAll(/<li class="fonte fonte-([a-z-]+)" data-k="([^"]*)"/g)].map((m) => `${m[2]}: ${m[1]}`), ['Tre: errore', 'a: in-attesa', 'b: in-attesa']);
+  assert.match(leggibile(hs), /^ Fonti 0 su 3 collegate Tre errore Uno in attesa Due in attesa ?$/);
+  assert.doesNotMatch(hs, /fonti-piede|fonte-quando|constructor|COLLEGATA/);
+  assert.deepEqual(V.fontiDaCollegare(strane).voci[0], { id: 'a', nome: 'Uno', stato: 'in-attesa', letta: 'mai', dettaglio: '', come: '' });
+
+  // Anche con i dati di esempio il riquadro c'è, se il server manda le fonti: una per stato.
+  const esempio = riquadroFonti(V.barra(tutto(), ADESSO, 'oggi'));
+  assert.match(leggibile(esempio), /^ Fonti 2 su 5 collegate Calendario ultima lettura ieri errore · Accesso scaduto\. .* Posta da collegare Collega il connettore della posta dalle impostazioni di Claude\. GitHub in attesa · Non ancora controllata\. Dal terminale: gh auth login\. SBK collegata, letta 2 min fa È il sostituto di prova, non SBK vero\. Task manager collegata, letta 2 min fa controllate 2 min fa ?$/);
+  for (const stato of Object.keys(parole)) assert.equal(conta(esempio, `class="pallino pallino-${stato}"`), stato === 'collegata' ? 2 : 1, stato);
+});
+
+test('il riquadro «Fonti» sta fisso in fondo alla barra e, se non c\'è posto, scorre da solo senza spingere fuori il resto', () => {
+  const css = leggi('../pannello/pubblico/stile.css');
+  const regola = (selettore) => {
+    const trovata = new RegExp(`(?:^|\\})\\s*${selettore.replace(/[.*+?^${}()|[\]\\>]/g, '\\$&')}\\s*\\{([^}]*)\\}`, 'm').exec(css);
+    assert.ok(trovata, `manca la regola ${selettore}`);
+    return trovata[1];
+  };
+  // La barra è una colonna alta quanto la finestra: i suoi pezzi non si stringono…
+  assert.match(regola('.barra'), /display:\s*flex;[^}]*flex-direction:\s*column;[^}]*min-height:\s*0;/);
+  assert.match(regola('.barra > *'), /flex:\s*none;/);
+  // …tranne il riquadro delle fonti, che ha un'altezza minima e dentro un elenco che scorre.
+  assert.match(regola('.barra > .fonti-riquadro'), /flex:\s*0 1 auto;/);
+  assert.match(regola('.fonti-riquadro'), /display:\s*flex;[^}]*flex-direction:\s*column;[^}]*min-height:\s*\d+px;/);
+  assert.match(regola('.fonti-voci'), /flex:\s*1 1 auto;[^}]*min-height:\s*0;[^}]*overflow-y:\s*auto;/);
+  // Il posto della barra di scorrimento è sempre tenuto: senza, un testo andato a capo per farle posto la terrebbe
+  // lì anche quando la finestra torna alta (lo prova la prova nel browser).
+  assert.match(regola('.fonti-voci'), /scrollbar-gutter:\s*stable;/);
+  // Lo stato del giro, subito sopra, è spinto in fondo: così il riquadro è sempre l'ultima cosa, in basso a sinistra.
+  assert.match(regola('.giro'), /margin-top:\s*auto;/);
+  // Nome su una riga sola; dettaglio e «come» al massimo su due (per intero stanno nel titolo della riga).
+  assert.match(regola('.fonte-nome'), /text-overflow:\s*ellipsis;[^}]*white-space:\s*nowrap;/);
+  assert.match(css, /\.fonte-dettaglio,\s*\.fonte-come\s*\{[^}]*-webkit-line-clamp:\s*2;[^}]*overflow:\s*hidden;/);
+  // I quattro stati hanno ognuno il suo pallino: verde, ambra (vuoto), rosso, grigio (vuoto).
+  assert.match(regola('.pallino-collegata'), /background:\s*var\(--accento\);/);
+  assert.match(regola('.pallino-da-collegare'), /border-color:\s*var\(--ambra\);[^}]*background:\s*transparent;/);
+  assert.match(regola('.pallino-errore'), /background:\s*var\(--rosso\);/);
+  assert.match(regola('.pallino-in-attesa'), /border-color:\s*var\(--testo-3\);[^}]*background:\s*transparent;/);
+});
+
+test('con un server di prima (senza collegamenti) il riquadro «Fonti» ripiega sull\'ultima lettura; senza niente non c\'è', () => {
+  const d = vero();
+  delete d.collegamenti;
+  const html = V.barra(d, ADESSO, 'oggi');
+  const riquadro = riquadroFonti(html);
+  // ok → collegata (letta quando è stata fatta la lettura), errore → errore; le fonti non hanno un id né un «come».
+  assert.deepEqual(V.fontiDaCollegare(d), { controllato: '2026-03-12T09:14:00.000Z', voci: [
+    { id: '', nome: 'Task manager', stato: 'collegata', letta: '2026-03-12T09:14:00.000Z', dettaglio: '', come: '' },
+    { id: '', nome: 'Slack', stato: 'collegata', letta: '2026-03-12T09:14:00.000Z', dettaglio: '', come: '' },
+    { id: '', nome: 'Gmail', stato: 'collegata', letta: '2026-03-12T09:14:00.000Z', dettaglio: '', come: '' },
+    { id: '', nome: 'Calendario', stato: 'errore', letta: null, dettaglio: 'accesso scaduto: va rifatto il collegamento', come: '' },
+  ] });
+  assert.match(leggibile(riquadro), /^ Fonti 3 su 4 collegate Calendario errore · accesso scaduto: va rifatto il collegamento Task manager collegata, letta 4 min fa Slack collegata, letta 4 min fa Gmail collegata, letta 4 min fa controllate 4 min fa ?$/);
+  assert.ok(riquadro.includes('<li class="fonte fonte-errore" data-k="Calendario" title="Calendario: errore · accesso scaduto: va rifatto il collegamento">'));
+  assert.doesNotMatch(riquadro, /fonte-come/);
+  // `collegamenti: null` (nella configurazione non c'è un elenco) vale come il campo che manca.
+  assert.equal(V.barra({ ...d, collegamenti: null }, ADESSO, 'oggi'), html);
+  for (const strano of ['x', 12, true, [], [{ nome: 'x', stato: 'collegata' }]]) {
+    assert.equal(V.barra({ ...d, collegamenti: strano }, ADESSO, 'oggi'), html, JSON.stringify(strano));
+  }
+
+  // «manca» → da collegare; un esito mai visto pure; quello che non è una voce si salta.
   const altre = con(d, (c) => {
     c.fonti.aggiornato = '2026-03-12T07:10:00.000Z';
     c.fonti.voci = [
@@ -1415,38 +1824,44 @@ test('la barra mostra le fonti lette dal cervello, solo in modalità vero', () =
       { nome: 'Gmail', esito: 'manca' },
       { nome: 'Calendario', esito: 'errore' },
       { nome: 'Drive', esito: 'constructor', dettaglio: 'esito sconosciuto' },
+      { nome: 'Task manager', esito: 'ok' },
       null,
       'non una fonte',
     ];
   });
-  const ha = V.barra(altre, ADESSO, 'oggi');
-  assert.equal(conta(ha, '<li class="fonte-riga fonte-manca"><span class="pallino pallino-manca"'), 3);
-  assert.equal(conta(ha, '<li class="fonte-riga'), 4);
-  assert.match(leggibile(ha), /Slack connettore non collegato Gmail manca Calendario errore Drive esito sconosciuto lette 2 ore fa/);
+  const ha = riquadroFonti(V.barra(altre, ADESSO, 'oggi'));
+  assert.deepEqual([...ha.matchAll(/<li class="fonte fonte-([a-z-]+)" data-k="([^"]*)"/g)].map((m) => `${m[2]}: ${m[1]}`),
+    ['Calendario: errore', 'Slack: da-collegare', 'Gmail: da-collegare', 'Drive: da-collegare', 'Task manager: collegata']);
+  assert.match(leggibile(ha), /^ Fonti 1 su 5 collegate Calendario errore Slack da collegare · connettore non collegato Gmail da collegare Drive da collegare · esito sconosciuto Task manager collegata, letta 2 ore fa controllate 2 ore fa ?$/);
+  assert.match(leggibile(riquadroFonti(V.barra(con(d, (c) => { c.fonti.voci = []; }), ADESSO, 'oggi'))), /^ Fonti Nessuna fonte in elenco\. controllate 4 min fa ?$/);
 
-  // Mai lette: lo dice, e dice cosa serve se il cervello è spento.
-  const mai = con(d, (c) => { c.fonti = null; });
-  assert.match(leggibile(V.barra(mai, ADESSO, 'oggi')), /Fonti fonti non ancora lette ultimo giro/);
-  mai.cervello = { acceso: false, dal: null, inCoda: 0 };
-  assert.match(leggibile(V.barra(mai, ADESSO, 'oggi')), /Fonti fonti non ancora lette: serve il cervello acceso ultimo giro/);
-  delete mai.cervello;
-  delete mai.fonti;
-  assert.match(leggibile(V.barra(mai, ADESSO, 'oggi')), /fonti non ancora lette: serve il cervello acceso/);
-  assert.match(leggibile(V.barra(con(d, (c) => { c.fonti.voci = []; }), ADESSO, 'oggi')), /Fonti nessuna fonte collegata lette 4 min fa/);
+  // Se il server nuovo manda tutti e due, vale `collegamenti`.
+  const tutti = riquadroFonti(V.barra(vero(), ADESSO, 'oggi'));
+  assert.match(tutti, /5 su 10 collegate/);
+  assert.doesNotMatch(tutti, /Gmail|va rifatto il collegamento/);
 
-  // Fuori dalla modalità vero le fonti non si mostrano, neanche se il server le manda.
-  assert.doesNotMatch(V.barra({ ...tutto(), fonti: d.fonti }, ADESSO, 'oggi'), /fonti-stato|fonte-riga|lette 4 min fa/);
-  assert.doesNotMatch(V.barra({ ...tutto(), modo: 'esempio', fonti: null }, ADESSO, 'oggi'), /fonti/);
+  // Né `collegamenti` né `fonti`: il riquadro non c'è, e la barra finisce con lo stato del giro.
+  const senzaNiente = [con(d, (c) => { c.fonti = null; }), con(d, (c) => { delete c.fonti; }), con(d, (c) => { c.fonti = 'x'; }),
+    con(tutto(), (c) => { delete c.collegamenti; }), { nome: 'Jarvis SBK', giro: {} }, {}, null, undefined];
+  for (const dati of senzaNiente) {
+    const barra = V.barra(dati, ADESSO, 'oggi');
+    assert.doesNotMatch(barra, /fonti-riquadro|fonti-voci|collegate|class="fonte /, JSON.stringify(dati)?.slice(0, 60));
+    assert.ok(barra.endsWith('</div>'));
+    assert.equal(V.fontiDaCollegare(dati), null);
+  }
 });
 
 test('Oggi in modalità vero: «Le tue PR» con controlli, revisione, task e collegamento a GitHub', () => {
   const d = vero();
   const html = V.vistaOggi(d, ADESSO);
   const t = leggibile(html);
-  const ordine = ['Tra poco', 'Più tardi', 'Da decidere', 'Le tue PR', 'Il giorno'].map((s) => t.indexOf(s));
+  const ordine = ['Da decidere', 'Tra poco', 'Il giorno', 'Più tardi', 'Le tue PR'].map((s) => t.indexOf(s));
   assert.ok(ordine.every((p) => p >= 0), ordine.join());
   assert.deepEqual([...ordine].sort((a, b) => a - b), ordine);
-  assert.match(html, /<section class="sezione sez-pr" data-k="pr"><h2 class="titolo-sezione">Le tue PR<\/h2><ul class="pr-elenco">/);
+  // Le PR non chiedono una mossa adesso: stanno chiuse, e nella riga che si vede c'è quante sono e quante sono rosse.
+  assert.ok(html.includes('<details class="piega piega-pr" data-k="pr"><summary class="piega-testa"><span class="piega-titolo">Le tue PR</span>' +
+    '<span class="conta num">3</span><span class="piega-nota">1 con i controlli rossi</span></summary><div class="piega-corpo"><ul class="pr-elenco">'));
+  assert.doesNotMatch(V.vistaOggi(con(d, (c) => { c.pr[1].controlli = 'verdi'; }), ADESSO), /piega-nota">[^<]*controlli rossi/);
   assert.equal(conta(html, '<li class="pr" '), 3);
 
   assert.match(t, /#12 Demo per Initech: scaletta e dati di prova esempio\/app approvata aggiornata 38 min fa ES-12 controlli verdi Apri su GitHub/);
@@ -1464,7 +1879,7 @@ test('Oggi in modalità vero: «Le tue PR» con controlli, revisione, task e col
   assert.ok(html.includes('<a class="etichetta fonte-manager pr-task" href="#task/man_ES-18">ES-18</a>'));
   assert.ok(html.includes('<a class="collegamento esterno" href="https://github.com/esempio/app/pull/12" target="_blank" ' +
     'rel="noopener noreferrer"><span>Apri su GitHub</span></a>'));
-  assert.deepEqual(esterni(/<section class="sezione sez-pr"[\s\S]*?<\/section>/.exec(html)[0]).map((e) => e.href),
+  assert.deepEqual(esterni(/<details class="piega piega-pr"[\s\S]*?<\/details>/.exec(html)[0]).map((e) => e.href),
     [12, 14, 21].map((n) => `https://github.com/esempio/app/pull/${n}`));
 
   // Ogni stato dei controlli ha il suo colore; quello che non si riconosce è «nessun controllo», in grigio.
@@ -1499,10 +1914,10 @@ test('Oggi in modalità vero: «Le tue PR» con controlli, revisione, task e col
 
   // La sezione c'è solo se il server manda delle PR (anche fuori dalla modalità vero, se le manda).
   for (const nessuna of [[], null, undefined, 'tre', {}, [null, 'x', 12]]) {
-    assert.doesNotMatch(V.vistaOggi(con(d, (c) => { c.pr = nessuna; }), ADESSO), /Le tue PR|sez-pr|pr-elenco/, JSON.stringify(nessuna));
+    assert.doesNotMatch(V.vistaOggi(con(d, (c) => { c.pr = nessuna; }), ADESSO), /Le tue PR|piega-pr|pr-elenco/, JSON.stringify(nessuna));
   }
-  assert.doesNotMatch(V.vistaOggi(tutto(), ADESSO), /Le tue PR|sez-pr/);
-  assert.match(leggibile(V.vistaOggi({ ...tutto(), pr: d.pr }, ADESSO)), /Da decidere .* Le tue PR #12 .* Il giorno/);
+  assert.doesNotMatch(V.vistaOggi(tutto(), ADESSO), /Le tue PR|piega-pr/);
+  assert.match(leggibile(V.vistaOggi({ ...tutto(), pr: d.pr }, ADESSO)), /Da decidere .* Il giorno .* Più tardi 1 .* Le tue PR 3 1 con i controlli rossi #12 .* Le storie di oggi 2/);
 });
 
 test('Oggi in modalità vero: la riunione si apre, il brief è provvisorio e ha le note, il giorno lo prepara il cervello', () => {
@@ -1531,7 +1946,14 @@ test('Oggi in modalità vero: la riunione si apre, il brief è provvisorio e ha 
   assert.ok(giulia.indexOf('class="partecipante-promesse"') < giulia.indexOf('class="partecipante-note"'));
   assert.equal(conta(giulia, '<a '), 1);
 
-  assert.match(t, /Il giorno Il riassunto del giorno lo prepara il cervello alla prima lettura delle fonti\. ?$/);
+  // Della riunione tra poco si vede subito chi c'è; il brief intero sta chiuso, con una riga che dice cosa c'è dentro.
+  assert.ok(scheda.includes('</header><p class="discreto riunione-con" data-k="con">Con <a class="nome" href="#persone/Giulia%20Conti">Giulia Conti</a>, ' +
+    '<a class="nome" href="#persone/Marco%20Ferri">Marco Ferri</a></p><details class="piega piega-brief" data-k="brief"><summary class="piega-testa">' +
+    '<span class="piega-titolo">Brief</span><span class="piega-nota">2 persone · 1 promessa aperta · punti aperti</span></summary><div class="piega-corpo">'));
+  assert.ok(scheda.indexOf('class="partecipanti"') > scheda.indexOf('<div class="piega-corpo">'));
+
+  assert.match(t, /Il giorno Il riassunto del giorno lo prepara il cervello alla prima lettura delle fonti\. Più tardi 1 la prima alle /);
+  assert.ok(html.includes('<p class="nota-riga" data-k="riassunto">Il riassunto del giorno lo prepara il cervello alla prima lettura delle fonti.</p>'));
   assert.doesNotMatch(t, /primo giro|Chiedo a SBK|Il brief di oggi non è ancora arrivato|Si raffreddano/);
   const primo = leggibile(V.vistaOggi(con(d, (c) => { c.giro.ultimo = null; }), ADESSO));
   assert.match(primo, /Il riassunto del giorno lo prepara il cervello alla prima lettura delle fonti\./);
@@ -1567,7 +1989,7 @@ test('i collegamenti delle fonti: quelli sicuri si aprono in un\'altra scheda, g
     assert.match(t, /^<a class="[^"]* esterno"( data-k="[a-z]+")? href="https:\/\/[^"]+" target="_blank" rel="noopener noreferrer">$/, t);
     assert.equal(V.linkSicuro(href), href);
   }
-  const frasi = { 'Apri la riunione': ['oggi', 2], 'Apri su GitHub': ['oggi', 3], 'Apri il messaggio': ['rispondere', 3], 'Apri nel task manager': ['task', 6] };
+  const frasi = { 'Apri la riunione': ['oggi', 2], 'Apri su GitHub': ['oggi', 3], 'Apri il messaggio': ['rispondere', 3], 'Apri nel task manager': ['task', d.task.length] };
   for (const [frase, [vista, quante]] of Object.entries(frasi)) assert.equal(conta(leggibile(viste[vista]), frase), quante, frase);
   for (const [nome, html] of Object.entries(viste)) controllaSicuro(html, nome, { esterni: true });
   // Senza l'opzione «esterni» il controllo di sempre li rifiuta: non si è ammorbidito.
@@ -1707,7 +2129,7 @@ test('una bozza superata va fra le chiuse con «non aspetta più»; se ci stavi 
   assert.ok(html.includes('<li class="chiusa" data-k="msg_slack_c3_p4"><span class="pillola pillola-spenta">non aspetta più</span>'));
   assert.match(leggibile(html), /Chiuse oggi 1 non aspetta più Paolo Riva #initech-demo/);
   assert.doesNotMatch(html, /id="bozza-msg_slack_c3_p4"|data-id="msg_slack_c3_p4"/);
-  assert.ok(html.indexOf('<details') > html.lastIndexOf('<textarea'));
+  assert.ok(html.indexOf('<details class="ripiegate"') > html.lastIndexOf('<textarea'));
   assert.equal(V.contatori(d, ADESSO).rispondere, 3);
   // La colonna dell'etichetta è larga abbastanza per «non aspetta più».
   assert.match(css, /\.chiusa\s*\{[^}]*grid-template-columns:\s*124px /);
@@ -1731,41 +2153,71 @@ test('una bozza superata va fra le chiuse con «non aspetta più»; se ci stavi 
   assert.match(leggibile(scheda), /Copia Apri il messaggio Lascia perdere ?$/);
   assert.equal(conta(aperta, '<textarea'), 4);
   assert.match(leggibile(aperta), /3 bozze pronte/);
-  assert.doesNotMatch(aperta, /<details/);
+  assert.doesNotMatch(aperta, /<details class="ripiegate"/);
+  // Nasce aperta, come ogni bozza in cui la persona sta scrivendo: il suo testo si deve vedere.
+  assert.ok(scheda.startsWith('<article class="scheda bozza" id="bozza-msg_slack_c3_p4" data-k="msg_slack_c3_p4"><details class="bozza-apri" data-k="apri" open>'));
   assert.equal(V.testoBozza(d.bozze[3], { testi: { msg_slack_c3_p4: scritto } }), scritto);
   // Un testo scritto in un'altra bozza non la riapre.
   assert.doesNotMatch(V.vistaRispondere(d, ADESSO, { testi: { msg_slack_c1_p1: 'x' } }), /id="bozza-msg_slack_c3_p4"/);
 });
 
-test('Task in modalità vero: stato e fase del task manager, PR colorate, sessioni al lavoro, collegamento', () => {
+test('Task in modalità vero: lo stato scritto dal task manager e la fase bene in vista, PR colorate, sessioni al lavoro, collegamento', () => {
+  const css = leggi('../pannello/pubblico/stile.css');
   const d = vero();
+  const es = (dati, codice) => dati.task.find((x) => x.codice === codice);
   const chiuso = V.vistaTask(d, ADESSO);
   const t = leggibile(chiuso);
-  for (const filtro of ['Tutti 6', 'Aspettano te 1', 'Dal task manager 6', 'Fatti 1']) assert.ok(t.includes(filtro), filtro);
-  assert.equal(conta(chiuso, 'data-azione="task-filtro"'), 4);
-  assert.doesNotMatch(t, /Da SBK|Da Jarvis/);
-  assert.match(t, /5 aperti su 6/);
-  assert.equal(conta(chiuso, 'class="task-riga"'), 6);
+  // Un elenco lungo: la riga di sintesi in cima dice quanti sono in ogni stato, anche per i gruppi più in basso.
+  assert.match(t, /^ Task 24 aperti su 27 · 2 scaduti 4 aspettano te 7 in corso 5 in attesa di altri 8 da fare 3 fatti Aspettano te 4 /);
+  assert.equal(conta(chiuso, 'class="task-riga"'), 27);
+  assert.deepEqual([...chiuso.matchAll(/<details class="gruppo gruppo-([a-z]+)" data-k="[a-z]+"( open)?>/g)].map((m) => [m[1], Boolean(m[2])]),
+    [['aspetta', true], ['incorso', true], ['attesa', true], ['dafare', true], ['fatto', false]]);
+  // Tutti i task vengono dal task manager: niente filtro, e «Task manager» non si ripete su ogni riga.
+  assert.doesNotMatch(chiuso, /data-azione="task-filtro"|class="filtri"|etichetta-fonte/);
+  assert.doesNotMatch(t, /Task manager|Da SBK|Da Jarvis/);
 
-  // Nella riga: codice, tipo, stato com'è nel task manager, fase, e le PR colorate come i loro controlli.
-  assert.match(t, /aspetta te Approvare il preventivo del pilot Acme ES-15 Task manager In revisione review #14 , controlli rossi scade domani Mario Rossi/);
-  assert.match(t, /in corso Mostrare il calendario nel pannello ES-18 Task manager In corso sviluppo #21 , controlli in corso #22 , nessun controllo entro venerdì 20 marzo/);
-  assert.match(t, /da fare Scrivere la guida per chi arriva nel gruppo ES-20 Task manager Da fare Lucia Bianchi/);
-  assert.ok(chiuso.includes('<span class="etichetta etichetta-fonte fonte-manager">ES-15</span><span class="etichetta">Task manager</span>' +
-    '<span class="etichetta">In revisione</span><span class="etichetta etichetta-contorno">review</span>' +
-    '<span class="pillola pillola-rossa pr-mini num">#14<span class="solo-lettori">, controlli rossi</span></span>'));
-  assert.equal(conta(chiuso, 'class="etichetta etichetta-contorno"'), 5, 'la fase solo dove c\'è');
-  for (const [classe, quante] of [['verde', 2], ['rossa', 1], ['ambra', 1], ['spenta', 1]]) {
+  // Nella riga: codice, stato com'è nel task manager, fase, le PR colorate come i loro controlli, la persona; a destra la scadenza.
+  assert.match(t, /Approvare il preventivo del pilot Acme Ti hanno chiesto di approvare il preventivo\. ES-15 Stage review #14 , controlli rossi Mario Rossi scade domani Rivedere/);
+  assert.match(t, /Mostrare il calendario nel pannello ES-18 Doing sviluppo #21 , controlli in corso #22 , nessun controllo tra 8 giorni Portare/);
+  assert.match(t, /Avere i dati di prova da Initech ES-21 Waiting sviluppo Paolo Riva scaduto ieri Parere/);
+  assert.match(t, /Scrivere la guida per chi arriva nel gruppo ES-20 To do Lucia Bianchi Preparare/);
+  assert.ok(chiuso.includes('<span class="task-meta"><span class="task-codice num">ES-15</span><span class="etichetta etichetta-stato">Stage</span>' +
+    '<span class="etichetta etichetta-contorno">review</span>' +
+    '<span class="pillola pillola-rossa pr-mini num">#14<span class="solo-lettori">, controlli rossi</span></span>' +
+    '<span class="task-persona">Mario Rossi</span></span></span>' +
+    '<span class="task-scadenza vicina" title="venerdì 13 marzo 2026">scade domani</span>'));
+  // Lo stato del task manager c'è su ogni riga (è quello che la persona riconosce), la fase solo dove c'è.
+  assert.equal(conta(chiuso, 'class="etichetta etichetta-stato"'), 27);
+  for (const stato of ['Doing', 'Waiting', 'Stage', 'Prod', 'To do', 'Rilasciato']) {
+    const quanti = d.task.filter((x) => x.statoFonte === stato).length;
+    assert.ok(quanti > 0, stato);
+    assert.equal(conta(chiuso, `<span class="etichetta etichetta-stato">${stato}</span>`), quanti, stato);
+  }
+  assert.equal(conta(chiuso, 'class="etichetta etichetta-contorno"'), d.task.filter((x) => x.fase).length, 'la fase solo dove c\'è');
+  assert.match(css, /\.etichetta-stato\s*\{[^}]*color:\s*var\(--testo\);[^}]*font-weight:\s*600;/);
+  for (const [classe, quante] of [['verde', 4], ['rossa', 1], ['ambra', 1], ['spenta', 1]]) {
     assert.equal(conta(chiuso, `<span class="pillola pillola-${classe} pr-mini num">#`), quante, classe);
   }
+  // Il nome della persona è un pezzo solo che non si spezza, e davanti non ha separatori: una riga non comincia mai con un puntino.
+  assert.match(css, /\.task-persona\s*\{[^}]*white-space:\s*nowrap;/);
+  assert.doesNotMatch(css, /\.task-persona::before|\.task-scadenza::before/);
+  assert.doesNotMatch(chiuso, /class="task-meta">\s*·|<span class="task-persona">\s*·/);
+
+  // La mossa: se è una frase sta sotto il titolo; se dice solo la scadenza la porta l'etichetta a destra, in colore.
+  assert.equal(conta(chiuso, 'class="task-mossa"'), 2);
+  assert.ok(chiuso.includes('<span class="task-titolo">Scegliere il fornitore per le notifiche</span><span class="task-mossa">'));
+  assert.ok(chiuso.includes('<span class="task-scadenza scaduta" title="Scaduto da 2 giorni. martedì 10 marzo 2026">scaduto da 2 giorni</span>'));
+  assert.ok(chiuso.includes('<span class="task-scadenza vicina" title="Scade oggi. giovedì 12 marzo 2026">scade oggi</span>'));
+  assert.equal(conta(chiuso, 'class="task-scadenza scaduta"'), 2);
+  assert.equal(conta(chiuso, 'class="task-scadenza vicina"'), 3);
   // La riga è un pulsante: dentro non ci sono collegamenti (e chiusa non mostra il resto).
   assert.doesNotMatch(chiuso, /<a\s/);
   assert.doesNotMatch(t, /Al lavoro|Apri nel task manager|Scopo/);
 
-  // Aperto: le PR si aprono su GitHub, chi ci lavora, il collegamento al task manager.
+  // Aperto: le PR si aprono su GitHub, chi ci lavora, la scadenza per intero, il collegamento al task manager.
   const aperto = V.vistaTask(d, ADESSO, { aperti: ['man_ES-18', 'man_ES-14'] });
   const ta = leggibile(aperto);
-  assert.match(ta, /A che punto è PR aperta in bozza, i controlli stanno girando\. · aggiornato 8 min fa PR #21 , controlli in corso #22 , nessun controllo Al lavoro es18-calendario, es18-prove Fatto Apri nel task manager/);
+  assert.match(ta, /A che punto è PR aperta in bozza, i controlli stanno girando\. · aggiornato 8 min fa PR #21 , controlli in corso #22 , nessun controllo Al lavoro es18-calendario, es18-prove Scadenza venerdì 20 marzo 2026 Fatto Apri nel task manager/);
   assert.ok(aperto.includes('<div><dt>PR</dt><dd class="task-pr"><a class="pillola pillola-ambra pr-mini num esterno" ' +
     'href="https://github.com/esempio/app/pull/21" target="_blank" rel="noopener noreferrer">#21<span class="solo-lettori">, controlli in corso</span></a>' +
     '<a class="pillola pillola-spenta pr-mini num esterno" href="https://github.com/esempio/app/pull/22" target="_blank" rel="noopener noreferrer">#22'));
@@ -1775,35 +2227,37 @@ test('Task in modalità vero: stato e fase del task manager, PR colorate, sessio
   // Un task senza PR e senza sessioni non ha quelle due righe.
   const listino = /<li class="task[^"]*" id="task-man_ES-14"[\s\S]*?<\/li>/.exec(aperto)[0];
   assert.doesNotMatch(listino, /<dt>PR<\/dt>|<dt>Al lavoro<\/dt>|pr-mini/);
-  assert.match(leggibile(listino), /A che punto è Non ancora iniziato Fatto Apri nel task manager ?$/);
+  assert.match(leggibile(listino), /A che punto è Non ancora iniziato Scadenza martedì 31 marzo 2026 Fatto Apri nel task manager ?$/);
   // In nessun pulsante c'è un collegamento.
   for (const m of aperto.matchAll(/<button\b[\s\S]*?<\/button>/g)) assert.doesNotMatch(m[0], /<a\s|href=/);
 
   // Forme vicine a quelle del contratto: PR date come soli numeri, sessioni date come oggetti; quello che è vuoto non c'è.
   const larga = con(d, (c) => {
-    c.task[1].pr = [12, '13', null, { numero: '' }, {}];
-    c.task[1].sessioni = [{ nome: 'es12-demo-initech', repo: 'esempio/app' }, '  ', null, 'es12-prove'];
-    c.task[2].statoFonte = '  ';
-    c.task[2].fase = null;
+    es(c, 'ES-12').pr = [12, '13', null, { numero: '' }, {}];
+    es(c, 'ES-12').sessioni = [{ nome: 'es12-demo-initech', repo: 'esempio/app' }, '  ', null, 'es12-prove'];
+    es(c, 'ES-18').statoFonte = '  ';
+    es(c, 'ES-18').fase = null;
   });
   const tl = leggibile(V.vistaTask(larga, ADESSO, { aperti: ['man_ES-12'] }));
-  assert.match(tl, /ES-12 Task manager In corso sviluppo #12 , nessun controllo #13 , nessun controllo entro martedì 17 marzo/);
+  assert.match(tl, /ES-12 Doing sviluppo #12 , nessun controllo #13 , nessun controllo Paolo Riva tra 5 giorni/);
   assert.match(tl, /PR #12 , nessun controllo #13 , nessun controllo Al lavoro es12-demo-initech, es12-prove/);
-  assert.match(tl, /Mostrare il calendario nel pannello ES-18 Task manager #21/);
+  assert.match(tl, /Mostrare il calendario nel pannello ES-18 #21/);
 
-  // Un task che non viene dal task manager, senza SBK, è di Jarvis: etichetta e filtro non nominano SBK.
-  const suoi = con(d, (c) => { c.task[3] = { ...c.task[3], fonte: 'sbk', perche: 'Scadenza vicina.' }; });
+  // Un task che non viene dal task manager, senza SBK, è di Jarvis. Ora le fonti sono due: torna il filtro (che non
+  // nomina SBK) e ogni riga dice la sua fonte.
+  const suoi = con(d, (c) => { Object.assign(es(c, 'ES-14'), { fonte: 'sbk', tipo: 'altro', tipoEtichetta: 'Altro', perche: 'Scadenza vicina.' }); });
   const hs = V.vistaTask(suoi, ADESSO, { aperti: ['man_ES-14'] });
-  assert.ok(hs.includes('<span class="etichetta etichetta-fonte fonte-sbk">Jarvis</span>'));
-  assert.match(leggibile(hs), /Da Jarvis 1 Dal task manager 5/);
+  assert.ok(hs.includes('<span class="etichetta">Altro</span><span class="etichetta etichetta-fonte fonte-sbk">Jarvis</span>'));
+  assert.equal(conta(hs, '<span class="etichetta etichetta-fonte fonte-manager">Task manager</span>'), 26);
+  assert.match(leggibile(hs), /Tutti 27 Da Jarvis 1 Dal task manager 26/);
   assert.match(leggibile(hs), /A che punto è Non ancora iniziato Perché Scadenza vicina\./);
   assert.equal(conta(V.vistaTask(suoi, ADESSO, { filtro: 'sbk' }), 'class="task-riga"'), 1);
-  assert.equal(conta(V.vistaTask(d, ADESSO, { filtro: 'sbk' }), 'class="task-riga"'), 6, 'un filtro che non c\'è vale «Tutti»');
+  assert.equal(conta(V.vistaTask(d, ADESSO, { filtro: 'sbk' }), 'class="task-riga"'), 27, 'un filtro che non c\'è vale «Tutti»');
 
-  // Con lo stato d'esempio di sempre non cambia niente.
+  // Con lo stato d'esempio lo stato del task manager e la fase non arrivano: quelle etichette non ci sono.
   const esempio = V.vistaTask(tutto(), ADESSO, { aperti: tutto().task.map((x) => x.id) });
-  assert.doesNotMatch(esempio, /pr-mini|etichetta-contorno|Al lavoro|Apri nel task manager|target=|Da Jarvis/);
-  assert.match(leggibile(esempio), /Da SBK 7/);
+  assert.doesNotMatch(esempio, /pr-mini|etichetta-contorno|etichetta-stato|Al lavoro|Apri nel task manager|target=|Da Jarvis/);
+  assert.match(leggibile(esempio), /Da SBK 8/);
 });
 
 test('Persone in modalità vero: la scheda provvisoria, con ruolo, note e fonti', () => {
@@ -1886,8 +2340,9 @@ test('senza SBK collegato nessuna frase della pagina dice che SBK risponde o che
   const pagine = pagineVere(d);
   assert.ok(Object.keys(pagine).length >= 25);
   for (const [nome, html] of Object.entries(pagine)) {
-    // Restano il nome del prodotto («Jarvis SBK») e l'etichetta che dice proprio che SBK non c'è.
-    const t = leggibile(html).replaceAll('Jarvis SBK', 'Jarvis').replaceAll('senza SBK', '');
+    // Restano il nome del prodotto («Jarvis SBK»), l'etichetta che dice proprio che SBK non c'è e, nel riquadro
+    // delle fonti, la riga che lo elenca fra quelle da collegare.
+    const t = leggibile(html.replace(/<section class="fonti-riquadro"[\s\S]*?<\/section>/, '')).replaceAll('Jarvis SBK', 'Jarvis').replaceAll('senza SBK', '');
     assert.doesNotMatch(t, /SBK/i, `${nome}: ${(/.{0,60}SBK.{0,40}/i.exec(t) || [''])[0]}`);
     assert.doesNotMatch(t, /memoria/i, `${nome}: ${(/.{0,60}memoria.{0,40}/i.exec(t) || [''])[0]}`);
     assert.ok(html.length > 60, nome);
@@ -1901,7 +2356,16 @@ test('senza SBK collegato nessuna frase della pagina dice che SBK risponde o che
   assert.match(leggibile(pagine.spento), /cervello spento · le fonti non si rileggono/);
   assert.match(leggibile(pagine.guasta), /le fonti non si leggono pr: gh non risponde/);
   assert.doesNotMatch(leggibile(pagine.guasta), /non risponde: /);
-  assert.equal(V.aiutoChat(d), 'Scrivi un ordine per il cervello, oppure: chi è Mario Rossi · giro');
+  // Sotto la chat, con i dati veri, non si fanno esempi con nomi inventati: si dice solo come si scrive il comando.
+  assert.equal(V.aiutoChat(d), 'Scrivi un ordine per il cervello, oppure: chi è + nome · giro');
+  assert.equal(V.aiutoChat({ modo: 'vero', sbk: { tipo: 'comando', finto: false, ok: true } }), 'Chiedi alla memoria, oppure: chi è + nome · bozza per + nome · giro');
+  for (const veri of [d, { modo: 'vero' }, { modo: 'vero', sbk: { tipo: 'comando' } }, { modo: 'esempio', sbk: { tipo: 'nessuno' } }]) {
+    assert.doesNotMatch(V.aiutoChat(veri), /Mario|Rossi|Lucia|Bianchi/, JSON.stringify(veri).slice(0, 60));
+  }
+  for (const [nome, html] of Object.entries(pagine)) {
+    // (nelle pagine della scheda che manca il nome dopo «chi è» è quello che la persona ha cercato)
+    if (!/^(scheda|persone|cerca|nonTrovata)/.test(nome)) assert.doesNotMatch(leggibile(html), /chi è (Mario Rossi|Lucia Bianchi)/, nome);
+  }
 
   // senzaSbk: lo dice `sbk.tipo`; in modalità vero vale anche se il server non lo scrive, salvo che SBK sia collegato.
   assert.equal(V.senzaSbk({ sbk: { tipo: 'nessuno' } }), true);
@@ -1915,7 +2379,7 @@ test('senza SBK collegato nessuna frase della pagina dice che SBK risponde o che
   assert.match(leggibile(V.vistaPersone(e, ADESSO)), /Invio chiede la scheda a SBK .* La scheda arriva da SBK/);
   assert.match(leggibile(V.vistaChat({ ...e, chat: [] }, ADESSO)), /Jarvis risponde dalla memoria di SBK/);
   assert.match(leggibile(V.barra({ ...e, cervello: { acceso: false, dal: null, inCoda: 0 } }, ADESSO)), /cervello spento · la chat interroga la memoria/);
-  assert.ok(leggi('../pannello/pubblico/index.html').includes(`<p class="chat-aiuto" id="chat-aiuto">${V.aiutoChat(e)}</p>`));
+  assert.equal(V.aiutoChat(e), 'Chiedi alla memoria, oppure: chi è Mario Rossi · bozza per Lucia Bianchi · giro');
   assert.equal(V.aiutoChat(null), V.aiutoChat(e));
 });
 
@@ -1971,12 +2435,17 @@ test('dati ostili nei contenuti dello stato vero: stessi tag che con un testo qu
     assert.deepEqual(nomiDeiTag(visteOstili[nome]), nomiDeiTag(visteBuone[nome]), nome);
   }
   // I pezzi nuovi ci sono tutti, con dentro i dati ostili e niente di più.
-  assert.equal(conta(visteOstili.barra, '<li class="fonte-riga'), 4);
+  assert.equal(conta(visteOstili.barra, '<li class="fonte fonte-'), 10);
+  assert.equal(conta(visteOstili.barra, 'class="fonte-come"'), 5, 'come ci si collega: solo per le cinque fonti non collegate');
   assert.equal(conta(visteOstili.barra, 'class="modo modo-vero"'), 1);
   assert.equal(conta(visteOstili.oggi, '<li class="pr" '), 3);
   assert.equal(conta(visteOstili.oggi, 'class="partecipante-note"'), 1);
-  assert.equal(conta(visteOstili.task, 'class="task-riga"'), 6);
-  assert.equal(conta(visteOstili.task, '<dt>Al lavoro</dt>'), 2);
+  assert.equal(conta(visteOstili.oggi, '<a class="numero'), 4);
+  assert.equal(conta(visteOstili.task, 'class="task-riga"'), 27);
+  assert.equal(conta(visteOstili.task, '<details class="gruppo '), 5);
+  assert.equal(conta(visteOstili.task, 'class="task-mossa"'), 4);
+  assert.equal(conta(visteOstili.task, 'class="etichetta etichetta-stato"'), 27);
+  assert.equal(conta(visteOstili.task, '<dt>Al lavoro</dt>'), 3);
   const aperte = ostili.bozze.filter((b) => b.stato === 'pronta' || (b.stato === 'superata' && typeof uiCattiva.testi[b.id] === 'string')).length;
   assert.ok(aperte >= 3);
   assert.equal(conta(visteOstili.rispondere, '<textarea'), aperte);
@@ -1995,10 +2464,10 @@ test('dati ostili nei campi nuovi della modalità vero, uno per uno: sempre prot
   const pImg = '&quot;&gt;&lt;img src=x onerror=alert(1)&gt;';
   const pAttr = '&quot; onclick=&quot;alert(1)&quot; style=&quot;x';
   const d = vero();
-  d.fonti.voci[0].nome = script;
-  d.fonti.voci[1] = { nome: img, esito: attr, dettaglio: script };
-  d.fonti.voci[3].dettaglio = attr;
-  d.fonti.aggiornato = script;
+  d.collegamenti.voci[0].nome = script;
+  d.collegamenti.voci[1] = { id: img, nome: img, stato: attr, letta: script, dettaglio: script, come: attr };
+  Object.assign(d.collegamenti.voci[5], { dettaglio: attr, come: script });
+  d.collegamenti.controllato = script;
   Object.assign(d.pr[0], { numero: img, titolo: script, repo: attr, revisione: script, task: img, controlli: attr, aggiornata: script });
   d.pr[1].bozza = script;
   d.riunioni[0].brief.partecipanti[0].note = `${script}\n${img}`;
@@ -2020,12 +2489,29 @@ test('dati ostili nei campi nuovi della modalità vero, uno per uno: sempre prot
     for (const grezzo of [script, img, attr]) assert.ok(!html.includes(grezzo), `${nome}: dato non protetto ${grezzo}`);
   }
 
-  // Barra: nome, dettaglio ed esito mai visto (vale «manca», e il suo testo non diventa una classe).
-  assert.ok(viste.barra.includes(`<span class="fonte-nome">${pScript}</span><span class="solo-lettori">letta</span>`));
-  assert.ok(viste.barra.includes('<li class="fonte-riga fonte-manca"><span class="pallino pallino-manca" aria-hidden="true"></span>' +
-    `<span class="fonte-corpo"><span class="fonte-nome">${pImg}</span><span class="fonte-dettaglio">${pScript}</span>`));
-  assert.ok(viste.barra.includes(`<span class="fonte-dettaglio">${pAttr}</span>`));
-  assert.doesNotMatch(leggibile(viste.barra), /lette /, 'una data che non è una data non si mostra');
+  // Barra, riquadro delle fonti: nome, dettaglio, «come», id, e uno stato mai visto (vale «in attesa», e il suo
+  // testo non diventa una classe); una data che non è una data non si mostra.
+  assert.ok(viste.barra.includes(`<span class="fonte-nome">${pScript}</span><span class="fonte-quando num"><span class="solo-lettori">collegata, letta </span>4 min fa</span>`));
+  assert.ok(viste.barra.includes(`<li class="fonte fonte-in-attesa" data-k="${pImg}" title="${pImg}: in attesa · ${pScript} · ${pAttr}">` +
+    `<span class="fonte-riga"><span class="pallino pallino-in-attesa" aria-hidden="true"></span><span class="fonte-nome">${pImg}</span></span>` +
+    `<span class="fonte-dettaglio"><strong class="fonte-parola">in attesa</strong> · ${pScript}</span><span class="fonte-come">${pAttr}</span></li>`));
+  assert.ok(viste.barra.includes(`<strong class="fonte-parola">da collegare</strong> · ${pAttr}</span><span class="fonte-come">${pScript}</span>`));
+  assert.equal(conta(viste.barra, '<li class="fonte fonte-'), 10);
+  assert.doesNotMatch(leggibile(viste.barra), /controllate /, 'una data che non è una data non si mostra');
+  // Lo stesso con il server di prima, che manda solo l'ultima lettura: un esito mai visto vale «da collegare».
+  const diPrima = V.barra(con(vero(), (c) => {
+    delete c.collegamenti;
+    c.fonti.voci[0].nome = script;
+    c.fonti.voci[1] = { nome: img, esito: attr, dettaglio: script };
+    c.fonti.voci[3].dettaglio = attr;
+    c.fonti.aggiornato = script;
+  }), ADESSO, 'oggi');
+  controllaSicuro(diPrima, 'barra con il server di prima');
+  for (const grezzo of [script, img, attr]) assert.ok(!diPrima.includes(grezzo), `barra con il server di prima: dato non protetto ${grezzo}`);
+  assert.ok(diPrima.includes(`<span class="fonte-nome">${pScript}</span><span class="fonte-quando">collegata</span></span></li>`));
+  assert.ok(diPrima.includes(`<li class="fonte fonte-da-collegare" data-k="${pImg}" title="${pImg}: da collegare · ${pScript}">`));
+  assert.ok(diPrima.includes(`<strong class="fonte-parola">errore</strong> · ${pAttr}</span></li>`));
+  assert.doesNotMatch(leggibile(diPrima), /controllate /);
 
   // Oggi: la PR ostile resta una riga sola, con il suo collegamento buono a GitHub e nessun colore inventato.
   assert.ok(viste.oggi.includes(`<li class="pr" data-k="${pAttr}#${pImg}"><span class="pr-numero num">#${pImg}</span>` +
@@ -2049,13 +2535,18 @@ test('dati ostili nei campi nuovi della modalità vero, uno per uno: sempre prot
   assert.equal(conta(viste.rispondere, '<textarea'), 3);
 
   // Task: stato, fase, sessioni e numeri delle PR.
-  assert.ok(viste.task.includes(`<span class="etichetta">${pScript}</span><span class="etichetta etichetta-contorno">${pImg}</span>` +
+  assert.ok(viste.task.includes(`<span class="etichetta etichetta-stato">${pScript}</span><span class="etichetta etichetta-contorno">${pImg}</span>` +
     `<span class="pillola pillola-spenta pr-mini num">#${pImg}<span class="solo-lettori">, nessun controllo</span></span>`));
   assert.ok(viste.task.includes(`<dd class="task-pr"><a class="pillola pillola-spenta pr-mini num esterno" href="https://github.com/esempio/app/pull/14" ` +
     `target="_blank" rel="noopener noreferrer">#${pImg}`));
   assert.ok(viste.task.includes(`<div><dt>Al lavoro</dt><dd>${pScript}, ${pImg}, ${pAttr}</dd></div>`));
   assert.ok(viste.task.includes(`<dd class="task-pr"><span class="pillola pillola-spenta pr-mini num">#${pScript}`));
-  assert.equal(conta(viste.task, 'class="task-riga"'), 6);
+  assert.equal(conta(viste.task, 'class="task-riga"'), 27);
+  // La mossa ostile sta sulla riga, protetta; quella di un task che non aspetta la persona non esce.
+  const mosse = V.vistaTask(con(vero(), (c) => { c.task[0].mossa = script; c.task[3].mossa = `${img}${attr}`; c.task[5].mossa = attr; }), ADESSO);
+  assert.ok(mosse.includes(`</svg><span>${pScript}</span></span>`) && mosse.includes(`</svg><span>${pImg}${pAttr}</span></span>`));
+  assert.equal(conta(mosse, pAttr), 1);
+  controllaSicuro(mosse, 'task con le mosse ostili');
 
   // Persone: ruolo, note, fonti, e la frase del server quando la scheda non c'è.
   assert.ok(viste.persone.includes(`<p class="sotto">Globex · ${pImg}</p>`));
@@ -2097,11 +2588,22 @@ test('ogni classe usata nelle viste con lo stato vero esiste nel foglio di stile
     for (const m of html.matchAll(/\sclass="([^"]*)"/g)) for (const c of m[1].split(/\s+/).filter(Boolean)) usate.add(c);
   }
   // Le classi nate con la modalità vero ci sono tutte, e hanno tutte una regola.
-  const nuove = ['modo', 'modo-vero', 'modo-esempio', 'modo-nome', 'modo-sotto', 'fonti-stato', 'fonti-voci', 'fonte-riga', 'fonte-errore',
-    'fonte-manca', 'fonte-corpo', 'fonte-nome', 'fonte-dettaglio', 'pallino-ok', 'pallino-manca', 'pallino-errore', 'esterno',
-    'riunione-apri', 'tardi-apri', 'partecipante-note', 'note-testo', 'etichetta-provvisoria', 'etichetta-verde', 'etichetta-rossa',
-    'etichetta-contorno', 'etichetta-canale', 'pr-elenco', 'pr', 'pr-numero', 'pr-corpo', 'pr-titolo', 'pr-meta', 'pr-repo', 'pr-quando',
-    'pr-task', 'pr-lato', 'pr-mini', 'pillola-verde', 'pillola-rossa', 'pillola-ambra', 'task-pr', 'estratto', 'estratto-testo',
+  const nuove = ['modo', 'modo-vero', 'modo-esempio', 'modo-nome', 'modo-sotto', 'esterno',
+    // il riquadro delle fonti
+    'fonti-riquadro', 'fonti-testa', 'fonti-titolo', 'fonti-conto', 'fonti-voci', 'fonti-piede', 'fonti-nota', 'fonte', 'fonte-riga',
+    'fonte-errore', 'fonte-da-collegare', 'fonte-nome', 'fonte-quando', 'fonte-parola', 'fonte-dettaglio', 'fonte-come',
+    'pallino-collegata', 'pallino-da-collegare', 'pallino-errore', 'pallino-in-attesa',
+    // Oggi: i numeri, i blocchi che si aprono, i testi tagliati
+    'numeri', 'numero', 'numero-cifra', 'numero-nome', 'numero-sotto', 'numero-zero', 'pieghe', 'piega', 'piega-testa', 'piega-titolo',
+    'piega-nota', 'piega-corpo', 'piega-brief', 'riassunto', 'sintesi', 'nota-riga', 'taglia', 'tutto', 'tutto-apri', 'tutto-chiudi',
+    'riunione-apri', 'riunione-con', 'tardi-apri', 'partecipante-note', 'note-testo', 'etichetta-provvisoria', 'etichetta-verde', 'etichetta-rossa',
+    'pr', 'pr-numero', 'pr-corpo', 'pr-titolo', 'pr-meta', 'pr-repo', 'pr-quando', 'pr-task', 'pr-lato', 'pr-mini',
+    'pillola-verde', 'pillola-rossa', 'pillola-ambra',
+    // Task: i gruppi, la riga di sintesi, lo stato del task manager, la mossa, la scadenza
+    'conti', 'conto', 'conto-cifra', 'conto-aspetta', 'gruppi', 'gruppo', 'gruppo-testa', 'gruppo-aspetta', 'pallino-attesa',
+    'task-codice', 'etichetta-stato', 'etichetta-contorno', 'task-mossa', 'task-scadenza', 'scaduta', 'vicina', 'task-persona', 'task-pr',
+    // Da rispondere: la scheda che si apre
+    'bozza-apri', 'bozza-testa', 'bozza-anteprima', 'anteprima-cosa', 'bozza-corpo', 'etichetta-canale', 'estratto', 'estratto-testo',
     'bozza-superata'];
   for (const c of nuove) assert.ok(usate.has(c), `la classe ${c} non è più usata`);
   const mancanti = [...usate].filter((c) => !SOLO_APPIGLIO.has(c) && !new RegExp(`\\.${c}(?![A-Za-z0-9_-])`).test(css));
@@ -2111,30 +2613,87 @@ test('ogni classe usata nelle viste con lo stato vero esiste nel foglio di stile
   assert.doesNotMatch(css, /\.etichetta-esempio/);
 });
 
-test('con il server di prima (senza modo, pr, sessioni, fonti) la pagina resta quella di oggi', () => {
+test('con il server di prima (senza modo, pr, sessioni, fonti, collegamenti, «in attesa», mossa) la pagina nuova funziona', () => {
+  // Il server di prima: niente `collegamenti`, nessun task «in attesa», nessuna `mossa`.
   const diPrima = tutto();
-  for (const chiave of ['modo', 'pr', 'sessioni', 'fonti', 'cervello']) assert.equal(chiave in diPrima, false, chiave);
+  delete diPrima.collegamenti;
+  diPrima.task = diPrima.task.filter((x) => x.stato !== 'in attesa').map(({ mossa, ...resto }) => resto);
+  for (const chiave of ['modo', 'pr', 'sessioni', 'fonti', 'cervello', 'collegamenti']) assert.equal(chiave in diPrima, false, chiave);
   assert.equal('tipo' in diPrima.sbk, false);
+  assert.deepEqual([...new Set(diPrima.task.map((x) => x.stato))].sort(), ['aspetta te', 'da fare', 'fatto', 'in corso']);
   const ui = { testi: { bz_giulia: 'x' }, scheda: { stato: 'ok', nome: 'Mario Rossi', persona: PERSONA_MARIO, collegati: COLLEGATI_MARIO } };
   const vecchie = tutteLeViste(diPrima, ADESSO, ui);
-  // Il server nuovo in modalità esempio manda i campi nuovi vuoti: stesso identico HTML.
-  const nuovo = { ...tutto(), modo: 'esempio', sbk: { tipo: 'comando', finto: true, ok: true }, pr: [], sessioni: [], fonti: null };
+  // Il server nuovo in modalità esempio, se manda i campi nuovi vuoti, dà lo stesso identico HTML.
+  const nuovo = { ...diPrima, modo: 'esempio', sbk: { tipo: 'comando', finto: true, ok: true }, pr: [], sessioni: [], fonti: null, collegamenti: null };
   assert.deepEqual(tutteLeViste(nuovo, ADESSO, ui), vecchie);
   for (const [nome, html] of Object.entries(vecchie)) {
-    assert.doesNotMatch(html, /Le tue PR|fonti-stato|dati veri|modo-vero|class="[^"]*esterno|target=|rel=|https?:/, nome);
-    assert.doesNotMatch(html, /etichetta-canale|class="estratto"|pr-mini|etichetta-provvisoria|etichetta-contorno|bozza-superata|Da Jarvis/, nome);
+    assert.doesNotMatch(html, /Le tue PR|fonti-riquadro|class="fonte |dati veri|modo-vero|class="[^"]*esterno|target=|rel=|https?:/, nome);
+    assert.doesNotMatch(html, /etichetta-canale|class="estratto"|pr-mini|etichetta-provvisoria|etichetta-contorno|etichetta-stato|bozza-superata|Da Jarvis/, nome);
+    assert.doesNotMatch(html, /gruppo-attesa|In attesa di altri|task-mossa/, nome);
+    assert.ok(html.length > 100, nome);
     controllaSicuro(html, nome);
   }
+  // Senza le fonti la barra finisce con lo stato del giro; i task stanno in quattro gruppi; i numeri di Oggi ci sono.
+  assert.ok(vecchie.barra.endsWith('</div>'));
+  assert.deepEqual([...vecchie.task.matchAll(/<details class="gruppo gruppo-([a-z]+)"/g)].map((m) => m[1]), ['aspetta', 'incorso', 'dafare', 'fatto']);
+  assert.equal(conta(vecchie.task, 'class="task-riga"'), 11);
+  assert.match(leggibile(vecchie.oggi), /^ Oggi giovedì 12 marzo 1 urgenza 2 riunioni tra 12 minuti 4 risposte da dare 9 task aperti 3 aspettano te Da decidere 1 /);
+  // Con i dati di esempio gli esempi sotto la chat restano quelli di sempre (i nomi sono inventati come tutto il resto).
+  assert.equal(V.aiutoChat(diPrima), 'Chiedi alla memoria, oppure: chi è Mario Rossi · bozza per Lucia Bianchi · giro');
   assert.match(leggibile(vecchie.barra), /Jarvis SBK dati di esempio Oggi/);
   assert.match(leggibile(vecchie.rispondere), /Jarvis non invia mai niente: le bozze le mandi tu\./);
   assert.match(leggibile(vecchie.rispondere), /Torna alla bozza di SBK/);
   // Uno stato quasi vuoto, o vuoto del tutto, non rompe niente (e non è mai «vero»).
-  for (const povero of [{}, null, undefined, { modo: 'vero' }, { modo: 'vero', sbk: null, fonti: 'x', pr: 'x', task: 'x', bozze: 'x', riunioni: 'x' }]) {
+  for (const povero of [{}, null, undefined, { modo: 'vero' }, { modo: 'vero', sbk: null, fonti: 'x', pr: 'x', task: 'x', bozze: 'x', riunioni: 'x' },
+    { collegamenti: {} }, { collegamenti: { controllato: 12, voci: 'x' } }, { collegamenti: 'x', fonti: { voci: null } },
+    { task: [null, 'x', 12, {}, { stato: 'in attesa' }, { id: 'a', titolo: 'Senza altro', stato: 'aspetta te', mossa: 12, scadenza: 12 }] }]) {
     for (const [nome, html] of Object.entries({ barra: V.barra(povero, ADESSO), oggi: V.vistaOggi(povero, ADESSO),
       rispondere: V.vistaRispondere(povero, ADESSO), task: V.vistaTask(povero, ADESSO), persone: V.vistaPersone(povero, ADESSO),
       chat: V.vistaChat(povero, ADESSO) })) {
       assert.ok(html.length > 40, nome);
       controllaSicuro(html, nome);
+    }
+  }
+});
+
+test('accessibilità di base: ogni pulsante e ogni riga che si apre ha un testo, le icone sono dette o nascoste, i grigi si leggono', () => {
+  const css = leggi('../pannello/pubblico/stile.css');
+  const pagina = leggi('../pannello/pubblico/index.html');
+  const pagine = { ...pagineVere(), indice: pagina };
+  for (const [nome, html] of Object.entries(tutteLeViste(tutto(), ADESSO, { testi: { bz_giulia: 'x' } }))) pagine['esempio-' + nome] = html;
+  let pulsanti = 0;
+  for (const [nome, html] of Object.entries(pagine)) {
+    // Un pulsante o la riga di un blocco che si apre: o ha un testo, o ha un nome per chi non vede l'icona.
+    for (const m of html.matchAll(/<(button|summary)\b([^>]*)>([\s\S]*?)<\/\1>/g)) {
+      pulsanti += 1;
+      assert.ok(leggibile(m[3]).trim().length > 0 || /\saria-label="[^"]+"/.test(m[2]), `${nome}: <${m[1]}> senza testo né nome`);
+    }
+    // Un'icona è decorativa (nascosta ai lettori di schermo) oppure ha il suo nome; un pallino è sempre decorativo.
+    for (const m of html.matchAll(/<svg\b[^>]*>/g)) assert.match(m[0], /aria-hidden="true"|role="img" aria-label="[^"]+"/, nome);
+    for (const m of html.matchAll(/<span class="pallino[^"]*"[^>]*>/g)) assert.match(m[0], /aria-hidden="true"/, nome);
+    // Un collegamento ha sempre un testo.
+    for (const m of html.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/g)) assert.ok(leggibile(m[1]).trim().length > 0, `${nome}: collegamento senza testo`);
+  }
+  assert.ok(pulsanti > 150, `pochi pulsanti guardati: ${pulsanti}`);
+  assert.match(pagina, /<button type="button" id="chat-invia" class="bottone-tondo" aria-label="Invia il messaggio"/);
+  // Il fuoco da tastiera si vede su tutto; dove il contorno uscirebbe dal riquadro rientra, non sparisce.
+  assert.match(css, /:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--accento\);/);
+  for (const m of css.matchAll(/([^{}]*):focus-visible[^{]*\{([^}]*)\}/g)) {
+    if (/outline:\s*none/.test(m[2])) assert.match(m[2], /box-shadow:[^;]*var\(--accento\)/, `${m[1].trim()}: fuoco tolto senza un altro segno`);
+  }
+  // I testi grigi più chiari usati per le scritte piccole si leggono sui fondi scuri: contrasto di almeno 4,5 a 1.
+  const colore = (nome) => new RegExp(`--${nome}:\\s*(#[0-9a-f]{6})`).exec(css)[1];
+  const luce = (esa) => {
+    const [r, g, b] = [1, 3, 5].map((i) => {
+      const v = parseInt(esa.slice(i, i + 2), 16) / 255;
+      return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const contrasto = (a, b) => (Math.max(luce(a), luce(b)) + 0.05) / (Math.min(luce(a), luce(b)) + 0.05);
+  for (const testo of ['testo', 'testo-2', 'testo-3', 'rosso', 'ambra', 'verde', 'accento', 'vero']) {
+    for (const fondo of ['sfondo', 'barra', 'sup-1', 'sup-2']) {
+      assert.ok(contrasto(colore(testo), colore(fondo)) >= 4.5, `--${testo} su --${fondo}: ${contrasto(colore(testo), colore(fondo)).toFixed(2)}`);
     }
   }
 });
@@ -2155,6 +2714,17 @@ test('app.js e index.html: la modalità sul <body>, la frase del server per la s
   assert.match(app, /errore: tipo === 'non-trovata' && !e\.delServer \? '' : e\.message/);
   // Il testo scritto in una bozza diventata «superata» non si butta.
   assert.match(app, /const aperta = Boolean\(b\) && \(b\.stato === 'pronta' \|\| b\.stato === 'superata'\);/);
+  // Quello che sta chiuso in un <details> lo apre e lo chiude il browser: il ridisegno non tocca mai `open`…
+  assert.match(app, /\(nodo\.nodeName === 'DETAILS' && nome === 'open'\)/);
+  // …ma per portare in vista un elemento (un task fatto, una riunione più tardi, una bozza) si aprono i blocchi che lo contengono.
+  assert.match(app, /apriFinoA\(nodo\);\s*nodo\.scrollIntoView\(/);
+  assert.match(app, /if \(su\.nodeName === 'DETAILS'\) su\.open = true;/);
+  assert.match(app, /nodo\.querySelector\(':scope > details'\)/);
+  // I numeri in cima a Oggi portano alle loro ancore.
+  assert.match(app, /stato\.bersaglio = V\.bersaglioOggi\(parametro\);/);
+  // Gli stili non si mettono mai come attributo: solo classi, e le due proprietà del colore d'accento.
+  assert.doesNotMatch(app, /\.style\.(?!setProperty\('--)|cssText|setAttribute\(\s*'style'/);
+  assert.equal(conta(app, ".style.setProperty('--"), 2);
 
   // Ogni azione che le viste mettono su un pulsante (nei due stati) ha il suo caso in app.js.
   const azioni = new Set();

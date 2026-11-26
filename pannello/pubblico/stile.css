@@ -1,35 +1,41 @@
-/* Pannello di Jarvis SBK. Tema scuro, un solo colore d'accento (--accento, messo da app.js). */
+/* Pannello di Jarvis SBK. Tema scuro, un solo colore d'accento (--accento, messo da app.js).
+   Ambra = aspetta te o va guardato; rosso = errore o scaduto; verde salvia = fatto. Accanto a un colore c'è
+   sempre una parola: il colore da solo non dice mai niente. */
 
 :root {
   --accento: #22c55e;
   --su-accento: #06130b;
-  --accento-tenue: color-mix(in srgb, var(--accento) 14%, transparent);
-  --accento-bordo: color-mix(in srgb, var(--accento) 42%, transparent);
+  --accento-tenue: color-mix(in srgb, var(--accento) 13%, transparent);
+  --accento-bordo: color-mix(in srgb, var(--accento) 32%, transparent);
 
-  --sfondo: #0b0e14;
-  --sup-1: #11151d;
-  --sup-2: #171c26;
-  --sup-3: #1f2532;
-  --bordo: #232a38;
-  --bordo-forte: #323b4d;
+  --sfondo: #0b0c0d;
+  --barra: #111314;
+  --sup-1: #131516;
+  --sup-2: #1b1e20;
+  --sup-3: #24282b;
+  --bordo: rgb(255 255 255 / 0.09);
+  --bordo-forte: rgb(255 255 255 / 0.17);
+  --filo: rgb(255 255 255 / 0.06);
+  --velo: rgb(255 255 255 / 0.045);
 
-  --testo: #e6e9ef;
-  --testo-2: #a7b0c0;
-  --testo-3: #76819a;
+  --testo: #eceeed;
+  --testo-2: #b7bcba;
+  --testo-3: #8e9399;
 
-  --rosso: #f87171;
-  --ambra: #fbbf24;
-  --verde: #4ade80;
+  --rosso: #f2766b;
+  --ambra: #f1b04c;
+  --verde: #8fbfa6;
 
   /* Il colore della modalità «vero» (dati veri): solo suo, diverso dall'accento e dall'ambra dell'esempio. */
   --vero: #e879f9;
-  --su-vero: #2b0a33;
 
-  --raggio: 10px;
+  --raggio: 16px;
+  --raggio-medio: 12px;
   --raggio-piccolo: 8px;
   --larg-barra: 212px;
   --larg-chat: 328px;
-  --carattere: system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --carattere: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, "SF Mono", Menlo, monospace;
 
   color-scheme: dark;
 }
@@ -42,6 +48,11 @@
   box-sizing: border-box;
 }
 
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.14) transparent;
+}
+
 [hidden] {
   display: none !important;
 }
@@ -51,16 +62,19 @@ html {
   overflow-x: auto;
   overflow-y: hidden;
   background: var(--sfondo);
-  scrollbar-color: var(--bordo-forte) transparent;
 }
 
 body {
   height: 100%;
   min-width: 900px;
   margin: 0;
-  background: var(--sfondo);
+  /* un alone leggero in alto, nel colore dell'accento */
+  background-color: var(--sfondo);
+  background-image: radial-gradient(1100px 460px at 24% -210px, color-mix(in srgb, var(--accento) 10%, transparent), transparent 70%);
+  background-repeat: no-repeat;
+  background-attachment: fixed;
   color: var(--testo);
-  font: 15px/1.6 var(--carattere);
+  font: 14px/1.5 var(--carattere);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -107,6 +121,15 @@ textarea {
   color: inherit;
 }
 
+summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+summary::-webkit-details-marker {
+  display: none;
+}
+
 :focus-visible {
   outline: 2px solid var(--accento);
   outline-offset: 2px;
@@ -139,7 +162,7 @@ textarea {
 
 .discreto {
   color: var(--testo-3);
-  font-size: 13px;
+  font-size: 12.5px;
 }
 
 .piede {
@@ -161,10 +184,8 @@ textarea {
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 28px 28px 72px;
+  padding: 24px 28px 64px;
   scrollbar-gutter: stable;
-  scrollbar-width: thin;
-  scrollbar-color: var(--bordo-forte) transparent;
 }
 
 .contenuto:focus {
@@ -172,7 +193,7 @@ textarea {
 }
 
 .contenuto > * {
-  max-width: 860px;
+  max-width: 880px;
   margin-inline: auto;
 }
 
@@ -184,44 +205,46 @@ body[data-vista="persone"] .contenuto > * {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 4px 14px;
-  margin-bottom: 22px;
+  gap: 2px 12px;
+  margin-bottom: 16px;
 }
 
 .testata h1 {
-  font-size: 24px;
-  font-weight: 650;
+  font-size: 22px;
+  font-weight: 600;
   line-height: 1.25;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
 }
 
 .testata-sotto {
   color: var(--testo-3);
-  font-size: 14px;
+  font-size: 13px;
 }
 
 .sezione {
-  margin-bottom: 34px;
+  margin-bottom: 26px;
 }
 
 .titolo-sezione {
-  margin-bottom: 12px;
-  color: var(--testo-3);
-  font-size: 11.5px;
-  font-weight: 650;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  color: var(--testo);
+  font-size: 14px;
+  font-weight: 600;
   line-height: 1.4;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
+  letter-spacing: -0.01em;
 }
 
 .mini-titolo {
   display: block;
   margin-bottom: 6px;
   color: var(--testo-3);
-  font-size: 11.5px;
-  font-weight: 650;
+  font-size: 10.5px;
+  font-weight: 600;
   line-height: 1.4;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
@@ -230,100 +253,109 @@ body[data-vista="persone"] .contenuto > * {
 .barra {
   display: flex;
   flex-direction: column;
-  gap: 22px;
   min-height: 0;
-  padding: 18px 12px 14px;
+  padding: 16px 12px 12px;
+  overflow-x: hidden;
   overflow-y: auto;
-  background: var(--sup-1);
+  background: color-mix(in srgb, var(--barra) 88%, transparent);
   border-right: 1px solid var(--bordo);
-  scrollbar-width: thin;
+}
+
+/* Tutto resta alto com'è; solo il riquadro delle fonti, in fondo, si stringe (e scorre) se la barra non basta. */
+.barra > * {
+  flex: none;
 }
 
 .marca {
   display: flex;
   align-items: center;
   gap: 11px;
-  padding: 4px 8px;
+  padding: 2px 6px;
 }
 
 .marca-segno {
   position: relative;
   flex: none;
-  width: 28px;
-  height: 28px;
+  width: 34px;
+  height: 34px;
   border: 1px solid var(--accento-bordo);
-  border-radius: 9px;
+  border-radius: 11px;
   background: var(--accento-tenue);
 }
 
 .marca-segno::after {
   content: "";
   position: absolute;
-  inset: 9px;
+  inset: 11px;
   border-radius: 50%;
   background: var(--accento);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--accento) 70%, transparent);
 }
 
 .marca-testo {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 3px;
   min-width: 0;
 }
 
 .marca-nome {
   max-width: 100%;
   overflow: hidden;
-  font-size: 15px;
-  font-weight: 650;
-  line-height: 1.3;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* La modalità, scritta in grande sotto il nome: «dati veri» piena, «dati di esempio» in ambra. */
+/* La modalità, scritta sotto il nome: «dati veri» nel suo colore, «dati di esempio» in ambra. */
 .modo {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  margin: -10px 2px 0;
-  padding: 9px 11px 10px;
+  gap: 2px;
+  margin-top: 12px;
+  padding: 8px 11px 9px;
   border: 1px solid transparent;
-  border-radius: var(--raggio-piccolo);
+  border-radius: var(--raggio-medio);
 }
 
 .modo-nome {
-  font-size: 14px;
+  font-size: 12.5px;
   font-weight: 700;
-  line-height: 1.25;
-  letter-spacing: 0.07em;
+  line-height: 1.3;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   overflow-wrap: anywhere;
 }
 
 .modo-sotto {
+  color: var(--testo-2);
   font-size: 11.5px;
-  font-weight: 550;
   line-height: 1.4;
 }
 
 .modo-esempio {
-  border-color: color-mix(in srgb, var(--ambra) 45%, transparent);
-  background: color-mix(in srgb, var(--ambra) 12%, transparent);
+  border-color: color-mix(in srgb, var(--ambra) 30%, transparent);
+  background: color-mix(in srgb, var(--ambra) 9%, transparent);
   color: var(--ambra);
 }
 
 .modo-vero {
-  border-color: var(--vero);
-  background: var(--vero);
-  color: var(--su-vero);
+  border-color: color-mix(in srgb, var(--vero) 55%, transparent);
+  background: color-mix(in srgb, var(--vero) 14%, transparent);
+  color: var(--vero);
+}
+
+.voci-nav {
+  margin-top: 18px;
 }
 
 .voci {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
 }
 
 .voce {
@@ -331,26 +363,22 @@ body[data-vista="persone"] .contenuto > * {
   align-items: center;
   gap: 11px;
   min-height: 40px;
-  padding: 0 10px;
-  border-radius: var(--raggio-piccolo);
+  padding: 0 11px;
+  border-radius: var(--raggio-medio);
   color: var(--testo-2);
-  font-weight: 550;
+  font-weight: 500;
   text-decoration: none;
-  transition: background-color 0.12s, color 0.12s;
+  transition: background-color 0.15s, color 0.15s;
 }
 
 .voce:hover {
-  background: var(--sup-2);
+  background: var(--velo);
   color: var(--testo);
 }
 
 .voce[aria-current="page"] {
-  background: var(--sup-3);
-  box-shadow: inset 2px 0 0 var(--accento);
-  color: var(--testo);
-}
-
-.voce[aria-current="page"] .icona {
+  background: var(--accento-tenue);
+  box-shadow: inset 0 0 0 1px var(--accento-bordo);
   color: var(--accento);
 }
 
@@ -370,109 +398,81 @@ body[data-vista="persone"] .contenuto > * {
   flex: none;
   align-items: center;
   justify-content: center;
-  min-width: 22px;
+  min-width: 20px;
   height: 20px;
   padding: 0 6px;
   border-radius: 10px;
-  background: var(--sup-3);
+  background: rgb(255 255 255 / 0.07);
   color: var(--testo-2);
-  font-size: 12px;
-  font-weight: 650;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 500;
   line-height: 1;
 }
 
-.voce[aria-current="page"] .conta {
-  background: var(--accento-tenue);
-  color: var(--accento);
+/* Il numero accanto a una vista conta le cose che aspettano la persona: in ambra, come tutto quello che aspetta lei. */
+.conta-mossa {
+  background: color-mix(in srgb, var(--ambra) 20%, transparent);
+  color: var(--ambra);
 }
 
 .giro {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
   margin-top: auto;
-  padding: 14px 6px 0;
-  border-top: 1px solid var(--bordo);
+  padding: 16px 6px 0;
 }
 
 .giro-stato {
+  position: relative;
+  padding-left: 14px;
   color: var(--testo-3);
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 1.45;
-}
-
-.giro-attivo {
-  color: var(--accento);
-}
-
-/* Le fonti lette dal cervello (solo in modalità «vero»), sopra lo stato del giro. */
-.fonti-stato {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--bordo);
-}
-
-.fonti-stato .mini-titolo {
-  margin-bottom: 0;
-}
-
-.fonti-voci {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.fonte-riga {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  min-width: 0;
-  font-size: 13px;
-  line-height: 1.4;
-}
-
-.fonte-corpo {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.fonte-nome {
+.giro-stato::before {
+  content: "";
+  position: absolute;
+  top: 0.5em;
+  left: 1px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--testo-3);
+  opacity: 0.6;
+}
+
+.giro-attivo {
   color: var(--testo-2);
-  font-weight: 550;
 }
 
-.fonte-dettaglio {
-  color: var(--testo-3);
-  font-size: 12px;
+.giro-attivo::before {
+  background: var(--accento);
+  opacity: 1;
 }
 
-.fonte-manca .fonte-nome {
-  color: var(--testo-3);
-}
-
-.fonte-errore .fonte-dettaglio {
-  color: var(--rosso);
+.giro .bottone {
+  margin-top: 4px;
 }
 
 .avviso {
   display: flex;
   gap: 8px;
-  padding: 9px 10px;
-  border: 1px solid color-mix(in srgb, var(--rosso) 45%, transparent);
-  border-radius: var(--raggio-piccolo);
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--rosso) 32%, transparent);
+  border-radius: var(--raggio-medio);
   background: color-mix(in srgb, var(--rosso) 10%, transparent);
   color: var(--rosso);
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 1.45;
 }
 
 .avviso .icona {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
   margin-top: 1px;
 }
 
@@ -484,31 +484,173 @@ body[data-vista="persone"] .contenuto > * {
   overflow-wrap: anywhere;
 }
 
+/* Il riquadro «Fonti», fisso in fondo alla barra: tutte le fonti a cui la persona si deve collegare.
+   È l'unico pezzo della barra che si stringe: se non c'è posto, l'elenco scorre da solo e il resto non si muove. */
+.barra > .fonti-riquadro {
+  flex: 0 1 auto;
+}
+
+.fonti-riquadro {
+  display: flex;
+  flex-direction: column;
+  min-height: 124px;
+  margin-top: 14px;
+  padding: 12px 0 0 6px;
+  border-top: 1px solid var(--bordo);
+}
+
+.fonti-testa {
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  padding-right: 10px;
+}
+
+.fonti-titolo {
+  color: var(--testo);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.fonti-conto {
+  color: var(--testo-2);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.fonti-tutte {
+  color: var(--verde);
+}
+
+/* Il posto della barra di scorrimento è tenuto sempre: così le righe sono larghe uguale con e senza barra, e
+   quando la finestra torna alta l'elenco torna a starci tutto (altrimenti un testo andato a capo per far posto
+   alla barra la terrebbe lì). */
+.fonti-voci {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.fonte {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 1px;
+  padding: 3px 0;
+}
+
+.fonte-riga {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 19px;
+}
+
+.fonte-nome {
+  overflow: hidden;
+  color: var(--testo-2);
+  font-size: 12.5px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fonte-quando {
+  color: var(--testo-3);
+  font-size: 11.5px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.fonte-errore .fonte-nome,
+.fonte-da-collegare .fonte-nome {
+  color: var(--testo);
+}
+
+/* Sotto il nome, in piccolo e al massimo su due righe (per intero si legge nel titolo della riga): cosa non va
+   e come ci si collega. */
+.fonte-dettaglio,
+.fonte-come {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  margin-left: 16px;
+  overflow: hidden;
+  color: var(--testo-3);
+  font-size: 11.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.fonte-come {
+  color: var(--testo-2);
+}
+
+.fonte-parola {
+  color: var(--testo-2);
+  font-weight: 600;
+}
+
+.fonte-errore .fonte-parola {
+  color: var(--rosso);
+}
+
+.fonte-da-collegare .fonte-parola {
+  color: var(--ambra);
+}
+
+.fonte:not(.fonte-collegata) {
+  padding-bottom: 6px;
+}
+
+.fonti-nota,
+.fonti-piede {
+  flex: none;
+  color: var(--testo-3);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.fonti-piede {
+  margin-top: 6px;
+}
+
 /* ───────────── pulsanti, etichette, pezzi comuni ───────────── */
 
 .bottone {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  min-height: 36px;
+  gap: 7px;
+  min-height: 32px;
   padding: 0 14px;
-  border: 1px solid var(--bordo-forte);
-  border-radius: var(--raggio-piccolo);
-  background: var(--sup-2);
+  border: 0;
+  border-radius: 16px;
+  background: rgb(255 255 255 / 0.06);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
   color: var(--testo);
-  font-size: 14px;
-  font-weight: 550;
+  font-size: 13px;
+  font-weight: 500;
   line-height: 1.2;
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color 0.12s, border-color 0.12s, color 0.12s;
+  transition: background-color 0.15s, box-shadow 0.15s, color 0.15s, filter 0.15s;
 }
 
 .bottone:hover {
-  border-color: #414c62;
-  background: var(--sup-3);
+  background: rgb(255 255 255 / 0.1);
 }
 
 .bottone:active {
@@ -516,43 +658,42 @@ body[data-vista="persone"] .contenuto > * {
 }
 
 .bottone:disabled {
-  opacity: 0.55;
+  opacity: 0.5;
   cursor: default;
   transform: none;
 }
 
 .bottone .icona {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
 }
 
 .bottone-pieno {
-  border-color: var(--accento);
   background: var(--accento);
+  box-shadow: none;
   color: var(--su-accento);
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .bottone-pieno:hover {
-  border-color: var(--accento);
-  background: color-mix(in srgb, var(--accento) 88%, #ffffff);
+  background: var(--accento);
+  filter: brightness(1.1);
 }
 
 .bottone-quieto {
-  border-color: transparent;
   background: transparent;
+  box-shadow: none;
   color: var(--testo-2);
 }
 
 .bottone-quieto:hover {
-  border-color: var(--bordo);
-  background: var(--sup-2);
+  background: rgb(255 255 255 / 0.06);
   color: var(--testo);
 }
 
 .bottone-ok,
 .bottone-ok:hover {
-  border-color: color-mix(in srgb, var(--verde) 45%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--verde) 35%, transparent);
   color: var(--verde);
 }
 
@@ -570,7 +711,7 @@ body[data-vista="persone"] .contenuto > * {
 
 .collegamento {
   color: var(--testo-2);
-  font-size: 14px;
+  font-size: 13px;
   text-decoration: underline;
   text-decoration-color: var(--bordo-forte);
   text-underline-offset: 3px;
@@ -609,7 +750,7 @@ body[data-vista="persone"] .contenuto > * {
 
 .sotto {
   color: var(--testo-2);
-  font-size: 13px;
+  font-size: 12.5px;
   overflow-wrap: anywhere;
 }
 
@@ -619,92 +760,112 @@ body[data-vista="persone"] .contenuto > * {
   gap: 8px;
   margin-top: 10px;
   color: var(--rosso);
-  font-size: 13.5px;
+  font-size: 13px;
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
 
 .errore .icona {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
   margin-top: 2px;
 }
 
 .etichetta {
   display: inline-block;
   max-width: 100%;
-  padding: 0 7px;
+  padding: 0 8px;
   overflow: hidden;
-  border-radius: 5px;
-  background: var(--sup-3);
+  border-radius: 10px;
+  background: var(--velo);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
   color: var(--testo-2);
-  font-size: 12px;
-  font-weight: 550;
+  font-size: 11px;
+  font-weight: 500;
   line-height: 20px;
+  letter-spacing: normal;
   text-overflow: ellipsis;
   white-space: nowrap;
   vertical-align: middle;
 }
 
+/* «Provvisorio, senza SBK»: si deve leggere, ma non gridare. */
 .etichetta-provvisoria {
-  background: color-mix(in srgb, var(--ambra) 14%, transparent);
-  color: var(--ambra);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ambra) 30%, transparent);
+  color: color-mix(in srgb, var(--ambra) 72%, var(--testo-2));
 }
 
 .etichetta-verde {
-  background: color-mix(in srgb, var(--verde) 14%, transparent);
+  background: color-mix(in srgb, var(--verde) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--verde) 22%, transparent);
   color: var(--verde);
 }
 
 .etichetta-rossa {
-  background: color-mix(in srgb, var(--rosso) 14%, transparent);
+  background: color-mix(in srgb, var(--rosso) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rosso) 25%, transparent);
   color: var(--rosso);
 }
 
 .etichetta-contorno {
   background: transparent;
-  box-shadow: inset 0 0 0 1px var(--bordo-forte);
+  color: var(--testo-3);
 }
 
 .etichetta-canale {
-  margin-left: 8px;
+  flex: none;
+}
+
+/* Lo stato com'è scritto nel task manager (Doing, Waiting, Stage…): bene in vista, sempre uguale. Il colore
+   dello stato lo porta il gruppo in cui sta il task, non questa etichetta. */
+.etichetta-stato {
+  background: rgb(255 255 255 / 0.09);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.2);
+  color: var(--testo);
+  font-weight: 600;
 }
 
 .pillola {
   display: inline-flex;
   flex: none;
   align-items: center;
-  height: 22px;
-  padding: 0 9px;
-  border-radius: 11px;
-  background: var(--sup-3);
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 10px;
+  background: var(--velo);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
   color: var(--testo-2);
-  font-size: 12px;
-  font-weight: 650;
+  font-size: 11px;
+  font-weight: 600;
   line-height: 1;
   white-space: nowrap;
 }
 
 .pillola-freddo,
 .pillola-rossa {
-  background: color-mix(in srgb, var(--rosso) 14%, transparent);
+  background: color-mix(in srgb, var(--rosso) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rosso) 25%, transparent);
   color: var(--rosso);
 }
 
 .pillola-tiepido,
 .pillola-ambra {
-  background: color-mix(in srgb, var(--ambra) 14%, transparent);
+  background: color-mix(in srgb, var(--ambra) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ambra) 22%, transparent);
   color: var(--ambra);
 }
 
 .pillola-stabile,
 .pillola-verde {
-  background: color-mix(in srgb, var(--verde) 14%, transparent);
+  background: color-mix(in srgb, var(--verde) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--verde) 22%, transparent);
   color: var(--verde);
 }
 
 .pillola-accento {
   background: var(--accento-tenue);
+  box-shadow: inset 0 0 0 1px var(--accento-bordo);
   color: var(--accento);
 }
 
@@ -719,12 +880,12 @@ body[data-vista="persone"] .contenuto > * {
   justify-content: center;
   width: 34px;
   height: 34px;
-  border: 1px solid var(--bordo-forte);
   border-radius: 50%;
-  background: var(--sup-3);
-  color: var(--testo-2);
-  font-size: 12.5px;
-  font-weight: 650;
+  background: var(--accento-tenue);
+  box-shadow: inset 0 0 0 1px var(--accento-bordo);
+  color: var(--accento);
+  font-size: 12px;
+  font-weight: 600;
   line-height: 1;
   letter-spacing: 0.02em;
 }
@@ -736,15 +897,15 @@ body[data-vista="persone"] .contenuto > * {
 }
 
 .scheda {
-  padding: 18px 20px;
+  padding: 16px 18px;
   border: 1px solid var(--bordo);
   border-radius: var(--raggio);
-  background: var(--sup-1);
-  scroll-margin-top: 64px;
+  background: color-mix(in srgb, var(--sup-1) 92%, transparent);
+  scroll-margin-top: 16px;
 }
 
 .scheda + .scheda {
-  margin-top: 12px;
+  margin-top: 10px;
 }
 
 .testo-sbk {
@@ -758,7 +919,7 @@ body[data-vista="persone"] .contenuto > * {
   gap: 2px;
   margin-top: 8px;
   color: var(--testo-3);
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 1.45;
 }
 
@@ -859,8 +1020,8 @@ body[data-vista="persone"] .contenuto > * {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding: 44px 24px;
+  gap: 6px;
+  padding: 36px 24px;
   border: 1px dashed var(--bordo-forte);
   border-radius: var(--raggio);
   color: var(--testo-2);
@@ -869,14 +1030,14 @@ body[data-vista="persone"] .contenuto > * {
 
 .vuoto-titolo {
   color: var(--testo);
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 
 .vuoto-sotto {
   max-width: 48ch;
-  font-size: 14px;
+  font-size: 13px;
   overflow-wrap: anywhere;
 }
 
@@ -896,6 +1057,31 @@ body[data-vista="persone"] .contenuto > * {
 
 .vuoto .bottone {
   margin-top: 8px;
+}
+
+/* Una riga quieta: «adesso niente chiede una tua mossa», «nessun task aspetta te». */
+.quieto,
+.gruppo-vuoto {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 26px;
+  padding: 11px 16px;
+  border: 1px dashed var(--bordo-forte);
+  border-radius: var(--raggio-medio);
+  color: var(--testo-2);
+  font-size: 13px;
+}
+
+.quieto .icona,
+.gruppo-vuoto .icona {
+  width: 16px;
+  height: 16px;
+  color: var(--verde);
+}
+
+.gruppo-vuoto {
+  margin-bottom: 0;
 }
 
 .evidenza {
@@ -920,12 +1106,12 @@ body[data-vista="persone"] .contenuto > * {
   z-index: 20;
   max-width: calc(100% - 48px);
   padding: 9px 18px;
-  border: 1px solid color-mix(in srgb, var(--ambra) 45%, transparent);
-  border-radius: 20px;
-  background: var(--sup-3);
-  box-shadow: 0 10px 28px rgb(0 0 0 / 0.45);
+  border: 1px solid color-mix(in srgb, var(--ambra) 40%, transparent);
+  border-radius: var(--raggio-medio);
+  background: var(--sup-2);
+  box-shadow: 0 12px 30px rgb(0 0 0 / 0.5);
   color: var(--testo);
-  font-size: 13.5px;
+  font-size: 13px;
   transform: translateX(-50%);
 }
 
@@ -939,17 +1125,224 @@ body[data-vista="persone"] .contenuto > * {
   color: var(--testo);
 }
 
+/* ───────────── cose che si aprono con un clic ───────────── */
+
+/* Un testo lungo tagliato a due o tre righe: «mostra tutto» è un <details> vuoto subito dopo il paragrafo. */
+.taglia {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+.taglia-3 {
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.taglia:has(+ .tutto[open]) {
+  display: block;
+  -webkit-line-clamp: none;
+  line-clamp: none;
+  overflow: visible;
+}
+
+.tutto {
+  margin-top: 3px;
+}
+
+.tutto summary {
+  display: inline-block;
+  border-radius: 4px;
+  color: var(--testo-3);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.tutto summary:hover {
+  color: var(--testo);
+}
+
+.tutto[open] .tutto-apri,
+.tutto:not([open]) .tutto-chiudi {
+  display: none;
+}
+
+/* Una freccina che gira quando il blocco è aperto: la stessa per ogni cosa che si apre. */
+.piega-testa::before,
+.gruppo-testa::after,
+.bozza-testa::after,
+.ripiegate summary::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-right: 1.6px solid var(--testo-3);
+  border-bottom: 1.6px solid var(--testo-3);
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+
+.piega[open] > .piega-testa::before,
+.gruppo[open] > .gruppo-testa::after,
+.bozza-apri[open] > .bozza-testa::after,
+.ripiegate[open] summary::before {
+  transform: rotate(45deg);
+}
+
+/* Un blocco chiuso: nella riga che si vede sempre il titolo, il numero e una nota corta. */
+.piega-testa {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  color: var(--testo);
+  font-size: 14px;
+  line-height: 1.4;
+  transition: background-color 0.15s;
+}
+
+.piega-testa:hover {
+  background: rgb(255 255 255 / 0.03);
+}
+
+.piega-testa:focus-visible {
+  outline-offset: -2px;
+}
+
+.piega-titolo {
+  font-weight: 500;
+}
+
+.piega-nota {
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--testo-3);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.piega-corpo {
+  padding: 2px 16px 16px;
+}
+
+/* Più blocchi chiusi uno sotto l'altro, in un riquadro solo. */
+.pieghe {
+  overflow: hidden;
+  border: 1px solid var(--bordo);
+  border-radius: var(--raggio);
+  background: color-mix(in srgb, var(--sup-1) 92%, transparent);
+}
+
+.pieghe > .piega + .piega {
+  border-top: 1px solid var(--filo);
+}
+
+/* Il brief dentro la scheda di una riunione. */
+.piega-brief {
+  margin-top: 12px;
+  border-top: 1px solid var(--filo);
+}
+
+.piega-brief > .piega-testa {
+  padding: 10px 0 0;
+  border-radius: var(--raggio-piccolo);
+}
+
+.piega-brief > .piega-testa:hover {
+  background: transparent;
+}
+
+.piega-brief > .piega-testa:hover .piega-titolo {
+  color: var(--accento);
+}
+
+.piega-brief > .piega-corpo {
+  padding: 14px 0 0;
+}
+
+/* ───────────── i numeri in cima ───────────── */
+
+.numeri {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 24px;
+}
+
+.numero {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  height: 100%;
+  min-height: 88px;
+  padding: 12px 15px 11px;
+  border: 1px solid var(--bordo);
+  border-radius: var(--raggio);
+  background: color-mix(in srgb, var(--sup-1) 92%, transparent);
+  text-decoration: none;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+
+a.numero:hover {
+  border-color: var(--bordo-forte);
+  background: var(--sup-2);
+}
+
+.numero-cifra {
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.numero-nome {
+  color: var(--testo-2);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.numero-sotto {
+  color: var(--testo-3);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.numero-zero .numero-cifra {
+  color: var(--testo-3);
+}
+
+.numero-rosso .numero-cifra {
+  color: var(--rosso);
+}
+
+.numero-ambra .numero-cifra {
+  color: var(--ambra);
+}
+
+.numero-accento .numero-cifra,
+.numero-accento .numero-sotto {
+  color: var(--accento);
+}
+
+.numero-attesa .numero-sotto {
+  color: var(--ambra);
+}
+
 /* ───────────── Oggi ───────────── */
 
 .riunione-testa {
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  margin-bottom: 16px;
 }
 
 .riunione-testa > .icona {
-  margin-top: 4px;
+  margin-top: 3px;
   color: var(--accento);
 }
 
@@ -958,37 +1351,47 @@ body[data-vista="persone"] .contenuto > * {
 }
 
 .riunione-testa h3 {
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 600;
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
 
 .riunione-quando {
-  margin-top: 2px;
+  margin-top: 1px;
   color: var(--testo-2);
-  font-size: 14px;
+  font-size: 13px;
   overflow-wrap: anywhere;
 }
 
 .riunione-tra {
   color: var(--accento);
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .riunione-tra.in-corso {
   color: var(--ambra);
 }
 
+.riunione-con {
+  margin-top: 8px;
+  padding-left: 30px;
+  font-size: 13px;
+}
+
+.riunione-con .nome {
+  color: var(--testo-2);
+  font-weight: 500;
+}
+
 .attesa {
   display: flex;
   align-items: center;
   gap: 10px;
+  margin-top: 10px;
+  padding-left: 30px;
   color: var(--testo-2);
-}
-
-.attesa + .discreto {
-  margin-top: 8px;
+  font-size: 13px;
 }
 
 .partecipanti {
@@ -1003,16 +1406,15 @@ body[data-vista="persone"] .contenuto > * {
   gap: 12px;
   min-width: 0;
   padding: 12px 14px;
-  border: 1px solid var(--bordo);
-  border-radius: var(--raggio-piccolo);
-  background: var(--sup-2);
+  border-radius: var(--raggio-medio);
+  background: rgb(255 255 255 / 0.025);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
   text-decoration: none;
-  transition: background-color 0.12s, border-color 0.12s;
+  transition: background-color 0.15s;
 }
 
 .partecipante:hover {
-  border-color: var(--bordo-forte);
-  background: var(--sup-3);
+  background: rgb(255 255 255 / 0.05);
 }
 
 .partecipante-corpo {
@@ -1031,13 +1433,13 @@ body[data-vista="persone"] .contenuto > * {
 .partecipante-sotto,
 .partecipante-dati {
   color: var(--testo-2);
-  font-size: 13px;
+  font-size: 12.5px;
   line-height: 1.5;
 }
 
 .partecipante-promesse {
   margin-top: 8px;
-  font-size: 13px;
+  font-size: 12.5px;
   line-height: 1.5;
 }
 
@@ -1064,7 +1466,7 @@ body[data-vista="persone"] .contenuto > * {
 
 .partecipante-note {
   margin-top: 8px;
-  font-size: 13px;
+  font-size: 12.5px;
   line-height: 1.5;
 }
 
@@ -1079,6 +1481,15 @@ body[data-vista="persone"] .contenuto > * {
   overflow-wrap: anywhere;
 }
 
+/* Nella scheda piccola di chi partecipa le note stanno in quattro righe: intere si leggono nella sua scheda. */
+.partecipante-note .note-testo {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  overflow: hidden;
+}
+
 .blocco .note-testo {
   color: var(--testo);
 }
@@ -1088,32 +1499,29 @@ body[data-vista="persone"] .contenuto > * {
   margin-left: auto;
 }
 
-.punti {
-  padding-top: 14px;
-  border-top: 1px solid var(--bordo);
-}
-
-.tardi-elenco {
-  border: 1px solid var(--bordo);
-  border-radius: var(--raggio);
-  background: var(--sup-1);
+.punti .testo-sbk {
+  color: var(--testo-2);
+  font-size: 13.5px;
+  line-height: 1.55;
 }
 
 .tardi {
   display: grid;
   grid-template-columns: minmax(52px, auto) minmax(0, 1fr) auto;
   align-items: baseline;
-  gap: 4px 16px;
-  padding: 11px 18px;
+  gap: 4px 14px;
+  padding: 9px 0;
   scroll-margin-top: 16px;
 }
 
 .tardi + .tardi {
-  border-top: 1px solid var(--bordo);
+  border-top: 1px solid var(--filo);
 }
 
 .tardi-ora {
-  font-weight: 650;
+  color: var(--accento);
+  font-family: var(--mono);
+  font-size: 12.5px;
   white-space: nowrap;
 }
 
@@ -1125,36 +1533,32 @@ body[data-vista="persone"] .contenuto > * {
 }
 
 .tardi-titolo {
-  font-weight: 550;
+  font-weight: 500;
 }
 
 .tardi-apri {
   align-self: flex-start;
-  font-size: 13px;
+  font-size: 12.5px;
 }
 
 /* «Le tue PR»: un elenco come quello delle riunioni più tardi, con i controlli a destra. */
-.pr-elenco {
-  border: 1px solid var(--bordo);
-  border-radius: var(--raggio);
-  background: var(--sup-1);
-}
-
 .pr {
   display: grid;
   grid-template-columns: minmax(40px, auto) minmax(0, 1fr) auto;
   align-items: start;
   gap: 4px 14px;
-  padding: 12px 18px;
+  padding: 10px 0;
 }
 
 .pr + .pr {
-  border-top: 1px solid var(--bordo);
+  border-top: 1px solid var(--filo);
 }
 
 .pr-numero {
-  color: var(--testo-2);
-  font-weight: 650;
+  color: var(--testo-3);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 21px;
   white-space: nowrap;
 }
 
@@ -1166,7 +1570,7 @@ body[data-vista="persone"] .contenuto > * {
 }
 
 .pr-titolo {
-  font-weight: 550;
+  font-weight: 500;
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
@@ -1176,13 +1580,12 @@ body[data-vista="persone"] .contenuto > * {
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 8px;
-  color: var(--testo-2);
-  font-size: 13px;
+  color: var(--testo-3);
+  font-size: 12px;
   line-height: 20px;
 }
 
 .pr-repo {
-  color: var(--testo-3);
   overflow-wrap: anywhere;
 }
 
@@ -1207,14 +1610,14 @@ body[data-vista="persone"] .contenuto > * {
 }
 
 .pr-lato .collegamento {
-  font-size: 13px;
+  font-size: 12.5px;
   white-space: nowrap;
 }
 
 /* La pillolina «#12» di una PR accanto a un task: colorata come i controlli. */
 .pr-mini {
-  height: 20px;
-  padding: 0 7px;
+  font-family: var(--mono);
+  font-weight: 500;
   text-decoration: none;
 }
 
@@ -1222,38 +1625,41 @@ a.pr-mini:hover {
   box-shadow: inset 0 0 0 1px currentColor;
 }
 
+/* Una domanda a cui rispondere Sì o No: è la cosa che chiede una mossa per eccellenza. */
 .decisione {
   border-color: var(--accento-bordo);
-  background: color-mix(in srgb, var(--accento) 5%, var(--sup-1));
+  background: color-mix(in srgb, var(--accento) 6%, var(--sup-1));
 }
 
 .decisione-domanda {
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 600;
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
 
 .decisione-dettaglio {
-  margin-top: 6px;
+  margin-top: 5px;
   color: var(--testo-2);
+  font-size: 13.5px;
+  line-height: 1.55;
   overflow-wrap: anywhere;
 }
 
 .decisione .bottone {
-  min-width: 76px;
+  min-width: 72px;
 }
 
 /* La conferma di un comando: il comando esatto, com'è, in un blocco a larghezza fissa. */
 .decisione-comando {
-  margin-top: 10px;
+  margin: 10px 0 0;
   padding: 10px 12px;
   border: 1px solid var(--bordo);
-  border-radius: var(--raggio-piccolo);
-  background: color-mix(in srgb, #000 40%, var(--sup-1));
+  border-radius: var(--raggio-medio);
+  background: rgb(0 0 0 / 0.32);
   color: var(--testo);
-  font-family: ui-monospace, "Cascadia Mono", "Cascadia Code", Consolas, "SF Mono", Menlo, monospace;
-  font-size: 13px;
+  font-family: var(--mono);
+  font-size: 12.5px;
   line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -1262,70 +1668,83 @@ a.pr-mini:hover {
 .decisione-dove {
   margin-top: 6px;
   color: var(--testo-3);
-  font-size: 12.5px;
+  font-size: 12px;
   overflow-wrap: anywhere;
 }
 
-.giorno-data {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 6px;
+/* Il riassunto del giorno, in poche righe. */
+.riassunto,
+.nota-riga {
   margin-bottom: 10px;
-}
-
-.giorno-data-nome {
-  display: inline-block;
-  font-weight: 600;
-}
-
-.giorno-data-nome::first-letter {
-  text-transform: uppercase;
+  padding: 12px 16px;
+  border: 1px solid var(--bordo);
+  border-radius: var(--raggio);
+  background: color-mix(in srgb, var(--sup-1) 92%, transparent);
 }
 
 .sintesi {
-  padding: 16px 20px;
-  border-left: 3px solid var(--accento);
-  border-radius: 0 var(--raggio) var(--raggio) 0;
-  background: var(--sup-1);
-  font-size: 16px;
-  line-height: 1.65;
+  color: var(--testo-2);
+  font-size: 13.5px;
+  line-height: 1.6;
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
 
-.giorno-blocco {
-  margin-top: 20px;
+.giorno-agg {
+  margin-top: 6px;
+  font-size: 11.5px;
 }
 
-.giorno-urgente .mini-titolo {
-  color: var(--rosso);
+.nota-riga {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--testo-2);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.nota-riga strong {
+  color: var(--testo);
+  font-weight: 600;
 }
 
 .voci-giorno {
   display: flex;
   flex-direction: column;
-  gap: 8px;
 }
 
 .voce-giorno {
   display: flex;
-  gap: 12px;
-  padding: 13px 18px;
-  border: 1px solid var(--bordo);
-  border-radius: var(--raggio);
-  background: var(--sup-1);
+  gap: 11px;
+  padding: 10px 0;
+}
+
+.voce-giorno + .voce-giorno {
+  border-top: 1px solid var(--filo);
+}
+
+/* Le urgenze stanno in cima a «Oggi», ognuna nel suo riquadro rosso tenue. */
+.urgenti {
+  gap: 8px;
 }
 
 .voce-giorno.urgente {
-  border-color: color-mix(in srgb, var(--rosso) 48%, transparent);
+  padding: 12px 15px;
+  border: 1px solid color-mix(in srgb, var(--rosso) 30%, transparent);
+  border-radius: var(--raggio-medio);
   background: color-mix(in srgb, var(--rosso) 6%, var(--sup-1));
 }
 
 .segno-urgente {
   flex: none;
-  margin-top: 3px;
+  margin-top: 2px;
   color: var(--rosso);
+}
+
+.segno-urgente .icona {
+  width: 16px;
+  height: 16px;
 }
 
 .voce-giorno-corpo {
@@ -1333,7 +1752,7 @@ a.pr-mini:hover {
 }
 
 .voce-giorno h4 {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
   line-height: 1.45;
   overflow-wrap: anywhere;
@@ -1341,39 +1760,35 @@ a.pr-mini:hover {
 
 .voce-giorno .testo-sbk {
   color: var(--testo-2);
+  font-size: 13.5px;
+  line-height: 1.55;
 }
 
 .da-fare {
   display: inline-block;
-  margin-top: 8px;
-  padding: 4px 10px;
-  border-radius: 6px;
+  margin-top: 7px;
+  padding: 3px 10px;
+  border-radius: var(--raggio-piccolo);
   background: var(--accento-tenue);
-  font-size: 14px;
+  font-size: 13px;
   overflow-wrap: anywhere;
 }
 
 .da-fare-etichetta {
   color: var(--accento);
-  font-weight: 650;
-}
-
-.raffreddano {
-  border: 1px solid var(--bordo);
-  border-radius: var(--raggio);
-  background: var(--sup-1);
+  font-weight: 600;
 }
 
 .raffredda {
   display: grid;
-  grid-template-columns: minmax(140px, 1fr) minmax(170px, 1.5fr) minmax(76px, auto);
+  grid-template-columns: minmax(140px, 1fr) minmax(170px, 1.5fr) minmax(70px, auto);
   align-items: center;
   gap: 8px 18px;
-  padding: 12px 18px;
+  padding: 10px 0;
 }
 
 .raffredda + .raffredda {
-  border-top: 1px solid var(--bordo);
+  border-top: 1px solid var(--filo);
 }
 
 .raffredda-chi {
@@ -1392,7 +1807,7 @@ a.pr-mini:hover {
 
 .raffredda-testo {
   color: var(--testo-2);
-  font-size: 13px;
+  font-size: 12.5px;
   line-height: 1.3;
 }
 
@@ -1428,81 +1843,72 @@ a.pr-mini:hover {
 
 /* ───────────── Da rispondere ───────────── */
 
+/* «Jarvis non invia niente»: sempre lì, in una riga sola. */
 .nota-fissa {
-  position: sticky;
-  top: 0;
-  z-index: 3;
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 16px;
-  padding: 10px 16px;
-  border: 1px solid var(--bordo);
-  border-radius: var(--raggio-piccolo);
-  background: var(--sup-2);
-  box-shadow: 0 6px 16px rgb(0 0 0 / 0.3);
-  color: var(--testo-2);
-  font-size: 14px;
+  gap: 8px;
+  margin: -8px 0 16px;
+  color: var(--testo-3);
+  font-size: 12.5px;
 }
 
 .nota-fissa .icona {
+  width: 15px;
+  height: 15px;
   color: var(--accento);
 }
 
+/* Una bozza: la riga che si vede sempre (chi, da dove, quando, una riga del messaggio) e, aperta, tutto il resto. */
+.bozza {
+  padding: 0;
+}
+
 .bozza-testa {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 8px 12px;
-  margin-bottom: 14px;
-}
-
-/* Una bozza che non aspetta più una risposta ma ha ancora un testo scritto dalla persona. */
-.bozza-superata {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) minmax(0, auto) 12px;
   align-items: center;
-  gap: 6px 10px;
-  margin-bottom: 12px;
-  color: var(--testo-2);
-  font-size: 13.5px;
+  gap: 4px 12px;
+  padding: 13px 18px 13px 16px;
+  border-radius: var(--raggio);
+  transition: background-color 0.15s;
 }
 
-/* Il messaggio a cui la bozza risponde, com'è arrivato dalla fonte. */
-.estratto {
-  margin-bottom: 12px;
-  padding: 10px 14px;
-  border-left: 3px solid var(--bordo-forte);
-  border-radius: 0 var(--raggio-piccolo) var(--raggio-piccolo) 0;
-  background: var(--sup-2);
+.bozza-testa:hover {
+  background: rgb(255 255 255 / 0.03);
 }
 
-.estratto .mini-titolo {
-  margin-bottom: 4px;
+.bozza-testa:focus-visible {
+  outline-offset: -2px;
 }
 
-.estratto-testo {
-  max-height: 220px;
-  overflow-y: auto;
-  color: var(--testo-2);
-  font-size: 14.5px;
-  line-height: 1.55;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  scrollbar-width: thin;
+.bozza-testa > .iniziali {
+  grid-row: 1 / span 2;
+  align-self: start;
+}
+
+.bozza-testa::after {
+  grid-row: 1;
+  grid-column: 4;
 }
 
 .bozza-chi {
-  flex: 1 1 200px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1px 8px;
   min-width: 0;
   line-height: 1.45;
 }
 
+.bozza-chi .sotto {
+  flex-basis: 100%;
+}
+
 .bozza-motivo {
-  flex: 0 1 auto;
-  max-width: 48%;
+  max-width: 320px;
   color: var(--testo-2);
-  font-size: 13px;
+  font-size: 12.5px;
   line-height: 1.5;
   text-align: right;
   overflow-wrap: anywhere;
@@ -1513,22 +1919,82 @@ a.pr-mini:hover {
   font-weight: 600;
 }
 
+.bozza-anteprima {
+  grid-column: 2 / 4;
+  overflow: hidden;
+  color: var(--testo-3);
+  font-size: 13px;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.anteprima-cosa {
+  font-weight: 600;
+}
+
+.bozza-apri[open] .bozza-anteprima {
+  display: none;
+}
+
+.bozza-apri[open] > .bozza-testa {
+  border-radius: var(--raggio) var(--raggio) 0 0;
+}
+
+.bozza-corpo {
+  padding: 14px 18px 16px;
+  border-top: 1px solid var(--filo);
+}
+
+/* Una bozza che non aspetta più una risposta ma ha ancora un testo scritto dalla persona. */
+.bozza-superata {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-bottom: 12px;
+  color: var(--testo-2);
+  font-size: 13px;
+}
+
+/* Il messaggio a cui la bozza risponde, com'è arrivato dalla fonte. */
+.estratto {
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border-left: 2px solid var(--bordo-forte);
+  border-radius: 0 var(--raggio-medio) var(--raggio-medio) 0;
+  background: rgb(255 255 255 / 0.03);
+}
+
+.estratto .mini-titolo {
+  margin-bottom: 4px;
+}
+
+.estratto-testo {
+  color: var(--testo-2);
+  font-size: 13.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .campi {
   display: grid;
-  gap: 4px;
-  margin: 16px 0 10px;
+  gap: 3px;
+  margin: 0 0 12px;
+  font-size: 13px;
 }
 
 .campi > div {
   display: grid;
-  grid-template-columns: 68px minmax(0, 1fr);
+  grid-template-columns: 62px minmax(0, 1fr);
   align-items: baseline;
   gap: 10px;
 }
 
 .campi dt {
   color: var(--testo-3);
-  font-size: 13px;
+  font-size: 12.5px;
 }
 
 .campi dd {
@@ -1538,24 +2004,24 @@ a.pr-mini:hover {
 .bozza-testo {
   display: block;
   width: 100%;
-  min-height: 150px;
+  min-height: 140px;
   max-height: 62vh;
-  padding: 13px 15px;
-  border: 1px solid var(--bordo-forte);
-  border-radius: var(--raggio-piccolo);
-  background: var(--sfondo);
+  padding: 12px 14px;
+  border: 0;
+  border-radius: var(--raggio-medio);
+  background: rgb(0 0 0 / 0.3);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+  font-size: 14px;
   line-height: 1.6;
   resize: vertical;
   field-sizing: content;
-  scrollbar-width: thin;
-  transition: border-color 0.12s, box-shadow 0.12s;
+  transition: box-shadow 0.15s;
 }
 
 .bozza-testo:focus-visible,
 .cerca-casella:focus-visible {
-  border-color: var(--accento);
   outline: none;
-  box-shadow: 0 0 0 3px var(--accento-tenue);
+  box-shadow: inset 0 0 0 1px var(--accento), 0 0 0 3px var(--accento-tenue);
 }
 
 .bozza-nota {
@@ -1563,51 +2029,31 @@ a.pr-mini:hover {
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 4px 12px;
-  margin-top: 8px;
+  margin-top: 7px;
+  font-size: 12px;
 }
 
 .bozza-cambiata {
   color: var(--ambra);
 }
 
+/* Le bozze chiuse oggi, in fondo. */
 .ripiegate {
-  margin-top: 22px;
+  margin-top: 18px;
   border: 1px solid var(--bordo);
   border-radius: var(--raggio);
-  background: var(--sup-1);
+  background: color-mix(in srgb, var(--sup-1) 92%, transparent);
 }
 
 .ripiegate summary {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 12px 18px;
+  padding: 12px 16px;
   border-radius: var(--raggio);
   color: var(--testo-2);
   font-size: 14px;
-  font-weight: 550;
-  list-style: none;
-  cursor: pointer;
-}
-
-.ripiegate summary::-webkit-details-marker {
-  display: none;
-}
-
-.ripiegate summary::before {
-  content: "";
-  flex: none;
-  width: 7px;
-  height: 7px;
-  margin-right: 2px;
-  border-right: 1.6px solid currentColor;
-  border-bottom: 1.6px solid currentColor;
-  transform: rotate(-45deg);
-  transition: transform 0.15s;
-}
-
-.ripiegate[open] summary::before {
-  transform: rotate(45deg);
+  font-weight: 500;
 }
 
 .ripiegate summary:hover {
@@ -1615,7 +2061,7 @@ a.pr-mini:hover {
 }
 
 .chiuse {
-  padding: 0 18px 6px;
+  padding: 0 16px 6px;
 }
 
 .chiusa {
@@ -1624,7 +2070,7 @@ a.pr-mini:hover {
   align-items: baseline;
   gap: 12px;
   padding: 9px 0;
-  border-top: 1px solid var(--bordo);
+  border-top: 1px solid var(--filo);
 }
 
 .chiusa .pillola {
@@ -1642,39 +2088,78 @@ a.pr-mini:hover {
 
 /* ───────────── Task ───────────── */
 
+/* La riga di sintesi: quanti task in ogni stato. */
+.conti {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  margin-bottom: 18px;
+}
+
+.conto {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  color: var(--testo-2);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.conto .pallino {
+  align-self: center;
+}
+
+.conto-cifra {
+  color: var(--testo);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.conto-aspetta .conto-cifra {
+  color: var(--ambra);
+}
+
+.conto-zero,
+.conto-zero .conto-cifra {
+  color: var(--testo-3);
+}
+
 .filtri {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 
 .filtro {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  height: 34px;
-  padding: 0 8px 0 13px;
-  border: 1px solid var(--bordo);
-  border-radius: 17px;
+  gap: 7px;
+  height: 30px;
+  padding: 0 6px 0 12px;
+  border: 0;
+  border-radius: 15px;
   background: transparent;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
   color: var(--testo-2);
-  font-size: 14px;
-  font-weight: 550;
+  font-size: 12.5px;
+  font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color 0.12s, border-color 0.12s, color 0.12s;
+  transition: background-color 0.15s, box-shadow 0.15s, color 0.15s;
 }
 
 .filtro:hover {
-  background: var(--sup-2);
+  background: rgb(255 255 255 / 0.05);
   color: var(--testo);
 }
 
 .filtro[aria-pressed="true"] {
-  border-color: var(--accento-bordo);
   background: var(--accento-tenue);
-  color: var(--testo);
+  box-shadow: inset 0 0 0 1px var(--accento-bordo);
+  color: var(--accento);
 }
 
 .filtro[aria-pressed="true"] .conta {
@@ -1682,11 +2167,50 @@ a.pr-mini:hover {
   color: var(--accento);
 }
 
-.task-elenco {
+.gruppi {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Un gruppo di task: il pallino e il nome dello stato, quanti sono, e sotto le righe. */
+.gruppo {
   overflow: hidden;
   border: 1px solid var(--bordo);
   border-radius: var(--raggio);
-  background: var(--sup-1);
+  background: color-mix(in srgb, var(--sup-1) 92%, transparent);
+}
+
+.gruppo-aspetta {
+  border-color: color-mix(in srgb, var(--ambra) 30%, transparent);
+}
+
+.gruppo-testa {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 18px 12px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+  transition: background-color 0.15s;
+}
+
+.gruppo-testa:hover {
+  background: rgb(255 255 255 / 0.03);
+}
+
+.gruppo-testa:focus-visible {
+  outline-offset: -2px;
+}
+
+.gruppo-testa::after {
+  margin-left: auto;
+}
+
+.gruppo[open] > .gruppo-testa {
+  border-bottom: 1px solid var(--filo);
 }
 
 .task {
@@ -1694,40 +2218,30 @@ a.pr-mini:hover {
 }
 
 .task + .task {
-  border-top: 1px solid var(--bordo);
+  border-top: 1px solid var(--filo);
 }
 
 .task-riga {
   display: grid;
-  grid-template-columns: 104px minmax(0, 1fr) 20px;
+  grid-template-columns: minmax(0, 1fr) auto 16px;
   align-items: start;
-  gap: 6px 14px;
+  gap: 4px 14px;
   width: 100%;
-  padding: 13px 18px;
+  padding: 11px 16px;
   border: 0;
   background: transparent;
   text-align: left;
   cursor: pointer;
-  transition: background-color 0.12s;
+  transition: background-color 0.15s;
 }
 
 .task-riga:hover,
 .task.aperto .task-riga {
-  background: var(--sup-2);
+  background: rgb(255 255 255 / 0.035);
 }
 
 .task-riga:focus-visible {
   outline-offset: -2px;
-}
-
-.task-stato {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding-top: 2px;
-  color: var(--testo-2);
-  font-size: 13px;
-  white-space: nowrap;
 }
 
 .pallino {
@@ -1739,8 +2253,8 @@ a.pr-mini:hover {
 }
 
 .pallino-incorso {
-  border-color: var(--verde);
-  background: var(--verde);
+  border-color: var(--accento);
+  background: var(--accento);
 }
 
 .pallino-aspetta {
@@ -1749,19 +2263,26 @@ a.pr-mini:hover {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--ambra) 22%, transparent);
 }
 
-.pallino-fatto {
-  border-color: var(--testo-3);
-  background: var(--testo-3);
+/* In attesa di altri: mezzo pieno. */
+.pallino-attesa {
+  border-color: var(--testo-2);
+  background: linear-gradient(90deg, var(--testo-2) 50%, transparent 50%);
 }
 
-/* I pallini delle fonti nella barra: letta, non collegata, in errore. */
-.pallino-ok {
+.pallino-fatto {
   border-color: var(--verde);
   background: var(--verde);
 }
 
-.pallino-manca {
-  border-color: var(--testo-3);
+/* I pallini delle fonti nella barra: collegata (pieno, verde), da collegare (vuoto, ambra), errore (pieno, rosso),
+   non ancora controllata (vuoto, grigio). */
+.pallino-collegata {
+  border-color: var(--accento);
+  background: var(--accento);
+}
+
+.pallino-da-collegare {
+  border-color: var(--ambra);
   background: transparent;
 }
 
@@ -1770,20 +2291,23 @@ a.pr-mini:hover {
   background: var(--rosso);
 }
 
-.stato-aspetta .task-stato {
-  color: var(--ambra);
+.pallino-in-attesa {
+  border-color: var(--testo-3);
+  background: transparent;
+  opacity: 0.8;
 }
 
 .task-centro {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
   min-width: 0;
 }
 
 .task-titolo {
-  font-weight: 550;
-  line-height: 1.45;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
   overflow-wrap: anywhere;
 }
 
@@ -1793,56 +2317,102 @@ a.pr-mini:hover {
   text-decoration-color: var(--bordo-forte);
 }
 
+/* La mossa che tocca alla persona: sulla riga, subito sotto il titolo. */
+.task-mossa {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  color: var(--ambra);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.task-mossa .icona {
+  width: 13px;
+  height: 13px;
+  margin-top: 3px;
+}
+
 .task-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 8px;
-  color: var(--testo-2);
-  font-size: 13px;
+  gap: 5px 8px;
+  color: var(--testo-3);
+  font-size: 12px;
   line-height: 20px;
+}
+
+.task-codice {
+  color: var(--testo-3);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  white-space: nowrap;
 }
 
 .fonte-sbk {
   background: var(--accento-tenue);
+  box-shadow: inset 0 0 0 1px var(--accento-bordo);
   color: var(--accento);
 }
 
 .fonte-manager {
   background: transparent;
-  box-shadow: inset 0 0 0 1px var(--bordo-forte);
-  color: var(--testo);
-  font-variant-numeric: tabular-nums;
+  color: var(--testo-2);
 }
 
 .quadrante-q1 {
   color: var(--testo);
-  font-weight: 650;
+  font-weight: 600;
 }
 
-.task-scadenza,
+/* Il nome della persona resta su una riga sola: se non ci sta va a capo intero, senza separatori davanti. */
 .task-persona {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--testo-2);
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+/* La scadenza, a destra, da leggere a colpo d'occhio: rossa se è passata, ambra se è oggi o domani. */
 .task-scadenza {
-  margin-left: 4px;
+  margin-top: 1px;
+  padding: 0 9px;
+  border-radius: 10px;
+  color: var(--testo-2);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
 }
 
 .task-scadenza.scaduta {
+  background: color-mix(in srgb, var(--rosso) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rosso) 25%, transparent);
   color: var(--rosso);
+  font-weight: 600;
 }
 
-.task-persona::before {
-  content: "·";
-  margin-right: 8px;
-  color: var(--testo-3);
+.task-scadenza.vicina {
+  background: color-mix(in srgb, var(--ambra) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ambra) 22%, transparent);
+  color: var(--ambra);
+  font-weight: 600;
 }
 
 .task-freccia {
-  margin-top: 3px;
+  grid-column: 3;
+  margin-top: 2px;
   color: var(--testo-3);
   transition: transform 0.15s;
+}
+
+.task-freccia .icona {
+  width: 16px;
+  height: 16px;
 }
 
 .task.aperto .task-freccia {
@@ -1850,26 +2420,26 @@ a.pr-mini:hover {
 }
 
 .task-corpo {
-  padding: 6px 18px 18px 136px;
-  background: var(--sup-2);
+  padding: 6px 16px 16px;
+  background: rgb(255 255 255 / 0.035);
 }
 
 .task-dettagli {
   display: grid;
-  gap: 10px;
+  gap: 8px;
+  font-size: 13.5px;
 }
 
 .task-dettagli > div {
   display: grid;
-  grid-template-columns: 140px minmax(0, 1fr);
+  grid-template-columns: 120px minmax(0, 1fr);
   align-items: baseline;
   gap: 2px 14px;
 }
 
 .task-dettagli dt {
   color: var(--testo-3);
-  font-size: 13px;
-  font-weight: 550;
+  font-size: 12.5px;
 }
 
 .task-dettagli dd {
@@ -1898,7 +2468,7 @@ a.pr-mini:hover {
   flex-direction: column;
   gap: 6px;
   min-width: 0;
-  max-height: calc(100vh - 130px);
+  max-height: calc(100vh - 120px);
 }
 
 .cerca {
@@ -1910,6 +2480,8 @@ a.pr-mini:hover {
 .cerca .icona {
   position: absolute;
   left: 12px;
+  width: 16px;
+  height: 16px;
   color: var(--testo-3);
   pointer-events: none;
 }
@@ -1917,12 +2489,13 @@ a.pr-mini:hover {
 .cerca-casella {
   width: 100%;
   height: 38px;
-  padding: 0 10px 0 38px;
-  border: 1px solid var(--bordo-forte);
-  border-radius: var(--raggio-piccolo);
-  background: var(--sup-1);
-  font-size: 14px;
-  transition: border-color 0.12s, box-shadow 0.12s;
+  padding: 0 10px 0 36px;
+  border: 0;
+  border-radius: var(--raggio-medio);
+  background: var(--velo);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+  font-size: 13.5px;
+  transition: box-shadow 0.15s;
 }
 
 .cerca-casella::placeholder,
@@ -1932,7 +2505,7 @@ a.pr-mini:hover {
 
 .cerca-aiuto {
   padding: 0 2px;
-  font-size: 12px;
+  font-size: 11.5px;
 }
 
 .persone-nota {
@@ -1946,7 +2519,6 @@ a.pr-mini:hover {
   min-height: 0;
   margin-top: 4px;
   overflow-y: auto;
-  scrollbar-width: thin;
 }
 
 .persona-riga {
@@ -1954,13 +2526,13 @@ a.pr-mini:hover {
   align-items: center;
   gap: 10px;
   padding: 7px 10px;
-  border-radius: var(--raggio-piccolo);
+  border-radius: var(--raggio-medio);
   text-decoration: none;
-  transition: background-color 0.12s;
+  transition: background-color 0.15s;
 }
 
 .persona-riga:hover {
-  background: var(--sup-2);
+  background: var(--velo);
 }
 
 .persona-riga:focus-visible {
@@ -1968,8 +2540,8 @@ a.pr-mini:hover {
 }
 
 .persona-riga[aria-current="true"] {
-  background: var(--sup-3);
-  box-shadow: inset 2px 0 0 var(--accento);
+  background: var(--accento-tenue);
+  box-shadow: inset 0 0 0 1px var(--accento-bordo);
 }
 
 .persona-riga-corpo {
@@ -1982,7 +2554,7 @@ a.pr-mini:hover {
 
 .persona-riga-nome {
   overflow: hidden;
-  font-weight: 550;
+  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1990,8 +2562,8 @@ a.pr-mini:hover {
 .punteggio {
   flex: none;
   color: var(--testo-2);
-  font-size: 13px;
-  font-weight: 650;
+  font-family: var(--mono);
+  font-size: 12px;
 }
 
 .persona-scheda {
@@ -1999,7 +2571,7 @@ a.pr-mini:hover {
 }
 
 .scheda-persona {
-  padding: 22px 24px 26px;
+  padding: 20px 22px 24px;
 }
 
 .persona-testa {
@@ -2015,9 +2587,10 @@ a.pr-mini:hover {
 }
 
 .persona-chi h2 {
-  font-size: 22px;
-  font-weight: 650;
+  font-size: 20px;
+  font-weight: 600;
   line-height: 1.3;
+  letter-spacing: -0.02em;
   overflow-wrap: anywhere;
 }
 
@@ -2032,8 +2605,8 @@ a.pr-mini:hover {
 }
 
 .punteggio-numero {
-  font-size: 40px;
-  font-weight: 650;
+  font-size: 36px;
+  font-weight: 600;
   line-height: 1;
   letter-spacing: -0.02em;
 }
@@ -2044,7 +2617,7 @@ a.pr-mini:hover {
 }
 
 .persona-ultimo {
-  margin-top: 18px;
+  margin-top: 16px;
   color: var(--testo-2);
 }
 
@@ -2059,7 +2632,7 @@ a.pr-mini:hover {
   gap: 10px 32px;
   margin-top: 16px;
   padding: 14px 0;
-  border-block: 1px solid var(--bordo);
+  border-block: 1px solid var(--filo);
 }
 
 .conteggio {
@@ -2069,14 +2642,14 @@ a.pr-mini:hover {
 }
 
 .conteggio-numero {
-  font-size: 22px;
-  font-weight: 650;
+  font-size: 20px;
+  font-weight: 600;
   line-height: 1.25;
 }
 
 .conteggio-etichetta {
   color: var(--testo-3);
-  font-size: 12.5px;
+  font-size: 12px;
   overflow-wrap: anywhere;
 }
 
@@ -2091,7 +2664,7 @@ a.pr-mini:hover {
 }
 
 .blocco {
-  margin-top: 26px;
+  margin-top: 24px;
 }
 
 .ruoli,
@@ -2141,14 +2714,15 @@ a.pr-mini:hover {
   flex-direction: column;
   gap: 2px;
   padding: 10px 14px;
-  border-radius: var(--raggio-piccolo);
-  background: var(--sup-2);
+  border-radius: var(--raggio-medio);
+  background: rgb(255 255 255 / 0.03);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
   overflow-wrap: anywhere;
 }
 
 .citazione {
   color: var(--testo-2);
-  font-size: 14px;
+  font-size: 13px;
   font-style: italic;
 }
 
@@ -2161,7 +2735,7 @@ a.pr-mini:hover {
 
 .contatto-data {
   color: var(--testo-2);
-  font-size: 13.5px;
+  font-size: 13px;
   white-space: nowrap;
 }
 
@@ -2202,7 +2776,7 @@ a.pr-mini:hover {
   gap: 10px;
   max-width: 540px;
   margin-top: 7px;
-  font-size: 12px;
+  font-size: 11.5px;
 }
 
 .legenda-scala {
@@ -2231,17 +2805,16 @@ a.pr-mini:hover {
   align-items: baseline;
   gap: 4px 10px;
   padding: 9px 14px;
-  border: 1px solid transparent;
-  border-radius: var(--raggio-piccolo);
-  background: var(--sup-2);
+  border-radius: var(--raggio-medio);
+  background: rgb(255 255 255 / 0.03);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
   text-decoration: none;
   overflow-wrap: anywhere;
-  transition: border-color 0.12s, background-color 0.12s;
+  transition: background-color 0.15s;
 }
 
 .collegato:hover {
-  border-color: var(--bordo-forte);
-  background: var(--sup-3);
+  background: rgb(255 255 255 / 0.06);
 }
 
 /* ───────────── Chat ───────────── */
@@ -2252,12 +2825,12 @@ a.pr-mini:hover {
   min-width: 0;
   min-height: 0;
   border-left: 1px solid var(--bordo);
-  background: var(--sup-1);
+  background: color-mix(in srgb, var(--barra) 88%, transparent);
 }
 
 .chat-testa {
   flex: none;
-  padding: 20px 20px 8px;
+  padding: 18px 18px 6px;
 }
 
 .chat-testa .titolo-sezione {
@@ -2267,13 +2840,11 @@ a.pr-mini:hover {
 .chat-messaggi {
   flex: 1 1 auto;
   min-height: 0;
-  padding: 8px 20px 16px;
+  padding: 8px 18px 16px;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
-  scrollbar-width: thin;
-  scrollbar-color: var(--bordo-forte) transparent;
 }
 
 .chat-messaggi:focus-visible {
@@ -2310,7 +2881,7 @@ a.pr-mini:hover {
   max-width: 96%;
   padding: 2px 0;
   color: var(--testo-3);
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 1.45;
   text-align: center;
 }
@@ -2319,43 +2890,43 @@ a.pr-mini:hover {
   max-width: 100%;
   min-width: 0;
   padding: 9px 13px;
-  border: 1px solid transparent;
-  border-radius: 14px;
-  background: var(--sup-3);
+  border-radius: 16px;
+  background: var(--sup-2);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07);
 }
 
 .da-jarvis .fumetto {
-  border-bottom-left-radius: 4px;
+  border-bottom-left-radius: 5px;
 }
 
 .da-tu .fumetto {
-  border-color: var(--accento-bordo);
-  border-bottom-right-radius: 4px;
+  border-bottom-right-radius: 5px;
   background: var(--accento-tenue);
+  box-shadow: inset 0 0 0 1px var(--accento-bordo);
 }
 
 .messaggio-testo {
-  font-size: 14.5px;
+  font-size: 13.5px;
   line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
 .da-sistema .messaggio-testo {
-  font-size: 12.5px;
+  font-size: 12px;
 }
 
 .messaggio-ora {
   padding: 0 4px;
   color: var(--testo-3);
-  font-size: 11.5px;
+  font-size: 11px;
   line-height: 1.3;
 }
 
 .fumetto .fonti {
   padding-top: 8px;
-  border-top: 1px solid var(--bordo-forte);
-  font-size: 12px;
+  border-top: 1px solid var(--bordo);
+  font-size: 11.5px;
 }
 
 .rif {
@@ -2364,7 +2935,7 @@ a.pr-mini:hover {
   gap: 3px;
   margin-top: 8px;
   color: var(--accento);
-  font-size: 13.5px;
+  font-size: 12.5px;
   font-weight: 600;
   text-decoration: none;
 }
@@ -2384,7 +2955,7 @@ a.pr-mini:hover {
   align-items: center;
   gap: 10px;
   color: var(--testo-2);
-  font-size: 14px;
+  font-size: 13px;
 }
 
 .chat-vuota {
@@ -2398,8 +2969,7 @@ a.pr-mini:hover {
 
 .chat-scrivi {
   flex: none;
-  padding: 12px 20px 16px;
-  border-top: 1px solid var(--bordo);
+  padding: 10px 18px 14px;
 }
 
 .chat-casella {
@@ -2407,32 +2977,30 @@ a.pr-mini:hover {
   align-items: flex-end;
   gap: 8px;
   padding: 6px 6px 6px 14px;
-  border: 1px solid var(--bordo-forte);
-  border-radius: 12px;
-  background: var(--sfondo);
-  transition: border-color 0.12s, box-shadow 0.12s;
+  border-radius: var(--raggio);
+  background: rgb(0 0 0 / 0.3);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+  transition: box-shadow 0.15s;
 }
 
 .chat-casella:focus-within {
-  border-color: var(--accento);
-  box-shadow: 0 0 0 3px var(--accento-tenue);
+  box-shadow: inset 0 0 0 1px var(--accento), 0 0 0 3px var(--accento-tenue);
 }
 
 .chat-testo {
   flex: 1 1 auto;
   width: 100%;
   min-width: 0;
-  min-height: 36px;
+  min-height: 34px;
   max-height: 168px;
   padding: 6px 0;
   border: 0;
   outline: none;
   background: transparent;
-  font-size: 14.5px;
+  font-size: 13.5px;
   line-height: 1.5;
   resize: none;
   field-sizing: content;
-  scrollbar-width: thin;
 }
 
 .bottone-tondo {
@@ -2440,18 +3008,18 @@ a.pr-mini:hover {
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   border: 0;
-  border-radius: 9px;
+  border-radius: 50%;
   background: var(--accento);
   color: var(--su-accento);
   cursor: pointer;
-  transition: background-color 0.12s, opacity 0.12s;
+  transition: filter 0.15s, opacity 0.15s;
 }
 
 .bottone-tondo:hover {
-  background: color-mix(in srgb, var(--accento) 88%, #ffffff);
+  filter: brightness(1.1);
 }
 
 .bottone-tondo:disabled {
@@ -2460,20 +3028,24 @@ a.pr-mini:hover {
 }
 
 .chat-aiuto {
-  margin-top: 9px;
+  margin-top: 8px;
   padding: 0 2px;
   color: var(--testo-3);
-  font-size: 12px;
+  font-size: 11.5px;
   line-height: 1.45;
 }
 
 .chat-tasti {
-  margin-top: 2px;
+  margin-top: 1px;
 }
 
 /* ───────────── larghezze ───────────── */
 
 @media (min-width: 1100px) {
+  :root {
+    --larg-barra: 232px;
+  }
+
   .voce-chat {
     display: none;
   }
@@ -2481,19 +3053,18 @@ a.pr-mini:hover {
 
 @media (min-width: 1360px) {
   :root {
-    --larg-barra: 228px;
     --larg-chat: 360px;
   }
 }
 
 @media (min-width: 1500px) {
   :root {
-    --larg-barra: 252px;
-    --larg-chat: 430px;
+    --larg-barra: 244px;
+    --larg-chat: 410px;
   }
 
   .contenuto {
-    padding-inline: 44px;
+    padding-inline: 40px;
   }
 }
 
@@ -2506,7 +3077,7 @@ a.pr-mini:hover {
   .chat {
     display: none;
     border-left: 0;
-    background: var(--sfondo);
+    background: transparent;
   }
 
   body[data-vista="chat"] .contenuto {
@@ -2524,15 +3095,12 @@ a.pr-mini:hover {
   }
 
   .chat-testa {
-    padding-top: 28px;
+    padding-top: 24px;
   }
 
   .chat-testa .titolo-sezione {
-    color: var(--testo);
-    font-size: 24px;
-    font-weight: 650;
-    letter-spacing: -0.01em;
-    text-transform: none;
+    font-size: 22px;
+    letter-spacing: -0.02em;
   }
 }
 
@@ -2551,25 +3119,34 @@ a.pr-mini:hover {
   .persone-lista {
     max-height: 232px;
   }
+
+  .bozza-motivo {
+    max-width: 200px;
+  }
 }
 
 @container contenuto (max-width: 519.98px) {
-  .task-riga {
-    grid-template-columns: minmax(0, 1fr) 20px;
+  .numeri {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .task-stato,
-  .task-centro {
+  .piega-nota {
+    display: none;
+  }
+
+  .task-riga {
+    grid-template-columns: minmax(0, 1fr) 16px;
+  }
+
+  .task-scadenza {
+    grid-row: 2;
     grid-column: 1;
+    justify-self: start;
   }
 
   .task-freccia {
-    grid-row: 1 / span 2;
+    grid-row: 1;
     grid-column: 2;
-  }
-
-  .task-corpo {
-    padding-left: 18px;
   }
 
   .task-dettagli > div {
@@ -2585,10 +3162,22 @@ a.pr-mini:hover {
     grid-column: 1 / -1;
   }
 
+  .bozza-testa {
+    grid-template-columns: 34px minmax(0, 1fr) 12px;
+  }
+
+  .bozza-testa::after {
+    grid-column: 3;
+  }
+
   .bozza-motivo {
-    flex-basis: 100%;
+    grid-column: 2;
     max-width: none;
     text-align: left;
+  }
+
+  .bozza-anteprima {
+    grid-column: 2;
   }
 
   .tardi {

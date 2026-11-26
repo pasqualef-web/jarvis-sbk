@@ -292,8 +292,8 @@ test('i permessi del cervello: senza conferma passano solo i comandi di Jarvis; 
   assert.deepEqual(impostazioniDiModo(esempio), { permissions: { deny: ['mcp__*'] } });
   const vero = normalizzaConfig({ modo: 'vero', sbk: { tipo: 'nessuno' }, fonti: { strumentiNegati: ['mcp__srv__send_message', 'mcp__altro', 'mcp__srv__send_message'] } }, RADICE);
   assert.deepEqual(impostazioniDiModo(vero), { permissions: { deny: ['mcp__srv__send_message', 'mcp__altro', 'WebFetch', 'WebSearch'] } });
-  assert.deepEqual(argomentiSessione(esempio, 'f.json'), ['/avvio', '--name', 'Jarvis SBK', '--settings', 'f.json', '--strict-mcp-config']);
-  assert.deepEqual(argomentiSessione(vero, 'f.json'), ['/avvio', '--name', 'Jarvis SBK', '--settings', 'f.json'], 'in modalità vero i connettori servono, in sola lettura');
+  assert.deepEqual(argomentiSessione(esempio, 'f.json'), ['/avvio', '--name', 'SBK Jarvis', '--settings', 'f.json', '--strict-mcp-config']);
+  assert.deepEqual(argomentiSessione(vero, 'f.json'), ['/avvio', '--name', 'SBK Jarvis', '--settings', 'f.json'], 'in modalità vero i connettori servono, in sola lettura');
   // le procedure usano i comandi esattamente nella forma che i permessi lasciano passare
   for (const skill of ['avvio', 'comandi', 'lavoro', 'fonti', 'brief']) {
     const testo = fs.readFileSync(path.join(RADICE, 'cervello', '.claude', 'skills', skill, 'SKILL.md'), 'utf8');
@@ -376,13 +376,49 @@ test('il lanciatore: avvia Claude Code nella cartella del cervello, da /avvio, e
   const righe = fs.readFileSync(registro, 'utf8').trim().split('\n').map((r) => JSON.parse(r));
   assert.equal(righe.length, 1, 'la seconda copia non ha lanciato niente');
   const impostazioni = path.join(config.cartellaDati, 'cervello-impostazioni.json');
-  assert.deepEqual(righe[0].argomenti, ['/avvio', '--name', 'Jarvis SBK', '--settings', impostazioni, '--strict-mcp-config', '--permission-mode', 'acceptEdits']);
+  assert.deepEqual(righe[0].argomenti, ['/avvio', '--name', 'SBK Jarvis', '--settings', impostazioni, '--strict-mcp-config', '--permission-mode', 'acceptEdits']);
   assert.deepEqual(JSON.parse(fs.readFileSync(impostazioni, 'utf8')), { permissions: { deny: ['mcp__*'] } });
   assert.equal(path.resolve(righe[0].cartella), path.join(RADICE, 'cervello'));
   assert.equal(righe[0].ambiente.JARVIS_SBK_CONFIG, file);
   // al processo arrivano solo l'account della configurazione e la configurazione di Jarvis SBK: di quello che
   // comincia per CLAUDE_, ANTHROPIC_ o ORCA_ nel terminale non passa niente
   assert.deepEqual(righe[0].ambiente, { CLAUDE_CONFIG_DIR: 'C:/account-di-prova', TELEGRAM_MCP_AUTOSTART: 'false', JARVIS_SBK_CONFIG: file });
+});
+
+test('il nome della sessione è una voce a parte dal nome nel pannello e non comincia mai per «Jarvis»', () => {
+  // Su una macchina può girare anche un altro assistente che si chiama Jarvis e che riconosce la SUA sessione dalla
+  // riga di comando. Questi sono i due modi in cui lo fa: nessuno dei due deve mai scattare sulla nostra.
+  const SCHEMI = [/--name Jarvis/i, /--name(?:\s+|=)"?Jarvis"?(?:\s|$)/i];
+  // la riga di comando come la compone il sistema (gli argomenti con uno spazio finiscono fra virgolette) e nuda
+  const pezzi = (config) => ['claude.exe', ...argomentiSessione(config, 'f.json')];
+  const righe = (config) => [pezzi(config).map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(' '), pezzi(config).join(' ')];
+
+  const diBase = normalizzaConfig({}, RADICE);
+  assert.equal(diBase.nome, 'Jarvis SBK', 'nel pannello il nome resta questo');
+  assert.equal(diBase.cervello.nomeSessione, 'SBK Jarvis');
+  // il nome nel pannello si può cambiare come si vuole: quello della sessione non lo segue
+  for (const grezzo of [{}, { nome: 'Jarvis' }, { nome: 'Jarvis SBK' }, { modo: 'vero', sbk: { tipo: 'nessuno' }, nome: 'Jarvis di prova' }, { cervello: { nomeSessione: 'Cervello di SBK' } }]) {
+    const config = normalizzaConfig(grezzo, RADICE);
+    const argomenti = argomentiSessione(config, 'f.json');
+    const nome = argomenti[argomenti.indexOf('--name') + 1];
+    assert.equal(nome, config.cervello.nomeSessione);
+    assert.equal(/^jarvis/i.test(nome), false, JSON.stringify(grezzo));
+    for (const riga of righe(config)) {
+      for (const schema of SCHEMI) assert.equal(schema.test(riga), false, `${schema} · ${riga}`);
+    }
+  }
+  // gli schemi sono quelli giusti: con il nome di prima scattavano
+  const prima = ['claude.exe /avvio --name "Jarvis SBK" --settings f.json', 'claude.exe /avvio --name Jarvis SBK --settings f.json'];
+  assert.ok(SCHEMI.every((schema) => prima.some((riga) => schema.test(riga))));
+
+  // chi lo scrive nella configurazione viene fermato, con il motivo
+  for (const nome of ['Jarvis', 'Jarvis SBK', 'jarvis due', 'JARVIS-x']) {
+    assert.throws(() => normalizzaConfig({ cervello: { nomeSessione: nome } }, RADICE), (e) => e instanceof ErroreJarvis && e.codice === 2 && /non può cominciare per «Jarvis»/.test(e.message), nome);
+  }
+  // e niente che possa rompere la riga di comando o far passare il nome vietato con un giro
+  for (const nome of ['', ' Jarvis', '"Jarvis"', '\'Jarvis', '-x', '--name Jarvis', 'due\nrighe', 'SBK ', 'x'.repeat(41), 42, null]) {
+    assert.throws(() => normalizzaConfig({ cervello: { nomeSessione: nome } }, RADICE), (e) => e instanceof ErroreJarvis && /«cervello\.nomeSessione» deve cominciare con una lettera/.test(e.message), JSON.stringify(nome));
+  }
 });
 
 test('il lanciatore: se Claude Code non si trova lo dice e non lascia il segno', async (t) => {

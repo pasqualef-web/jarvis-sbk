@@ -88,9 +88,12 @@ Bozza      { id, motivo: 'risposta'|'riallaccio', persona: PersonaBreve,
 
 Task       { id, fonte: 'sbk'|'manager', codice?, titolo, tipo, tipoEtichetta,
              quadrante?: 'Q1'..'Q4', punteggio?, scadenza?: 'AAAA-MM-GG', persona?, perche?,
-             stato: 'da fare'|'in corso'|'aspetta te'|'fatto',
+             stato: 'aspetta te'|'in corso'|'in attesa'|'da fare'|'fatto',     (l'elenco arriva in quest'ordine)
+             mossa?: string,                 solo con 'aspetta te': la mossa che tocca alla persona, in una riga
              scopo, metodo, punto: { testo, quando }|null, collegato?: Rif }
            tipo: meeting_prep|email_reply|slack_thread|action_item|reconnect|entity_review|milestone|manager|altro
+           'in attesa' = fermo su qualcun altro. Un task del task manager vero che scade entro domani (o è scaduto)
+           ed è 'da fare' o 'in corso' diventa 'aspetta te', con la scadenza come mossa.
 
 Riunione   { id, titolo, inizio: ISO, minuti, argomento?, partecipanti: [{ nome, email? }], taskId?,
              brief: null | { preparato: ISO, partecipanti: [PersonaBreve & { ruolo?, promesse: [string] }],
@@ -231,8 +234,10 @@ protetti: { cartelle: [..], porte: [..] }   cose di un altro assistente sulla st
 | `sessioni.json` | `{ aggiornato, sessioni: [Sessione] }` |
 
 ```
-TaskFonte  { codice, titolo, stato: 'da fare'|'in corso'|'aspetta te'|'fatto', statoFonte?, fase?,
+TaskFonte  { codice, titolo, stato: 'da fare'|'in corso'|'in attesa'|'aspetta te'|'fatto', mossa?, statoFonte?, fase?,
              scopo, metodo, scadenza?, persona?, link?, pr: [numero] }
+           Lo stato è quello tradotto da `fonti.statiTask` (per chiave «stato / fase», poi per «stato»), se c'è
+           una traduzione; altrimenti quello detto dal cervello. 'aspetta te' detto dal cervello vale solo con `mossa`.
 Pr         { numero, titolo, repo, link, bozza: bool, aggiornata: ISO,
              controlli: 'verdi'|'rossi'|'in corso'|'nessuno'|null,
              revisione: 'approvata'|'modifiche richieste'|'da rivedere'|null, task?: codice }
@@ -254,6 +259,41 @@ pr: [Pr],                                   // vuoto in modalità esempio
 sessioni: [Sessione],
 fonti: { aggiornato, voci: [{ nome, esito, dettaglio? }] } | null
 ```
+
+### Le fonti a cui collegarsi (`lib/collegamenti.mjs`)
+
+In `GET /api/tutto`, in tutte e due le modalità:
+
+```
+collegamenti: null | {                        // null: nella configurazione non c'è `fonti.elenco`
+  controllato: ISO|null,
+  voci: [{ id, nome, stato: 'collegata'|'da-collegare'|'errore'|'in-attesa', letta: ISO|null,
+           dettaglio: string|null, come: string|null }]
+}
+```
+
+`letta` è l'ultima volta che la fonte è risultata collegata. L'elenco viene da `fonti.elenco`; ogni voce ha un `tipo`:
+`cervello` (lo dice `fonti-stato.json`, per `voce`), `sbk` (lo dice l'ultimo giro), `fisso` (lo stato è nella
+configurazione), e tre controlli che il giro fa e salva in `dati/collegamenti.json`
+(`{ controllato, voci: { <id>: { stato, dettaglio, quando, letta } } }`):
+
+| `tipo` | Cosa fa il controllo | Cosa NON fa |
+|---|---|---|
+| `comando` | lancia il comando senza shell e guarda il codice d'uscita (0 = collegata) | non legge e non tiene quello che il comando stampa |
+| `porta` | prova a occupare la porta su 127.0.0.1 e su ::1: se è occupata, qualcuno ascolta | non si collega al servizio: non parte un byte |
+| `chiave` | guarda se nel file c'è `NOME=valore` con un valore non vuoto | non restituisce il valore e non prova la chiave |
+
+I comandi si rilanciano al massimo ogni `fonti.minuti` e, in modalità vero, solo dentro `fonti.orario`. La
+configurazione rifiuta: le porte protette e quella del pannello, un file di chiavi dentro una cartella protetta, e
+ogni fonte che riguarda pagamenti, banche o account pubblicitari. Il passo del giro si chiama «fonti collegate».
+
+### SBK vero in modalità vero (`sbk.contratto: 'cli'`)
+
+Con SBK vero collegato il giro gli chiede solo «task di SBK» e «raffreddamento» (se SBK dice che non lo può
+calcolare, il passo riesce lo stesso e non salva niente). Riassunto del giorno, risposte e brief restano al cervello.
+`GET /api/persona` chiede la scheda a SBK; se SBK non conosce la persona restituisce quella provvisoria del cervello,
+se c'è, altrimenti 404. Per un messaggio «chi è …» l'esecutore chiede prima a SBK e, solo se non la conosce, passa
+l'ordine al cervello. Le forme con cui SBK può essere lanciato sono in `lib/sbk/vero.mjs` (`FORME`, `permessa`).
 
 `GET /api/persona` in modalità vero dà la scheda provvisoria se il cervello l'ha già preparata, altrimenti 404 con una
 frase che dice come chiederla (in chat: `chi è <nome>`).
@@ -293,6 +333,15 @@ scrittura (`send`, `create`, `update`, `delete`, `draft`, `reply`, `add`, `sched
 Quello che il gancio lascia passare lo lascia passare senza chiedere (`allow`), così il giro delle fonti non si ferma
 su una conferma nel terminale; quello che nega resta scritto in `dati/freno.jsonl` (`node jarvis.mjs freno`).
 
+**SBK: verso fuori si legge soltanto.** In tutte e due le modalità il gancio nega per nome, senza possibilità di
+conferma, le parti di SBK che inviano, pubblicano o modificano qualcosa fuori dal computer, che mandano i dati della
+persona a un modello, o che partono da sole: gli script di Gmail (`em-draft-create`, `em-followup-watch`,
+`em-util-inbox-zero`, `em-l0-auth`), di Slack e del monitor (`slack_notify`, `br-daily-briefing`, `sbk-monitor`,
+`signal-detector`, `commitment-tracker`), del calendario (`xs-l3-birthday-calendar`), di Drive, ClickUp e Plaud, la
+pipeline e gli scarichi (`xs-pipeline-run`, `xs-l0-refresh`), il comando `sbk` nelle forme `pipeline`, `monitor`,
+`decay`/`tasks`/`brief`/`draft` senza `--dry-run` e `search` senza `--no-synthesis`, la dashboard di SBK e i consensi
+a spendere. L'elenco è `SBK_VERSO_FUORI` in `lib/freno.mjs`, ricavato dal codice di SBK 0.1.0.
+
 **Le conferme dal pannello** (solo modalità esempio: in modalità vero i comandi delicati sono negati e basta).
 Un comando delicato è uno di quelli dell'elenco `DELICATI` in `lib/freno.mjs`: cancellazioni, `git push` e simili,
 scritture su GitHub o in rete, comandi sul sistema, comandi che il freno non può leggere. Il giro è questo:
@@ -321,8 +370,12 @@ strumenti di `fonti.strumentiNegati`, `WebFetch` e `WebSearch`: una negazione de
 ## La sessione del cervello (`cervello/`)
 
 - `sessione.mjs` trova l'eseguibile (`cervello.comando`, di base `claude`; su Windows anche dietro il `.cmd` di npm),
-  segna il cervello come acceso e lancia `claude /avvio --name <nome> --settings <permessi della modalità>
-  <cervello.argomenti…>` nella cartella `cervello/`. Una copia sola alla volta.
+  segna il cervello come acceso e lancia `claude /avvio --name <cervello.nomeSessione> --settings <permessi della
+  modalità> <cervello.argomenti…>` nella cartella `cervello/`. Una copia sola alla volta.
+- **Il nome della sessione** (`cervello.nomeSessione`, di base `SBK Jarvis`) è una voce a parte da `nome`, quello che
+  si legge nel pannello. Non comincia mai per «Jarvis»: la configurazione che lo fa viene rifiutata. Serve dove gira
+  anche un altro assistente che si chiama così e che riconosce la sua sessione da `--name Jarvis` nella riga di
+  comando: con lo stesso inizio si crederebbe già acceso.
 - **L'ambiente della sessione**: quello del terminale, senza nessuna variabile che comincia per `CLAUDE_`, `ANTHROPIC_`
   o `ORCA_` (e senza `CLAUDECODE`), più quelle di `cervello.ambiente`, più `JARVIS_SBK_CONFIG`. L'account con cui parte
   la sessione viene quindi solo dalla configurazione (`cervello.ambiente.CLAUDE_CONFIG_DIR`), mai dal terminale.

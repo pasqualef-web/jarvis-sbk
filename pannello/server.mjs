@@ -8,8 +8,9 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { frenoVerificato, statoCervello } from '../lib/cervello.mjs';
+import { leggiCollegamenti } from '../lib/collegamenti.mjs';
 import { rispondiRichiesta } from '../lib/conferme.mjs';
-import { ErroreJarvis } from '../lib/errori.mjs';
+import { ErroreJarvis, ErroreSbk } from '../lib/errori.mjs';
 import { leggiStatoFonti } from '../lib/fonti.mjs';
 import { giornoLocale } from '../lib/ore.mjs';
 
@@ -110,6 +111,8 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
     pr: dati.leggiPr(),
     sessioni: dati.leggiSessioni(),
     fonti: config.modo === 'vero' ? leggiStatoFonti(dati) : null,
+    // le fonti a cui la persona si deve collegare, dall'elenco della configurazione; `null` se l'elenco non c'è
+    collegamenti: leggiCollegamenti({ config, dati, stato }),
   };
 }
 
@@ -229,6 +232,16 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
       .then((persona) => {
         dati.ricordaPersona(persona);
         return persona;
+      })
+      .catch((errore) => {
+        // SBK vero non conosce la persona (o non ha ancora i dati): se il cervello ne ha già preparata una
+        // provvisoria cercando nelle fonti, si mostra quella, che lo dice da sé
+        if (config.sbk.contratto === 'cli' && errore instanceof ErroreSbk && ['non-trovato', 'non-disponibile'].includes(errore.tipo)) {
+          const provvisoria = dati.leggiPersone()[chiave];
+          if (provvisoria?.provvisoria) return provvisoria;
+          throw new ErroreJarvis(`SBK non conosce «${nome}». Chiedila in chat («chi è ${nome}»): la cerca il cervello nelle fonti.`, { http: 404 });
+        }
+        throw errore;
       })
       .finally(() => {
         schedeInCorso -= 1;

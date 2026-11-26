@@ -20,14 +20,19 @@ della persona, in sola lettura, senza SBK). Nome provvisorio.
 | Pezzo | Stato |
 |---|---|
 | Jarvis (giro, pannello, comandi, ordini) | vero, scritto da zero |
-| SBK | **finto**: `sbk-finto/` è un sostituto di prova che risponde agli stessi comandi su dati inventati |
+| SBK nella modalità esempio | **finto**: `sbk-finto/` è un sostituto di prova che risponde su dati inventati |
+| SBK vero | si può collegare: è un programma a parte, che Jarvis lancia solo per leggere (vedi «Collegare SBK vero») |
 | Persone, aziende, email, riunioni | **inventate** (Mario Rossi di Acme, Giulia Conti di Globex…), domini `.example` |
 | Task manager | finto: tre task di esempio in `esempio/task-manager.json` |
-| Collegamenti a caselle, calendari, CRM, Slack | nessuno |
+| Collegamenti a caselle, calendari, CRM, Slack | nessuno in modalità esempio; in modalità vero i tuoi connettori, in sola lettura |
 
-Di SBK conosciamo solo la pagina di presentazione, non il codice. Jarvis gli parla attraverso un adattatore
-(`lib/sbk/adattatore.mjs`) costruito su quello che la pagina mostra: quando arriva SBK vero si cambia il comando nella
-configurazione e si correggono i punti segnati «dedotto» in `docs/CONTRATTO-SBK.md`.
+Jarvis parla con SBK attraverso un adattatore, e ce ne sono due:
+
+- `lib/sbk/adattatore.mjs` parla con il sostituto della modalità esempio. È costruito sulla pagina di presentazione di
+  SBK, scritta prima di avere il suo codice: mostra più cose di quante SBK ne dia oggi (bozze, brief scritto, storia).
+- `lib/sbk/vero.mjs` parla con il comando vero di SBK 0.1.0, com'è nel suo codice. Si accende con
+  `"sbk": { "contratto": "cli" }`. Oggi prende da SBK la scheda di una persona, i task e le relazioni che si
+  raffreddano.
 
 ## Come si avvia
 
@@ -120,16 +125,81 @@ ordini a costo zero. Consuma a ogni lettura delle fonti (un turno che interroga 
 brief e a ogni domanda in chat. Con i valori di base sono circa 38 letture al giorno (una ogni 15 minuti dalle 9:00
 alle 18:30, dal lunedì al venerdì). Per spendere meno: alza `fonti.minuti` o stringi `fonti.orario`.
 
+## Collegare SBK vero
+
+SBK (Super Brain Kernel, licenza MIT) resta un programma a parte: Jarvis non ne copia il codice, lo lancia.
+**Di SBK si usano solo le letture.**
+
+| Cosa serve a Jarvis | Come lancia SBK | Perché così |
+|---|---|---|
+| la scheda di una persona | `sbk lookup "<nome o email>" --json` | esce in JSON |
+| i task di SBK | `sbk tasks --json --dry-run` | senza `--dry-run` SBK scrive il suo file del giorno |
+| chi si sta raffreddando | `sbk decay --dry-run` | senza `--dry-run` SBK consuma gli avvisi |
+
+Tutto il resto da qui non parte: `pipeline` (in coda scrive sul calendario), `monitor` (manda messaggi), `draft`,
+`brief` e la ricerca con la sintesi (chiamano un modello con i tuoi dati). L'adattatore controlla ogni riga di comando
+prima di lanciarla, e al processo di SBK non passa nessuna chiave di modelli. In più il freno nega per nome al
+cervello le parti di SBK che inviano, pubblicano o modificano qualcosa fuori dal computer.
+
+Come si attacca:
+
+1. Clona SBK dove vuoi, fuori da questo progetto.
+2. Dagli un ambiente Python. Su macOS e Linux `uv sync`, come dice la sua guida. Su Windows l'installazione completa
+   non passa (una dipendenza non esiste per Windows), ma per le letture basta poco:
+   `python -m venv <cartella>` e poi `pip install pandas pyarrow python-dotenv rapidfuzz jellyfish`.
+3. Nella configurazione:
+   ```json
+   "sbk": {
+     "tipo": "comando", "contratto": "cli", "finto": false,
+     "comando": ["<python dell'ambiente di SBK>", "<cartella di SBK>/tools/sbk_cli.py"],
+     "cartellaDati": "<la cartella dati di SBK, di base ~/.sbk-data>",
+     "config": "<il suo sbk.config.json>"
+   }
+   ```
+
+Quando SBK non conosce una persona, la scheda resta quella provvisoria che prepara il cervello cercando nelle fonti.
+
+Limiti di oggi, visti provandolo: su Windows i passi di SBK che COSTRUISCONO i dati girano solo su una cartella dati
+nuova (alla seconda scrittura si fermano) e l'orchestratore non parte: per quelli serve Linux, anche in un container.
+Senza la sorgente del calendario SBK non calcola il raffreddamento: Jarvis lo salta, non è un guasto. I dati veri in
+SBK non ci sono ancora: le sue sorgenti vogliono accessi tuoi (per Gmail chiede anche di poter inviare e cancellare).
+
+## Le fonti a cui collegarsi
+
+In basso a sinistra il pannello elenca tutte le fonti a cui devi essere collegato per lavorare: stato (collegata, da
+collegare, errore), quando è stata letta l'ultima volta e, se manca, come si collega. L'elenco è tuo: sta in
+`fonti.elenco` nella configurazione, non nel codice. Ogni fonte ha un `tipo`, che dice come la si controlla:
+
+| `tipo` | Come si controlla | Cosa serve scrivere |
+|---|---|---|
+| `cervello` | lo dice l'ultima lettura delle fonti fatta dal cervello | `voce`: il nome usato nella lettura (`task`, `calendario`, `posta`, `chat`) |
+| `comando` | si lancia un comando di sola lettura e si guarda solo se esce con 0 | `comando`, per esempio `["gh", "auth", "status"]` |
+| `porta` | si guarda se su questo computer qualcuno ascolta su una porta (un tunnel aperto) | `porta` |
+| `chiave` | si guarda se in un file di chiavi c'è quel nome con un valore | `file` e `variabile` (il NOME, mai il valore) |
+| `sbk` | lo dice l'ultimo giro | niente |
+| `fisso` | lo stato è scritto qui: serve per gli esempi | `stato` |
+
+I controlli sono letture innocue e non mostrano mai un valore: di un comando si butta via l'uscita, di una chiave si
+sa solo se c'è (non viene provata), per una porta non parte niente verso il servizio dall'altra parte. I comandi si
+rilanciano al massimo ogni `fonti.minuti` minuti e, in modalità vero, solo nell'orario di lavoro. Il comando lo
+scegli tu: deve essere una lettura. Pagamenti, banche e account pubblicitari fra le fonti non si possono mettere.
+
 ## Cosa guardare nel pannello
 
-1. **Oggi**: «Tra poco» con la riunione fra 12 minuti e il suo brief (chi c'è, che ruolo ha, cosa ha promesso, i punti
-   aperti). La seconda riunione è fra 50 minuti: il suo brief compare da solo quando mancano 30 minuti. Sotto, «Da
-   decidere» (una persona si sta raffreddando: preparo una bozza?), il riassunto del giorno e chi si raffredda.
-2. **Da rispondere**: tre email aspettano, ognuna con la bozza già pronta e su quanti messaggi è fondata. La puoi
-   ritoccare, copiare, aprire nella posta, segnare come inviata o scartare.
-3. **Task**: un elenco solo, quelli di SBK e quelli del task manager, ognuno con scopo, metodo e a che punto è.
-4. **Persone**: la scheda con punteggio, ultimo contatto, ruoli nel tempo, promesse aperte.
-5. **Chat**: una domanda in parole tue va alla memoria di SBK («What did we agree with Acme on the pilot?»), oppure
+La regola della pagina: in cima solo quello che ti chiede una mossa, il resto chiuso e apribile.
+
+1. **Barra a sinistra**: le viste, con accanto il numero delle cose che aspettano te; lo stato del giro e del
+   cervello; in fondo il riquadro **Fonti**, con quante sono collegate e, in cima, quelle da sistemare.
+2. **Oggi**: quattro numeri (urgenze, riunioni, risposte da dare, task aperti). Sotto, aperti: «Da decidere» (una
+   persona si sta raffreddando: preparo una bozza?), «Tra poco» con la riunione fra 12 minuti (il brief si apre con un
+   clic) e «Urgenze». Chiusi, con il loro numero: le riunioni più tardi, le storie del giorno, chi si raffredda.
+3. **Da rispondere**: tre email aspettano. È aperta la prima, con la bozza già pronta e su quanti messaggi è fondata;
+   le altre si aprono. La bozza la puoi ritoccare, copiare, aprire nella posta, segnare come inviata o scartare.
+4. **Task**: un elenco solo, quelli di SBK e quelli del task manager, raggruppati: aspettano te, in corso, in attesa
+   di altri, da fare, fatti. In ogni riga lo stato scritto dal task manager e la scadenza in colore; aprendola,
+   scopo, metodo e a che punto è.
+5. **Persone**: la scheda con punteggio, ultimo contatto, ruoli nel tempo, promesse aperte.
+6. **Chat**: una domanda in parole tue va alla memoria di SBK («What did we agree with Acme on the pilot?»), oppure
    `chi è Mario Rossi`, `bozza per Lucia Bianchi`, `brief`, `chi si sta raffreddando`, `giro`.
 
 I contenuti che arrivano da SBK sono in inglese, come li scrive SBK. L'interfaccia è in italiano.
@@ -170,8 +240,13 @@ quello che serve.
 | `cervello.comando` | il programma della sessione: di base `claude`, oppure il percorso del suo eseguibile |
 | `cervello.argomenti` | opzioni in più per Claude Code, per esempio `["--permission-mode", "acceptEdits"]` |
 | `cervello.ambiente` | variabili date solo al processo del cervello, per esempio `{ "CLAUDE_CONFIG_DIR": "<cartella dell'account>" }` |
+| `cervello.nomeSessione` | il nome della sessione di Claude Code (`--name`), di base `SBK Jarvis`. È una voce a parte da `nome`, quello mostrato nel pannello, e non può cominciare per «Jarvis»: si confonderebbe con la sessione di un altro assistente con quel nome sulla stessa macchina |
 | `modo` | `esempio` oppure `vero` |
 | `sbk.tipo` | `comando` (SBK collegato, finto o vero) oppure `nessuno` |
+| `sbk.contratto` | `pagina` (il sostituto della modalità esempio) oppure `cli` (il comando vero di SBK) |
+| `sbk.config` | il file `sbk.config.json` di SBK vero, fuori da questo progetto |
+| `fonti.elenco` | le fonti a cui devi essere collegato, mostrate in basso a sinistra (vedi «Le fonti a cui collegarsi») |
+| `fonti.statiTask` | come si traduce lo stato scritto nel task manager: `{ "doing": "in corso", "waiting": "in attesa" }`. Gli stati del pannello sono `da fare`, `in corso`, `aspetta te`, `in attesa`, `fatto`. La chiave `"stato / fase"` vince su quella con il solo stato |
 | `fonti.minuti`, `fonti.orario` | ogni quanto il cervello rilegge le fonti, e in quali giorni e ore |
 | `fonti.connettori` | i soli connettori che il cervello può usare in modalità vero, e solo in lettura |
 | `fonti.strumentiLettura` | strumenti di lettura che dal nome non si riconoscono come tali |
@@ -187,7 +262,8 @@ Per lanciare SBK vero dentro WSL basta scrivere il comando com'è: `"comando": [
 ```
 avvia.mjs            accende pannello, giro ed esecutore degli ordini (un processo solo)
 jarvis.mjs           i comandi dal terminale
-lib/sbk/             l'adattatore verso SBK e l'analisi del testo dei suoi comandi
+lib/sbk/             gli adattatori verso SBK: adattatore.mjs (il sostituto) e vero.mjs (il comando vero, solo letture)
+lib/collegamenti.mjs le fonti a cui collegarsi e i loro controlli innocui
 lib/giro.mjs         il giro proattivo
 lib/ordini.mjs       esegue i messaggi della chat e le risposte Sì/No, o li passa al cervello
 lib/cervello.mjs     sapere se il cervello è acceso e l'attesa che lo sveglia
@@ -199,7 +275,7 @@ lib/task.mjs         l'elenco unico dei task, con scopo, metodo e punto
 lib/dati.mjs         tutto lo stato, in file dentro dati/
 pannello/            il server (solo 127.0.0.1, con token) e la pagina, senza build
 cervello/            la sessione di Claude Code: lanciatore, regole, procedure e il gancio del freno
-sbk-finto/           SOSTITUTO DI PROVA di SBK e generatore dei dati di esempio
+sbk-finto/           SOSTITUTI DI PROVA di SBK: sbk.mjs (modalità esempio) e sbk-cli.mjs (parla come il comando vero)
 esempio/             task di esempio del task manager
 docs/                CONTRATTO-SBK.md (cosa ci aspettiamo da SBK) e CONTRATTO.md (come si parlano i pezzi)
 prove/               le prove automatiche
@@ -229,7 +305,11 @@ Su Windows con PowerShell: `$env:JARVIS_SBK_BROWSER = '<percorso di msedge.exe o
 
 ## Cosa manca
 
-- **SBK vero**: arriva quando avremo il codice. La pagina dichiara macOS o Linux: su Windows è da verificare.
+- **I dati veri dentro SBK**: l'adattatore sul comando vero c'è ed è provato dal vivo su persone inventate. Manca la
+  preparazione dei dati veri. La strada proposta: dare a SBK, dalla sua porta per le sorgenti nuove (due file con
+  contatti e interazioni), quello che il cervello già legge in sola lettura, e far girare i suoi passi in Linux.
+- **Il resto di SBK**: brief scritto, bozze e ricerca chiamano un modello con i tuoi dati e restano spenti. La
+  modalità esempio usa ancora il sostituto costruito sulla pagina, che mostra più di quanto SBK dia oggi.
 - **Il cervello con una sessione vera**: tutto il giro (ordini, lettura delle fonti, brief) è provato con un Claude
   finto, che usa i comandi veri. Come si comporta una sessione vera con queste regole e queste procedure, e se il
   gancio viene chiamato come dice la documentazione di Claude Code, è da vedere alla prima accensione.

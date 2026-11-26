@@ -64,11 +64,15 @@ export function impostazioniDiModo(config) {
   return { permissions: { deny: [...new Set(nega)] } };
 }
 
-/** Gli argomenti con cui parte Claude Code. In modalità esempio i connettori non si caricano nemmeno. */
+/**
+ * Gli argomenti con cui parte Claude Code. In modalità esempio i connettori non si caricano nemmeno.
+ * Il nome della sessione è `cervello.nomeSessione`, non il nome mostrato nel pannello: la configurazione
+ * garantisce che non cominci per «Jarvis» (vedi lib/config.mjs).
+ */
 export function argomentiSessione(config, fileImpostazioni) {
   return [
     '/avvio',
-    '--name', config.nome,
+    '--name', config.cervello.nomeSessione,
     '--settings', fileImpostazioni,
     ...(config.modo === 'vero' ? [] : ['--strict-mcp-config']),
     ...config.cervello.argomenti,

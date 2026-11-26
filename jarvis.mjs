@@ -344,8 +344,11 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
       }
       if (azione === 'fatto' || azione === 'bloccato') {
         if (!valori.esito) throw uso('Per chiudere un ordine serve --esito "<cosa è successo>".');
+        // «Rileggi le fonti» è un ordine che Jarvis si scrive da solo ogni tot minuti: quando va bene non fa rumore
+        // in chat (l'esito resta nell'ordine). Una novità che conta il cervello la scrive apposta con `chat`.
+        const silenzioso = azione === 'fatto' && dati.leggiOrdine(id).tipo === 'fonti';
         dati.chiudiOrdine(id, { stato: azione, esito: valori.esito });
-        dati.aggiungiMessaggio({ da: 'jarvis', testo: azione === 'fatto' ? valori.esito : `Mi sono fermato: ${valori.esito}`, ordine: id });
+        if (!silenzioso) dati.aggiungiMessaggio({ da: 'jarvis', testo: azione === 'fatto' ? valori.esito : `Mi sono fermato: ${valori.esito}`, ordine: id });
         return azione === 'fatto' ? 'Ordine chiuso: fatto.' : 'Ordine chiuso: bloccato.';
       }
       throw uso(`Azione sconosciuta sull'ordine: ${azione}.`);
@@ -439,7 +442,7 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
       const [cosa, file] = resto;
       const importatori = {
         task: (json) => {
-          const esito = importaTask(dati, json);
+          const esito = importaTask(dati, json, { stati: config.fonti.statiTask });
           creaGiro({ config, dati, sbk: adattatore, orologio }).ricalcolaTask();
           return `Task: ${esito.tenuti} tenuti, ${esito.scartati} scartati.`;
         },

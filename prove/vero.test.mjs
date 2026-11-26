@@ -477,11 +477,15 @@ test('dall\'inizio alla fine in modalità vero: Jarvis dice «leggi le fonti», 
   assert.match(s.bozze[0].testo, /^ciao Mario/);
   assert.equal(s.ordini.aperti, 0);
   assert.equal(s.cervello.acceso, false);
+  // una lettura andata bene non fa rumore in chat: l'esito resta scritto nell'ordine
+  assert.equal(s.chat.some((m) => /Fonti lette/.test(m.testo)), false);
+  const ordiniFonti = fs.readdirSync(path.join(config.cartellaDati, 'ordini')).map((n) => JSON.parse(fs.readFileSync(path.join(config.cartellaDati, 'ordini', n), 'utf8'))).filter((o) => o.tipo === 'fonti');
+  assert.deepEqual(ordiniFonti.map((o) => [o.stato, o.esito]), [['fatto', 'Fonti lette (cervello finto): 2 task, 1 riunione, 2 messaggi.']]);
 
   // la sessione è partita con i permessi della modalità vero: connettori caricati, scritture negate per nome
   const riga = JSON.parse(fs.readFileSync(registro, 'utf8').trim().split('\n')[0]);
   const impostazioni = path.join(config.cartellaDati, 'cervello-impostazioni.json');
-  assert.deepEqual(riga.argomenti, ['/avvio', '--name', 'Jarvis SBK', '--settings', impostazioni]);
+  assert.deepEqual(riga.argomenti, ['/avvio', '--name', 'SBK Jarvis', '--settings', impostazioni]);
   assert.deepEqual(JSON.parse(fs.readFileSync(impostazioni, 'utf8')), { permissions: { deny: ['mcp__chat__send_message', 'WebFetch', 'WebSearch'] } });
   assert.equal(riga.ambiente.JARVIS_SBK_CONFIG, file);
 

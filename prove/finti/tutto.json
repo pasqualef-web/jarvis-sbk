@@ -299,6 +299,7 @@
       "scadenza": "2026-03-13",
       "persona": "Mario Rossi",
       "stato": "aspetta te",
+      "mossa": "Manca solo il tuo sì al preventivo.",
       "scopo": "Dare il via libera al preventivo prima che parta il pilot con Acme.",
       "metodo": "Il preventivo è allegato al task: serve solo la tua approvazione.",
       "punto": { "testo": "Preventivo rivisto, manca il tuo sì.", "quando": "2026-03-11T16:40:00.000Z" }
@@ -349,6 +350,36 @@
       "scopo": "Avere una demo di venti minuti pronta per l'incontro con il CTO di Initech.",
       "metodo": "Si parte dalla demo usata con Acme e si toglie quello che a Initech non serve.",
       "punto": { "testo": "Scaletta fatta, mancano i dati di esempio.", "quando": "2026-03-12T09:13:00.000Z" }
+    },
+    {
+      "id": "task_6ad19e",
+      "fonte": "sbk",
+      "titolo": "Waiting · signed NDA from Globex",
+      "tipo": "action_item",
+      "tipoEtichetta": "Impegno",
+      "quadrante": "Q2",
+      "punteggio": 54,
+      "scadenza": "2026-03-13",
+      "persona": "Giulia Conti",
+      "perche": "Giulia promised to send the signed NDA back by Friday",
+      "stato": "in attesa",
+      "scopo": "Avere indietro l'accordo di riservatezza firmato da Globex.",
+      "metodo": "Lo manda Giulia Conti: io tengo d'occhio la scadenza e ti avviso se non arriva.",
+      "punto": { "testo": "Promesso per venerdì: per ora non è arrivato.", "quando": "2026-03-12T08:02:30.000Z" }
+    },
+    {
+      "id": "ES-16",
+      "fonte": "manager",
+      "codice": "ES-16",
+      "titolo": "Far firmare l'ordine ad Acme",
+      "tipo": "manager",
+      "tipoEtichetta": "Task manager",
+      "scadenza": "2026-03-18",
+      "persona": "Tom Baker",
+      "stato": "in attesa",
+      "scopo": "Avere l'ordine firmato prima della partenza del pilot.",
+      "metodo": "L'ordine è stato mandato: si aspetta la firma e si sollecita dopo tre giorni.",
+      "punto": { "testo": "Ordine mandato lunedì: aspettiamo la firma di Acme.", "quando": "2026-03-09T09:00:00.000Z" }
     },
     {
       "id": "task_58e0b4",
@@ -511,5 +542,15 @@
       "rif": { "tipo": "bozza", "id": "bz_lucia" }
     }
   ],
-  "ordini": { "aperti": 0 }
+  "ordini": { "aperti": 0 },
+  "collegamenti": {
+    "controllato": "2026-03-12T09:16:00.000Z",
+    "voci": [
+      { "id": "sbk", "nome": "SBK", "stato": "collegata", "letta": "2026-03-12T09:16:00.000Z", "dettaglio": "È il sostituto di prova, non SBK vero.", "come": "Parte da solo insieme al pannello." },
+      { "id": "task-manager", "nome": "Task manager", "stato": "collegata", "letta": "2026-03-12T09:16:00.000Z", "dettaglio": null, "come": null },
+      { "id": "posta", "nome": "Posta", "stato": "da-collegare", "letta": null, "dettaglio": null, "come": "Collega il connettore della posta dalle impostazioni di Claude." },
+      { "id": "calendario", "nome": "Calendario", "stato": "errore", "letta": "2026-03-11T16:40:00.000Z", "dettaglio": "Accesso scaduto.", "come": "Rifai l'accesso al connettore del calendario dalle impostazioni di Claude." },
+      { "id": "github", "nome": "GitHub", "stato": "in-attesa", "letta": null, "dettaglio": "Non ancora controllata.", "come": "Dal terminale: gh auth login." }
+    ]
+  }
 }

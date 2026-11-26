@@ -1,9 +1,70 @@
 # Contratto con SBK
 
-Jarvis parla con SBK (Super Brain Kernel) solo attraverso `lib/sbk/adattatore.mjs`. Questo file dice cosa l'adattatore
-si aspetta da SBK: i comandi, l'aspetto della loro uscita e la struttura delle cartelle.
+Jarvis parla con SBK (Super Brain Kernel) solo attraverso gli adattatori in `lib/sbk/`. I contratti sono due.
 
-Di SBK oggi conosciamo solo la pagina di presentazione (v0.1.0), non il codice. Per questo ogni punto ha un'etichetta:
+# Parte 1: il comando vero di SBK 0.1.0 (`lib/sbk/vero.mjs`, `sbk.contratto: 'cli'`)
+
+Viene dal codice di SBK (`tools/sbk_cli.py` e gli script che lancia, commit `123877e` del 25/11/2026). Etichette:
+**visto** = il comando vero ha risposto così, dal vivo, su persone inventate; **letto** = sta nel codice di SBK, non
+l'abbiamo ancora visto uscire.
+
+## Regole del confine
+
+1. SBK è un programma a parte. Jarvis lo lancia senza shell, con un tempo massimo, e **solo** in queste forme:
+   `lookup "<nome o email>" --json`, `tasks --json --dry-run`, `decay --dry-run`, `--help`. Ogni riga di comando passa
+   da `permessa()` prima di partire.
+2. Non partono mai da Jarvis: `pipeline` (in coda scrive su Google Calendar: letto), `monitor` (manda messaggi su
+   Slack: letto), `draft` e `brief` senza `--dry-run` (chiamano un modello a pagamento: letto), `search` senza
+   `--no-synthesis` (manda i brani a un modello: letto), `decay` e `tasks` senza `--dry-run` (scrivono il loro stato).
+3. L'ambiente del processo: `SBK_DATA_ROOT` (la cartella dati), `SBK_CONFIG` (il suo file di configurazione),
+   `PYTHONUTF8=1` (senza, su Windows i nomi con gli accenti si rompono), e nessuna variabile `SBK_*`, `ANTHROPIC_*`,
+   `OPENAI_*`, `DEEPSEEK_*`, `GEMINI_*`, `GOOGLE_API_KEY` ereditata: né chiavi di modelli né consensi a spendere.
+4. Jarvis non scrive nella cartella dati di SBK. SBK stesso, a ogni comando, crea le sue cartelle vuote e i suoi
+   registri in `l3/logs` (visto).
+
+## I comandi
+
+**`lookup "<nome o email>" --json`** (visto). Esce un oggetto con queste chiavi: `email, found, name, person_id,
+organization, job_title, score, source_count, is_internal, email_total_msgs, email_last_seen, last_contact,
+last_contact_source, cal_last_seen, slack_last_seen, cal_events, plaud_meetings, tactiq_meetings,
+attio_connection_strength, attio_sourcing_stage, attio_notes_count, linkedin_url`; a volte anche
+`last_thread_subject, last_thread_date, network_profile, relationship_facts[], annotations` (letto).
+Le date sono testo (`"2026-11-25 15:42:51+00:00"`); una data vuota esce come `"NaT"` (visto), un numero mancante può
+uscire come `NaN` senza virgolette, che in JSON non esiste (letto): l'adattatore li trasforma in «vuoto».
+Persona non trovata: `No contact found for: <nome>` su stdout e codice 1 (visto). Dati non preparati: `Error: …` su
+stderr con il nome del file che manca e codice 1 (visto: `entity-map.json`, poi `'participants'`).
+Il comando non ha `--history`: la storia di una persona come la mostrava la pagina oggi non esce.
+
+**`tasks --json --dry-run`** (visto, con l'elenco vuoto). `{ date, generated_at, total_collected, total_deduped,
+budgeted_count, overflow_count, tasks: [], overflow: [], stats }`. Ogni task (letto): `type` (`calendar_prep`,
+`email_reply`, `slack_thread`, `action_item`, `decay_reconnect`, `entity_review`, `notion_milestone`), `title`,
+`person`, `person_email`, `deadline`, `urgency`, `what_unlocks`, `external_id`, `priority_score`, `quadrant`.
+
+**`decay --dry-run`** (visto solo l'errore). Su stdout non scrive niente: il risultato sta nel registro, su stderr,
+una riga per avviso (letto): `[1] Nome (cerchia) — Score: 82.4 | Days since contact: 61 | Expected gap: 14.0d |
+Decay: 73.8% | Reason: …`. Senza i dati del calendario esce con codice 1 e `Error: …/interactions-calendar.parquet`
+(visto): per Jarvis vuol dire «non disponibile», non «guasto».
+
+## Come si preparano i dati (visto su Windows, con persone inventate)
+
+SBK accetta una sorgente nuova da due file (`<dati>/<sorgente>/processed/plugin-contacts.parquet` e
+`plugin-interactions.parquet`, vedi `docs/PLUGINS.md` nella sua repo). Da lì: `xs-l2-merge.py` (unisce e calcola i
+punteggi), `xs-l2-entity-resolve.py` (dà un id a ogni persona), di nuovo `xs-l2-merge.py`. Per `lookup` servono
+anche `enriched/entity-map.json` e `enriched/threads.parquet` (anche vuoto, con le sue colonne).
+Su Windows ogni passo riesce solo la prima volta su una cartella nuova: alla seconda scrittura dello stesso file si
+ferma (`FileExistsError`). L'orchestratore `xs-pipeline-run.py` su Windows non parte (letto).
+
+## Il sostituto per le prove
+
+`sbk-finto/sbk-cli.mjs` parla come questo comando: stessi sottocomandi, stesse opzioni, stesse forme, stessi codici.
+Annota ogni chiamata ricevuta, così le prove dimostrano che l'adattatore non lancia mai una forma che scrive.
+
+# Parte 2: il sostituto della modalità esempio (`lib/sbk/adattatore.mjs`, `sbk.contratto: 'pagina'`)
+
+Questa parte è stata scritta quando di SBK conoscevamo solo la pagina di presentazione (v0.1.0), non il codice. Oggi
+sappiamo che il comando vero è diverso (parte 1): il sostituto della modalità esempio mostra anche cose che SBK oggi
+non dà, o dà solo chiamando un modello (storia di una persona, brief scritto, bozze). Resta finché la modalità
+esempio non passa al contratto vero. Ogni punto ha un'etichetta:
 
 - **certo**: sta scritto o si vede nella pagina;
 - **dedotto**: scelta nostra, ragionevole ma da confermare sul codice vero. Quando SBK arriva si correggono questi punti.

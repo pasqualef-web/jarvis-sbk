@@ -13,6 +13,14 @@ esempio inventati. Il formato che rispetta è scritto in `docs/CONTRATTO-SBK.md`
 Il mondo è ancorato al momento di `prepara` (salvato in `l3/meta.json`): le riunioni cominciano pochi minuti dopo, le
 email sono dei giorni prima. Per un giorno nuovo si rilancia `prepara`. Prove: `node --test prove/sbk-finto.test.mjs`.
 
+## Il secondo sostituto: `sbk-cli.mjs`
+`sbk.mjs` segue la pagina di presentazione di SBK e serve alla modalità esempio. `sbk-cli.mjs` invece parla come il
+**comando vero** di SBK 0.1.0 (`tools/sbk_cli.py` nella sua repo): stessi sottocomandi, stesse opzioni, stesse forme
+d'uscita, stessi codici, compresi gli errori di quando i dati non sono preparati. Serve solo alle prove
+dell'adattatore `lib/sbk/vero.mjs` (`prove/sbk-vero.test.mjs`). Legge la cartella da `SBK_DATA_ROOT`, dove cerca
+`mondo-cli.json`, e annota ogni chiamata in `chiamate.jsonl`: così una prova può dimostrare che l'adattatore non ha
+mai lanciato una forma che in SBK vero scrive o chiama un modello. Non è SBK e non ne contiene il codice.
+
 ## Sicurezza
 - Senza cartella indicata non parte, e rifiuta sempre `.sbk-data` nella home: lì stanno i dati di SBK vero.
 - `prepara` lascia nella cartella il file `SOSTITUTO-DI-PROVA.txt`. Una cartella non vuota che non lo contiene non

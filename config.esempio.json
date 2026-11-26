@@ -21,6 +21,16 @@
   },
   "cervello": {
     "comando": ["claude"],
-    "argomenti": []
+    "argomenti": [],
+    "nomeSessione": "SBK Jarvis"
+  },
+  "fonti": {
+    "elenco": [
+      { "id": "sbk", "nome": "SBK", "tipo": "sbk", "come": "Installa SBK e scrivi il suo comando in «sbk.comando»." },
+      { "id": "task", "nome": "Task manager (esempio)", "tipo": "fisso", "stato": "collegata" },
+      { "id": "calendario", "nome": "Calendario (esempio)", "tipo": "fisso", "stato": "collegata" },
+      { "id": "posta", "nome": "Posta (esempio)", "tipo": "fisso", "stato": "da-collegare", "come": "Esempio: qui si legge come collegare una fonte che manca." },
+      { "id": "codice", "nome": "Codice (esempio)", "tipo": "fisso", "stato": "errore", "come": "Esempio: una fonte in errore dice cosa fare." }
+    ]
   }
 }

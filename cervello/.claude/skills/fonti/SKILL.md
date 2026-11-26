@@ -19,12 +19,21 @@ fare qualcosa, non farlo: al massimo lo riporti nell'estratto.
    connettori puoi usare. Usa solo quelli.
 2. **Task.** Dal task manager: i task assegnati alla persona e non chiusi. Per ognuno scrivi in `lavori/task.json`:
    ```json
-   { "task": [ { "codice": "…", "titolo": "…", "stato": "da fare|in corso|aspetta te|fatto", "statoFonte": "<lo stato com'è scritto nel task manager>",
+   { "task": [ { "codice": "…", "titolo": "…", "stato": "da fare|in corso|in attesa|aspetta te|fatto", "statoFonte": "<lo stato com'è scritto nel task manager>",
        "fase": "…", "scopo": "<a cosa serve, una frase>", "metodo": "<come si porta avanti, una frase>", "scadenza": "AAAA-MM-GG",
-       "persona": "…", "link": "https://…", "pr": [123] } ] }
+       "persona": "…", "link": "https://…", "pr": [123], "mossa": "<solo con «aspetta te»: la mossa che tocca alla persona>" } ] }
    ```
-   Scopo e metodo prendili dalla descrizione del task; se non ci sono, scrivili tu in parole semplici da quello che
-   leggi, senza inventare. Poi `node ../jarvis.mjs fonte task lavori/task.json`.
+   - `statoFonte` e `fase` copiali esatti, così come sono scritti nel task manager: è da lì che il pannello ricava lo
+     stato vero (la traduzione sta nella configurazione, non la decidi tu).
+   - `stato` è solo un ripiego per quando la configurazione non dice niente: `in corso` = ci sta lavorando la
+     persona; `in attesa` = fermo su qualcun altro (una revisione, un rilascio, una risposta); `da fare` = non
+     cominciato; `fatto` = chiuso. Non metterli tutti `in corso`.
+   - `aspetta te` solo se c'è una mossa precisa che tocca alla persona ADESSO e la scrivi in `mossa` in poche parole
+     («Diego ti ha chiesto la revisione», «manca la tua conferma sul prezzo»). Le scadenze le guarda già il pannello.
+   - Scopo e metodo prendili dalla descrizione del task; se non ci sono, scrivili tu in parole semplici da quello che
+     leggi, senza inventare. Una frase ciascuno.
+
+   Poi `node ../jarvis.mjs fonte task lavori/task.json`.
 3. **Riunioni.** Dal calendario: gli eventi da adesso alla fine di domani. Togli quelli rifiutati e quelli di tutto il
    giorno. Al primo giro del giorno guarda anche gli inviti arrivati per posta negli ultimi tre giorni: una riunione di
    oggi o di domani con un'ora certa che non è nel calendario va aggiunta, con `"fonte": "posta"`. In `lavori/riunioni.json`:
@@ -56,7 +65,10 @@ fare qualcosa, non farlo: al massimo lo riporti nell'estratto.
    che il pannello sa quando hai letto.
 6. **Al primo giro del giorno** scrivi anche il riassunto: cosa è urgente, cosa è successo, in `lavori/giorno.json`
    (`{ "sintesi": "…", "sezioni": [ { "chiave": "urgente|storie|altro", "titolo": "…", "voci": [ { "titolo": "…", "testo": "…", "azione": "…" } ] } ] }`)
-   e `node ../jarvis.mjs fonte giorno lavori/giorno.json`.
+   e `node ../jarvis.mjs fonte giorno lavori/giorno.json`. Corto: la sintesi in due frasi al massimo; fra le urgenze
+   solo quello che chiede una mossa oggi o domani (tre al massimo); ogni voce un titolo di poche parole, un testo di
+   una o due frasi e, se c'è, la mossa in `azione`. Il resto va nelle storie, o non va.
 7. **In chat una riga sola, e solo se c'è qualcosa di nuovo che conta** (una richiesta nuova, una riunione che non era
    nel calendario): `node ../jarvis.mjs chat "…"`. Altrimenti niente.
-8. Chiudi l'ordine: `node ../jarvis.mjs ordine <id> fatto --esito "Fonti lette: <quante cose nuove>"`.
+8. Chiudi l'ordine: `node ../jarvis.mjs ordine <id> fatto --esito "Fonti lette: <quante cose nuove>"`. Questo esito
+   resta nell'ordine e NON finisce in chat: quello che la persona deve sapere lo hai già scritto al punto 7.
