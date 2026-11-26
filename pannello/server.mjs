@@ -7,8 +7,9 @@ import http from 'node:http';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { statoCervello } from '../lib/cervello.mjs';
+import { frenoVerificato, statoCervello } from '../lib/cervello.mjs';
 import { ErroreJarvis } from '../lib/errori.mjs';
+import { leggiStatoFonti } from '../lib/fonti.mjs';
 import { giornoLocale } from '../lib/ore.mjs';
 
 const PUBBLICO = path.join(path.dirname(fileURLToPath(import.meta.url)), 'pubblico');
@@ -80,10 +81,11 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
 
   return {
     adesso: adesso.toISOString(),
+    modo: config.modo,
     nome: config.nome,
     persona: config.persona,
     accento: config.accento,
-    sbk: { finto: config.sbk.finto, ok: stato.sbk?.ok !== false, ...(stato.sbk?.ok === false ? { errore: stato.sbk.errore } : {}) },
+    sbk: { tipo: config.sbk.tipo, finto: config.sbk.finto, ok: stato.sbk?.ok !== false, ...(stato.sbk?.ok === false ? { errore: stato.sbk.errore } : {}) },
     giro: {
       ultimo: stato.giro?.fine ?? null,
       prossimo: vivo.prossimo ?? null,
@@ -102,7 +104,11 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
     persone,
     chat: dati.chat(200),
     ordini: { aperti: dati.ordiniAperti().length },
-    cervello: { ...statoCervello(dati), inCoda: dati.ordiniPerCervello({ tutti: true }).length },
+    cervello: { ...statoCervello(dati), inCoda: dati.ordiniPerCervello({ tutti: true }).length, freno: frenoVerificato(dati) },
+    // solo in modalità vero hanno qualcosa dentro
+    pr: dati.leggiPr(),
+    sessioni: dati.leggiSessioni(),
+    fonti: config.modo === 'vero' ? leggiStatoFonti(dati) : null,
   };
 }
 
@@ -202,9 +208,17 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
     return res.end(contenuto);
   }
 
-  /** La scheda di una persona: chiesta a SBK al momento, tenuta in memoria per cinque minuti. */
+  /**
+   * La scheda di una persona: chiesta a SBK al momento, tenuta in memoria per cinque minuti.
+   * Senza SBK (modalità vero) è quella provvisoria che il cervello ha già preparato, se c'è: il server non la cerca.
+   */
   async function schedaDi(nome) {
     const chiave = nome.toLowerCase();
+    if (config.sbk.tipo !== 'comando') {
+      const pronta = dati.leggiPersone()[chiave];
+      if (pronta) return pronta;
+      throw new ErroreJarvis(`Non ho ancora una scheda di «${nome}». Chiedila in chat («chi è ${nome}»): la prepara il cervello cercando nelle fonti.`, { http: 404 });
+    }
     const tenuta = schede.get(chiave);
     if (tenuta && orologio().getTime() - tenuta.quando < 5 * 60000) return tenuta.promessa;
     if (schedeInCorso >= 3) throw new ErroreJarvis('Sto già cercando altre persone: riprova fra un momento.', { http: 429 });

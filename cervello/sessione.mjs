@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// Accende il cervello: la sessione di Claude Code che prende gli ordini liberi e porta avanti i task.
-// Si lancia in un terminale suo, con il pannello già acceso (`node avvia.mjs` in un altro terminale):
+// Accende il cervello: la sessione di Claude Code che prende gli ordini liberi e, in modalità vero, legge le fonti.
 //
-//   node cervello/sessione.mjs
+//   node cervello/sessione.mjs           modalità esempio, con il pannello già acceso in un altro terminale
+//   node cervello/sessione.mjs --vero    modalità vero (di solito la accende `node avvia.mjs --vero`, tutto insieme)
 //
 // Cosa fa: segna nei dati che il cervello è acceso, lancia Claude Code in questa cartella (dove stanno le sue
-// regole e le sue skill) facendolo partire dalla skill `/avvio`, e quando la sessione finisce toglie il segno.
-// Una copia sola alla volta. Il programma da lanciare sta in `cervello.comando` della configurazione.
+// regole, le sue procedure e il gancio del freno) facendolo partire dalla procedura `/avvio`, e quando la sessione
+// finisce toglie il segno. Una copia sola alla volta. Il programma sta in `cervello.comando` della configurazione.
 
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -15,6 +15,7 @@ import { statoCervello } from '../lib/cervello.mjs';
 import { caricaConfig } from '../lib/config.mjs';
 import { apriDati } from '../lib/dati.mjs';
 import { ErroreJarvis } from '../lib/errori.mjs';
+import { scriviJson } from '../lib/file.mjs';
 import { trovaProgramma } from '../lib/programmi.mjs';
 
 const QUI = path.dirname(fileURLToPath(import.meta.url));
@@ -29,9 +30,32 @@ export function ambientePulito(ambiente, fileConfig) {
     if (/^(CLAUDECODE|CLAUDE_CODE_.*|CLAUDE_PID|ORCA_.*)$/i.test(nome)) continue;
     pulito[nome] = valore;
   }
-  // i comandi lanciati dalla sessione devono leggere la stessa configurazione di chi l'ha accesa
+  // i comandi lanciati dalla sessione e il gancio devono leggere la stessa configurazione di chi l'ha accesa
   pulito.JARVIS_SBK_CONFIG = fileConfig;
   return pulito;
+}
+
+/**
+ * I permessi che dipendono dalla modalità. Si sommano a quelli fissi di `.claude/settings.json`, e una negazione
+ * vince sempre: quello che è negato qui non lo riapre nessuno, nemmeno il gancio.
+ * - esempio: tutti i connettori negati;
+ * - vero: negati per nome gli strumenti che inviano o scrivono nelle fonti (dalla configurazione) e il web.
+ *   La lettura dei connettori scelti la lascia passare il gancio, strumento per strumento.
+ */
+export function impostazioniDiModo(config) {
+  const nega = config.modo === 'vero' ? [...config.fonti.strumentiNegati, 'WebFetch', 'WebSearch'] : ['mcp__*'];
+  return { permissions: { deny: [...new Set(nega)] } };
+}
+
+/** Gli argomenti con cui parte Claude Code. In modalità esempio i connettori non si caricano nemmeno. */
+export function argomentiSessione(config, fileImpostazioni) {
+  return [
+    '/avvio',
+    '--name', config.nome,
+    '--settings', fileImpostazioni,
+    ...(config.modo === 'vero' ? [] : ['--strict-mcp-config']),
+    ...config.cervello.argomenti,
+  ];
 }
 
 /**
@@ -41,9 +65,10 @@ export function ambientePulito(ambiente, fileConfig) {
  * @param {string} cosa.fileConfig il file da cui è stata letta
  * @param {object} [cosa.ambiente]
  * @param {'inherit'|'ignore'} [cosa.stdio] nelle prove non si eredita il terminale
+ * @param {AbortSignal} [cosa.interrompi] per spegnere la sessione da fuori (lo usa `ferma.mjs` attraverso `avvia.mjs`)
  * @returns {Promise<number>} il codice d'uscita della sessione
  */
-export async function sessione({ config, fileConfig, ambiente = process.env, stdio = 'inherit' }) {
+export async function sessione({ config, fileConfig, ambiente = process.env, stdio = 'inherit', interrompi }) {
   const dati = apriDati(config.cartellaDati);
   const gia = dati.leggiCervello();
   if (statoCervello(dati).acceso) {
@@ -59,6 +84,9 @@ export async function sessione({ config, fileConfig, ambiente = process.env, std
     );
   }
 
+  const fileImpostazioni = path.join(config.cartellaDati, 'cervello-impostazioni.json');
+  scriviJson(fileImpostazioni, impostazioniDiModo(config));
+
   dati.scriviCervello(process.pid);
   const pulisci = () => dati.togliCervello(process.pid);
   process.once('exit', pulisci);
@@ -68,14 +96,20 @@ export async function sessione({ config, fileConfig, ambiente = process.env, std
 
   try {
     return await new Promise((resolve, reject) => {
-      const figlio = spawn(programma, [...primi, '/avvio', '--name', config.nome, ...config.cervello.argomenti], {
+      const figlio = spawn(programma, [...primi, ...argomentiSessione(config, fileImpostazioni)], {
         cwd: QUI,
         env: ambientePulito(ambiente, fileConfig),
         stdio,
         windowsHide: false,
       });
+      const spegni = () => figlio.kill();
+      interrompi?.addEventListener('abort', spegni, { once: true });
+      if (interrompi?.aborted) spegni();
       figlio.once('error', (errore) => reject(new ErroreJarvis(`Non riesco a lanciare Claude Code: ${errore.code ?? errore.message}.`)));
-      figlio.once('exit', (codice) => resolve(codice ?? 1));
+      figlio.once('exit', (codice) => {
+        interrompi?.removeEventListener('abort', spegni);
+        resolve(codice ?? 1);
+      });
     });
   } finally {
     process.off('SIGINT', ignora);
@@ -86,7 +120,9 @@ export async function sessione({ config, fileConfig, ambiente = process.env, std
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   try {
-    const { config, file } = caricaConfig({ file: process.env.JARVIS_SBK_CONFIG });
+    const argomenti = process.argv.slice(2);
+    if (argomenti.some((a) => a !== '--vero')) throw new ErroreJarvis('Uso: node cervello/sessione.mjs [--vero]', { codice: 2 });
+    const { config, file } = caricaConfig({ file: process.env.JARVIS_SBK_CONFIG, vero: argomenti.includes('--vero') });
     process.exitCode = await sessione({ config, fileConfig: file });
   } catch (errore) {
     console.error(errore instanceof ErroreJarvis ? errore.message : errore);

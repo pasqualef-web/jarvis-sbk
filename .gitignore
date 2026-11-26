@@ -6,7 +6,12 @@ __pycache__/
 
 # Dati e stato della persona: non si versionano mai
 config.json
+config.vero.json
 dati/
+dati-vero/
+# gli appunti del cervello: in modalità vero ci passano i dati veri letti dalle fonti
+cervello/lavori/
+cervello/.claude/settings.local.json
 conferme/
 segreti/
 .sbk-data/

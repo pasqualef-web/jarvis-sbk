@@ -1,0 +1,381 @@
+{
+  "adesso": "2026-03-12T09:18:00.000Z",
+  "modo": "vero",
+  "nome": "Jarvis SBK",
+  "persona": "Tu",
+  "accento": "#22c55e",
+  "sbk": { "tipo": "nessuno", "finto": false, "ok": true },
+  "giro": {
+    "ultimo": "2026-03-12T09:16:00.000Z",
+    "prossimo": "2026-03-12T09:21:00.000Z",
+    "inCorso": false,
+    "esito": "ok",
+    "errori": [],
+    "ogniMinuti": 5,
+    "minutiPrimaRiunione": 20
+  },
+  "giorno": null,
+  "riunioni": [
+    {
+      "id": "cal_7001",
+      "titolo": "Punto settimanale con Globex",
+      "inizio": "2026-03-12T09:30:00.000Z",
+      "minuti": 30,
+      "argomento": "Bozza di accordo",
+      "partecipanti": [
+        { "nome": "Giulia Conti", "email": "giulia.conti@globex.example" },
+        { "nome": "Marco Ferri", "email": "marco.ferri@globex.example" }
+      ],
+      "link": "https://meet.esempio.example/glo-bex-punto",
+      "fonte": "calendario",
+      "traMinuti": 12,
+      "brief": {
+        "preparato": "2026-03-12T09:12:00.000Z",
+        "provvisorio": true,
+        "partecipanti": [
+          {
+            "nome": "Giulia Conti",
+            "email": "giulia.conti@globex.example",
+            "azienda": "Globex",
+            "ruolo": "Responsabile finanza",
+            "ultimoContatto": "2026-03-11",
+            "promesse": ["Rimandare l'accordo firmato entro venerdì"],
+            "note": "Ieri ha mandato la terza versione della bozza di accordo.\nAspetta una risposta su due punti: tetto di responsabilità e preavviso."
+          },
+          {
+            "nome": "Marco Ferri",
+            "email": "marco.ferri@globex.example",
+            "azienda": "Globex",
+            "ruolo": "Ufficio legale",
+            "ultimoContatto": "2026-03-09",
+            "promesse": []
+          }
+        ],
+        "punti": {
+          "risposta": "Restano aperti due punti della bozza di accordo: il tetto di responsabilità e il preavviso per la disdetta. Giulia li ha riproposti nell'email di ieri.",
+          "fonti": [
+            { "tipo": "gmail", "data": "2026-03-11", "titolo": "Bozza di accordo, versione 3" },
+            { "tipo": "calendario", "data": "2026-03-12", "titolo": "Punto settimanale con Globex" }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cal_7002",
+      "titolo": "Demo interna per Initech",
+      "inizio": "2026-03-12T10:08:00.000Z",
+      "minuti": 45,
+      "partecipanti": [
+        { "nome": "Paolo Riva", "email": "paolo.riva@initech.example" },
+        { "nome": "Lucia Bianchi" }
+      ],
+      "link": "https://meet.esempio.example/ini-tech-demo",
+      "fonte": "calendario",
+      "traMinuti": 50,
+      "brief": null
+    }
+  ],
+  "bozze": [
+    {
+      "id": "msg_slack_c1_p1",
+      "motivo": "risposta",
+      "fonte": "slack",
+      "persona": { "nome": "Mario Rossi", "email": "mario.rossi@acme.example", "azienda": "Acme" },
+      "dove": "#acme-pilot",
+      "ricevuto": "2026-03-12T08:52:00.000Z",
+      "estratto": "Ciao, ci confermi la data di partenza del pilot?\nA noi andrebbe bene lunedì 23.",
+      "link": "https://esempio.slack.example/archives/C1/p1",
+      "testo": "Ciao Mario, confermo: partiamo lunedì 23 marzo sui due siti di cui abbiamo parlato.\n\nIl primo resoconto arriva al decimo giorno.",
+      "testoSbk": "Ciao Mario, confermo: partiamo lunedì 23 marzo sui due siti di cui abbiamo parlato.\n\nIl primo resoconto arriva al decimo giorno.",
+      "stato": "pronta",
+      "modificata": false,
+      "creata": "2026-03-12T09:14:10.000Z",
+      "aggiornata": "2026-03-12T09:14:10.000Z"
+    },
+    {
+      "id": "msg_slack_d2_p2",
+      "motivo": "risposta",
+      "fonte": "slack",
+      "persona": { "nome": "Tom Baker", "email": "tom.baker@acme.example", "azienda": "Acme" },
+      "dove": "messaggio diretto",
+      "ricevuta": "2026-03-11",
+      "estratto": "Chi tiene il punto settimanale con voi, da lunedì?",
+      "link": "https://esempio.slack.example/archives/D2/p2",
+      "testo": "Ciao Tom, il punto settimanale lo tengo io: ti mando l'invito per il martedì alle 10.",
+      "testoSbk": "Ciao Tom, il punto settimanale lo tengo io: ti mando l'invito per il martedì alle 10.",
+      "stato": "pronta",
+      "modificata": false,
+      "creata": "2026-03-12T09:14:11.000Z",
+      "aggiornata": "2026-03-12T09:14:11.000Z"
+    },
+    {
+      "id": "msg_gmail_18c1",
+      "motivo": "risposta",
+      "fonte": "gmail",
+      "persona": { "nome": "Giulia Conti", "email": "giulia.conti@globex.example", "azienda": "Globex" },
+      "dove": "Bozza di accordo, versione 3",
+      "ricevuto": "2026-03-11T17:40:00.000Z",
+      "estratto": "In allegato la terza versione.\n\nRestano due punti: il tetto di responsabilità e il preavviso. Riusciamo a chiuderli giovedì?",
+      "link": "https://mail.esempio.example/m/18c1",
+      "a": "giulia.conti@globex.example",
+      "oggetto": "Re: Bozza di accordo, versione 3",
+      "testo": "Buongiorno Giulia, grazie per la nuova versione.\n\nSul tetto di responsabilità possiamo accettare dodici mesi di canoni; sul preavviso ci vanno bene sessanta giorni per entrambe le parti.\n\nNe parliamo oggi nel punto settimanale.",
+      "testoSbk": "Buongiorno Giulia, grazie per la nuova versione.\n\nSul tetto di responsabilità possiamo accettare dodici mesi di canoni; sul preavviso ci vanno bene sessanta giorni per entrambe le parti.\n\nNe parliamo oggi nel punto settimanale.",
+      "stato": "pronta",
+      "modificata": false,
+      "creata": "2026-03-12T09:14:12.000Z",
+      "aggiornata": "2026-03-12T09:14:12.000Z"
+    },
+    {
+      "id": "msg_slack_c3_p4",
+      "motivo": "risposta",
+      "fonte": "slack",
+      "persona": { "nome": "Paolo Riva", "email": "paolo.riva@initech.example", "azienda": "Initech" },
+      "dove": "#initech-demo",
+      "ricevuto": "2026-03-12T07:30:00.000Z",
+      "estratto": "A che ora facciamo la demo?",
+      "link": "https://esempio.slack.example/archives/C3/p4",
+      "testo": "Ciao Paolo, la demo è oggi alle 11:08.",
+      "testoSbk": "Ciao Paolo, la demo è oggi alle 11:08.",
+      "stato": "superata",
+      "modificata": false,
+      "creata": "2026-03-12T08:05:00.000Z",
+      "aggiornata": "2026-03-12T09:14:13.000Z"
+    }
+  ],
+  "task": [
+    {
+      "id": "man_ES-15",
+      "fonte": "manager",
+      "codice": "ES-15",
+      "titolo": "Approvare il preventivo del pilot Acme",
+      "tipo": "manager",
+      "tipoEtichetta": "Task manager",
+      "quadrante": null,
+      "punteggio": null,
+      "scadenza": "2026-03-13",
+      "persona": "Mario Rossi",
+      "perche": null,
+      "stato": "aspetta te",
+      "scopo": "Dare il via libera al preventivo prima che parta il pilot con Acme.",
+      "metodo": "Il preventivo è nella PR collegata: serve la tua approvazione dopo le modifiche chieste.",
+      "punto": { "testo": "I controlli della PR sono rossi: manca una voce del preventivo.", "quando": "2026-03-11T16:05:00.000Z" },
+      "link": "https://tasks.esempio.example/ES-15",
+      "statoFonte": "In revisione",
+      "fase": "review",
+      "pr": [{ "numero": 14, "link": "https://github.com/esempio/app/pull/14", "controlli": "rossi" }],
+      "sessioni": []
+    },
+    {
+      "id": "man_ES-12",
+      "fonte": "manager",
+      "codice": "ES-12",
+      "titolo": "Preparare la demo per Initech",
+      "tipo": "manager",
+      "tipoEtichetta": "Task manager",
+      "quadrante": null,
+      "punteggio": null,
+      "scadenza": "2026-03-17",
+      "persona": "Paolo Riva",
+      "perche": null,
+      "stato": "in corso",
+      "scopo": "Avere una demo di venti minuti pronta per l'incontro con Initech.",
+      "metodo": "Si parte dalla demo usata con Acme e si toglie quello che a Initech non serve.",
+      "punto": { "testo": "Scaletta fatta, la PR è approvata.", "quando": "2026-03-12T08:40:00.000Z" },
+      "link": "https://tasks.esempio.example/ES-12",
+      "statoFonte": "In corso",
+      "fase": "sviluppo",
+      "pr": [{ "numero": 12, "link": "https://github.com/esempio/app/pull/12", "controlli": "verdi" }],
+      "sessioni": ["es12-demo-initech"]
+    },
+    {
+      "id": "man_ES-18",
+      "fonte": "manager",
+      "codice": "ES-18",
+      "titolo": "Mostrare il calendario nel pannello",
+      "tipo": "manager",
+      "tipoEtichetta": "Task manager",
+      "quadrante": null,
+      "punteggio": null,
+      "scadenza": "2026-03-20",
+      "perche": null,
+      "stato": "in corso",
+      "scopo": "Vedere le riunioni di oggi e di domani senza aprire il calendario.",
+      "metodo": "Lettura del calendario in sola lettura, poi la sezione nel pannello.",
+      "punto": { "testo": "PR aperta in bozza, i controlli stanno girando.", "quando": "2026-03-12T09:10:00.000Z" },
+      "link": "https://tasks.esempio.example/ES-18",
+      "statoFonte": "In corso",
+      "fase": "sviluppo",
+      "pr": [
+        { "numero": 21, "link": "https://github.com/esempio/app/pull/21", "controlli": "in corso" },
+        { "numero": 22, "link": "https://github.com/esempio/app/pull/22", "controlli": null }
+      ],
+      "sessioni": ["es18-calendario", "es18-prove"]
+    },
+    {
+      "id": "man_ES-14",
+      "fonte": "manager",
+      "codice": "ES-14",
+      "titolo": "Aggiornare il listino per il secondo trimestre",
+      "tipo": "manager",
+      "tipoEtichetta": "Task manager",
+      "quadrante": null,
+      "punteggio": null,
+      "scadenza": "2026-03-31",
+      "perche": null,
+      "stato": "da fare",
+      "scopo": "Avere il listino nuovo prima che partano le offerte di aprile.",
+      "metodo": "Si parte dal listino attuale e si applicano gli aumenti decisi a febbraio.",
+      "punto": null,
+      "link": "https://tasks.esempio.example/ES-14",
+      "statoFonte": "Da fare",
+      "fase": "progettazione",
+      "pr": [],
+      "sessioni": []
+    },
+    {
+      "id": "man_ES-20",
+      "fonte": "manager",
+      "codice": "ES-20",
+      "titolo": "Scrivere la guida per chi arriva nel gruppo",
+      "tipo": "manager",
+      "tipoEtichetta": "Task manager",
+      "quadrante": null,
+      "punteggio": null,
+      "persona": "Lucia Bianchi",
+      "perche": null,
+      "stato": "da fare",
+      "scopo": "Una pagina sola con quello che serve il primo giorno.",
+      "metodo": "Da definire: scrivi qui come lo porti avanti.",
+      "punto": null,
+      "link": "https://tasks.esempio.example/ES-20",
+      "statoFonte": "Da fare",
+      "pr": [],
+      "sessioni": []
+    },
+    {
+      "id": "man_ES-9",
+      "fonte": "manager",
+      "codice": "ES-9",
+      "titolo": "Mandare l'accordo di riservatezza a Globex",
+      "tipo": "manager",
+      "tipoEtichetta": "Task manager",
+      "quadrante": null,
+      "punteggio": null,
+      "scadenza": "2026-03-10",
+      "persona": "Marco Ferri",
+      "perche": null,
+      "stato": "fatto",
+      "scopo": "Chiudere la parte formale dell'accordo di riservatezza con Globex.",
+      "metodo": "Firma e invio a Marco Ferri dell'ufficio legale.",
+      "punto": { "testo": "Inviato martedì.", "quando": "2026-03-10T15:05:00.000Z" },
+      "link": "https://tasks.esempio.example/ES-9",
+      "statoFonte": "Rilasciato",
+      "fase": "review",
+      "pr": [{ "numero": 9, "link": "https://github.com/esempio/app/pull/9", "controlli": "verdi" }],
+      "sessioni": []
+    }
+  ],
+  "decisioni": [
+    {
+      "id": "dec_v01",
+      "chiave": "cervello:es-14",
+      "tipo": "cervello",
+      "domanda": "Comincio dal listino (ES-14) quando ho finito la demo?",
+      "dettaglio": "È il prossimo task da fare con la scadenza più vicina. Se dici sì apro una sessione e ti scrivo qui a che punto sono.",
+      "creato": "2026-03-12T09:15:00.000Z",
+      "stato": "aperta"
+    }
+  ],
+  "raffreddamento": null,
+  "persone": [
+    {
+      "nome": "Giulia Conti",
+      "email": "giulia.conti@globex.example",
+      "azienda": "Globex",
+      "ruolo": "Responsabile finanza",
+      "ultimoContatto": "2026-03-11",
+      "provvisoria": true,
+      "note": "Segue per Globex la bozza di accordo.\nScrive quasi sempre per email, risponde entro la giornata.",
+      "fonti": [
+        { "tipo": "gmail", "data": "2026-03-11", "titolo": "Bozza di accordo, versione 3" },
+        { "tipo": "calendario", "data": "2026-03-12", "titolo": "Punto settimanale con Globex" }
+      ]
+    }
+  ],
+  "chat": [
+    {
+      "id": "msg_v001",
+      "da": "sistema",
+      "testo": "Fonti lette: 6 task, 3 PR, 3 messaggi che aspettano una risposta.",
+      "quando": "2026-03-12T09:14:20.000Z"
+    },
+    {
+      "id": "msg_v002",
+      "da": "tu",
+      "testo": "chi è Giulia Conti",
+      "quando": "2026-03-12T09:15:30.000Z",
+      "ordine": "ord_v0003"
+    },
+    {
+      "id": "msg_v003",
+      "da": "jarvis",
+      "testo": "Ho preparato una scheda provvisoria di Giulia Conti con quello che ho letto nella posta e nel calendario.",
+      "quando": "2026-03-12T09:16:40.000Z",
+      "ordine": "ord_v0003",
+      "fonti": [{ "tipo": "gmail", "data": "2026-03-11", "titolo": "Bozza di accordo, versione 3" }],
+      "rif": { "tipo": "persona", "id": "Giulia Conti" }
+    }
+  ],
+  "ordini": { "aperti": 0 },
+  "cervello": { "acceso": true, "dal": "2026-03-12T08:00:00.000Z", "inCoda": 1 },
+  "pr": [
+    {
+      "numero": 12,
+      "titolo": "Demo per Initech: scaletta e dati di prova",
+      "repo": "esempio/app",
+      "link": "https://github.com/esempio/app/pull/12",
+      "bozza": false,
+      "aggiornata": "2026-03-12T08:40:00.000Z",
+      "controlli": "verdi",
+      "revisione": "approvata",
+      "task": "ES-12"
+    },
+    {
+      "numero": 14,
+      "titolo": "Preventivo del pilot: nuove voci",
+      "repo": "esempio/app",
+      "link": "https://github.com/esempio/app/pull/14",
+      "bozza": false,
+      "aggiornata": "2026-03-11T16:05:00.000Z",
+      "controlli": "rossi",
+      "revisione": "modifiche richieste",
+      "task": "ES-15"
+    },
+    {
+      "numero": 21,
+      "titolo": "Il calendario nel pannello",
+      "repo": "esempio/app",
+      "link": "https://github.com/esempio/app/pull/21",
+      "bozza": true,
+      "aggiornata": "2026-03-12T09:10:00.000Z",
+      "controlli": "in corso",
+      "revisione": null,
+      "task": "ES-18"
+    }
+  ],
+  "sessioni": [
+    { "nome": "es12-demo-initech", "repo": "esempio/app", "ramo": "es12-demo-initech", "task": "ES-12" },
+    { "nome": "es18-calendario", "repo": "esempio/app", "ramo": "es18-calendario", "task": "ES-18" },
+    { "nome": "es18-prove", "repo": "esempio/app", "task": "ES-18" }
+  ],
+  "fonti": {
+    "aggiornato": "2026-03-12T09:14:00.000Z",
+    "voci": [
+      { "nome": "Task manager", "esito": "ok" },
+      { "nome": "Slack", "esito": "ok" },
+      { "nome": "Gmail", "esito": "ok" },
+      { "nome": "Calendario", "esito": "errore", "dettaglio": "accesso scaduto: va rifatto il collegamento" }
+    ]
+  }
+}

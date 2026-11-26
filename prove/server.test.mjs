@@ -150,11 +150,13 @@ test('/api/tutto ha la forma del contratto', async (t) => {
   const r = await chiedi('/api/tutto');
   assert.equal(r.codice, 200);
   const s = r.json;
-  assert.deepEqual(Object.keys(s).sort(), ['accento', 'adesso', 'bozze', 'cervello', 'chat', 'decisioni', 'giorno', 'giro', 'nome', 'ordini', 'persona', 'persone', 'raffreddamento', 'riunioni', 'sbk', 'task'].sort());
-  assert.deepEqual(s.cervello, { acceso: false, dal: null, inCoda: 0 });
+  assert.deepEqual(Object.keys(s).sort(), ['accento', 'adesso', 'bozze', 'cervello', 'chat', 'decisioni', 'fonti', 'giorno', 'giro', 'modo', 'nome', 'ordini', 'persona', 'persone', 'pr', 'raffreddamento', 'riunioni', 'sbk', 'sessioni', 'task'].sort());
+  assert.deepEqual(s.cervello, { acceso: false, dal: null, inCoda: 0, freno: false });
+  assert.equal(s.modo, 'esempio');
+  assert.deepEqual([s.pr, s.sessioni, s.fonti], [[], [], null], 'in modalità esempio le fonti vere non ci sono');
   assert.equal(s.nome, 'Jarvis SBK');
   assert.equal(s.accento, '#22c55e');
-  assert.deepEqual(s.sbk, { finto: true, ok: true });
+  assert.deepEqual(s.sbk, { tipo: 'comando', finto: true, ok: true });
   assert.deepEqual(Object.keys(s.giro).sort(), ['errori', 'esito', 'inCorso', 'minutiPrimaRiunione', 'ogniMinuti', 'prossimo', 'ultimo'].sort());
   assert.equal(s.giro.esito, 'ok');
   assert.equal(s.giro.prossimo, '2026-03-12T09:05:00.000Z');

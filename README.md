@@ -3,7 +3,8 @@
 Una prova: un sistema unico che somma la memoria di lavoro di SBK (Super Brain Kernel) e un assistente proattivo che
 prende i task, li porta avanti e chiede alla persona solo dove serve.
 
-Stato: in costruzione, in locale, **solo su dati di esempio**. Nome provvisorio.
+Stato: in costruzione, solo in locale. Due modalità: **esempio** (dati inventati, SBK finto) e **vero** (le fonti vere
+della persona, in sola lettura, senza SBK). Nome provvisorio.
 
 ## L'idea in due righe
 
@@ -70,6 +71,44 @@ di Jarvis: per la prima prova conviene lasciarlo così e guardare cosa chiede.
 Nella barra del pannello si legge se è acceso. Se è spento, le frasi libere della chat tornano a essere domande alla
 memoria di SBK. Si spegne chiudendo la sessione.
 
+## La modalità vero: le tue fonti, in sola lettura
+
+Nella modalità esempio tutto è inventato. Nella modalità **vero** il pannello mostra le tue cose: i task del tuo task
+manager con scopo, metodo e a che punto sono; le riunioni di oggi e domani con il brief prima che comincino; i messaggi
+a cui non hai risposto con una bozza proposta; le tue PR aperte e chi sta lavorando a quale task.
+
+```
+node avvia.mjs --vero        accende pannello, giro e cervello in questo terminale
+node ferma.mjs --vero        da un altro terminale: spegne tutto
+```
+
+Prima volta: copia `config.vero.esempio.json` in `config.vero.json` (git lo ignora) e mettici i tuoi connettori, la
+cartella dei tuoi worktree e le cartelle di altri assistenti da non toccare.
+
+Come funziona:
+
+- **Le fonti le legge il cervello**, perché i connettori (task, calendario, posta, chat) esistono solo dentro una
+  sessione di Claude Code. Jarvis gli dice quando: ogni `fonti.minuti` minuti, solo dentro `fonti.orario`. Quello che
+  il cervello legge passa da un controllo (`node jarvis.mjs fonte …`) prima di arrivare nel pannello.
+- **GitHub e le cartelle di lavoro le legge Jarvis da solo**, senza cervello: `gh` in sola lettura e i nomi dei worktree.
+- **SBK non c'è**: schede delle persone e brief li prepara il cervello al momento cercando nelle fonti, e nel pannello
+  c'è scritto «provvisorio, senza SBK». Quando arriva SBK vero si riattacca l'adattatore e basta.
+- **Verso fuori si legge soltanto.** Niente viene inviato, non si creano bozze in Slack o in Gmail (restano nel
+  pannello), non si scrive sui task, sul calendario, su GitHub, nei repo. Lo fa rispettare un gancio che gira prima di
+  ogni strumento della sessione: in modalità vero passa solo quello che è in un elenco corto (gli strumenti di lettura
+  dei connettori scelti, i comandi di Jarvis, la lettura dei file del progetto, la scrittura nella cartella
+  `cervello/lavori/`), e tutto il resto è negato. `node jarvis.mjs freno --vero` mostra cosa ha fermato.
+- **Le fonti si leggono solo dopo la prova del freno.** All'accensione il cervello lancia un comando innocuo che il
+  gancio deve negare. Finché quella prova non c'è, Jarvis non gli chiede di leggere niente e il pannello scrive
+  «freno non ancora verificato». Se il gancio non parte, quindi, le fonti restano chiuse.
+- **I dati veri restano sul tuo computer**: `config.vero.json`, `dati-vero/` e `cervello/lavori/` sono ignorati da git.
+  Le due modalità hanno porta e cartella dati diverse e possono stare accese insieme.
+
+**Quanto consuma.** Il cervello è una sessione di Claude Code in più, sempre accesa. Da ferma non consuma: aspetta gli
+ordini a costo zero. Consuma a ogni lettura delle fonti (un turno che interroga tre o quattro connettori), a ogni
+brief e a ogni domanda in chat. Con i valori di base sono circa 38 letture al giorno (una ogni 15 minuti dalle 9:00
+alle 18:30, dal lunedì al venerdì). Per spendere meno: alza `fonti.minuti` o stringi `fonti.orario`.
+
 ## Cosa guardare nel pannello
 
 1. **Oggi**: «Tra poco» con la riunione fra 12 minuti e il suo brief (chi c'è, che ruolo ha, cosa ha promesso, i punti
@@ -119,6 +158,17 @@ quello che serve.
 | `taskManager` | da dove arrivano i task del task manager (`file` oppure `nessuno`) |
 | `cervello.comando` | il programma della sessione: di base `claude`, oppure il percorso del suo eseguibile |
 | `cervello.argomenti` | opzioni in più per Claude Code, per esempio `["--permission-mode", "acceptEdits"]` |
+| `modo` | `esempio` oppure `vero` |
+| `sbk.tipo` | `comando` (SBK collegato, finto o vero) oppure `nessuno` |
+| `fonti.minuti`, `fonti.orario` | ogni quanto il cervello rilegge le fonti, e in quali giorni e ore |
+| `fonti.connettori` | i soli connettori che il cervello può usare in modalità vero, e solo in lettura |
+| `fonti.strumentiLettura` | strumenti di lettura che dal nome non si riconoscono come tali |
+| `fonti.strumentiNegati` | strumenti negati per nome nei permessi della sessione (quelli che inviano o scrivono) |
+| `fonti.github`, `fonti.orca` | le PR lette con `gh`; la cartella dei worktree e come ricavarne il codice del task |
+| `protetti` | cartelle e porte di un altro assistente sulla stessa macchina: mai lette, mai toccate |
+
+Per lanciare SBK vero dentro WSL basta scrivere il comando com'è: `"comando": ["wsl", "--", "sbk"]` e in
+`sbk.cartellaDati` il percorso della sua cartella visto da Windows (`\\\\wsl$\\<distribuzione>\\home\\<tu>\\.sbk-data`).
 
 ## Com'è fatto
 
@@ -129,10 +179,14 @@ lib/sbk/             l'adattatore verso SBK e l'analisi del testo dei suoi coman
 lib/giro.mjs         il giro proattivo
 lib/ordini.mjs       esegue i messaggi della chat e le risposte Sì/No, o li passa al cervello
 lib/cervello.mjs     sapere se il cervello è acceso e l'attesa che lo sveglia
+lib/fonti.mjs        quello che il cervello legge dalle fonti vere, controllato prima di entrare
+lib/github.mjs       le PR aperte, con `gh` in sola lettura
+lib/orca.mjs         le cartelle di lavoro e a quale task lavorano
+lib/freno.mjs        cosa può fare il cervello: il giudizio del gancio
 lib/task.mjs         l'elenco unico dei task, con scopo, metodo e punto
 lib/dati.mjs         tutto lo stato, in file dentro dati/
 pannello/            il server (solo 127.0.0.1, con token) e la pagina, senza build
-cervello/            la sessione di Claude Code: lanciatore, regole e procedure
+cervello/            la sessione di Claude Code: lanciatore, regole, procedure e il gancio del freno
 sbk-finto/           SOSTITUTO DI PROVA di SBK e generatore dei dati di esempio
 esempio/             task di esempio del task manager
 docs/                CONTRATTO-SBK.md (cosa ci aspettiamo da SBK) e CONTRATTO.md (come si parlano i pezzi)
@@ -164,10 +218,14 @@ Su Windows con PowerShell: `$env:JARVIS_SBK_BROWSER = '<percorso di msedge.exe o
 ## Cosa manca
 
 - **SBK vero**: arriva quando avremo il codice. La pagina dichiara macOS o Linux: su Windows è da verificare.
-- **Il cervello con una sessione vera**: tutto il giro degli ordini è provato con un Claude finto, che usa i comandi
-  veri. Come si comporta una sessione vera con queste regole e queste procedure è ancora da vedere.
-- **I freni del cervello**: oggi passano senza conferma solo i comandi di Jarvis, i connettori esterni (posta, chat,
-  calendario) sono spenti del tutto, e il resto segue il modo dei permessi che scegli. Mancano le conferme Sì/No dal
-  pannello per i comandi delicati: finché non ci sono, il cervello va tenuto nel modo che chiede conferma.
-- **Il task manager vero** dietro lo stesso adattatore.
+- **Il cervello con una sessione vera**: tutto il giro (ordini, lettura delle fonti, brief) è provato con un Claude
+  finto, che usa i comandi veri. Come si comporta una sessione vera con queste regole e queste procedure, e se il
+  gancio viene chiamato come dice la documentazione di Claude Code, è da vedere alla prima accensione.
+- **I nomi veri degli strumenti dei connettori**: il gancio decide dal nome se uno strumento legge o scrive. Uno
+  strumento di lettura con un nome che non riconosce viene negato (lo si aggiunge a `fonti.strumentiLettura`); il
+  contrario, uno di scrittura che passa per lettura, è il caso da tenere d'occhio in `node jarvis.mjs freno`.
+- **Le conferme Sì/No dal pannello** per i comandi delicati in modalità esempio: oggi la conferma si dà nel terminale
+  del cervello. In modalità vero non servono: verso fuori non si scrive proprio.
+- **Il freno non è una gabbia**: in modalità esempio guarda il testo dei comandi, e del codice nascosto in uno script
+  non lo vede. Per questo il modo di serie resta quello in cui Claude Code chiede conferma.
 - Avvio all'accensione, notifiche, lavoro in parallelo.

@@ -21,6 +21,10 @@
   --ambra: #fbbf24;
   --verde: #4ade80;
 
+  /* Il colore della modalità «vero» (dati veri): solo suo, diverso dall'accento e dall'ambra dell'esempio. */
+  --vero: #e879f9;
+  --su-vero: #2b0a33;
+
   --raggio: 10px;
   --raggio-piccolo: 8px;
   --larg-barra: 212px;
@@ -59,6 +63,19 @@ body {
   font: 15px/1.6 var(--carattere);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+}
+
+/* In modalità «vero» una riga colorata in cima alla pagina: la finestra dei dati veri si riconosce subito. */
+body[data-modo="vero"]::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 25;
+  height: 3px;
+  background: var(--vero);
+  pointer-events: none;
 }
 
 h1,
@@ -265,6 +282,44 @@ body[data-vista="persone"] .contenuto > * {
   white-space: nowrap;
 }
 
+/* La modalità, scritta in grande sotto il nome: «dati veri» piena, «dati di esempio» in ambra. */
+.modo {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: -10px 2px 0;
+  padding: 9px 11px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--raggio-piccolo);
+}
+
+.modo-nome {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+.modo-sotto {
+  font-size: 11.5px;
+  font-weight: 550;
+  line-height: 1.4;
+}
+
+.modo-esempio {
+  border-color: color-mix(in srgb, var(--ambra) 45%, transparent);
+  background: color-mix(in srgb, var(--ambra) 12%, transparent);
+  color: var(--ambra);
+}
+
+.modo-vero {
+  border-color: var(--vero);
+  background: var(--vero);
+  color: var(--su-vero);
+}
+
 .voci {
   display: flex;
   flex-direction: column;
@@ -348,6 +403,59 @@ body[data-vista="persone"] .contenuto > * {
 
 .giro-attivo {
   color: var(--accento);
+}
+
+/* Le fonti lette dal cervello (solo in modalità «vero»), sopra lo stato del giro. */
+.fonti-stato {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--bordo);
+}
+
+.fonti-stato .mini-titolo {
+  margin-bottom: 0;
+}
+
+.fonti-voci {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.fonte-riga {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.fonte-corpo {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fonte-nome {
+  color: var(--testo-2);
+  font-weight: 550;
+}
+
+.fonte-dettaglio {
+  color: var(--testo-3);
+  font-size: 12px;
+}
+
+.fonte-manca .fonte-nome {
+  color: var(--testo-3);
+}
+
+.fonte-errore .fonte-dettaglio {
+  color: var(--rosso);
 }
 
 .avviso {
@@ -474,6 +582,14 @@ body[data-vista="persone"] .contenuto > * {
   text-decoration-color: var(--accento);
 }
 
+/* Un collegamento che porta fuori dal pannello (si apre in un'altra scheda) ha la sua freccia. */
+.collegamento.esterno::after {
+  content: "↗";
+  display: inline-block;
+  margin-left: 3px;
+  font-size: 0.85em;
+}
+
 .azioni .collegamento {
   margin-left: 6px;
 }
@@ -530,9 +646,28 @@ body[data-vista="persone"] .contenuto > * {
   vertical-align: middle;
 }
 
-.etichetta-esempio {
+.etichetta-provvisoria {
   background: color-mix(in srgb, var(--ambra) 14%, transparent);
   color: var(--ambra);
+}
+
+.etichetta-verde {
+  background: color-mix(in srgb, var(--verde) 14%, transparent);
+  color: var(--verde);
+}
+
+.etichetta-rossa {
+  background: color-mix(in srgb, var(--rosso) 14%, transparent);
+  color: var(--rosso);
+}
+
+.etichetta-contorno {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--bordo-forte);
+}
+
+.etichetta-canale {
+  margin-left: 8px;
 }
 
 .pillola {
@@ -550,17 +685,20 @@ body[data-vista="persone"] .contenuto > * {
   white-space: nowrap;
 }
 
-.pillola-freddo {
+.pillola-freddo,
+.pillola-rossa {
   background: color-mix(in srgb, var(--rosso) 14%, transparent);
   color: var(--rosso);
 }
 
-.pillola-tiepido {
+.pillola-tiepido,
+.pillola-ambra {
   background: color-mix(in srgb, var(--ambra) 14%, transparent);
   color: var(--ambra);
 }
 
-.pillola-stabile {
+.pillola-stabile,
+.pillola-verde {
   background: color-mix(in srgb, var(--verde) 14%, transparent);
   color: var(--verde);
 }
@@ -924,6 +1062,32 @@ body[data-vista="persone"] .contenuto > * {
   background: var(--ambra);
 }
 
+.partecipante-note {
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.partecipante-note .mini-titolo {
+  margin-bottom: 2px;
+}
+
+/* Un testo libero scritto da una fonte o dal cervello (note di una persona): gli a capo si rispettano. */
+.note-testo {
+  color: var(--testo-2);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.blocco .note-testo {
+  color: var(--testo);
+}
+
+.riunione-apri {
+  flex: none;
+  margin-left: auto;
+}
+
 .punti {
   padding-top: 14px;
   border-top: 1px solid var(--bordo);
@@ -962,6 +1126,100 @@ body[data-vista="persone"] .contenuto > * {
 
 .tardi-titolo {
   font-weight: 550;
+}
+
+.tardi-apri {
+  align-self: flex-start;
+  font-size: 13px;
+}
+
+/* «Le tue PR»: un elenco come quello delle riunioni più tardi, con i controlli a destra. */
+.pr-elenco {
+  border: 1px solid var(--bordo);
+  border-radius: var(--raggio);
+  background: var(--sup-1);
+}
+
+.pr {
+  display: grid;
+  grid-template-columns: minmax(40px, auto) minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 4px 14px;
+  padding: 12px 18px;
+}
+
+.pr + .pr {
+  border-top: 1px solid var(--bordo);
+}
+
+.pr-numero {
+  color: var(--testo-2);
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.pr-corpo {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.pr-titolo {
+  font-weight: 550;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.pr-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  color: var(--testo-2);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.pr-repo {
+  color: var(--testo-3);
+  overflow-wrap: anywhere;
+}
+
+.pr-quando {
+  white-space: nowrap;
+}
+
+.pr-task {
+  text-decoration: none;
+}
+
+.pr-task:hover {
+  box-shadow: inset 0 0 0 1px var(--accento-bordo);
+  color: var(--accento);
+}
+
+.pr-lato {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.pr-lato .collegamento {
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+/* La pillolina «#12» di una PR accanto a un task: colorata come i controlli. */
+.pr-mini {
+  height: 20px;
+  padding: 0 7px;
+  text-decoration: none;
+}
+
+a.pr-mini:hover {
+  box-shadow: inset 0 0 0 1px currentColor;
 }
 
 .decisione {
@@ -1174,6 +1432,42 @@ body[data-vista="persone"] .contenuto > * {
   flex-wrap: wrap;
   align-items: flex-start;
   gap: 8px 12px;
+  margin-bottom: 14px;
+}
+
+/* Una bozza che non aspetta più una risposta ma ha ancora un testo scritto dalla persona. */
+.bozza-superata {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-bottom: 12px;
+  color: var(--testo-2);
+  font-size: 13.5px;
+}
+
+/* Il messaggio a cui la bozza risponde, com'è arrivato dalla fonte. */
+.estratto {
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border-left: 3px solid var(--bordo-forte);
+  border-radius: 0 var(--raggio-piccolo) var(--raggio-piccolo) 0;
+  background: var(--sup-2);
+}
+
+.estratto .mini-titolo {
+  margin-bottom: 4px;
+}
+
+.estratto-testo {
+  max-height: 220px;
+  overflow-y: auto;
+  color: var(--testo-2);
+  font-size: 14.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
 }
 
 .bozza-chi {
@@ -1304,7 +1598,7 @@ body[data-vista="persone"] .contenuto > * {
 
 .chiusa {
   display: grid;
-  grid-template-columns: 104px minmax(0, 1fr) auto;
+  grid-template-columns: 124px minmax(0, 1fr) auto;
   align-items: baseline;
   gap: 12px;
   padding: 9px 0;
@@ -1438,6 +1732,22 @@ body[data-vista="persone"] .contenuto > * {
   background: var(--testo-3);
 }
 
+/* I pallini delle fonti nella barra: letta, non collegata, in errore. */
+.pallino-ok {
+  border-color: var(--verde);
+  background: var(--verde);
+}
+
+.pallino-manca {
+  border-color: var(--testo-3);
+  background: transparent;
+}
+
+.pallino-errore {
+  border-color: var(--rosso);
+  background: var(--rosso);
+}
+
 .stato-aspetta .task-stato {
   color: var(--ambra);
 }
@@ -1542,6 +1852,12 @@ body[data-vista="persone"] .contenuto > * {
 
 .task-dettagli dd {
   overflow-wrap: anywhere;
+}
+
+.task-pr {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 /* ───────────── Persone ───────────── */
@@ -2259,6 +2575,18 @@ body[data-vista="persone"] .contenuto > * {
 
   .tardi-nota {
     grid-column: 2;
+  }
+
+  .pr {
+    grid-template-columns: minmax(40px, auto) minmax(0, 1fr);
+  }
+
+  .pr-lato {
+    grid-column: 2;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
   }
 
   .chiusa {

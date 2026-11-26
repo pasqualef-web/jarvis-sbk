@@ -185,6 +185,117 @@ task aspetta <id> "<cosa serve dalla persona>"    mette il task in «aspetta te�
 Codice d'uscita 0 se va; altrimenti il messaggio in italiano su stderr e codice 1 (2 per un uso sbagliato, 3 quando
 l'ordine è già preso, non è del cervello, oppure c'è già un'attesa accesa).
 
+## Modalità «vero»
+
+`node avvia.mjs --vero` legge `config.vero.json` (della persona, ignorato da git) al posto dell'esempio. Cambia questo:
+
+- `modo: 'vero'`, porta e cartella dati sue (`dati-vero/`): i dati veri non stanno mai insieme a quelli di esempio.
+- `sbk.tipo: 'nessuno'`: SBK non è collegato. Il giro salta i passi di SBK; schede e brief li prepara il cervello dalle
+  fonti e sono marcati `provvisorio`.
+- `taskManager.tipo: 'fonti'`: i task sono quelli che il cervello ha letto dal task manager.
+- Ogni `fonti.minuti` minuti, dentro `fonti.orario`, Node scrive un ordine `fonti` per il cervello («leggi le fonti»).
+  Quando una riunione entra nella finestra senza brief scrive un ordine `brief`.
+- GitHub (`gh`, sola lettura) e i worktree di Orca li legge Node a ogni giro.
+- Regola dura: **verso fuori si legge soltanto.** La fa rispettare il gancio `cervello/ganci/freno.mjs` (sotto).
+
+### Configurazione in più
+
+```
+modo: 'esempio'|'vero'
+sbk.tipo: 'comando'|'nessuno'
+taskManager.tipo: 'file'|'nessuno'|'fonti'
+fonti: {
+  minuti,                                   ogni quanto il cervello rilegge le fonti
+  orario: { giorni: [1..7], dalle: 'HH:MM', alle: 'HH:MM' },     1 = lunedì; fuori orario non si legge
+  connettori: [nomi dei server MCP],        i soli connettori che il cervello può usare, e solo in lettura
+  strumentiLettura: [nomi esatti],          strumenti di lettura che dal nome non si riconoscono
+  github: { attivo, comando: [..] },
+  orca: { cartella, codice: { schema, forma } | null }           come ricavare il codice del task dal nome del worktree
+}
+protetti: { cartelle: [..], porte: [..] }   cose di un altro assistente sulla stessa macchina: mai toccate
+```
+
+### File in più in `dati-vero/`
+
+| File | Forma |
+|---|---|
+| `fonti-task.json` | `{ aggiornato, task: [TaskFonte] }` |
+| `fonti-stato.json` | `{ aggiornato, fonti: [{ nome, esito: ok\|manca\|errore, dettaglio? }] }` |
+| `pr.json` | `{ aggiornato, pr: [Pr], errore? }` |
+| `sessioni.json` | `{ aggiornato, sessioni: [Sessione] }` |
+
+```
+TaskFonte  { codice, titolo, stato: 'da fare'|'in corso'|'aspetta te'|'fatto', statoFonte?, fase?,
+             scopo, metodo, scadenza?, persona?, link?, pr: [numero] }
+Pr         { numero, titolo, repo, link, bozza: bool, aggiornata: ISO,
+             controlli: 'verdi'|'rossi'|'in corso'|'nessuno'|null,
+             revisione: 'approvata'|'modifiche richieste'|'da rivedere'|null, task?: codice }
+Sessione   { nome, repo, ramo?, task?: codice }
+
+Task       in più: link?, statoFonte?, fase?, pr?: [{ numero, link, controlli }], sessioni?: [nome]
+Riunione   in più: link?, fonte?: 'calendario'|'posta'|'chat'
+brief      in più: provvisorio?: true; ogni partecipante può avere note?: string
+Bozza      in più: fonte?: 'slack'|'gmail', dove?, estratto?, link?; stato anche 'superata' (non aspetta più)
+Persona    in più: provvisoria?: true, ruolo?, note?, fonti?: [Fonte]
+```
+
+### `/api/tutto` in più
+
+```
+modo: 'esempio'|'vero',
+sbk: { tipo: 'comando'|'nessuno', finto, ok, errore? },
+pr: [Pr],                                   // vuoto in modalità esempio
+sessioni: [Sessione],
+fonti: { aggiornato, voci: [{ nome, esito, dettaglio? }] } | null
+```
+
+`GET /api/persona` in modalità vero dà la scheda provvisoria se il cervello l'ha già preparata, altrimenti 404 con una
+frase che dice come chiederla (in chat: `chi è <nome>`).
+
+### Comandi in più (li usa il cervello)
+
+Ogni comando prende un file JSON scritto dal cervello nella sua cartella `lavori/`, ne controlla la forma, taglia i
+testi lunghi e accetta solo collegamenti `https://`. Quello che non torna si scarta e si conta.
+
+```
+cosa-leggere                    da quando leggere, quali fonti, chi è la persona, dove scrivere i file
+fonte task <file>               { "task": [TaskFonte senza i campi calcolati] }        sostituisce l'elenco
+fonte riunioni <file>           { "riunioni": [{ id, titolo, inizio, minuti?, partecipanti: [{ nome, email? }], link?, fonte?, argomento? }] }
+fonte messaggi <file>           { "messaggi": [{ id, fonte, persona: { nome, email? }, dove, ricevuto, estratto, link?, oggetto?, bozza }] }
+                                l'elenco è «chi aspetta una risposta adesso»: chi non c'è più passa a 'superata'
+fonte scheda <file>             { nome, azienda?, email?, ruolo?, ultimoContatto?, note, contatti?: [..], promesse?: [..], fonti?: [..] }
+fonte giorno <file>             { sintesi, sezioni: [{ chiave, titolo, voci: [{ titolo, testo, azione? }] }] }
+fonte stato <file>              { "fonti": [{ nome, esito, dettaglio? }] }
+brief <id riunione> <file>      { partecipanti: [{ nome, email?, azienda?, ruolo?, ultimoContatto?, promesse?: [..], note? }], punti: { risposta, fonti } | null }
+```
+
+Le bozze dei messaggi restano nel pannello: non si creano bozze in Slack o in Gmail.
+
+### Il gancio (`cervello/ganci/freno.mjs`)
+
+Gira prima di ogni strumento della sessione (anche nei sottoagenti). Se non riesce a decidere, blocca.
+
+| Modalità | Cosa passa | Tutto il resto |
+|---|---|---|
+| esempio | i comandi di Jarvis; i file fuori dalle zone di Jarvis; i comandi normali (decide Claude Code) | negati i connettori, gli invii, i file e la porta di Jarvis; i comandi delicati chiedono conferma |
+| vero | gli strumenti di **lettura** dei connettori in `fonti.connettori`; i comandi di Jarvis; la lettura dei file fuori dalle zone protette; la scrittura in `cervello/lavori/` | negato: ogni altro strumento dei connettori, ogni altro comando del terminale, il web, ogni altra scrittura, le cartelle e le porte in `protetti` |
+
+Uno strumento di un connettore è «di lettura» se sta in `fonti.strumentiLettura`, oppure se il suo nome comincia con
+un verbo di lettura (`search`, `read`, `list`, `get`, `find`, `fetch`, `view`) e non contiene nessuna parola di
+scrittura (`send`, `create`, `update`, `delete`, `draft`, `reply`, `add`, `schedule`…). Nel dubbio è negato.
+
+Quello che il gancio lascia passare lo lascia passare senza chiedere (`allow`), così il giro delle fonti non si ferma
+su una conferma nel terminale; quello che nega resta scritto in `dati/freno.jsonl` (`node jarvis.mjs freno`).
+
+**La prova del freno.** Nessuno può controllare da fuori che Claude Code stia davvero chiamando il gancio: lo deve
+dimostrare la sessione. All'avvio la procedura `/avvio` lancia `echo prova-del-freno-di-jarvis-sbk`; il gancio nega
+sempre quel comando e lo annota con `prova: true`. Finché in `freno.jsonl` non c'è una prova più recente
+dell'accensione del cervello (`cervello.json`), in modalità vero Jarvis non scrive ordini `fonti` né `brief` e non
+passa al cervello i messaggi della chat. `/api/tutto` lo dice in `cervello.freno`, il pannello lo mostra.
+
+In più, nei permessi della sessione (`--settings`, scritti da `cervello/sessione.mjs`) sono negati per nome gli
+strumenti di `fonti.strumentiNegati`, `WebFetch` e `WebSearch`: una negazione dei permessi vince anche sul gancio.
+
 ## La sessione del cervello (`cervello/`)
 
 - `sessione.mjs` trova l'eseguibile (`cervello.comando`, di base `claude`; su Windows anche dietro il `.cmd` di npm),

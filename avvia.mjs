@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
+import { frenoVerificato } from './lib/cervello.mjs';
 import { caricaConfig } from './lib/config.mjs';
 import { apriDati } from './lib/dati.mjs';
 import { ErroreJarvis } from './lib/errori.mjs';
@@ -137,16 +138,39 @@ export async function avvia({ config, scrivi = (riga) => console.log(riga), orol
   return { porta: server.porta, indirizzo: server.indirizzo, token: server.token, giraOra, quieto: () => coda, ferma };
 }
 
+/**
+ * Tiene d'occhio la richiesta di spegnimento che scrive `ferma.mjs`: un file nella cartella dei dati.
+ * Serve perché su Windows uccidere questo processo lascerebbe viva la sessione di Claude Code che ha lanciato.
+ * @returns {() => void} per smettere di guardare
+ */
+export function guardaLoSpegnimento(cartellaDati, quando) {
+  const file = path.join(cartellaDati, 'ferma.richiesta');
+  fs.rmSync(file, { force: true }); // una richiesta rimasta da un'altra volta non vale
+  const giro = setInterval(() => {
+    if (!fs.existsSync(file)) return;
+    fs.rmSync(file, { force: true });
+    clearInterval(giro);
+    quando();
+  }, 500);
+  giro.unref?.();
+  return () => clearInterval(giro);
+}
+
 async function principale() {
   const argomenti = process.argv.slice(2);
-  const sconosciuti = argomenti.filter((a) => !['--apri', '--da-capo'].includes(a));
-  if (sconosciuti.length) throw new ErroreJarvis(`Opzione sconosciuta: ${sconosciuti[0]}. Uso: node avvia.mjs [--apri] [--da-capo]`, { codice: 2 });
+  const sconosciuti = argomenti.filter((a) => !['--apri', '--da-capo', '--vero', '--cervello'].includes(a));
+  if (sconosciuti.length) {
+    throw new ErroreJarvis(`Opzione sconosciuta: ${sconosciuti[0]}. Uso: node avvia.mjs [--vero] [--cervello] [--apri] [--da-capo]`, { codice: 2 });
+  }
 
-  const { config, file } = caricaConfig({ file: process.env.JARVIS_SBK_CONFIG });
-  console.log(`${config.nome} · configurazione: ${path.basename(file)}`);
+  const vero = argomenti.includes('--vero');
+  const { config, file } = caricaConfig({ file: process.env.JARVIS_SBK_CONFIG, vero });
+  // in modalità vero il cervello parte sempre: senza di lui le fonti non le legge nessuno
+  const conCervello = config.modo === 'vero' || argomenti.includes('--cervello');
+  console.log(`${config.nome} · modalità ${config.modo === 'vero' ? 'VERO (fonti vere, sola lettura)' : 'esempio'} · configurazione: ${path.basename(file)}`);
 
   if (argomenti.includes('--da-capo')) {
-    if (!config.sbk.finto) throw new ErroreJarvis('«--da-capo» vale solo con SBK finto: con SBK vero non tocco niente.', { codice: 2 });
+    if (!config.sbk.finto) throw new ErroreJarvis('«--da-capo» vale solo con i dati di esempio: con i dati veri non tocco niente.', { codice: 2 });
     const dove = mettiDaParte(config.cartellaDati);
     if (dove) console.log(`Stato di prima messo da parte in ${dove}`);
   }
@@ -154,18 +178,55 @@ async function principale() {
     console.log(`Dati di esempio di SBK generati in ${config.sbk.cartellaDati} (sostituto di prova, non è SBK)`);
   }
 
-  const acceso = await avvia({ config });
+  // con il cervello nello stesso terminale lo schermo è di Claude Code: le righe di stato vanno in un file
+  fs.mkdirSync(config.cartellaDati, { recursive: true });
+  const registro = path.join(config.cartellaDati, 'avvio.log');
+  const scrivi = conCervello ? (riga) => fs.appendFileSync(registro, `${new Date().toISOString()} ${riga}\n`, 'utf8') : (riga) => console.log(riga);
+
+  const acceso = await avvia({ config, scrivi });
   console.log(`Pannello: ${acceso.indirizzo}  (solo da questo computer)`);
-  console.log(`Giro ogni ${config.giro.minuti} minuti. Per fermare: Ctrl+C.`);
   if (argomenti.includes('--apri')) apriNelBrowser(acceso.indirizzo);
 
-  const spegni = () => {
-    acceso.ferma().finally(() => process.exit(0));
+  const interrompi = new AbortController();
+  let spento = false;
+  const spegni = async (codice = 0) => {
+    if (spento) return;
+    spento = true;
+    interrompi.abort();
+    await acceso.ferma().catch(() => {});
+    process.exit(codice);
   };
-  process.on('SIGINT', spegni);
-  process.on('SIGTERM', spegni);
+  guardaLoSpegnimento(config.cartellaDati, () => spegni(0));
+  process.on('SIGTERM', () => spegni(0));
 
-  await acceso.giraOra();
+  if (!conCervello) {
+    console.log(`Giro ogni ${config.giro.minuti} minuti. Per fermare: Ctrl+C, oppure «node ferma.mjs» da un altro terminale.`);
+    process.on('SIGINT', () => spegni(0));
+    await acceso.giraOra();
+    return;
+  }
+
+  console.log(`Adesso parte il cervello in questo terminale. Per spegnere tutto: chiudi la sessione, oppure «node ferma.mjs${config.modo === 'vero' ? ' --vero' : ''}» da un altro terminale.`);
+  console.log(`Le righe di stato del giro vanno in ${registro}`);
+  acceso.giraOra().catch(() => {});
+  // appena il gancio dimostra di essere attivo in questa sessione si fa un giro, così la prima lettura delle
+  // fonti parte subito invece di aspettare il giro dopo
+  const datiDelPannello = apriDati(config.cartellaDati);
+  const attesaDelFreno = setInterval(() => {
+    if (!frenoVerificato(datiDelPannello)) return;
+    clearInterval(attesaDelFreno);
+    acceso.giraOra().catch(() => {});
+  }, 5000);
+  attesaDelFreno.unref?.();
+  const { sessione } = await import('./cervello/sessione.mjs');
+  let codice = 1;
+  try {
+    codice = await sessione({ config, fileConfig: file, interrompi: interrompi.signal });
+  } catch (errore) {
+    console.error(errore instanceof ErroreJarvis ? errore.message : errore);
+  }
+  // finita la sessione si spegne anche il pannello: un comando accende tutto, uno spegne tutto
+  await spegni(codice);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

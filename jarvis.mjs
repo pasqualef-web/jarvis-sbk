@@ -21,14 +21,23 @@
 //   node jarvis.mjs decidi "<domanda>" [--dettaglio "…"]   una domanda Sì/No alla persona, in «Da decidere»
 //   node jarvis.mjs prossimo                   il prossimo task da portare avanti, con quello che SBK sa
 //   node jarvis.mjs task aspetta <id> "<cosa serve dalla persona>"
+//
+// In modalità vero il cervello fa entrare le fonti con questi (ognuno controlla la forma del file che riceve):
+//   node jarvis.mjs cosa-leggere               da quando leggere, quali fonti, dove scrivere i file
+//   node jarvis.mjs fonte task|riunioni|messaggi|scheda|giorno|stato <file.json>
+//   node jarvis.mjs brief <id riunione> <file.json>
+//   node jarvis.mjs freno                      le ultime cose che il freno ha fermato
 
+import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { pathToFileURL } from 'node:url';
-import { attendi, attesaViva, statoCervello } from './lib/cervello.mjs';
+import { attendi, attesaViva, frenoVerificato, statoCervello } from './lib/cervello.mjs';
 import { caricaConfig } from './lib/config.mjs';
 import { apriDati } from './lib/dati.mjs';
 import { ErroreJarvis, ErroreSbk } from './lib/errori.mjs';
+import { leggiRighe } from './lib/file.mjs';
+import { importaBrief, importaGiorno, importaMessaggi, importaRiunioni, importaScheda, importaStato, importaTask, leggiStatoFonti } from './lib/fonti.mjs';
 import { creaGiro } from './lib/giro.mjs';
 import { giorniFra, giornoLocale, numero, oraLocale } from './lib/ore.mjs';
 import { creaAdattatore } from './lib/sbk/adattatore.mjs';
@@ -41,10 +50,31 @@ const USO = `Uso: node jarvis.mjs <comando>
 Per il cervello:
   attendi [--vivo] | ordini [--tutti]
   ordine <id> preso [--risposta "…"] | ordine <id> risposta "<testo>" | ordine <id> fatto|bloccato --esito "…"
-  chat "<testo>" | decidi "<domanda>" [--dettaglio "…"] | prossimo | task aspetta <id> "<testo>"`;
+  chat "<testo>" | decidi "<domanda>" [--dettaglio "…"] | prossimo | task aspetta <id> "<testo>"
+Per le fonti vere (modalità vero):
+  cosa-leggere | fonte task|riunioni|messaggi|scheda|giorno|stato <file.json> | brief <id riunione> <file.json> | freno`;
 
 function uso(messaggio) {
   return new ErroreJarvis(`${messaggio}\n${USO}`, { codice: 2 });
+}
+
+/** Legge un file JSON scritto dal cervello. Al massimo 2 MB: è un riassunto, non un archivio. */
+function leggiFileJson(file) {
+  if (!file) throw uso('Manca il file JSON.');
+  let testo;
+  try {
+    if (fs.statSync(file).size > 2 * 1024 * 1024) throw new ErroreJarvis('Il file è troppo grande (più di 2 MB).');
+    testo = fs.readFileSync(file, 'utf8');
+  } catch (errore) {
+    if (errore instanceof ErroreJarvis) throw errore;
+    throw new ErroreJarvis(`Non riesco a leggere ${file}.`);
+  }
+  if (testo.charCodeAt(0) === 0xfeff) testo = testo.slice(1);
+  try {
+    return JSON.parse(testo);
+  } catch {
+    throw new ErroreJarvis(`${path.basename(file)} non è un JSON valido.`);
+  }
 }
 
 /**
@@ -232,12 +262,13 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
     }
     case 'stato': {
       const stato = dati.leggiStato();
-      if (!stato.giro?.fine) return 'Nessun giro fatto finora.';
+      if (!stato.giro?.fine) return `Modalità: ${config.modo}\nNessun giro fatto finora.`;
       const fine = new Date(stato.giro.fine);
-      const righe = [`Ultimo giro: ${giornoLocale(fine)} alle ${oraLocale(fine)} · ${stato.giro.esito}`, `SBK: ${stato.sbk?.ok === false ? `non risponde (${stato.sbk.errore})` : 'risponde'}`];
+      const sbkDice = config.sbk.tipo === 'nessuno' ? 'non collegato (schede e brief provvisori, dal cervello)' : stato.sbk?.ok === false ? `non risponde (${stato.sbk.errore})` : 'risponde';
+      const righe = [`Modalità: ${config.modo}`, `Ultimo giro: ${giornoLocale(fine)} alle ${oraLocale(fine)} · ${stato.giro.esito}`, `SBK: ${sbkDice}`];
       for (const p of stato.giro.passi.filter((x) => x.esito === 'errore')) righe.push(`- ${p.nome}: ${p.errore}`);
       const cervello = statoCervello(dati);
-      righe.push(`Cervello: ${cervello.acceso ? `acceso dalle ${oraLocale(new Date(cervello.dal))}` : 'spento'}`);
+      righe.push(`Cervello: ${cervello.acceso ? `acceso dalle ${oraLocale(new Date(cervello.dal))} · freno ${frenoVerificato(dati) ? 'verificato' : 'NON ancora verificato'}` : 'spento'}`);
       const task = dati.leggiTask();
       righe.push(
         `Task aperti: ${task.filter((t) => t.stato !== 'fatto').length} (aspettano te: ${task.filter((t) => t.stato === 'aspetta te').length})`,
@@ -270,6 +301,11 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
           if (o.tipo === 'decisione') {
             const d = decisioni.find((x) => x.id === o.decisione.id);
             return `${testa}\n  Avevi chiesto: «${d?.domanda ?? '(domanda non trovata)'}»\n  Risposta della persona: ${o.decisione.risposta === 'si' ? 'sì' : 'no'}`;
+          }
+          if (o.tipo === 'fonti') return `${testa}\n  È ora di rileggere le fonti: esegui /fonti`;
+          if (o.tipo === 'brief') {
+            const riunione = dati.leggiRiunioni().find((r) => r.id === o.riunione);
+            return `${testa}\n  Prepara il brief della riunione «${riunione?.titolo ?? '(non più in elenco)'}»: esegui /brief ${o.riunione}`;
           }
           return `${testa}\n  «${o.testo}»`;
         })
@@ -345,6 +381,61 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
       if (task.length > 1) righe.push(`Dopo questo ce ne sono altri ${task.length - 1}.`);
       return righe.join('\n');
     }
+    // ----- le fonti vere (modalità vero) -------------------------------------------------------------------
+
+    case 'cosa-leggere': {
+      const ultima = leggiStatoFonti(dati);
+      const da = ultima ? new Date(ultima.aggiornato) : new Date(orologio().getTime() - 72 * 3600 * 1000);
+      const domani = giornoLocale(new Date(orologio().getTime() + 86400000));
+      return [
+        `Modalità: ${config.modo}. La persona: ${config.persona}.`,
+        `Leggi i messaggi arrivati da: ${da.toISOString()} (unix ${Math.floor(da.getTime() / 1000)})${ultima ? '' : ', cioè le ultime 72 ore: è la prima lettura'}.`,
+        `Riunioni: da adesso (${orologio().toISOString()}) alla fine di domani (${domani}).`,
+        `Connettori che puoi usare, solo in lettura: ${config.fonti.connettori.join(', ') || 'nessuno'}.`,
+        'Scrivi i file in lavori/ e passali con: fonte task | riunioni | messaggi | stato <file>.',
+        'Verso fuori si legge soltanto: niente invii, niente bozze nelle fonti, niente scritture su task, calendario o GitHub.',
+      ].join('\n');
+    }
+    case 'fonte': {
+      const [cosa, file] = resto;
+      const importatori = {
+        task: (json) => {
+          const esito = importaTask(dati, json);
+          creaGiro({ config, dati, sbk: adattatore, orologio }).ricalcolaTask();
+          return `Task: ${esito.tenuti} tenuti, ${esito.scartati} scartati.`;
+        },
+        riunioni: (json) => {
+          const esito = importaRiunioni(dati, json, orologio());
+          return `Riunioni: ${esito.tenuti} tenute, ${esito.scartati} scartate.`;
+        },
+        messaggi: (json) => {
+          const esito = importaMessaggi(dati, json, orologio());
+          return `Messaggi: ${esito.nuove} bozze nuove, ${esito.aggiornate} aggiornate, ${esito.superate} non aspettano più, ${esito.scartati} scartati.`;
+        },
+        scheda: (json) => `Scheda provvisoria di ${importaScheda(dati, json).nome} salvata.`,
+        giorno: (json) => {
+          importaGiorno(dati, json, orologio());
+          return 'Riassunto del giorno salvato.';
+        },
+        stato: (json) => `Stato di ${importaStato(dati, json, orologio()).fonti} fonti salvato.`,
+      };
+      if (!importatori[cosa]) throw uso('Uso: fonte task|riunioni|messaggi|scheda|giorno|stato <file.json>.');
+      return importatori[cosa](leggiFileJson(file));
+    }
+    case 'brief': {
+      const [id, file] = resto;
+      if (!id) throw uso('Uso: brief <id della riunione> <file.json>.');
+      const esito = importaBrief(dati, id, leggiFileJson(file), orologio());
+      const riunione = dati.leggiRiunioni().find((r) => r.id === id);
+      dati.aggiungiMessaggio({ da: 'jarvis', testo: `Il brief di «${riunione.titolo}» è pronto in Oggi (provvisorio, senza SBK).`, rif: { tipo: 'riunione', id } });
+      creaGiro({ config, dati, sbk: adattatore, orologio }).ricalcolaTask();
+      return `Brief salvato: ${esito.partecipanti} partecipanti.`;
+    }
+    case 'freno': {
+      const righe = leggiRighe(path.join(dati.cartella, 'freno.jsonl')).slice(-20);
+      if (righe.length === 0) return 'Il freno non ha fermato niente.';
+      return righe.map((r) => `${oraLocale(new Date(r.quando))} · ${r.esito === 'nega' ? 'negato' : 'da confermare'} · ${r.cosa}\n    ${r.motivo}`).join('\n');
+    }
     case undefined:
     case 'aiuto':
     case '--help':
@@ -357,8 +448,12 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   try {
-    const { config } = caricaConfig({ file: process.env.JARVIS_SBK_CONFIG });
-    console.log(await esegui(process.argv.slice(2), { config }));
+    // `--vero` in qualunque punto sceglie la configurazione della modalità vero (la sessione del cervello non ne
+    // ha bisogno: riceve la sua configurazione da chi l'ha accesa)
+    const argomenti = process.argv.slice(2);
+    const vero = argomenti.includes('--vero');
+    const { config } = caricaConfig({ file: process.env.JARVIS_SBK_CONFIG, vero });
+    console.log(await esegui(argomenti.filter((a) => a !== '--vero'), { config }));
   } catch (errore) {
     console.error(errore instanceof ErroreJarvis ? errore.message : errore);
     process.exitCode = errore instanceof ErroreJarvis ? errore.codice : 1;

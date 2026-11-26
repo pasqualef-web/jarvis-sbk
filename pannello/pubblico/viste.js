@@ -6,10 +6,15 @@
 // Regole che valgono per ogni riga di HTML prodotta qui:
 //   - ogni testo che arriva dai dati passa da esc();
 //   - nessun attributo style, nessun gestore on…, nessun indirizzo che non cominci con # o mailto:;
+//   - unica eccezione, i collegamenti verso fuori che arrivano dalle fonti: passano tutti da linkSicuro
+//     (solo https) e da linkEsterno (sempre in un'altra scheda, con rel="noopener noreferrer");
 //   - le dimensioni variabili sono classi (w-0 … w-100 a passi di 5, l0 … l3).
 //
 // Il parametro `ui` è lo stato locale della pagina (vedi uiVuota): filtri, righe aperte, testi in
 // scrittura, errori delle azioni. `adesso` è un istante (millisecondi, ISO o Date).
+//
+// Due modalità (vedi modoDi e senzaSbk): «esempio», quella di sempre, e «vero», con i dati delle fonti
+// della persona e senza SBK. Se il server non dice niente la pagina si comporta come in «esempio».
 
 export const ACCENTO_BASE = '#22c55e';
 
@@ -50,6 +55,17 @@ const CERCHIE = {
 const LIVELLI = { freddo: 'freddo', tiepido: 'tiepido', stabile: 'stabile' };
 const STATI_TASK = { 'da fare': 'dafare', 'in corso': 'incorso', 'aspetta te': 'aspetta', fatto: 'fatto' };
 
+// Modalità «vero»: i controlli di una PR (colore della pillola e parole), la revisione (colore
+// dell'etichetta), l'esito di una fonte (la parola che si legge) e il nome del canale di un messaggio.
+const CONTROLLI = {
+  verdi: ['verde', 'controlli verdi'],
+  rossi: ['rossa', 'controlli rossi'],
+  'in corso': ['ambra', 'controlli in corso'],
+};
+const REVISIONI = { approvata: 'verde', 'modifiche richieste': 'rossa', 'da rivedere': '' };
+const ESITI_FONTE = { ok: 'letta', manca: 'manca', errore: 'errore' };
+const CANALI = { slack: 'Slack', gmail: 'Gmail' };
+
 // ───────────────────────────── protezione e piccoli attrezzi ─────────────────────────────
 
 const SOSTITUZIONI = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -85,6 +101,11 @@ function elenco(valore) {
 
 function finito(valore) {
   return typeof valore === 'number' && Number.isFinite(valore);
+}
+
+// La voce di una tabella per una chiave che arriva dai dati: solo le chiavi scritte nella tabella.
+function scelta(tabella, chiave) {
+  return typeof chiave === 'string' && Object.hasOwn(tabella, chiave) ? tabella[chiave] : undefined;
 }
 
 /** Le iniziali per il tondino: «Mario Rossi» → «MR». */
@@ -275,6 +296,14 @@ export function oraMessaggio(istante, adesso) {
   return `${p[2]} ${MESI_BREVI[p[1] - 1]} ${ora(ms)}`;
 }
 
+// Da quanto è arrivato un messaggio: regge sia un giorno («AAAA-MM-GG») sia un istante ISO.
+function arrivatoFa(valore, adesso) {
+  const v = testo(valore).trim();
+  if (!v) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return parti(v) ? giorniFa(v, adesso) : '';
+  return tempoFa(v, adesso);
+}
+
 /** La scadenza di un task: «scade oggi», «scade domani», «scaduto da 2 giorni», «entro martedì 17 marzo». */
 export function scadenzaTesto(giorno, adesso) {
   const d = distanzaGiorni(giorno, adesso);
@@ -286,7 +315,49 @@ export function scadenzaTesto(giorno, adesso) {
   return `entro ${dataLunga(giorno)}`;
 }
 
+// ───────────────────────────── la modalità ─────────────────────────────
+
+/** «vero» quando i dati arrivano dalle fonti vere della persona; in ogni altro caso (anche se il server non lo dice) «esempio». */
+export function modoDi(dati) {
+  return dati?.modo === 'vero' ? 'vero' : 'esempio';
+}
+
+/**
+ * Vero quando SBK non è collegato (`sbk.tipo: 'nessuno'`, come in modalità «vero»): allora nessuna
+ * frase della pagina deve dire che è SBK a rispondere o che i dati vengono da SBK.
+ */
+export function senzaSbk(dati) {
+  const tipo = dati?.sbk?.tipo;
+  return tipo === 'nessuno' || (modoDi(dati) === 'vero' && tipo !== 'comando');
+}
+
+/** La riga d'aiuto sotto la casella della chat, come testo semplice (app.js la mette senza passare dall'HTML). */
+export function aiutoChat(dati) {
+  return senzaSbk(dati)
+    ? 'Scrivi un ordine per il cervello, oppure: chi è Mario Rossi · giro'
+    : 'Chiedi alla memoria, oppure: chi è Mario Rossi · bozza per Lucia Bianchi · giro';
+}
+
 // ───────────────────────────── collegamenti ─────────────────────────────
+
+/**
+ * Un indirizzo che arriva dalle fonti (scritto da altri) si può aprire solo se è un https:// valido,
+ * senza spazi, senza caratteri che in un indirizzo vero sono sempre codificati e senza nome utente.
+ * Restituisce l'indirizzo come lo legge il browser, oppure '' (e allora il collegamento non si mostra).
+ */
+export function linkSicuro(valore) {
+  if (typeof valore !== 'string') return '';
+  const grezzo = valore.trim();
+  if (!/^https:\/\/[^/]/i.test(grezzo) || /[\s\u0000-\u001f\u007f"<>\\`]/.test(grezzo)) return '';
+  let indirizzo;
+  try {
+    indirizzo = new URL(grezzo);
+  } catch {
+    return '';
+  }
+  if (indirizzo.protocol !== 'https:' || !indirizzo.hostname || indirizzo.username || indirizzo.password) return '';
+  return indirizzo.href;
+}
 
 /** L'indirizzo della scheda di una persona: «#persone/Mario%20Rossi». */
 export function hrefPersona(nome) {
@@ -369,6 +440,7 @@ export function uiVuota() {
     inCorso: {},       // chiave dell'azione → true mentre la richiesta è in viaggio
     copiate: {},       // id bozza → true per un paio di secondi dopo «Copia»
     scheda: null,      // { stato: 'carica'|'ok'|'non-trovata'|'sbk'|'errore', nome, persona?, collegati?, errore? }
+                       // (con 'non-trovata', `errore` è la frase del server, se ne ha scritta una)
     cerca: '',         // quello che c'è nella casella «Cerca una persona…»
   };
 }
@@ -408,6 +480,31 @@ function bottone({ azione, id = '', etichetta, icona: nomeIcona = '', classe = '
   return `<button type="button" class="bottone${classe ? ' ' + classe : ''}" data-k="${esc(azione)}" ` +
     `data-azione="${esc(azione)}"${id !== '' ? ` data-id="${esc(id)}"` : ''}${extra}${fermo ? ' disabled' : ''}>` +
     `${nomeIcona ? icona(nomeIcona) : ''}<span>${esc(etichetta)}</span></button>`;
+}
+
+// Un collegamento verso fuori. Si mostra solo se l'indirizzo passa da linkSicuro; si apre sempre in
+// un'altra scheda, senza dare alla pagina aperta né un appiglio su questa né l'indirizzo da cui arriva.
+function linkEsterno(link, etichetta, { classe = 'collegamento', chiave = '', conIcona = false } = {}) {
+  const indirizzo = linkSicuro(link);
+  if (!indirizzo) return '';
+  return `<a class="${classe} esterno"${chiave ? ` data-k="${esc(chiave)}"` : ''} href="${esc(indirizzo)}" ` +
+    `target="_blank" rel="noopener noreferrer">${conIcona ? icona('apri') : ''}<span>${esc(etichetta)}</span></a>`;
+}
+
+// Colore e parole per i controlli di una PR; quello che non si riconosce è «nessun controllo».
+function controlliPr(valore) {
+  const [classe, parole] = scelta(CONTROLLI, valore) || ['spenta', 'nessun controllo'];
+  return { classe, parole };
+}
+
+// La pillolina «#12» di una PR, colorata come i suoi controlli. `cliccabile` solo fuori dai pulsanti.
+function pillolaPr(pr, cliccabile) {
+  const { classe, parole } = controlliPr(pr?.controlli);
+  const dentro = `#${esc(testo(pr?.numero).trim())}<span class="solo-lettori">, ${parole}</span>`;
+  const indirizzo = cliccabile ? linkSicuro(pr?.link) : '';
+  return indirizzo
+    ? `<a class="pillola pillola-${classe} pr-mini num esterno" href="${esc(indirizzo)}" target="_blank" rel="noopener noreferrer">${dentro}</a>`
+    : `<span class="pillola pillola-${classe} pr-mini num">${dentro}</span>`;
 }
 
 function fonti(lista) {
@@ -513,7 +610,11 @@ function statoGiro(dati, adesso) {
 function statoCervello(dati) {
   const c = dati?.cervello;
   if (!c || typeof c !== 'object') return '';
-  if (!c.acceso) return 'cervello spento · la chat interroga la memoria';
+  if (!c.acceso) return senzaSbk(dati) ? 'cervello spento · le fonti non si rileggono' : 'cervello spento · la chat interroga la memoria';
+  // il gancio che lo frena deve dimostrare di essere attivo in questa sessione: finché non l'ha fatto, si dice
+  if (c.freno === false) {
+    return modoDi(dati) === 'vero' ? 'cervello acceso · freno non ancora verificato: le fonti non si leggono' : 'cervello acceso · freno non ancora verificato';
+  }
   const n = finito(c.inCoda) ? c.inCoda : 0;
   return n > 0 ? `cervello acceso · ${n} ${plurale(n, 'ordine', 'ordini')} in coda` : 'cervello acceso · prende gli ordini dalla chat';
 }
@@ -521,12 +622,49 @@ function statoCervello(dati) {
 function avvisiGiro(dati) {
   const righe = [];
   if (dati?.sbk && dati.sbk.ok === false) {
-    righe.push('SBK non risponde' + (testo(dati.sbk.errore) ? ': ' + dati.sbk.errore : '.'));
+    // Senza SBK collegato non si dice che «SBK non risponde»: resta solo l'errore, se il server ne ha scritto uno.
+    if (!senzaSbk(dati)) righe.push('SBK non risponde' + (testo(dati.sbk.errore) ? ': ' + dati.sbk.errore : '.'));
+    else if (testo(dati.sbk.errore)) righe.push(testo(dati.sbk.errore));
   }
   for (const e of elenco(dati?.giro?.errori)) if (testo(e)) righe.push(testo(e));
   if (!righe.length) return '';
   return `<div class="avviso" role="alert" data-k="avviso">${icona('avviso')}<ul>` +
     righe.map((r) => `<li>${esc(r)}</li>`).join('') + '</ul></div>';
+}
+
+// La modalità, scritta in grande sotto il nome: le due finestre (dati veri e dati di esempio) non si
+// devono mai confondere. Se il server non dice la modalità vale la regola di sempre: `sbk.finto`.
+function etichettaModo(dati) {
+  if (modoDi(dati) === 'vero') {
+    return '<div class="modo modo-vero" data-k="modo"><strong class="modo-nome">dati veri</strong>' +
+      '<span class="modo-sotto">fonti in sola lettura · niente parte da solo</span></div>';
+  }
+  if (dati?.modo === 'esempio' || dati?.sbk?.finto) {
+    return '<div class="modo modo-esempio" data-k="esempio"><strong class="modo-nome">dati di esempio</strong></div>';
+  }
+  return '';
+}
+
+// Le fonti lette dal cervello (solo in modalità «vero»): un pallino per fonte e da quanto sono state lette.
+function statoFonti(dati, adesso) {
+  if (modoDi(dati) !== 'vero') return '';
+  const testa = '<div class="fonti-stato" data-k="fonti"><span class="mini-titolo">Fonti</span>';
+  const f = dati.fonti;
+  if (!f || typeof f !== 'object') {
+    const acceso = Boolean(dati.cervello?.acceso);
+    return `${testa}<p class="giro-stato">${acceso ? 'fonti non ancora lette' : 'fonti non ancora lette: serve il cervello acceso'}</p></div>`;
+  }
+  const righe = elenco(f.voci).filter((v) => v && typeof v === 'object').map((v) => {
+    const esito = scelta(ESITI_FONTE, v.esito) ? v.esito : 'manca';
+    const sotto = esito === 'ok'
+      ? `<span class="solo-lettori">${ESITI_FONTE.ok}</span>`
+      : `<span class="fonte-dettaglio">${esc(testo(v.dettaglio).trim() || ESITI_FONTE[esito])}</span>`;
+    return `<li class="fonte-riga${esito === 'ok' ? '' : ' fonte-' + esito}"><span class="pallino pallino-${esito}" aria-hidden="true"></span>` +
+      `<span class="fonte-corpo"><span class="fonte-nome">${esc(v.nome)}</span>${sotto}</span></li>`;
+  }).join('');
+  const lette = tempoFa(f.aggiornato, adesso);
+  return testa + (righe ? `<ul class="fonti-voci">${righe}</ul>` : '<p class="giro-stato">nessuna fonte collegata</p>') +
+    (lette ? `<p class="giro-stato">lette ${esc(lette)}</p>` : '') + '</div>';
 }
 
 /** La barra: nome, viste con contatore, stato del giro. `vista` è l'id della vista attiva. */
@@ -545,10 +683,11 @@ export function barra(dati, adesso, vista = 'oggi', ui = null) {
   const inCorso = Boolean(dati?.giro?.inCorso) || Boolean(u.inCorso.giro);
   return '<div class="marca"><span class="marca-segno" aria-hidden="true"></span><div class="marca-testo">' +
     `<strong class="marca-nome">${esc(nome)}</strong>` +
-    (dati?.sbk?.finto ? '<span class="etichetta etichetta-esempio" data-k="esempio">dati di esempio</span>' : '') +
     '</div></div>' +
+    etichettaModo(dati) +
     `<ul class="voci" role="list">${voci}</ul>` +
     '<div class="giro">' +
+    statoFonti(dati, adesso) +
     `<p class="giro-stato${inCorso ? ' giro-attivo' : ''}" data-k="stato">${esc(statoGiro(dati, adesso))}</p>` +
     (statoCervello(dati)
       ? `<p class="giro-stato${dati.cervello.acceso ? ' giro-attivo' : ''}" data-k="cervello">${esc(statoCervello(dati))}</p>`
@@ -569,6 +708,7 @@ function schedaPartecipante(p, adesso) {
   if (finito(p?.punteggio)) numeri.push(`punteggio <span class="num">${esc(numero(p.punteggio))}</span>`);
   if (testo(p?.ultimoContatto)) numeri.push(`ultimo contatto ${esc(giorniFa(p.ultimoContatto, adesso))}`);
   const promesse = elenco(p?.promesse).filter((x) => testo(x));
+  const note = testo(p?.note).trim();
   return `<a class="partecipante" href="${esc(hrefPersona(nome))}" data-k="${esc(nome)}">${tondino(nome)}` +
     '<div class="partecipante-corpo">' +
     `<div class="partecipante-nome">${esc(nome)}</div>` +
@@ -578,10 +718,11 @@ function schedaPartecipante(p, adesso) {
       ? `<div class="partecipante-promesse"><span class="mini-titolo">Promesse aperte</span><ul>` +
         promesse.map((x) => `<li>${esc(x)}</li>`).join('') + '</ul></div>'
       : '') +
+    (note ? `<div class="partecipante-note"><span class="mini-titolo">Note</span><p class="note-testo">${esc(note)}</p></div>` : '') +
     '</div></a>';
 }
 
-function schedaRiunione({ riunione, minuti }, adesso) {
+function schedaRiunione({ riunione, minuti }, adesso, senza = false) {
   const quando = [`<span class="riunione-tra${minuti <= 0 ? ' in-corso' : ''}">${esc(traQuanto(riunione.inizio, adesso))}</span>`,
     `<span class="num">${esc(fascia(riunione.inizio, riunione.minuti))}</span>`];
   if (testo(riunione.argomento)) quando.push(esc(riunione.argomento));
@@ -595,14 +736,19 @@ function schedaRiunione({ riunione, minuti }, adesso) {
     const partecipanti = elenco(brief.partecipanti).map((p) => schedaPartecipante(p, adesso)).join('');
     const punti = brief.punti && testo(brief.punti.risposta)
       ? `<p class="testo-sbk" lang="en">${esc(brief.punti.risposta)}</p>${fonti(brief.punti.fonti)}`
-      : '<p class="discreto">In memoria non ci sono punti aperti per questa riunione.</p>';
+      : `<p class="discreto">${senza ? 'Non ci sono punti aperti per questa riunione.' : 'In memoria non ci sono punti aperti per questa riunione.'}</p>`;
+    const piede = [];
+    if (brief.preparato) piede.push(`brief preparato ${esc(tempoFa(brief.preparato, adesso))}`);
+    if (brief.provvisorio === true) piede.push('<span class="etichetta etichetta-provvisoria">provvisorio, senza SBK</span>');
     corpo = (partecipanti ? `<div class="partecipanti" data-k="partecipanti">${partecipanti}</div>` : '') +
       `<div class="punti" data-k="punti"><h4 class="mini-titolo">Punti aperti</h4>${punti}</div>` +
-      (brief.preparato ? `<p class="discreto piede" data-k="piede">brief preparato ${esc(tempoFa(brief.preparato, adesso))}</p>` : '');
+      (piede.length ? `<p class="discreto piede" data-k="piede">${piede.join(' ')}</p>` : '');
   }
   return `<article class="scheda riunione" id="${esc(idDom('riunione', riunione.id))}" data-k="${esc(riunione.id)}">` +
     `<header class="riunione-testa">${icona('orologio')}<div><h3>${esc(riunione.titolo)}</h3>` +
-    `<p class="riunione-quando">${quando.join(' · ')}</p></div></header>${corpo}</article>`;
+    `<p class="riunione-quando">${quando.join(' · ')}</p></div>` +
+    linkEsterno(riunione.link, 'Apri la riunione', { classe: 'bottone riunione-apri', conIcona: true }) +
+    `</header>${corpo}</article>`;
 }
 
 function rigaPiuTardi({ riunione }, adesso, soglia) {
@@ -614,8 +760,51 @@ function rigaPiuTardi({ riunione }, adesso, soglia) {
   return `<li class="tardi" id="${esc(idDom('riunione', riunione.id))}" data-k="${esc(riunione.id)}">` +
     `<span class="tardi-ora num">${esc(quando)}</span>` +
     `<span class="tardi-corpo"><span class="tardi-titolo">${esc(riunione.titolo)}</span>` +
-    (nomi ? `<span class="discreto">${esc(nomi)}</span>` : '') + '</span>' +
+    (nomi ? `<span class="discreto">${esc(nomi)}</span>` : '') +
+    linkEsterno(riunione.link, 'Apri la riunione', { classe: 'collegamento tardi-apri' }) + '</span>' +
     `<span class="tardi-nota discreto">${esc(nota)}</span></li>`;
+}
+
+// Il task che ha quel codice (ES-12), se è nell'elenco: serve a collegare una PR al suo task.
+function taskDiCodice(dati, codice) {
+  const cercato = testo(codice).trim().toLowerCase();
+  if (!cercato) return null;
+  return elenco(dati?.task).find((t) => t && testo(t.codice).trim().toLowerCase() === cercato) || null;
+}
+
+function rigaPr(pr, dati, adesso) {
+  const { classe, parole } = controlliPr(pr.controlli);
+  const numero = testo(pr.numero).trim();
+  const meta = [];
+  if (testo(pr.repo)) meta.push(`<span class="pr-repo">${esc(pr.repo)}</span>`);
+  if (pr.bozza === true) meta.push('<span class="etichetta">bozza</span>');
+  const revisione = testo(pr.revisione).trim();
+  if (revisione) {
+    const colore = scelta(REVISIONI, revisione);
+    meta.push(`<span class="etichetta${colore ? ' etichetta-' + colore : ''}">${esc(revisione)}</span>`);
+  }
+  const quando = tempoFa(pr.aggiornata, adesso);
+  if (quando) meta.push(`<span class="pr-quando">aggiornata ${esc(quando)}</span>`);
+  const codice = testo(pr.task).trim();
+  if (codice) {
+    const task = taskDiCodice(dati, codice);
+    meta.push(task
+      ? `<a class="etichetta fonte-manager pr-task" href="${esc(hrefRif({ tipo: 'task', id: task.id }))}">${esc(codice)}</a>`
+      : `<span class="etichetta fonte-manager">${esc(codice)}</span>`);
+  }
+  return `<li class="pr" data-k="${esc(testo(pr.repo) + '#' + numero)}">` +
+    `<span class="pr-numero num">${numero ? '#' + esc(numero) : ''}</span>` +
+    `<div class="pr-corpo"><span class="pr-titolo">${esc(pr.titolo)}</span>` +
+    (meta.length ? `<span class="pr-meta">${meta.join('')}</span>` : '') + '</div>' +
+    `<div class="pr-lato"><span class="pillola pillola-${classe}">${parole}</span>` +
+    linkEsterno(pr.link, 'Apri su GitHub') + '</div></li>';
+}
+
+// «Le tue PR»: c'è solo se il server ne manda (in modalità «vero» le legge da GitHub a ogni giro).
+function sezionePr(dati, adesso) {
+  const pr = elenco(dati?.pr).filter((p) => p && typeof p === 'object');
+  if (!pr.length) return '';
+  return sezione('Le tue PR', `<ul class="pr-elenco">${pr.map((p) => rigaPr(p, dati, adesso)).join('')}</ul>`, 'pr');
 }
 
 function schedaDecisione(d, ui) {
@@ -635,6 +824,9 @@ function schedaDecisione(d, ui) {
 
 function sezioneGiorno(giorno, dati, adesso) {
   if (!giorno) {
+    if (senzaSbk(dati)) {
+      return sezione('Il giorno', vuoto('Il riassunto del giorno lo prepara il cervello alla prima lettura delle fonti.'), 'giorno');
+    }
     const primoGiro = !dati?.giro?.ultimo;
     return sezione('Il giorno', primoGiro
       ? vuoto('Sto facendo il primo giro…', 'Chiedo a SBK il brief di oggi, le email da rispondere, i task e chi si sta raffreddando.', true)
@@ -685,17 +877,19 @@ function sezioneRaffreddano(raffreddamento) {
   return sezione('Si raffreddano', `<ul class="raffreddano">${voci}</ul>${piede}`, 'raffreddano');
 }
 
-/** La vista «Oggi»: tra poco, da decidere, il giorno, si raffreddano. */
+/** La vista «Oggi»: tra poco, da decidere, le PR (se il server ne manda), il giorno, si raffreddano. */
 export function vistaOggi(dati, adesso, ui = null) {
   const u = uiPiena(ui);
+  const senza = senzaSbk(dati);
   const { traPoco, piuTardi, soglia } = riunioniVicine(dati, adesso);
   const decisioni = elenco(dati?.decisioni).filter((d) => d && d.stato !== 'si' && d.stato !== 'no');
   return testata('Oggi', dataLunga(giornoDi(adesso))) +
-    (traPoco.length ? sezione('Tra poco', traPoco.map((r) => schedaRiunione(r, adesso)).join(''), 'trapoco') : '') +
+    (traPoco.length ? sezione('Tra poco', traPoco.map((r) => schedaRiunione(r, adesso, senza)).join(''), 'trapoco') : '') +
     (piuTardi.length
       ? sezione('Più tardi', `<ul class="tardi-elenco">${piuTardi.map((r) => rigaPiuTardi(r, adesso, soglia)).join('')}</ul>`, 'piutardi')
       : '') +
     (decisioni.length ? sezione('Da decidere', decisioni.map((d) => schedaDecisione(d, u)).join(''), 'decidere') : '') +
+    sezionePr(dati, adesso) +
     sezioneGiorno(dati?.giorno, dati, adesso) +
     sezioneRaffreddano(dati?.raffreddamento);
 }
@@ -708,76 +902,134 @@ export function testoBozza(bozza, ui = null) {
   return typeof locale === 'string' ? locale : testo(bozza?.testo);
 }
 
-function schedaBozza(b, adesso, ui) {
+// Una bozza che il server ha segnato «superata» (chi scriveva non aspetta più) mentre la persona ci stava
+// scrivendo: resta aperta, con il suo testo, finché non è lei a lasciarla. Quello che scrive non si perde mai.
+function bozzaSospesa(b, ui) {
+  return b?.stato === 'superata' && typeof ui?.testi?.[b.id] === 'string';
+}
+
+function schedaBozza(b, adesso, ui, senza = false) {
   const chiave = 'bozza:' + b.id;
   const fermo = Boolean(ui.inCorso[chiave]);
   const nome = nomeDi(b.persona);
   const corrente = testoBozza(b, ui);
   const daSalvare = aCapo(corrente) !== aCapo(b.testo);
-  const diversaDaSbk = Boolean(b.modificata) || aCapo(corrente) !== aCapo(b.testoSbk);
-  const motivo = b.motivo === 'riallaccio'
-    ? '<span class="pillola pillola-accento">Per riallacciare</span>'
-    : `<span class="bozza-ricevuta">Risponde a <strong lang="en">${esc(b.oggettoRicevuto || b.oggetto)}</strong>` +
+  // La bozza proposta (da SBK, o dal cervello in modalità «vero») a cui si può tornare.
+  const proposta = typeof b.testoSbk === 'string' ? b.testoSbk : null;
+  const diversaDaProposta = Boolean(b.modificata) || (proposta === null ? daSalvare : aCapo(corrente) !== aCapo(proposta));
+  const superata = b.stato === 'superata';
+  // In modalità «vero» la bozza risponde a un messaggio letto da una fonte: Slack o Gmail.
+  const fonte = testo(b.fonte).trim().toLowerCase();
+  const canale = fonte ? scelta(CANALI, fonte) || testo(b.fonte).trim() : '';
+  let motivo;
+  if (b.motivo === 'riallaccio') {
+    motivo = '<span class="pillola pillola-accento">Per riallacciare</span>';
+  } else if (fonte) {
+    const pezzi = [];
+    const dove = testo(b.dove).trim() || testo(b.oggettoRicevuto).trim();
+    const quando = arrivatoFa(testo(b.ricevuta) || testo(b.ricevuto), adesso);
+    if (dove) pezzi.push(`<strong>${esc(dove)}</strong>`);
+    if (quando) pezzi.push(`ricevuto ${esc(quando)}`);
+    motivo = pezzi.length ? `<span class="bozza-ricevuta">${pezzi.join(' · ')}</span>` : '';
+  } else {
+    motivo = `<span class="bozza-ricevuta">Risponde a <strong lang="en">${esc(b.oggettoRicevuto || b.oggetto)}</strong>` +
       (testo(b.ricevuta) ? ` · ricevuta ${esc(giorniFa(b.ricevuta, adesso))}` : '') + '</span>';
+  }
   const sotto = rigaPersona(b.persona, adesso);
   const idCasella = idDom('testo', b.id);
   const fondata = finito(b.fondataSu)
     ? `fondata su ${b.fondataSu} ${plurale(b.fondataSu, 'messaggio', 'messaggi')}`
-    : 'bozza di SBK';
+    : senza ? 'bozza proposta dal cervello' : 'bozza di SBK';
   const nota = daSalvare ? 'modifiche non salvate' : b.modificata ? 'modificata da te' : '';
+  // Un messaggio di Slack non ha destinatario né oggetto: con una fonte i due campi ci sono solo se pieni.
+  const campi = fonte
+    ? (testo(b.a).trim() ? `<div><dt>A</dt><dd>${esc(b.a)}</dd></div>` : '') +
+      (testo(b.oggetto).trim() ? `<div><dt>Oggetto</dt><dd>${esc(b.oggetto)}</dd></div>` : '')
+    : `<div><dt>A</dt><dd>${esc(b.a)}</dd></div><div><dt>Oggetto</dt><dd lang="en">${esc(b.oggetto)}</dd></div>`;
+  const estratto = testo(b.estratto).trim()
+    ? '<div class="estratto" data-k="estratto"><span class="mini-titolo">Ti ha scritto:</span>' +
+      `<p class="estratto-testo">${esc(testo(b.estratto).trim())}</p></div>`
+    : '';
+  const copia = bottone({ azione: 'bozza-copia', id: b.id, etichetta: ui.copiate[b.id] ? 'Copiata' : 'Copia',
+    icona: ui.copiate[b.id] ? 'spunta' : 'copia', classe: ui.copiate[b.id] ? 'bottone-ok' : '' });
+  const messaggio = linkEsterno(b.link, 'Apri il messaggio', { classe: 'bottone', chiave: 'messaggio', conIcona: true });
+  // Il mailto non ha senso per un messaggio di Slack.
+  const posta = fonte === 'slack'
+    ? ''
+    : `<a class="bottone" data-k="posta" href="${esc(mailto(b.a, b.oggetto, corrente))}">${icona('apri')}<span>Apri nella posta</span></a>`;
+  const azioni = superata
+    ? copia + messaggio + posta +
+      bottone({ azione: 'bozza-lascia', id: b.id, etichetta: 'Lascia perdere', icona: 'chiudi', classe: 'bottone-quieto' })
+    : (daSalvare ? bottone({ azione: 'bozza-salva', id: b.id, etichetta: 'Salva', icona: 'salva', classe: 'bottone-pieno', fermo }) : '') +
+      copia + messaggio + posta +
+      bottone({ azione: 'bozza-inviata', id: b.id, etichetta: "L'ho inviata", icona: 'spunta', fermo }) +
+      bottone({ azione: 'bozza-scarta', id: b.id, etichetta: 'Scarta', icona: 'chiudi', classe: 'bottone-quieto', fermo }) +
+      (diversaDaProposta
+        ? bottone({ azione: 'bozza-ripristina', id: b.id, etichetta: senza ? 'Torna alla bozza proposta' : 'Torna alla bozza di SBK',
+          icona: 'indietro', classe: 'bottone-quieto', fermo })
+        : '');
   return `<article class="scheda bozza" id="${esc(idDom('bozza', b.id))}" data-k="${esc(b.id)}">` +
     `<header class="bozza-testa">${tondino(nome)}<div class="bozza-chi">${linkPersona(nome)}` +
+    (canale ? `<span class="etichetta etichetta-canale">${esc(canale)}</span>` : '') +
     (sotto ? `<p class="sotto">${sotto}</p>` : '') + `</div><div class="bozza-motivo">${motivo}</div></header>` +
-    '<dl class="campi">' +
-    `<div><dt>A</dt><dd>${esc(b.a)}</dd></div>` +
-    `<div><dt>Oggetto</dt><dd lang="en">${esc(b.oggetto)}</dd></div></dl>` +
+    (superata
+      ? '<p class="bozza-superata" data-k="superata"><span class="pillola pillola-spenta">non aspetta più</span>' +
+        '<span>Qui resta quello che stavi scrivendo: copialo se ti serve, poi lascialo andare.</span></p>'
+      : '') +
+    (campi ? `<dl class="campi" data-k="campi">${campi}</dl>` : '') +
+    estratto +
     `<label class="solo-lettori" for="${esc(idCasella)}">Testo della bozza per ${esc(nome)}</label>` +
     `<textarea class="bozza-testo" id="${esc(idCasella)}" data-bozza="${esc(b.id)}" rows="9" maxlength="8000" ` +
-    `spellcheck="true" lang="en">\n${esc(corrente)}</textarea>` +
+    `spellcheck="true"${fonte ? '' : ' lang="en"'}>\n${esc(corrente)}</textarea>` +
     `<p class="discreto bozza-nota"><span>${esc(fondata)}</span>` +
     (nota ? `<span class="bozza-cambiata" data-k="nota">${esc(nota)}</span>` : '') + '</p>' +
-    '<div class="azioni">' +
-    (daSalvare ? bottone({ azione: 'bozza-salva', id: b.id, etichetta: 'Salva', icona: 'salva', classe: 'bottone-pieno', fermo }) : '') +
-    bottone({ azione: 'bozza-copia', id: b.id, etichetta: ui.copiate[b.id] ? 'Copiata' : 'Copia',
-      icona: ui.copiate[b.id] ? 'spunta' : 'copia', classe: ui.copiate[b.id] ? 'bottone-ok' : '' }) +
-    `<a class="bottone" data-k="posta" href="${esc(mailto(b.a, b.oggetto, corrente))}">${icona('apri')}<span>Apri nella posta</span></a>` +
-    bottone({ azione: 'bozza-inviata', id: b.id, etichetta: "L'ho inviata", icona: 'spunta', fermo }) +
-    bottone({ azione: 'bozza-scarta', id: b.id, etichetta: 'Scarta', icona: 'chiudi', classe: 'bottone-quieto', fermo }) +
-    (diversaDaSbk
-      ? bottone({ azione: 'bozza-ripristina', id: b.id, etichetta: 'Torna alla bozza di SBK', icona: 'indietro',
-        classe: 'bottone-quieto', fermo })
-      : '') +
-    '</div>' + errore(ui, chiave) + '</article>';
+    `<div class="azioni">${azioni}</div>` + errore(ui, chiave) + '</article>';
 }
 
 function rigaBozzaChiusa(b, adesso) {
-  const inviata = b.stato === 'inviata';
+  const [classe, parole] = b.stato === 'inviata'
+    ? ['pillola-stabile', 'inviata da te']
+    : b.stato === 'superata' ? ['pillola-spenta', 'non aspetta più'] : ['pillola-spenta', 'scartata'];
+  // Una bozza nata da una fonte può non avere un oggetto (Slack): allora si dice dove è arrivato il messaggio.
+  const cosa = testo(b.fonte).trim()
+    ? `<span class="discreto">${esc(testo(b.oggetto).trim() || testo(b.dove).trim())}</span>`
+    : `<span class="discreto" lang="en">${esc(b.oggetto)}</span>`;
   return `<li class="chiusa" data-k="${esc(b.id)}">` +
-    `<span class="pillola ${inviata ? 'pillola-stabile' : 'pillola-spenta'}">${inviata ? 'inviata da te' : 'scartata'}</span>` +
-    `<span class="chiusa-corpo">${linkPersona(nomeDi(b.persona))}<span class="discreto" lang="en">${esc(b.oggetto)}</span></span>` +
+    `<span class="pillola ${classe}">${parole}</span>` +
+    `<span class="chiusa-corpo">${linkPersona(nomeDi(b.persona))}${cosa}</span>` +
     (b.aggiornata ? `<span class="discreto num">${esc(oraMessaggio(b.aggiornata, adesso))}</span>` : '') + '</li>';
 }
 
 /** La vista «Da rispondere»: le bozze pronte da leggere e mandare; in fondo quelle chiuse oggi. */
 export function vistaRispondere(dati, adesso, ui = null) {
   const u = uiPiena(ui);
+  const vero = modoDi(dati) === 'vero';
+  const senza = senzaSbk(dati);
   const bozze = elenco(dati?.bozze).filter(Boolean);
   const pronte = bozze.filter((b) => b.stato === 'pronta');
-  const chiuse = bozze.filter((b) => b.stato === 'inviata' || b.stato === 'scartata');
+  const aperte = bozze.filter((b) => b.stato === 'pronta' || bozzaSospesa(b, u));
+  const chiuse = bozze.filter((b) => b.stato === 'inviata' || b.stato === 'scartata' || (b.stato === 'superata' && !bozzaSospesa(b, u)));
+  const superate = chiuse.some((b) => b.stato === 'superata');
   return testata('Da rispondere', pronte.length ? `${pronte.length} ${plurale(pronte.length, 'bozza pronta', 'bozze pronte')}` : '') +
-    `<p class="nota-fissa" data-k="nota">${icona('scudo')}<span>Jarvis non invia mai niente: le bozze le mandi tu.</span></p>` +
-    (pronte.length
-      ? `<div class="bozze" data-k="bozze">${pronte.map((b) => schedaBozza(b, adesso, u)).join('')}</div>`
-      : vuoto('Nessuna risposta in sospeso.', 'Quando arriva un\'email che aspetta una tua risposta, la bozza compare qui.')) +
+    `<p class="nota-fissa" data-k="nota">${icona('scudo')}<span>` +
+    (vero
+      ? 'Jarvis non invia niente e non crea bozze in Slack o in Gmail: copi il testo e lo mandi tu.'
+      : 'Jarvis non invia mai niente: le bozze le mandi tu.') + '</span></p>' +
+    (aperte.length
+      ? `<div class="bozze" data-k="bozze">${aperte.map((b) => schedaBozza(b, adesso, u, senza)).join('')}</div>`
+      : vuoto('Nessuna risposta in sospeso.', vero
+        ? 'Quando qualcuno aspetta una tua risposta su Slack o in Gmail, la bozza compare qui.'
+        : 'Quando arriva un\'email che aspetta una tua risposta, la bozza compare qui.')) +
     (chiuse.length
-      ? `<details class="ripiegate" data-k="chiuse"><summary>Inviate e scartate oggi <span class="conta num">${chiuse.length}</span></summary>` +
+      ? `<details class="ripiegate" data-k="chiuse"><summary>${superate ? 'Chiuse oggi' : 'Inviate e scartate oggi'} ` +
+        `<span class="conta num">${chiuse.length}</span></summary>` +
         `<ul class="chiuse">${chiuse.map((b) => rigaBozzaChiusa(b, adesso)).join('')}</ul></details>`
       : '');
 }
 
 // ───────────────────────────── vista Task ─────────────────────────────
 
-function rigaTask(t, adesso, ui) {
+function rigaTask(t, adesso, ui, senza = false) {
   const aperto = contiene(ui.aperti, t.id);
   const chiave = 'task:' + t.id;
   const fermo = Boolean(ui.inCorso[chiave]);
@@ -787,14 +1039,21 @@ function rigaTask(t, adesso, ui) {
   const idCorpo = idDom('task-corpo', t.id);
   const etichette = [
     `<span class="etichetta etichetta-fonte fonte-${t.fonte === 'manager' ? 'manager' : 'sbk'}">` +
-      `${esc(t.fonte === 'manager' ? testo(t.codice) || 'Task manager' : 'SBK')}</span>`,
+      `${esc(t.fonte === 'manager' ? testo(t.codice) || 'Task manager' : senza ? 'Jarvis' : 'SBK')}</span>`,
   ];
   if (testo(t.tipoEtichetta)) etichette.push(`<span class="etichetta">${esc(t.tipoEtichetta)}</span>`);
+  // Dal task manager (modalità «vero»): lo stato com'è scritto là e la fase del lavoro.
+  if (testo(t.statoFonte).trim()) etichette.push(`<span class="etichetta">${esc(testo(t.statoFonte).trim())}</span>`);
+  if (testo(t.fase).trim()) etichette.push(`<span class="etichetta etichetta-contorno">${esc(testo(t.fase).trim())}</span>`);
   if (testo(t.quadrante) || finito(t.punteggio)) {
     const q = /^Q[1-4]$/.test(testo(t.quadrante)) ? t.quadrante.toLowerCase() : 'qx';
     const pezzi = [testo(t.quadrante), finito(t.punteggio) ? numero(t.punteggio) : ''].filter(Boolean);
     etichette.push(`<span class="etichetta quadrante quadrante-${q} num">${esc(pezzi.join(' · '))}</span>`);
   }
+  // Le PR del task: nella riga (che è un pulsante) solo il colore dei controlli, nella parte aperta si aprono.
+  const prTask = elenco(t.pr).map((p) => (p && typeof p === 'object' ? p : { numero: p })).filter((p) => testo(p.numero).trim());
+  for (const p of prTask) etichette.push(pillolaPr(p, false));
+  const sessioni = elenco(t.sessioni).map((s) => testo(s && typeof s === 'object' ? s.nome : s).trim()).filter(Boolean);
   const coda = [];
   if (testo(t.scadenza)) {
     const scaduto = !fatto && /^scadut/.test(scadenzaTesto(t.scadenza, adesso));
@@ -813,6 +1072,8 @@ function rigaTask(t, adesso, ui) {
       azioni.push(`<a class="bottone" data-k="collegato" href="${esc(hrefRif(t.collegato))}">${icona('freccia')}` +
         `<span>${esc(etichettaRif(t.collegato))}</span></a>`);
     }
+    const manager = linkEsterno(t.link, 'Apri nel task manager', { classe: 'bottone', chiave: 'manager', conIcona: true });
+    if (manager) azioni.push(manager);
     if (persona && t.collegato?.tipo !== 'persona') {
       azioni.push(`<a class="collegamento" data-k="scheda" href="${esc(hrefPersona(persona))}">Apri la scheda di ${esc(persona)}</a>`);
     }
@@ -821,7 +1082,9 @@ function rigaTask(t, adesso, ui) {
       `<div><dt>Scopo</dt><dd>${esc(t.scopo) || '<span class="discreto">Non indicato</span>'}</dd></div>` +
       `<div><dt>Metodo</dt><dd>${esc(t.metodo) || '<span class="discreto">Non indicato</span>'}</dd></div>` +
       `<div><dt>A che punto è</dt><dd>${punto}</dd></div>` +
-      (testo(t.perche) ? `<div><dt>Perché, secondo SBK</dt><dd lang="en">${esc(t.perche)}</dd></div>` : '') +
+      (testo(t.perche) ? `<div><dt>${senza ? 'Perché' : 'Perché, secondo SBK'}</dt><dd lang="en">${esc(t.perche)}</dd></div>` : '') +
+      (prTask.length ? `<div><dt>PR</dt><dd class="task-pr">${prTask.map((p) => pillolaPr(p, true)).join('')}</dd></div>` : '') +
+      (sessioni.length ? `<div><dt>Al lavoro</dt><dd>${esc(sessioni.join(', '))}</dd></div>` : '') +
       '</dl><div class="azioni">' +
       (fatto
         ? bottone({ azione: 'task-riapri', id: t.id, etichetta: 'Riapri', icona: 'indietro', fermo })
@@ -840,9 +1103,15 @@ function rigaTask(t, adesso, ui) {
 /** La vista «Task»: l'elenco unico con i filtri; le righe in `ui.aperti` mostrano scopo, metodo e punto. */
 export function vistaTask(dati, adesso, ui = null) {
   const u = uiPiena(ui);
-  const filtro = FILTRI_TASK.some((f) => f.id === u.filtro) ? u.filtro : 'tutti';
+  const senza = senzaSbk(dati);
   const tutti = elenco(dati?.task).filter(Boolean);
-  const filtri = FILTRI_TASK.map((f) => {
+  // Senza SBK il filtro «Da SBK» non ha senso: resta, con un altro nome, solo se Jarvis ha dei task suoi.
+  const elencoFiltri = senza
+    ? FILTRI_TASK.filter((f) => f.id !== 'sbk' || tutti.some((t) => t.fonte === 'sbk'))
+      .map((f) => (f.id === 'sbk' ? { ...f, nome: 'Da Jarvis' } : f))
+    : FILTRI_TASK;
+  const filtro = elencoFiltri.some((f) => f.id === u.filtro) ? u.filtro : 'tutti';
+  const filtri = elencoFiltri.map((f) => {
     const n = filtraTask(tutti, f.id).length;
     return `<button type="button" class="filtro" data-k="${f.id}" data-azione="task-filtro" data-filtro="${f.id}" ` +
       `aria-pressed="${f.id === filtro ? 'true' : 'false'}">${esc(f.nome)}<span class="conta num">${n}</span></button>`;
@@ -851,11 +1120,13 @@ export function vistaTask(dati, adesso, ui = null) {
   const aperti = tutti.filter((t) => t.stato !== 'fatto').length;
   let corpo;
   if (!tutti.length) {
-    corpo = vuoto('Nessun task per ora.', 'I task arrivano da SBK e dal task manager a ogni giro.');
+    corpo = vuoto('Nessun task per ora.', senza
+      ? 'I task arrivano dal task manager: li legge il cervello insieme alle altre fonti.'
+      : 'I task arrivano da SBK e dal task manager a ogni giro.');
   } else if (!visibili.length) {
     corpo = vuoto('Nessun task con questo filtro.');
   } else {
-    corpo = `<ul class="task-elenco" data-k="elenco">${visibili.map((t) => rigaTask(t, adesso, u)).join('')}</ul>`;
+    corpo = `<ul class="task-elenco" data-k="elenco">${visibili.map((t) => rigaTask(t, adesso, u, senza)).join('')}</ul>`;
   }
   return testata('Task', tutti.length ? `${aperti} ${plurale(aperti, 'aperto', 'aperti')} su ${tutti.length}` : '') +
     `<div class="filtri" role="group" aria-label="Filtra i task" data-k="filtri">${filtri}</div>${corpo}`;
@@ -882,23 +1153,29 @@ function elencoPersone(dati, ui, scelto) {
       (testo(p.azienda) ? `<span class="discreto">${esc(p.azienda)}</span>` : '') + '</span>' +
       (finito(p.punteggio) ? `<span class="punteggio num">${esc(numero(p.punteggio, 0))}</span>` : '') + '</a></li>';
   }).join('');
+  const senza = senzaSbk(dati);
   let sotto;
   if (righe) sotto = `<ul class="persone-lista" data-k="lista">${righe}</ul>`;
-  else if (cerca) sotto = '<p class="discreto persone-nota" data-k="nota">Nessuna fra le persone già note. Premi Invio per chiederla a SBK.</p>';
-  else sotto = '<p class="discreto persone-nota" data-k="nota">Ancora nessuna scheda. Cerca una persona per nome.</p>';
+  else if (cerca) {
+    sotto = '<p class="discreto persone-nota" data-k="nota">Nessuna fra le persone già note. ' +
+      (senza ? 'Premi Invio per cercare la sua scheda.' : 'Premi Invio per chiederla a SBK.') + '</p>';
+  } else sotto = '<p class="discreto persone-nota" data-k="nota">Ancora nessuna scheda. Cerca una persona per nome.</p>';
   return '<div class="persone-elenco">' +
     '<div class="cerca" data-k="cerca"><label class="solo-lettori" for="cerca-persona">Cerca una persona</label>' +
     `${icona('cerca')}<input type="search" id="cerca-persona" class="cerca-casella" placeholder="Cerca una persona…" ` +
     `autocomplete="off" spellcheck="false" maxlength="120" data-libero="" value="${esc(ui.cerca)}"></div>` +
-    '<p class="discreto cerca-aiuto" data-k="aiuto">Invio chiede la scheda a SBK</p>' + sotto + '</div>';
+    `<p class="discreto cerca-aiuto" data-k="aiuto">${senza ? 'Invio apre la scheda già preparata dal cervello' : 'Invio chiede la scheda a SBK'}</p>` +
+    sotto + '</div>';
 }
 
 function bloccoStoria(titolo, corpo, chiave) {
   return `<section class="blocco" data-k="${chiave}"><h3 class="titolo-sezione">${esc(titolo)}</h3>${corpo}</section>`;
 }
 
-function storiaPersona(storia) {
-  if (!storia) return '<p class="discreto" data-k="senza-storia">SBK non ha ancora una storia per questa persona.</p>';
+// `senza`: SBK non è collegato, oppure la scheda è provvisoria. Allora non si dice che «SBK non ha una storia».
+function storiaPersona(storia, senza = false) {
+  const nessuna = senza ? '' : '<p class="discreto" data-k="senza-storia">SBK non ha ancora una storia per questa persona.</p>';
+  if (!storia) return nessuna;
   const pezzi = [];
   const ruoli = elenco(storia.ruoli).filter((r) => r && testo(r.valore));
   if (ruoli.length) {
@@ -949,15 +1226,18 @@ function storiaPersona(storia) {
       '<span class="cella l0"></span><span class="cella l1"></span><span class="cella l2"></span><span class="cella l3"></span>più</span>' +
       '<span>questa settimana</span></p>', 'settimane'));
   }
-  return pezzi.join('') || '<p class="discreto" data-k="senza-storia">SBK non ha ancora una storia per questa persona.</p>';
+  return pezzi.join('') || nessuna;
 }
 
 function collegatiPersona(collegati, dati, adesso) {
   const righe = [];
   for (const id of elenco(collegati?.bozze)) {
     const b = elenco(dati?.bozze).find((x) => x?.id === id);
+    // Una bozza nata da una fonte può non avere un oggetto (Slack): allora si dice dove è arrivato il messaggio.
+    const daFonte = Boolean(b) && Boolean(testo(b.fonte).trim());
+    const cosa = !b ? 'Bozza di risposta' : daFonte ? testo(b.oggetto).trim() || testo(b.dove).trim() || 'Bozza di risposta' : b.oggetto;
     righe.push(`<li><a class="collegato" href="${esc(hrefRif({ tipo: 'bozza', id }))}"><span class="etichetta">Bozza</span>` +
-      `<span lang="en">${esc(b ? b.oggetto : 'Bozza di risposta')}</span></a></li>`);
+      `<span${daFonte ? '' : ' lang="en"'}>${esc(cosa)}</span></a></li>`);
   }
   for (const id of elenco(collegati?.task)) {
     const t = elenco(dati?.task).find((x) => x?.id === id);
@@ -982,10 +1262,16 @@ export function schedaPersona(persona, collegati, dati, adesso) {
     `<span class="conteggio-etichetta" lang="en">${esc([testo(c.etichetta), testo(c.unita)].filter(Boolean).join(' · '))}</span></li>`).join('');
   const alias = elenco(p.alias).filter((a) => testo(a)).map((a) => `<li class="etichetta">${esc(a)}</li>`).join('');
   const cerchia = testo(p.storia?.cerchia);
-  const sotto = [testo(p.azienda), cerchia ? CERCHIE[cerchia.toLowerCase()] || cerchia : ''].filter(Boolean).map(esc).join(' · ');
+  const sotto = [testo(p.azienda), testo(p.ruolo), cerchia ? CERCHIE[cerchia.toLowerCase()] || cerchia : '']
+    .filter(Boolean).map(esc).join(' · ');
+  // Una scheda provvisoria la prepara il cervello dalle fonti, senza SBK: lo dice accanto al nome.
+  const provvisoria = p.provvisoria === true;
+  const note = testo(p.note).trim();
+  const elencoFonti = fonti(p.fonti);
   return `<article class="scheda scheda-persona" data-k="${esc(p.nome)}">` +
     `<header class="persona-testa">${tondino(p.nome, 'iniziali-grandi')}` +
-    `<div class="persona-chi"><h2>${esc(p.nome)}</h2>` +
+    `<div class="persona-chi"><h2>${esc(p.nome)}` +
+    (provvisoria ? ' <span class="etichetta etichetta-provvisoria">provvisoria, senza SBK</span>' : '') + '</h2>' +
     (sotto ? `<p class="sotto">${sotto}</p>` : '') +
     (testo(p.email) ? `<p class="sotto"><a class="collegamento" href="${esc(mailto(p.email, '', ''))}">${esc(p.email)}</a></p>` : '') +
     '</div>' +
@@ -1000,25 +1286,40 @@ export function schedaPersona(persona, collegati, dati, adesso) {
       : '') +
     (conteggi ? `<ul class="conteggi" data-k="conteggi">${conteggi}</ul>` : '') +
     (alias ? `<div class="alias" data-k="alias"><span class="mini-titolo">Alias</span><ul>${alias}</ul></div>` : '') +
-    storiaPersona(p.storia) + collegatiPersona(collegati, dati, adesso) + '</article>';
+    (note ? bloccoStoria('Note', `<p class="note-testo">${esc(note)}</p>`, 'note') : '') +
+    storiaPersona(p.storia, provvisoria || senzaSbk(dati)) +
+    (elencoFonti ? bloccoStoria('Fonti', elencoFonti, 'fonti') : '') +
+    collegatiPersona(collegati, dati, adesso) + '</article>';
 }
 
 /** La vista «Persone»: a sinistra ricerca ed elenco, a destra la scheda scelta (`ui.scheda`). */
 export function vistaPersone(dati, adesso, ui = null) {
   const u = uiPiena(ui);
+  const senza = senzaSbk(dati);
   const s = u.scheda;
   const nome = testo(s?.nome);
   let destra;
   if (!s) {
-    destra = vuoto('Scegli una persona dall\'elenco, oppure cercala per nome.',
-      'La scheda arriva da SBK: punteggio, ruoli nel tempo, promesse aperte e ultimi contatti.');
+    destra = vuoto('Scegli una persona dall\'elenco, oppure cercala per nome.', senza
+      ? 'Le schede le prepara il cervello dalle tue fonti. Per averne una nuova scrivi in chat: chi è, seguito dal nome.'
+      : 'La scheda arriva da SBK: punteggio, ruoli nel tempo, promesse aperte e ultimi contatti.');
   } else if (s.stato === 'ok' && s.persona) {
     destra = schedaPersona(s.persona, s.collegati, dati, adesso);
   } else if (s.stato === 'non-trovata') {
-    destra = `<div class="vuoto" data-k="non-trovata"><p class="vuoto-titolo">SBK non conosce «${esc(nome)}».</p>` +
-      '<p class="vuoto-sotto">Controlla come è scritto il nome, oppure prova con il suo indirizzo email.</p></div>';
+    // Senza SBK la frase giusta la scrive il server (dice come chiedere la scheda): si mostra quella.
+    const frase = senza ? testo(s.errore).trim() : '';
+    if (frase) {
+      destra = `<div class="vuoto" data-k="non-trovata"><p class="vuoto-titolo">${esc(frase)}</p></div>`;
+    } else if (senza) {
+      destra = `<div class="vuoto" data-k="non-trovata"><p class="vuoto-titolo">Non c'è ancora una scheda per «${esc(nome)}».</p>` +
+        `<p class="vuoto-sotto">Per farla preparare scrivi in chat: chi è ${esc(nome)}</p></div>`;
+    } else {
+      destra = `<div class="vuoto" data-k="non-trovata"><p class="vuoto-titolo">SBK non conosce «${esc(nome)}».</p>` +
+        '<p class="vuoto-sotto">Controlla come è scritto il nome, oppure prova con il suo indirizzo email.</p></div>';
+    }
   } else if (s.stato === 'sbk') {
-    destra = `<div class="vuoto vuoto-guasto" data-k="sbk">${icona('avviso')}<p class="vuoto-titolo">SBK non risponde in questo momento.</p>` +
+    destra = `<div class="vuoto vuoto-guasto" data-k="sbk">${icona('avviso')}` +
+      `<p class="vuoto-titolo">${senza ? 'La scheda non si può leggere in questo momento.' : 'SBK non risponde in questo momento.'}</p>` +
       `<p class="vuoto-sotto">La scheda di «${esc(nome)}» non si può leggere adesso. ${esc(s.errore)}</p>` +
       bottone({ azione: 'persona-riprova', id: nome, etichetta: 'Riprova', icona: 'giro' }) + '</div>';
   } else if (s.stato === 'errore') {
@@ -1027,7 +1328,7 @@ export function vistaPersone(dati, adesso, ui = null) {
       bottone({ azione: 'persona-riprova', id: nome, etichetta: 'Riprova', icona: 'giro' }) + '</div>';
   } else {
     destra = `<div class="vuoto vuoto-attesa" data-k="carica"><span class="puntini" aria-hidden="true"><i></i><i></i><i></i></span>` +
-      `<p class="vuoto-titolo">Chiedo a SBK la scheda di ${esc(nome)}…</p></div>`;
+      `<p class="vuoto-titolo">${senza ? 'Cerco' : 'Chiedo a SBK'} la scheda di ${esc(nome)}…</p></div>`;
   }
   // Nell'elenco si segna la persona della scheda: col nome vero se SBK l'ha trovata (si può cercare anche per email).
   const scelta = s?.stato === 'ok' && testo(s.persona?.nome) ? s.persona.nome : nome;
@@ -1057,7 +1358,9 @@ export function vistaChat(dati, adesso) {
   const lavora = (dati?.ordini?.aperti || 0) > 0;
   if (!messaggi.length && !lavora) {
     return '<div class="chat-vuota" data-k="vuota"><p>Scrivi qui sotto.</p>' +
-      '<p class="discreto">Jarvis risponde dalla memoria di SBK e ti dice da dove viene ogni risposta.</p></div>';
+      `<p class="discreto">${senzaSbk(dati)
+        ? 'Gli ordini li prende il cervello, che ti dice da dove viene ogni risposta.'
+        : 'Jarvis risponde dalla memoria di SBK e ti dice da dove viene ogni risposta.'}</p></div>`;
   }
   return `<ol class="messaggi" data-k="messaggi">${messaggi.map((m) => messaggio(m, adesso)).join('')}` +
     (lavora

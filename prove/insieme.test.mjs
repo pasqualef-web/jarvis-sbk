@@ -62,7 +62,8 @@ test('dall\'inizio alla fine: il giro prepara, la persona decide, niente parte d
   assert.match(righe.at(-1), /^\[giro \d\d:\d\d\] ok$/);
 
   let s = await tutto();
-  assert.deepEqual(s.sbk, { finto: true, ok: true });
+  assert.deepEqual(s.sbk, { tipo: 'comando', finto: true, ok: true });
+  assert.equal(s.modo, 'esempio');
   assert.equal(s.giro.esito, 'ok');
   assert.ok(s.giro.prossimo, 'il prossimo giro è programmato');
   assert.deepEqual(s.giorno.sezioni.map((x) => x.chiave), ['urgente', 'storie', 'relazioni', 'conoscenza']);

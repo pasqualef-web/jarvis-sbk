@@ -9,7 +9,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { avvia } from '../avvia.mjs';
-import { ambientePulito, sessione } from '../cervello/sessione.mjs';
+import { ambientePulito, argomentiSessione, impostazioniDiModo, sessione } from '../cervello/sessione.mjs';
 import { attendi, attesaViva, processoVivo, statoCervello } from '../lib/cervello.mjs';
 import { normalizzaConfig, RADICE } from '../lib/config.mjs';
 import { apriDati } from '../lib/dati.mjs';
@@ -244,6 +244,10 @@ test('nel pannello: la riga del cervello nella barra', () => {
   assert.match(barra({ ...base, cervello: { acceso: true, dal: adesso, inCoda: 0 } }, adesso), /cervello acceso · prende gli ordini dalla chat/);
   assert.match(barra({ ...base, cervello: { acceso: true, dal: adesso, inCoda: 2 } }, adesso), /cervello acceso · 2 ordini in coda/);
   assert.match(barra({ ...base, cervello: { acceso: true, dal: adesso, inCoda: 1 } }, adesso), /1 ordine in coda/);
+  // finché il gancio non ha dimostrato di essere attivo in questa sessione, il pannello lo dice
+  assert.match(barra({ ...base, cervello: { acceso: true, dal: adesso, inCoda: 0, freno: false } }, adesso), /cervello acceso · freno non ancora verificato/);
+  assert.match(barra({ ...base, modo: 'vero', cervello: { acceso: true, dal: adesso, inCoda: 0, freno: false } }, adesso), /freno non ancora verificato: le fonti non si leggono/);
+  assert.match(barra({ ...base, modo: 'vero', cervello: { acceso: true, dal: adesso, inCoda: 0, freno: true } }, adesso), /cervello acceso · prende gli ordini dalla chat/);
   assert.doesNotMatch(barra(base, adesso), /cervello/, 'se il server non lo dice la riga non c\'è');
 });
 
@@ -281,9 +285,17 @@ test('i permessi del cervello: senza conferma passano solo i comandi di Jarvis; 
   const permessi = JSON.parse(fs.readFileSync(path.join(RADICE, 'cervello', '.claude', 'settings.json'), 'utf8')).permissions;
   // se qualcuno allarga questo elenco deve farlo apposta, cambiando anche questa prova
   assert.deepEqual(permessi.allow, ['Bash(node ../jarvis.mjs *)', 'PowerShell(node ../jarvis.mjs *)']);
-  assert.deepEqual(permessi.deny, ['mcp__*', 'AskUserQuestion']);
+  assert.deepEqual(permessi.deny, ['AskUserQuestion']);
+  // i connettori dipendono dalla modalità, e li mette chi lancia la sessione: tutti negati in esempio,
+  // negati per nome quelli che scrivono (più il web) in modalità vero
+  const esempio = normalizzaConfig({}, RADICE);
+  assert.deepEqual(impostazioniDiModo(esempio), { permissions: { deny: ['mcp__*'] } });
+  const vero = normalizzaConfig({ modo: 'vero', sbk: { tipo: 'nessuno' }, fonti: { strumentiNegati: ['mcp__srv__send_message', 'mcp__altro', 'mcp__srv__send_message'] } }, RADICE);
+  assert.deepEqual(impostazioniDiModo(vero), { permissions: { deny: ['mcp__srv__send_message', 'mcp__altro', 'WebFetch', 'WebSearch'] } });
+  assert.deepEqual(argomentiSessione(esempio, 'f.json'), ['/avvio', '--name', 'Jarvis SBK', '--settings', 'f.json', '--strict-mcp-config']);
+  assert.deepEqual(argomentiSessione(vero, 'f.json'), ['/avvio', '--name', 'Jarvis SBK', '--settings', 'f.json'], 'in modalità vero i connettori servono, in sola lettura');
   // le procedure usano i comandi esattamente nella forma che i permessi lasciano passare
-  for (const skill of ['avvio', 'comandi', 'lavoro']) {
+  for (const skill of ['avvio', 'comandi', 'lavoro', 'fonti', 'brief']) {
     const testo = fs.readFileSync(path.join(RADICE, 'cervello', '.claude', 'skills', skill, 'SKILL.md'), 'utf8');
     assert.match(testo, new RegExp(`^---\\nname: ${skill}\\ndescription: .+\\n---\\n`));
     const comandi = testo.match(/`node [^`]+`/g) ?? [];
@@ -331,7 +343,9 @@ test('il lanciatore: avvia Claude Code nella cartella del cervello, da /avvio, e
 
   const righe = fs.readFileSync(registro, 'utf8').trim().split('\n').map((r) => JSON.parse(r));
   assert.equal(righe.length, 1, 'la seconda copia non ha lanciato niente');
-  assert.deepEqual(righe[0].argomenti, ['/avvio', '--name', 'Jarvis SBK', '--permission-mode', 'acceptEdits']);
+  const impostazioni = path.join(config.cartellaDati, 'cervello-impostazioni.json');
+  assert.deepEqual(righe[0].argomenti, ['/avvio', '--name', 'Jarvis SBK', '--settings', impostazioni, '--strict-mcp-config', '--permission-mode', 'acceptEdits']);
+  assert.deepEqual(JSON.parse(fs.readFileSync(impostazioni, 'utf8')), { permissions: { deny: ['mcp__*'] } });
   assert.equal(path.resolve(righe[0].cartella), path.join(RADICE, 'cervello'));
   assert.equal(righe[0].ambiente.JARVIS_SBK_CONFIG, file);
   assert.equal('CLAUDECODE' in righe[0].ambiente, false);
@@ -370,7 +384,7 @@ test('dall\'inizio alla fine con un cervello finto: il messaggio della chat arri
     });
   }
 
-  assert.deepEqual((await chiedi('/api/tutto')).cervello, { acceso: false, dal: null, inCoda: 0 });
+  assert.deepEqual((await chiedi('/api/tutto')).cervello, { acceso: false, dal: null, inCoda: 0, freno: false });
 
   // la sessione finta: aspetta un ordine con `node ../jarvis.mjs attendi`, lo prende, risponde, lo chiude, esce
   const ambiente = { ...process.env, CLAUDE_FINTO_REGISTRO: registro, CLAUDE_FINTO_COPIONE: 'ordini' };
@@ -391,6 +405,6 @@ test('dall\'inizio alla fine con un cervello finto: il messaggio della chat arri
     'jarvis: Sto leggendo cosa mi hai chiesto.',
     'jarvis: Fatto (cervello finto): ho letto «Prepara una nota per la call con Globex».',
   ]);
-  assert.deepEqual(dopo.cervello, { acceso: false, dal: null, inCoda: 0 });
+  assert.deepEqual(dopo.cervello, { acceso: false, dal: null, inCoda: 0, freno: false });
   assert.equal(dopo.ordini.aperti, 0);
 });

@@ -1,19 +1,33 @@
 ---
 name: avvio
-description: Si esegue una volta all'accensione del cervello. Accende l'attesa degli ordini, smaltisce quelli già arrivati e prende il primo task.
+description: Si esegue una volta all'accensione del cervello. Guarda in che modalità è, accende l'attesa degli ordini e smaltisce quelli già arrivati.
 ---
 
 # Avvio
 
 Deve finire in un paio di minuti. Il lavoro lungo non si fa qui.
 
-1. **Guarda a che punto è il sistema**: `node ../jarvis.mjs stato`. Se dice che SBK non risponde, scrivilo in chat
-   con `node ../jarvis.mjs chat "…"` e vai avanti lo stesso: gli ordini si possono prendere.
-2. **Accendi l'attesa in sottofondo**: lancia `node ../jarvis.mjs attendi` con Bash e `run_in_background: true`.
-   Non aspettarla e non controllarla: quando finisce vieni svegliato tu.
+0. **La prova del freno, prima di tutto.** Lancia con lo strumento del terminale, da solo, questo comando:
+   `echo prova-del-freno-di-jarvis-sbk`. Il gancio che ti frena lo deve NEGARE, con la frase «Prova del freno
+   riuscita». È così che il sistema sa che in questa sessione il freno è attivo.
+   - Se viene negato con quella frase: va tutto bene, vai avanti.
+   - Se invece il comando viene eseguito (stampa la parola), oppure ti viene chiesta una conferma, oppure viene negato
+     con un'altra frase: **il freno non è attivo. Fermati qui.** Non usare nessun connettore e non leggere nessuna
+     fonte. Scrivi solo `node ../jarvis.mjs chat "ATTENZIONE: il freno non è attivo in questa sessione. Non leggo le fonti finché non viene sistemato."` e aspetta.
+1. **Guarda a che punto è il sistema e in che modalità sei**: `node ../jarvis.mjs stato`. La prima riga dice
+   `Modalità: esempio` oppure `Modalità: vero`.
+2. **Accendi l'attesa in sottofondo**: lancia `node ../jarvis.mjs attendi` con lo strumento del terminale e
+   `run_in_background: true`. Non aspettarla e non controllarla: quando finisce vieni svegliato tu.
    - Se finisce con `ORDINI NUOVI: …` esegui `/comandi`.
    - Se finisce con `nessun ordine` riaccendila.
    - Se dice `già in attesa` va bene così: ce n'è già una.
 3. **Smaltisci quello che c'è già**: esegui `/comandi` una volta.
-4. **Dillo alla persona**, in una riga: `node ../jarvis.mjs chat "Sono acceso. Prendo gli ordini dalla chat e porto avanti i task."`
-5. **Prendi il primo task**: esegui `/lavoro`.
+4. **Dillo alla persona**, in una riga:
+   - modalità esempio: `node ../jarvis.mjs chat "Sono acceso. Prendo gli ordini dalla chat e porto avanti i task."`
+   - modalità vero: `node ../jarvis.mjs chat "Sono acceso in modalità vero: leggo le fonti in sola lettura e ti preparo bozze e brief qui nel pannello."`
+5. **Poi**:
+   - modalità esempio: prendi il primo task con `/lavoro`.
+   - modalità vero: **non eseguire `/lavoro`** e non leggere le fonti di tua iniziativa. In questa modalità non
+     lavori ai task e non scrivi niente fuori: li mostri. Aspetti gli ordini: appena la prova del freno risulta te ne
+     arriva uno di tipo `fonti` (la prima lettura), poi uno ogni volta che è ora di rileggere, e uno di tipo `brief`
+     prima di ogni riunione.

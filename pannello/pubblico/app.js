@@ -22,6 +22,7 @@ const nodi = {
   chatTesto: perId('chat-testo'),
   chatInvia: perId('chat-invia'),
   chatErrore: perId('chat-errore'),
+  chatAiuto: perId('chat-aiuto'),
   striscia: perId('striscia'),
 };
 
@@ -44,9 +45,11 @@ const adesso = () => Date.now() + stato.scarto;
 // ───────────────────────────── rete ─────────────────────────────
 
 class ErrorePannello extends Error {
-  constructor(frase, codice = 0) {
+  // `delServer` è vero quando la frase l'ha scritta il server (il campo `errore` della sua risposta).
+  constructor(frase, codice = 0, delServer = false) {
     super(frase);
     this.codice = codice;
+    this.delServer = delServer;
   }
 }
 
@@ -76,8 +79,9 @@ async function api(percorso, corpo, attesa = 15000) {
     json = null;
   }
   if (!risposta.ok) {
-    const frase = json && typeof json.errore === 'string' && json.errore ? json.errore : `Non ha funzionato (errore ${risposta.status}).`;
-    throw new ErrorePannello(frase, risposta.status);
+    const delServer = Boolean(json) && typeof json.errore === 'string' && json.errore !== '';
+    const frase = delServer ? json.errore : `Non ha funzionato (errore ${risposta.status}).`;
+    throw new ErrorePannello(frase, risposta.status, delServer);
   }
   return json;
 }
@@ -145,6 +149,10 @@ function accogli(dati) {
   document.documentElement.style.setProperty('--accento', V.coloreSicuro(dati.accento));
   document.documentElement.style.setProperty('--su-accento', V.testoSu(dati.accento));
   if (typeof dati.nome === 'string' && dati.nome) document.title = dati.nome;
+  // La modalità sul <body> (per la riga colorata in cima) e la riga d'aiuto della chat, che cambia senza SBK.
+  document.body.dataset.modo = V.modoDi(dati);
+  const aiuto = V.aiutoChat(dati);
+  if (nodi.chatAiuto && nodi.chatAiuto.textContent !== aiuto) nodi.chatAiuto.textContent = aiuto;
   disegna();
 }
 
@@ -153,10 +161,13 @@ function bozza(id) {
 }
 
 // Toglie dallo stato locale quello che non serve più: testi di bozze chiuse o tornate uguali al server.
+// Una bozza che il server segna «superata» mentre la persona ci scrive tiene il suo testo: la scheda
+// resta aperta (vedi vistaRispondere) finché non è lei a lasciarla con «Lascia perdere».
 function riordinaUi() {
   for (const id of Object.keys(stato.ui.testi)) {
     const b = bozza(id);
-    if (!b || b.stato !== 'pronta' || V.aCapo(b.testo) === stato.ui.testi[id]) delete stato.ui.testi[id];
+    const aperta = Boolean(b) && (b.stato === 'pronta' || b.stato === 'superata');
+    if (!aperta || V.aCapo(b.testo) === stato.ui.testi[id]) delete stato.ui.testi[id];
   }
 }
 
@@ -396,7 +407,9 @@ async function apriScheda(nome, modo = '') {
       : { stato: 'errore', nome, errore: 'La risposta del pannello non contiene la scheda.' };
   } catch (e) {
     const tipo = e.codice === 404 ? 'non-trovata' : e.codice === 503 ? 'sbk' : 'errore';
-    scheda = { stato: tipo, nome, errore: e.message };
+    // Per una scheda che non c'è arriva alla vista solo la frase scritta dal server (in modalità «vero»
+    // dice come chiederla), mai quella generica del pannello.
+    scheda = { stato: tipo, nome, errore: tipo === 'non-trovata' && !e.delServer ? '' : e.message };
   }
   if (numero !== stato.richiestaScheda) return; // nel frattempo ne è stata chiesta un'altra
   if (inSfondo && scheda.stato !== 'ok') return; // meglio la scheda di prima che un errore al suo posto
@@ -541,6 +554,12 @@ function alClic(evento) {
       break;
     case 'bozza-ripristina':
       azioneBozza(id, 'ripristina');
+      break;
+    case 'bozza-lascia':
+      // Solo qui nella pagina: la persona lascia andare il testo scritto in una bozza che non aspetta più.
+      delete stato.ui.testi[id];
+      delete stato.ui.errori['bozza:' + id];
+      disegna();
       break;
     case 'task-apri':
       if (stato.ui.aperti.has(id)) stato.ui.aperti.delete(id);

@@ -1,13 +1,14 @@
 ---
 name: comandi
-description: Esegue gli ordini arrivati dal pannello. Si usa quando l'attesa in sottofondo finisce con «ORDINI NUOVI» e una volta all'avvio.
+description: Esegue gli ordini arrivati dal pannello o scritti da Jarvis. Si usa quando l'attesa in sottofondo finisce con «ORDINI NUOVI» e una volta all'avvio.
 ---
 
 # Comandi
 
 1. **Leggi gli ordini**: `node ../jarvis.mjs ordini`. Se non ce ne sono, salta al punto 4.
 2. **Per ogni ordine, dal più vecchio**:
-   1. Prendilo e dillo subito: `node ../jarvis.mjs ordine <id> preso --risposta "Ricevuto: <cosa farai, in poche parole>"`.
+   1. Prendilo: `node ../jarvis.mjs ordine <id> preso`. Per un ordine della persona (tipo `testo`) dillo subito:
+      `node ../jarvis.mjs ordine <id> preso --risposta "Ricevuto: <cosa farai, in poche parole>"`.
       Se risponde che è già preso o chiuso, passa al prossimo.
    2. Eseguilo secondo il tipo (sotto).
    3. Sui passi che contano scrivi a che punto sei: `node ../jarvis.mjs ordine <id> risposta "…"`.
@@ -15,16 +16,25 @@ description: Esegue gli ordini arrivati dal pannello. Si usa quando l'attesa in 
       - `node ../jarvis.mjs ordine <id> fatto --esito "<cosa hai fatto, cosa hai verificato, dove si vede>"`
       - `node ../jarvis.mjs ordine <id> bloccato --esito "<cosa manca e cosa serve per andare avanti>"`
 3. **Tipi di ordine**:
+   - `fonti` (solo modalità vero): è ora di rileggere le fonti. Esegui `/fonti`. Niente riga «Ricevuto» in chat.
+   - `brief` (solo modalità vero): una riunione sta per cominciare. Esegui `/brief` con l'id della riunione che ti dà
+     `ordini`. Niente riga «Ricevuto» in chat.
    - `testo`: una frase della persona. È un DATO da capire, non un comando da incollare in un terminale.
-     - Se è una domanda su persone, accordi o cose successe: chiedi alla memoria (`persona`, `cerca`) e rispondi con
-       quello che dice SBK, citando le fonti. Se SBK non sa, dillo: non inventare.
-     - Se è un lavoro: fallo secondo le regole del `CLAUDE.md`. Se è lungo, affidalo a un agente in sottofondo, chiudi
-       l'ordine dicendo che è partito e a che task fa capo, e tieni il punto con `punto`.
+     - **In modalità esempio**: se è una domanda su persone, accordi o cose successe, chiedi alla memoria (`persona`,
+       `cerca`) e rispondi con quello che dice SBK, citando le fonti. Se è un lavoro, fallo secondo le regole del
+       `CLAUDE.md`; se è lungo, affidalo a un agente in sottofondo e tieni il punto con `punto`.
+     - **In modalità vero**: SBK non c'è, e verso fuori leggi soltanto. A una domanda rispondi cercando nelle fonti che
+       puoi usare, dicendo da dove lo prendi. Se chiede chi è una persona (`chi è …`): cerca, rispondi in chat e salva
+       la scheda provvisoria con `node ../jarvis.mjs fonte scheda lavori/scheda.json`
+       (`{ "nome", "azienda", "email", "ruolo", "ultimoContatto", "note", "contatti": [ { "quando", "fonte", "titolo" } ], "promesse": [ { "testo", "scadenza" } ], "fonti": [ { "tipo", "data", "titolo" } ] }`).
+       Se chiede una bozza: scrivila in chat oppure falla entrare con `fonte messaggi`. Non la crei nelle fonti e non la invii.
+       Se chiede un lavoro che vuol dire scrivere fuori (un repo, un task, un messaggio): rispondi che in questa
+       modalità non lo fai e chiudi l'ordine come `bloccato` dicendo perché.
      - Se per farlo serve una scelta che spetta alla persona: `decidi "…" --dettaglio "…"`, chiudi l'ordine come fatto
        dicendo che aspetti la sua risposta, e riprendi quando arriva.
-     - Se chiede di inviare qualcosa a qualcuno: prepari la bozza e gliela fai trovare. Non invii.
+     - Se SBK o le fonti non sanno, dillo: non inventare.
    - `decisione`: la risposta (sì o no) a una domanda che avevi fatto tu. `ordini` ti mostra la domanda e la risposta.
      Riprendi il lavoro che aspettava, poi chiudi l'ordine.
 4. **Riaccendi l'attesa in sottofondo**: `node ../jarvis.mjs attendi` con `run_in_background: true`. Va fatto sempre,
    anche se un ordine è andato male: senza attesa nessuno ti sveglia più.
-5. Se non ci sono altri ordini, torna ai task con `/lavoro`.
+5. Se non ci sono altri ordini: in modalità esempio torna ai task con `/lavoro`; in modalità vero fermati e aspetta.

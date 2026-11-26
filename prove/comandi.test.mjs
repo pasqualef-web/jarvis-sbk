@@ -49,7 +49,7 @@ test('giorno, persona, cerca, raffreddamento, rispondere, bozza: chiedono a SBK 
 
 test('giro, task, punto, resoconto, stato', async (t) => {
   const { comando } = prepara(t);
-  assert.equal(await comando('stato'), 'Nessun giro fatto finora.');
+  assert.equal(await comando('stato'), 'Modalità: esempio\nNessun giro fatto finora.');
   assert.match(await comando('task'), /fai prima un giro/);
 
   const giro = await comando('giro');
@@ -73,7 +73,7 @@ test('giro, task, punto, resoconto, stato', async (t) => {
   assert.match(await comando('task'), /ES-12 · .*\n {4}non ancora iniziato/);
 
   const stato = await comando('stato');
-  assert.match(stato, /^Ultimo giro: 2026-03-12 alle \d\d:\d\d · ok\nSBK: risponde\nCervello: spento\nTask aperti: 7 \(aspettano te: 3\)\nBozze pronte: 3\nDomande aperte: 1$/);
+  assert.match(stato, /^Modalità: esempio\nUltimo giro: 2026-03-12 alle \d\d:\d\d · ok\nSBK: risponde\nCervello: spento\nTask aperti: 7 \(aspettano te: 3\)\nBozze pronte: 3\nDomande aperte: 1$/);
 });
 
 test('usi sbagliati: messaggio in italiano e codice 2', async (t) => {

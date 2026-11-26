@@ -5,8 +5,23 @@
       "PowerShell(node ../jarvis.mjs *)"
     ],
     "deny": [
-      "mcp__*",
       "AskUserQuestion"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PROJECT_DIR}/ganci/freno.mjs"],
+            "timeout": 20,
+            "onFailure": "block"
+          }
+        ]
+      }
     ]
   }
 }
