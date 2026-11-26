@@ -1,0 +1,32 @@
+{
+  "nota": "Task di esempio, inventati: fanno la parte del task manager finché non si collega quello vero.",
+  "task": [
+    {
+      "codice": "ES-12",
+      "titolo": "Preparare la proposta per il pilota Acme",
+      "stato": "in corso",
+      "scopo": "Dare ad Acme una proposta chiara per il pilota di sei settimane su due sedi.",
+      "metodo": "Parto da quello che SBK sa degli accordi presi, scrivo la proposta e te la faccio rivedere prima di mandarla.",
+      "scadenza": null,
+      "persona": "Mario Rossi"
+    },
+    {
+      "codice": "ES-15",
+      "titolo": "Rispondere ai due punti aperti del term sheet di Globex",
+      "stato": "da fare",
+      "scopo": "Chiudere il rinnovo con Globex senza lasciare punti in sospeso.",
+      "metodo": "Raccolgo da SBK cosa è stato detto sui due punti, preparo la posizione e la bozza di risposta.",
+      "scadenza": null,
+      "persona": "Giulia Conti"
+    },
+    {
+      "codice": "ES-18",
+      "titolo": "Scrivere la guida di avvio per Initech",
+      "stato": "da fare",
+      "scopo": "Far partire Initech da sola nella prima settimana.",
+      "metodo": "Scaletta, prima stesura, poi una prova con una persona che non conosce il prodotto.",
+      "scadenza": null,
+      "persona": null
+    }
+  ]
+}

@@ -1,0 +1,364 @@
+// Il server del pannello. Ascolta solo su 127.0.0.1, dà alla pagina lo stato letto dai file e scrive su file
+// le azioni della persona. Non esegue comandi: l'unica cosa che chiede fuori è la scheda di una persona a SBK,
+// in sola lettura, attraverso l'adattatore. Le regole di sicurezza stanno in docs/CONTRATTO.md.
+
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { statoCervello } from '../lib/cervello.mjs';
+import { ErroreJarvis } from '../lib/errori.mjs';
+import { giornoLocale } from '../lib/ore.mjs';
+
+const PUBBLICO = path.join(path.dirname(fileURLToPath(import.meta.url)), 'pubblico');
+const MASSIMO_CORPO = 64 * 1024;
+const TIPI = {
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+};
+const SEGNAPOSTO_TOKEN = '<meta name="jarvis-token" content="">';
+
+const INTESTAZIONI = {
+  'Cache-Control': 'no-store',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'X-Frame-Options': 'DENY',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+};
+
+function csp(nonce) {
+  return [
+    "default-src 'none'",
+    `script-src 'self' 'nonce-${nonce}'`,
+    "style-src 'self'",
+    "img-src 'self' data:",
+    "connect-src 'self'",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "frame-ancestors 'none'",
+  ].join('; ');
+}
+
+/**
+ * Compone lo stato che la pagina chiede con `GET /api/tutto`.
+ * @param {object} cosa
+ * @param {object} cosa.config
+ * @param {object} cosa.dati
+ * @param {() => { prossimo?: string|null, inCorso?: boolean }} [cosa.info] quello che sa chi tiene acceso il giro
+ * @param {() => Date} [cosa.orologio]
+ */
+export function componiTutto({ config, dati, info = () => ({}), orologio = () => new Date() }) {
+  const adesso = orologio();
+  const oggi = giornoLocale(adesso);
+  const domani = giornoLocale(new Date(adesso.getTime() + 86400000));
+  const stato = dati.leggiStato();
+  const vivo = info() ?? {};
+  const giorno = dati.leggiGiorno();
+
+  const riunioni = dati
+    .leggiRiunioni()
+    .filter((r) => new Date(r.inizio).getTime() + r.minuti * 60000 > adesso.getTime())
+    .filter((r) => [oggi, domani].includes(giornoLocale(new Date(r.inizio))))
+    .map((r) => ({ ...r, traMinuti: Math.round((new Date(r.inizio).getTime() - adesso.getTime()) / 60000) }));
+
+  const bozze = dati
+    .leggiBozze()
+    .filter((b) => b.stato === 'pronta' || giornoLocale(new Date(b.aggiornata)) === oggi)
+    .sort((a, b) => Number(a.stato !== 'pronta') - Number(b.stato !== 'pronta') || (a.creata < b.creata ? -1 : 1));
+
+  const persone = Object.values(dati.leggiPersone())
+    .map((p) => ({ nome: p.nome, email: p.email ?? null, azienda: p.azienda ?? null, punteggio: p.punteggio ?? null, ultimoContatto: p.ultimoContatto ?? null }))
+    .sort((a, b) => (b.punteggio ?? -1) - (a.punteggio ?? -1) || a.nome.localeCompare(b.nome));
+
+  const raffreddamento = dati.leggiRaffreddamento();
+  const errori = (stato.giro?.passi ?? []).filter((p) => p.esito === 'errore').map((p) => `${p.nome}: ${p.errore}`);
+
+  return {
+    adesso: adesso.toISOString(),
+    nome: config.nome,
+    persona: config.persona,
+    accento: config.accento,
+    sbk: { finto: config.sbk.finto, ok: stato.sbk?.ok !== false, ...(stato.sbk?.ok === false ? { errore: stato.sbk.errore } : {}) },
+    giro: {
+      ultimo: stato.giro?.fine ?? null,
+      prossimo: vivo.prossimo ?? null,
+      inCorso: vivo.inCorso === true,
+      esito: stato.giro?.esito ?? null,
+      errori,
+      ogniMinuti: config.giro.minuti,
+      minutiPrimaRiunione: config.giro.minutiPrimaRiunione,
+    },
+    giorno: giorno ? { ...giorno.giorno, aggiornato: giorno.aggiornato } : null,
+    riunioni,
+    bozze,
+    task: dati.leggiTask(),
+    decisioni: dati.leggiDecisioni().filter((d) => d.stato === 'aperta'),
+    raffreddamento: raffreddamento ? { aggiornato: raffreddamento.aggiornato, righe: raffreddamento.righe, avvisi: raffreddamento.avvisi ?? null } : null,
+    persone,
+    chat: dati.chat(200),
+    ordini: { aperti: dati.ordiniAperti().length },
+    cervello: { ...statoCervello(dati), inCoda: dati.ordiniPerCervello({ tutti: true }).length },
+  };
+}
+
+function uguali(a, b) {
+  return typeof a === 'string' && typeof b === 'string' && a.trim().toLowerCase() === b.trim().toLowerCase();
+}
+
+/**
+ * Accende il server del pannello.
+ * @param {object} cosa
+ * @param {object} cosa.config
+ * @param {object} cosa.dati
+ * @param {object} cosa.sbk l'adattatore, usato solo per leggere la scheda di una persona
+ * @param {object} [cosa.giro] il giro, usato solo per ricalcolare l'elenco dei task dopo un'azione
+ * @param {() => object} [cosa.info]
+ * @param {() => void} [cosa.dopoAzione] chiamata dopo ogni ordine scritto, per svegliare l'esecutore
+ * @param {() => Date} [cosa.orologio]
+ * @returns {Promise<{ porta: number, indirizzo: string, token: string, chiudi: () => Promise<void> }>}
+ */
+export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = () => {}, orologio = () => new Date() }) {
+  let token = '';
+  let porta = config.porta;
+  const origine = () => `http://127.0.0.1:${porta}`;
+  const schede = new Map(); // nome in minuscolo → { quando, promessa }
+  let schedeInCorso = 0;
+
+  function rispondi(res, codice, corpo, intestazioni = {}) {
+    const testo = typeof corpo === 'string' ? corpo : JSON.stringify(corpo);
+    res.writeHead(codice, {
+      ...INTESTAZIONI,
+      'Content-Type': typeof corpo === 'string' ? 'text/plain; charset=utf-8' : 'application/json; charset=utf-8',
+      'Content-Length': Buffer.byteLength(testo),
+      ...intestazioni,
+    });
+    res.end(testo);
+  }
+  const errore = (res, codice, frase) => rispondi(res, codice, { errore: frase });
+
+  function tokenGiusto(req) {
+    const dato = req.headers['x-jarvis-token'];
+    if (!token || typeof dato !== 'string' || dato.length !== token.length) return false;
+    return crypto.timingSafeEqual(Buffer.from(dato), Buffer.from(token));
+  }
+
+  /** Legge il corpo JSON. Oltre il limite continua a leggere e scarta, così la risposta 413 arriva intera. */
+  function leggiCorpo(req) {
+    return new Promise((resolve, reject) => {
+      const pezzi = [];
+      let lunghezza = 0;
+      let troppo = false;
+      req.on('data', (pezzo) => {
+        lunghezza += pezzo.length;
+        if (lunghezza > MASSIMO_CORPO) troppo = true;
+        else pezzi.push(pezzo);
+      });
+      req.on('error', reject);
+      req.on('end', () => {
+        if (troppo) return reject(new ErroreJarvis('La richiesta è troppo grande.', { http: 413 }));
+        try {
+          const dato = JSON.parse(Buffer.concat(pezzi).toString('utf8') || '{}');
+          if (!dato || typeof dato !== 'object' || Array.isArray(dato)) throw new Error('non è un oggetto');
+          return resolve(dato);
+        } catch {
+          return reject(new ErroreJarvis('La richiesta non è un JSON valido.'));
+        }
+      });
+    });
+  }
+
+  function pagina(res) {
+    let html;
+    try {
+      html = fs.readFileSync(path.join(PUBBLICO, 'index.html'), 'utf8');
+    } catch {
+      return errore(res, 500, 'La pagina del pannello non c\'è.');
+    }
+    if (!html.includes(SEGNAPOSTO_TOKEN)) return errore(res, 500, 'Nella pagina manca il posto per il token.');
+    const nonce = crypto.randomBytes(16).toString('base64');
+    html = html.replace(SEGNAPOSTO_TOKEN, `<meta name="jarvis-token" content="${token}">`).replace(/<script\b/g, `<script nonce="${nonce}"`);
+    return rispondi(res, 200, html, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': csp(nonce) });
+  }
+
+  function statico(res, nome) {
+    // un solo livello, nomi semplici, estensioni da una lista chiusa: il percorso non si decodifica mai
+    if (!/^[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}$/.test(nome) || nome.includes('..')) return errore(res, 404, 'Non trovato.');
+    const tipo = TIPI[path.extname(nome).toLowerCase()];
+    if (!tipo) return errore(res, 404, 'Non trovato.');
+    const file = path.join(PUBBLICO, nome);
+    let contenuto;
+    try {
+      if (!fs.statSync(file).isFile()) return errore(res, 404, 'Non trovato.');
+      contenuto = fs.readFileSync(file);
+    } catch {
+      return errore(res, 404, 'Non trovato.');
+    }
+    res.writeHead(200, { ...INTESTAZIONI, 'Cache-Control': 'no-cache', 'Content-Type': tipo, 'Content-Length': contenuto.length });
+    return res.end(contenuto);
+  }
+
+  /** La scheda di una persona: chiesta a SBK al momento, tenuta in memoria per cinque minuti. */
+  async function schedaDi(nome) {
+    const chiave = nome.toLowerCase();
+    const tenuta = schede.get(chiave);
+    if (tenuta && orologio().getTime() - tenuta.quando < 5 * 60000) return tenuta.promessa;
+    if (schedeInCorso >= 3) throw new ErroreJarvis('Sto già cercando altre persone: riprova fra un momento.', { http: 429 });
+    schedeInCorso += 1;
+    const promessa = sbk
+      .persona(nome)
+      .then((persona) => {
+        dati.ricordaPersona(persona);
+        return persona;
+      })
+      .finally(() => {
+        schedeInCorso -= 1;
+      });
+    schede.set(chiave, { quando: orologio().getTime(), promessa });
+    promessa.catch(() => schede.delete(chiave));
+    if (schede.size > 200) schede.delete(schede.keys().next().value);
+    return promessa;
+  }
+
+  async function apiPersona(res, indirizzo) {
+    const nome = (indirizzo.searchParams.get('nome') ?? '').trim();
+    if (!nome || nome.length > 200) return errore(res, 400, 'Scrivi il nome della persona da cercare.');
+    const persona = await schedaDi(nome);
+    const riguarda = (altro) => uguali(altro, persona.nome) || (persona.email && uguali(altro, persona.email));
+    return rispondi(res, 200, {
+      persona,
+      collegati: {
+        bozze: dati.leggiBozze().filter((b) => riguarda(b.persona?.nome) || riguarda(b.persona?.email)).map((b) => b.id),
+        task: dati.leggiTask().filter((t) => riguarda(t.persona)).map((t) => t.id),
+        riunioni: dati.leggiRiunioni().filter((r) => r.partecipanti.some((p) => riguarda(p.nome) || riguarda(p.email))).map((r) => r.id),
+      },
+    });
+  }
+
+  function ricalcola() {
+    try {
+      giro?.ricalcolaTask();
+    } catch {
+      // l'elenco si rifà al prossimo giro
+    }
+  }
+
+  async function apiPost(req, res, percorso) {
+    const corpo = await leggiCorpo(req);
+    if (percorso === '/api/messaggio') {
+      const ordine = dati.creaOrdine({ tipo: 'testo', testo: corpo.testo });
+      dati.aggiungiMessaggio({ da: 'tu', testo: ordine.testo, ordine: ordine.id });
+      dopoAzione();
+      return rispondi(res, 200, { ok: true, ordine: ordine.id });
+    }
+    if (percorso === '/api/decisione') {
+      if (typeof corpo.id !== 'string') throw new ErroreJarvis('Manca la domanda a cui rispondi.');
+      const decisione = dati.rispondiDecisione(corpo.id, corpo.risposta);
+      dati.aggiungiMessaggio({ da: 'tu', testo: `${corpo.risposta === 'si' ? 'Sì' : 'No'} · ${decisione.domanda}` });
+      dati.creaOrdine({ tipo: 'decisione', decisione: { id: decisione.id, risposta: corpo.risposta } });
+      ricalcola();
+      dopoAzione();
+      return rispondi(res, 200, { ok: true });
+    }
+    if (percorso === '/api/bozza') {
+      dati.azioneBozza(corpo.id, corpo.azione, corpo.testo);
+      ricalcola();
+      return rispondi(res, 200, { ok: true });
+    }
+    if (percorso === '/api/task') {
+      if (!['fatto', 'riapri'].includes(corpo.azione)) throw new ErroreJarvis('Sul task puoi dire «fatto» oppure «riapri».');
+      dati.segnaTask(corpo.id, corpo.azione === 'fatto');
+      ricalcola();
+      return rispondi(res, 200, { ok: true });
+    }
+    if (percorso === '/api/giro') {
+      dati.creaOrdine({ tipo: 'giro' });
+      dopoAzione();
+      return rispondi(res, 200, { ok: true });
+    }
+    return errore(res, 404, 'Non trovato.');
+  }
+
+  async function gestisci(req, res) {
+    // 1. Host esatto: contro chi punta un nome qualunque a 127.0.0.1
+    const host = req.headers.host;
+    if (host !== `127.0.0.1:${porta}` && host !== `localhost:${porta}`) return errore(res, 403, 'Richiesta non permessa.');
+
+    // req.url non si decodifica: si usa solo per separare il percorso dalla query
+    const indirizzo = new URL(req.url, origine());
+    const percorso = indirizzo.pathname;
+    const api = percorso.startsWith('/api/');
+
+    // 2. una pagina di un altro sito non può chiamare le API
+    const sito = req.headers['sec-fetch-site'];
+    if (api && sito !== undefined && sito !== 'same-origin' && sito !== 'none') return errore(res, 403, 'Richiesta non permessa.');
+
+    // 3. metodi
+    if (req.method !== 'GET' && req.method !== 'POST') return errore(res, 405, 'Metodo non permesso.');
+
+    if (req.method === 'GET') {
+      if (percorso === '/api/ping') return rispondi(res, 200, { jarvis: 'sbk', pid: process.pid });
+      if (api) {
+        if (!tokenGiusto(req)) return errore(res, 403, 'Manca il permesso: ricarica la pagina.');
+        if (percorso === '/api/tutto') return rispondi(res, 200, componiTutto({ config, dati, info, orologio }));
+        if (percorso === '/api/persona') return apiPersona(res, indirizzo);
+        return errore(res, 404, 'Non trovato.');
+      }
+      if (percorso === '/' || percorso === '/index.html') return pagina(res);
+      return statico(res, percorso.slice(1));
+    }
+
+    // 4. POST: origine e tipo di contenuto, poi il token, e solo allora si legge il corpo
+    if (!api) return errore(res, 404, 'Non trovato.');
+    if (req.headers.origin !== origine() && req.headers.origin !== `http://localhost:${porta}`) return errore(res, 403, 'Richiesta non permessa.');
+    if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '')) return errore(res, 415, 'La richiesta deve essere in JSON.');
+    if (!tokenGiusto(req)) return errore(res, 403, 'Manca il permesso: ricarica la pagina.');
+    return apiPost(req, res, percorso);
+  }
+
+  const server = http.createServer((req, res) => {
+    gestisci(req, res).catch((sbaglio) => {
+      if (res.headersSent) return res.end();
+      if (sbaglio instanceof ErroreJarvis) return errore(res, sbaglio.http, sbaglio.message);
+      console.error('[pannello] errore inatteso:', sbaglio?.message ?? sbaglio);
+      return errore(res, 500, 'Errore del pannello.');
+    });
+  });
+  server.requestTimeout = 30000;
+  server.headersTimeout = 15000;
+  server.keepAliveTimeout = 5000;
+
+  await new Promise((resolve, reject) => {
+    server.once('error', (sbaglio) => {
+      if (sbaglio.code === 'EADDRINUSE') {
+        reject(new ErroreJarvis(`La porta ${config.porta} è già occupata: il pannello è già acceso, oppure la usa un altro programma.`));
+      } else {
+        reject(sbaglio);
+      }
+    });
+    server.listen(config.porta, '127.0.0.1', resolve);
+  });
+  porta = server.address().port;
+  // il token nasce solo dopo che l'ascolto è riuscito: una seconda copia non lo rigenera
+  token = dati.leggiOCreaToken();
+  const filePid = path.join(dati.cartella, 'pannello.pid');
+  fs.writeFileSync(filePid, `${process.pid}\n`, 'utf8');
+
+  async function chiudi() {
+    try {
+      if (fs.readFileSync(filePid, 'utf8').trim() === String(process.pid)) fs.rmSync(filePid, { force: true });
+    } catch {
+      // il file non c'è più
+    }
+    await new Promise((resolve) => {
+      server.close(() => resolve());
+      server.closeAllConnections?.();
+    });
+  }
+
+  return { porta, indirizzo: origine(), token, chiudi };
+}

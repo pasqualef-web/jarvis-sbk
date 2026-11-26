@@ -1,0 +1,366 @@
+#!/usr/bin/env node
+// I comandi di Jarvis SBK dal terminale: le stesse cose del pannello, senza browser.
+//
+//   node jarvis.mjs giorno                     il brief di oggi (da SBK)
+//   node jarvis.mjs persona "<nome>"           la scheda di una persona, con la storia
+//   node jarvis.mjs cerca "<domanda>"          una domanda alla memoria di SBK
+//   node jarvis.mjs raffreddamento             chi si sta raffreddando
+//   node jarvis.mjs rispondere                 le email che aspettano una risposta
+//   node jarvis.mjs bozza "<nome>"             la bozza che SBK propone per una persona
+//   node jarvis.mjs task [--tutti]             l'elenco unico dei task (di base senza quelli fatti)
+//   node jarvis.mjs punto <id> "<testo>"       scrive a che punto è un task; con --togli lo cancella
+//   node jarvis.mjs resoconto                  scopo, metodo e punto di ogni task, pronto da incollare
+//   node jarvis.mjs giro                       fa un giro adesso
+//   node jarvis.mjs stato                      com'è andato l'ultimo giro
+//
+// I comandi del cervello (la sessione di Claude Code), che li usa per non scrivere mai i file a mano:
+//   node jarvis.mjs attendi [--vivo]           aspetta un ordine per il cervello; finisce appena ne arriva uno
+//   node jarvis.mjs ordini [--tutti]           gli ordini che aspettano il cervello
+//   node jarvis.mjs ordine <id> preso [--risposta "…"] | risposta "<testo>" | fatto|bloccato --esito "…"
+//   node jarvis.mjs chat "<testo>"             una riga di Jarvis in chat
+//   node jarvis.mjs decidi "<domanda>" [--dettaglio "…"]   una domanda Sì/No alla persona, in «Da decidere»
+//   node jarvis.mjs prossimo                   il prossimo task da portare avanti, con quello che SBK sa
+//   node jarvis.mjs task aspetta <id> "<cosa serve dalla persona>"
+
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { pathToFileURL } from 'node:url';
+import { attendi, attesaViva, statoCervello } from './lib/cervello.mjs';
+import { caricaConfig } from './lib/config.mjs';
+import { apriDati } from './lib/dati.mjs';
+import { ErroreJarvis, ErroreSbk } from './lib/errori.mjs';
+import { creaGiro } from './lib/giro.mjs';
+import { giorniFra, giornoLocale, numero, oraLocale } from './lib/ore.mjs';
+import { creaAdattatore } from './lib/sbk/adattatore.mjs';
+import { resoconto } from './lib/task.mjs';
+
+const USO = `Uso: node jarvis.mjs <comando>
+  giorno | persona "<nome>" | cerca "<domanda>" | raffreddamento | rispondere | bozza "<nome>"
+  task [--tutti] | punto <id> "<testo>" | punto <id> --togli | resoconto
+  giro | stato
+Per il cervello:
+  attendi [--vivo] | ordini [--tutti]
+  ordine <id> preso [--risposta "…"] | ordine <id> risposta "<testo>" | ordine <id> fatto|bloccato --esito "…"
+  chat "<testo>" | decidi "<domanda>" [--dettaglio "…"] | prossimo | task aspetta <id> "<testo>"`;
+
+function uso(messaggio) {
+  return new ErroreJarvis(`${messaggio}\n${USO}`, { codice: 2 });
+}
+
+/**
+ * Separa gli argomenti: le opzioni con un valore (`--esito "…"` oppure `--esito=…`), quelle senza e il resto.
+ * Un'opzione sconosciuta, ripetuta o senza valore è un errore: meglio fermarsi che eseguire una cosa a metà.
+ */
+function leggiOpzioni(argomenti, conValore = [], senzaValore = []) {
+  const esito = { resto: [], valori: {}, bandiere: new Set() };
+  for (let i = 0; i < argomenti.length; i += 1) {
+    const a = argomenti[i];
+    if (!a.startsWith('--')) {
+      esito.resto.push(a);
+      continue;
+    }
+    const [nome, attaccato] = a.slice(2).split(/=(.*)/s);
+    if (senzaValore.includes(nome) && attaccato === undefined) {
+      esito.bandiere.add(nome);
+    } else if (conValore.includes(nome)) {
+      if (nome in esito.valori) throw uso(`L'opzione --${nome} c'è due volte.`);
+      const valore = attaccato ?? argomenti[(i += 1)];
+      if (valore === undefined || valore.trim() === '') throw uso(`Dopo --${nome} manca il testo.`);
+      esito.valori[nome] = valore;
+    } else {
+      throw uso(`Opzione sconosciuta: --${nome}.`);
+    }
+  }
+  return esito;
+}
+
+const TITOLI = { urgente: 'URGENTE', storie: 'LE STORIE DI OGGI', relazioni: 'RELAZIONI', conoscenza: 'COSA È CAMBIATO IN MEMORIA' };
+
+function quantoFa(giorno, oggi) {
+  const n = giorniFra(giorno, oggi);
+  if (n <= 0) return 'oggi';
+  return n === 1 ? 'ieri' : `${n} giorni fa`;
+}
+
+/**
+ * Esegue un comando e restituisce il testo da stampare.
+ * @param {string[]} argomenti quello che viene dopo `jarvis.mjs`
+ * @param {{ config: object, orologio?: () => Date, sbk?: object }} ambiente
+ */
+export async function esegui(argomenti, { config, orologio = () => new Date(), sbk }) {
+  const [comando, ...resto] = argomenti;
+  const dati = apriDati(config.cartellaDati, { orologio });
+  const adattatore = sbk ?? creaAdattatore(config, { orologio });
+  const oggi = giornoLocale(orologio());
+  const uno = (nome) => {
+    const valore = resto.filter((a) => !a.startsWith('--')).join(' ').trim();
+    if (!valore) throw uso(`Manca ${nome}.`);
+    return valore;
+  };
+
+  switch (comando) {
+    case 'giorno': {
+      const g = await adattatore.giorno();
+      const righe = [`Il giorno · ${g.data}`, '', g.sintesi];
+      for (const s of g.sezioni) {
+        righe.push('', TITOLI[s.chiave] ?? s.titolo.toUpperCase());
+        for (const v of s.voci) {
+          righe.push(`- ${v.titolo}${v.testo ? `. ${v.testo}` : ''}`);
+          if (v.azione) righe.push(`  Da fare: ${v.azione}`);
+        }
+      }
+      return righe.join('\n');
+    }
+    case 'persona': {
+      const p = await adattatore.persona(uno('il nome della persona'));
+      dati.ricordaPersona(p);
+      const righe = [`${p.nome}${p.azienda ? ` · ${p.azienda}` : ''}`];
+      if (p.email) righe.push(p.email);
+      if (p.punteggio !== null) righe.push(`Punteggio: ${numero(p.punteggio)}`);
+      if (p.ultimoContatto) righe.push(`Ultimo contatto: ${p.ultimoContatto} (${quantoFa(p.ultimoContatto, oggi)})`);
+      for (const c of p.conteggi) righe.push(`${c.etichetta}: ${c.numero}${c.unita ? ` ${c.unita}` : ''}`);
+      if (p.alias.length) righe.push(`Alias: ${p.alias.join(', ')}`);
+      if (p.storia) {
+        if (p.storia.cerchia) righe.push(`Cerchia: ${p.storia.cerchia}`);
+        if (p.storia.ruoli.length) {
+          righe.push('', 'Ruoli nel tempo:');
+          for (const r of p.storia.ruoli) {
+            const periodo = r.a ? `fino al ${r.a}` : r.da ? `dal ${r.da}` : '';
+            righe.push(`- ${r.valore}${r.azienda ? ` · ${r.azienda}` : ''}${periodo ? ` (${periodo})` : ''}${r.sostituitoDa ? ` → poi ${r.sostituitoDa}` : ''}`);
+          }
+        }
+        const aperte = p.storia.promesse.filter((x) => x.aperta);
+        if (aperte.length) {
+          righe.push('', 'Promesse aperte:');
+          for (const x of aperte) righe.push(`- ${x.testo}${x.scadenza ? ` (entro il ${x.scadenza})` : ''}`);
+        }
+        if (p.storia.contatti.length) {
+          righe.push('', 'Ultimi contatti:');
+          for (const c of p.storia.contatti.slice(0, 8)) righe.push(`- ${c.quando} · ${c.fonte} · ${c.titolo}`);
+        }
+      } else {
+        righe.push('', 'Storia: SBK non l\'ha su disco per questa persona.');
+      }
+      return righe.join('\n');
+    }
+    case 'cerca': {
+      const r = await adattatore.cerca(uno('la domanda'));
+      if (r.vuota) return 'SBK non ha trovato niente su questo.';
+      const righe = [r.risposta];
+      if (r.fonti.length) {
+        righe.push('', 'Fonti:');
+        for (const f of r.fonti) righe.push(`- ${f.tipo}${f.data ? ` · ${f.data}` : ''}${f.titolo ? ` · ${f.titolo}` : ''}`);
+      }
+      return righe.join('\n');
+    }
+    case 'raffreddamento': {
+      const r = await adattatore.raffreddamento();
+      dati.salvaRaffreddamento(r);
+      if (r.righe.length === 0) return 'Nessuna relazione si sta raffreddando.';
+      const righe = r.righe.map((x) => `${x.nome} · ${x.cerchia} · ${numero(x.rapporto)} volte il suo ritmo · ${x.stato}`);
+      if (r.avvisi) righe.push('', `Avvisi di oggi: ${r.avvisi.fatti} su ${r.avvisi.massimo}`);
+      return righe.join('\n');
+    }
+    case 'rispondere': {
+      const { email } = await adattatore.daRispondere();
+      if (email.length === 0) return 'Nessuna email aspetta una risposta.';
+      const bozze = dati.leggiBozze();
+      return email
+        .map((e) => {
+          const bozza = bozze.find((b) => b.motivo === 'risposta' && (b.persona?.email ?? '').toLowerCase() === (e.email ?? '').toLowerCase());
+          const stato = !bozza ? 'bozza non ancora preparata' : bozza.stato === 'pronta' ? 'bozza pronta' : `bozza ${bozza.stato}`;
+          return `${e.nome}${e.oggetto ? ` · «${e.oggetto}»` : ''}${e.ricevuta ? ` · ricevuta ${quantoFa(e.ricevuta, oggi)}` : ''} · ${stato}`;
+        })
+        .join('\n');
+    }
+    case 'bozza': {
+      const b = await adattatore.bozza(uno('il nome della persona'));
+      const righe = [];
+      if (b.a) righe.push(`A: ${b.a}`);
+      if (b.oggetto) righe.push(`Oggetto: ${b.oggetto}`);
+      righe.push('', b.testo, '');
+      if (b.fondataSu !== null) righe.push(`Fondata su ${b.fondataSu} messaggi.`);
+      righe.push('È una bozza: Jarvis non invia mai niente.');
+      return righe.join('\n');
+    }
+    case 'task': {
+      if (resto[0] === 'aspetta') {
+        const [id, ...parole] = resto.slice(1);
+        if (!id) throw uso('Manca l\'id del task.');
+        const testo = parole.join(' ').trim();
+        if (!testo) throw uso('Scrivi cosa serve dalla persona.');
+        const vero = dati.leggiTask().find((t) => t.id === id || t.codice === id)?.id ?? id;
+        dati.mettiPunto(vero, testo, { aspetta: true });
+        creaGiro({ config, dati, sbk: adattatore, orologio }).ricalcolaTask();
+        return 'Task in attesa della persona.';
+      }
+      const tutti = resto.includes('--tutti');
+      const task = dati.leggiTask().filter((t) => tutti || t.stato !== 'fatto');
+      if (task.length === 0) return 'Nessun task: fai prima un giro (node jarvis.mjs giro).';
+      return task
+        .map((t) => {
+          const chi = t.fonte === 'manager' ? t.codice : `SBK${t.quadrante ? ` ${t.quadrante}` : ''}`;
+          return `[${t.stato}] ${chi} · ${t.titolo}  (${t.id})\n    ${t.punto ? t.punto.testo : 'non ancora iniziato'}`;
+        })
+        .join('\n');
+    }
+    case 'punto': {
+      const [id, ...parole] = resto.filter((a) => a !== '--togli');
+      if (!id) throw uso('Manca l\'id del task.');
+      // per i task del task manager basta il codice
+      const task = dati.leggiTask();
+      const vero = task.find((t) => t.id === id || t.codice === id)?.id ?? id;
+      if (resto.includes('--togli')) {
+        dati.mettiPunto(vero, '');
+      } else {
+        const testo = parole.join(' ').trim();
+        if (!testo) throw uso('Manca il testo del punto.');
+        dati.mettiPunto(vero, testo);
+      }
+      creaGiro({ config, dati, sbk: adattatore, orologio }).ricalcolaTask();
+      return resto.includes('--togli') ? 'Punto tolto.' : 'Punto scritto.';
+    }
+    case 'resoconto': {
+      const task = dati.leggiTask().filter((t) => t.stato !== 'fatto');
+      return task.length ? resoconto(task) : 'Nessun task aperto.';
+    }
+    case 'giro': {
+      const esito = await creaGiro({ config, dati, sbk: adattatore, orologio }).gira();
+      const righe = esito.passi.map((p) => `${p.esito === 'ok' ? 'ok    ' : 'ERRORE'}  ${p.nome}${p.errore ? `: ${p.errore}` : ''}`);
+      righe.push('', `Giro: ${esito.esito}.`);
+      return righe.join('\n');
+    }
+    case 'stato': {
+      const stato = dati.leggiStato();
+      if (!stato.giro?.fine) return 'Nessun giro fatto finora.';
+      const fine = new Date(stato.giro.fine);
+      const righe = [`Ultimo giro: ${giornoLocale(fine)} alle ${oraLocale(fine)} · ${stato.giro.esito}`, `SBK: ${stato.sbk?.ok === false ? `non risponde (${stato.sbk.errore})` : 'risponde'}`];
+      for (const p of stato.giro.passi.filter((x) => x.esito === 'errore')) righe.push(`- ${p.nome}: ${p.errore}`);
+      const cervello = statoCervello(dati);
+      righe.push(`Cervello: ${cervello.acceso ? `acceso dalle ${oraLocale(new Date(cervello.dal))}` : 'spento'}`);
+      const task = dati.leggiTask();
+      righe.push(
+        `Task aperti: ${task.filter((t) => t.stato !== 'fatto').length} (aspettano te: ${task.filter((t) => t.stato === 'aspetta te').length})`,
+        `Bozze pronte: ${dati.leggiBozze().filter((b) => b.stato === 'pronta').length}`,
+        `Domande aperte: ${dati.leggiDecisioni().filter((d) => d.stato === 'aperta').length}`,
+      );
+      return righe.join('\n');
+    }
+    // ----- i comandi del cervello ------------------------------------------------------------------------
+
+    case 'attendi': {
+      const { bandiere } = leggiOpzioni(resto, [], ['vivo']);
+      if (bandiere.has('vivo')) {
+        const chi = await attesaViva(dati.cartella);
+        if (!chi) throw new ErroreJarvis('Nessuna attesa accesa.', { codice: 1 });
+        return `attesa accesa (processo ${chi.pid})`;
+      }
+      const esito = await attendi({ dati });
+      if (esito.esito === 'occupata') throw new ErroreJarvis('già in attesa', { codice: 3 });
+      return esito.esito === 'ordini' ? `ORDINI NUOVI: ${esito.ordini.join(', ')}` : 'nessun ordine';
+    }
+    case 'ordini': {
+      const { bandiere } = leggiOpzioni(resto, [], ['tutti']);
+      const ordini = dati.ordiniPerCervello({ tutti: bandiere.has('tutti') });
+      if (ordini.length === 0) return 'Nessun ordine per il cervello.';
+      const decisioni = dati.leggiDecisioni();
+      return ordini
+        .map((o) => {
+          const testa = `${o.id} · ${o.tipo} · ${o.stato} · ${oraLocale(new Date(o.creato))}`;
+          if (o.tipo === 'decisione') {
+            const d = decisioni.find((x) => x.id === o.decisione.id);
+            return `${testa}\n  Avevi chiesto: «${d?.domanda ?? '(domanda non trovata)'}»\n  Risposta della persona: ${o.decisione.risposta === 'si' ? 'sì' : 'no'}`;
+          }
+          return `${testa}\n  «${o.testo}»`;
+        })
+        .join('\n');
+    }
+    case 'ordine': {
+      const { resto: pezzi, valori } = leggiOpzioni(resto, ['risposta', 'esito']);
+      const [id, azione, ...parole] = pezzi;
+      if (!id || !azione) throw uso('Uso: ordine <id> preso | risposta "<testo>" | fatto --esito "…" | bloccato --esito "…".');
+      // il cervello lavora solo sugli ordini affidati a lui: gli altri sono dell'esecutore
+      if (dati.leggiOrdine(id).per !== 'cervello') throw new ErroreJarvis('Questo ordine non è affidato al cervello.', { codice: 3, http: 409 });
+      if (azione === 'preso') {
+        if (!dati.prendiOrdine(id)) throw new ErroreJarvis('Ordine già preso o già chiuso.', { codice: 3, http: 409 });
+        if (valori.risposta) dati.aggiungiMessaggio({ da: 'jarvis', testo: valori.risposta, ordine: id });
+        return 'Ordine preso.';
+      }
+      if (azione === 'risposta') {
+        const testo = parole.join(' ').trim();
+        if (!testo) throw uso('Manca il testo della risposta.');
+        dati.rispostaOrdine(id, testo);
+        dati.aggiungiMessaggio({ da: 'jarvis', testo, ordine: id });
+        return 'Risposta scritta in chat.';
+      }
+      if (azione === 'fatto' || azione === 'bloccato') {
+        if (!valori.esito) throw uso('Per chiudere un ordine serve --esito "<cosa è successo>".');
+        dati.chiudiOrdine(id, { stato: azione, esito: valori.esito });
+        dati.aggiungiMessaggio({ da: 'jarvis', testo: azione === 'fatto' ? valori.esito : `Mi sono fermato: ${valori.esito}`, ordine: id });
+        return azione === 'fatto' ? 'Ordine chiuso: fatto.' : 'Ordine chiuso: bloccato.';
+      }
+      throw uso(`Azione sconosciuta sull'ordine: ${azione}.`);
+    }
+    case 'chat': {
+      dati.aggiungiMessaggio({ da: 'jarvis', testo: uno('il testo') });
+      return 'Scritto in chat.';
+    }
+    case 'decidi': {
+      const { resto: parole, valori } = leggiOpzioni(resto, ['dettaglio']);
+      const domanda = parole.join(' ').replace(/\s+/g, ' ').trim();
+      if (!domanda) throw uso('Manca la domanda.');
+      if (domanda.length > 300) throw new ErroreJarvis('La domanda deve stare in 300 caratteri: il resto va nel dettaglio.');
+      if ((valori.dettaglio ?? '').length > 600) throw new ErroreJarvis('Il dettaglio deve stare in 600 caratteri.');
+      const chiave = `cervello:${crypto.createHash('sha1').update(domanda.toLowerCase()).digest('hex').slice(0, 12)}`;
+      const { decisione, nuova } = dati.apriDecisione({ chiave, tipo: 'cervello', domanda, dettaglio: valori.dettaglio ?? null });
+      return nuova ? `Domanda aperta in «Da decidere» (${decisione.id}). La risposta arriva come ordine.` : `Questa domanda è già aperta (${decisione.id}).`;
+    }
+    case 'prossimo': {
+      const task = dati.leggiTask().filter((t) => t.fonte === 'manager' && (t.stato === 'in corso' || t.stato === 'da fare'));
+      if (task.length === 0) return 'Nessun task del task manager da portare avanti adesso.';
+      const t = task[0];
+      const righe = [
+        `${t.codice} · ${t.titolo} [${t.stato}]  (${t.id})`,
+        `Scopo: ${t.scopo}`,
+        `Metodo: ${t.metodo}`,
+        `A che punto è: ${t.punto ? t.punto.testo : 'non ancora iniziato'}`,
+      ];
+      if (t.persona) {
+        righe.push('');
+        try {
+          const p = await adattatore.persona(t.persona);
+          dati.ricordaPersona(p);
+          const pezzi = [p.azienda, p.punteggio !== null ? `punteggio ${numero(p.punteggio)}` : null, p.ultimoContatto ? `ultimo contatto ${quantoFa(p.ultimoContatto, oggi)}` : null].filter(Boolean);
+          righe.push(`Cosa sa SBK di ${p.nome}: ${pezzi.join(', ') || 'solo il nome'}.`);
+          const attuale = p.storia?.ruoli.find((r) => !r.a && !r.sostituitoDa);
+          if (attuale) righe.push(`Ruolo: ${attuale.valore}${attuale.azienda ? ` · ${attuale.azienda}` : ''}`);
+          for (const x of (p.storia?.promesse ?? []).filter((y) => y.aperta)) righe.push(`Promessa aperta: ${x.testo}${x.scadenza ? ` (entro il ${x.scadenza})` : ''}`);
+          for (const c of (p.storia?.contatti ?? []).slice(0, 4)) righe.push(`Contatto: ${c.quando} · ${c.fonte} · ${c.titolo}`);
+        } catch (errore) {
+          if (!(errore instanceof ErroreSbk)) throw errore;
+          righe.push(errore.tipo === 'non-trovato' ? `SBK non conosce ${t.persona}.` : `SBK non risponde: ${errore.message}`);
+        }
+      }
+      righe.push('', 'Per chiedere altro alla memoria: node ../jarvis.mjs cerca "<domanda in inglese>"');
+      if (task.length > 1) righe.push(`Dopo questo ce ne sono altri ${task.length - 1}.`);
+      return righe.join('\n');
+    }
+    case undefined:
+    case 'aiuto':
+    case '--help':
+    case '-h':
+      return USO;
+    default:
+      throw uso(`Comando sconosciuto: ${comando}.`);
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  try {
+    const { config } = caricaConfig({ file: process.env.JARVIS_SBK_CONFIG });
+    console.log(await esegui(process.argv.slice(2), { config }));
+  } catch (errore) {
+    console.error(errore instanceof ErroreJarvis ? errore.message : errore);
+    process.exitCode = errore instanceof ErroreJarvis ? errore.codice : 1;
+  }
+}

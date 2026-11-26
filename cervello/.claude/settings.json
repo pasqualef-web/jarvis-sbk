@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(node ../jarvis.mjs *)",
+      "PowerShell(node ../jarvis.mjs *)"
+    ],
+    "deny": [
+      "mcp__*",
+      "AskUserQuestion"
+    ]
+  }
+}

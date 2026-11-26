@@ -1,0 +1,274 @@
+# Contratto con SBK
+
+Jarvis parla con SBK (Super Brain Kernel) solo attraverso `lib/sbk/adattatore.mjs`. Questo file dice cosa l'adattatore
+si aspetta da SBK: i comandi, l'aspetto della loro uscita e la struttura delle cartelle.
+
+Di SBK oggi conosciamo solo la pagina di presentazione (v0.1.0), non il codice. Per questo ogni punto ha un'etichetta:
+
+- **certo**: sta scritto o si vede nella pagina;
+- **dedotto**: scelta nostra, ragionevole ma da confermare sul codice vero. Quando SBK arriva si correggono questi punti.
+
+Il sostituto di prova in `sbk-finto/` rispetta questo contratto alla lettera. Non è SBK e non ne contiene il codice.
+
+## Regole del confine
+
+1. Jarvis lancia SBK come comando esterno, senza shell, con un tempo massimo. Il comando sta in `config.json`
+   (`sbk.comando`, un elenco: programma e primi argomenti). **dedotto**: il nome dell'eseguibile vero è `sbk` (certo),
+   come si lancia da fuori dal suo repo no.
+2. Jarvis **non scrive mai** nella cartella dati di SBK. La legge soltanto, e solo dove serve (i task del giorno e,
+   se ci sono, i profili).
+3. La cartella dati arriva a SBK con la variabile `SBK_DATA_DIR`. **dedotto**: SBK vero usa `~/.sbk-data` (certo) e non
+   sappiamo se si può spostare. Il sostituto si rifiuta di partire se `SBK_DATA_DIR` manca o punta a una cartella di
+   nome `.sbk-data` nella home: i dati di prova non devono mai finire lì.
+4. I testi che SBK scrive restano in inglese (certo: «Docs, CLI and interface in English»).
+5. Codice d'uscita 0 quando il comando riesce. **dedotto**: diverso da 0 e messaggio su stderr quando non riesce.
+
+## Cartelle (certo per i livelli, dedotto per i nomi dei file)
+
+```
+<SBK_DATA_DIR>/
+  <fonte>/raw/            L0  file grezzi, una cartella per fonte (email, calendar, slack, plaud, attio…)   certo
+  enriched/               L1  record con la stessa forma per ogni fonte                                     certo
+  exports/                L2  unione fra fonti: una identità per persona o azienda                          certo
+  l3/                     L3  conoscenza: profili, relazioni, brief, raffreddamento                         certo
+  l3/tasks/daily-tasks-<AAAA-MM-GG>.json   i task del giorno                                               certo (percorso)
+```
+
+Nomi usati dal sostituto, tutti **dedotti**:
+
+```
+email/raw/<id>.json  calendar/raw/<id>.json  slack/raw/<id>.json  plaud/raw/<id>.json  attio/raw/<id>.json
+enriched/<fonte>.jsonl          una riga per record: { id, source, when, who, title, text, people: [person_id] }
+exports/people.json             [{ id, name, company, emails: [], aliases: [{ value, source, match }] }]
+exports/companies.json          [{ id, name, domain }]
+l3/profiles/<person_id>.json    profilo completo di una persona (vedi sotto)
+l3/decay.json                   relazioni che si raffreddano
+l3/brief/brief-<AAAA-MM-GG>.md  il brief del giorno
+l3/drafts/<chiave>.json         bozze di risposta
+l3/tasks/daily-tasks-<AAAA-MM-GG>.json
+```
+
+## I comandi
+
+### `sbk lookup "<nome o email>"` (uscita: certo)
+
+```
+============================================
+  Mario Rossi
+  Acme
+  mario.rossi@acme.example
+  Score: 72.4  |  ID: person_3f9a1c
+============================================
+
+  Last contact: 2026-03-10
+  Email: 41 threads
+  Meetings: 6 events
+  Attio notes: 3
+
+  Email aliases: mario.rossi@acme.example,
+                 m.rossi@acme.example
+```
+
+- Fra le due righe di `=`: nome, poi azienda (può mancare), poi email (può mancare), poi `Score: <numero>  |  ID: <id>`.
+- Dopo: righe `Etichetta: valore`. L'adattatore riconosce `Last contact` (data) e tratta ogni altra riga
+  `Etichetta: <numero> [unità]` come un conteggio. `Recordings: <numero>` è **dedotto** (la scheda della pagina conta
+  anche le registrazioni, il terminale di esempio no).
+- `Email aliases:` continua sulle righe dopo, rientrate, separate da virgole.
+- Persona non trovata, **dedotto**: su stderr `No match for "<testo>"`, codice 1.
+
+### `sbk search "<domanda>"` (uscita: certo)
+
+```
+
+## Answer
+
+A six-week pilot on two sites, starting after Acme
+signs the order form. Mario asked for weekly check-ins;
+you agreed to send the first report on day 10
+[email, 2026-02-27] [recording, 2026-03-02]
+
+---
+Sources: email · 2026-02-27 · "Re: pilot scope"
+         recording · 2026-03-02 · "Acme pilot review"
+```
+
+- Dopo `## Answer` il testo della risposta fino alla riga `---`. Le citazioni `[tipo, data]` in coda al testo si tolgono.
+- Dopo `Sources:` una fonte per riga: `tipo · data · "titolo"`.
+- `--no-synthesis` (certo che esiste: risultati grezzi senza modello). Forma dei risultati grezzi, **dedotto**: nessun
+  `## Answer`, solo le righe `tipo · data · "titolo" · estratto`.
+- Niente da dire, **dedotto**: `## Answer`, poi `No results.` e nessuna riga `Sources:`.
+
+### `sbk brief` (uscita: certo)
+
+```
+# Digest 12/03/2026
+
+## TL;DR
+Globex sent a markup of the term sheet and wants an
+answer before Thursday's call. Mario Rossi has asked
+about the Acme pilot twice and is still waiting.
+
+## Urgent
+- Globex terms. Giulia Conti sent a markup last night
+  (email) and raised the same two points on Monday's
+  call (recording). Action: reply before Thursday.
+
+## Today's Stories
+- Acme pilot. Three messages across email and Slack,
+  no reply yet. Action: confirm the start date.
+- Initech intro. Paolo Riva offered to introduce you
+  to their CTO. Action: say yes, suggest two slots.
+
+## Relationships
+- Chiara Fontana (inner circle). Twice her usual gap.
+
+## Knowledge Updates
+- "M. Rossi" (calendar) and "Mario Rossi" (email) merged,
+  same email address.
+```
+
+- Prima riga `# Digest GG/MM/AAAA` (giorno prima del mese: nell'esempio gli altri dati sono di marzo 2026).
+- Sezioni `## Titolo`. Sotto `TL;DR` testo libero; sotto le altre un elenco con `- `, le righe rientrate continuano la voce.
+- Una voce è `Titolo. Testo. Action: cosa fare.` Il titolo arriva al primo punto, `Action:` può mancare.
+- Sezioni che l'adattatore riconosce: `Urgent`, `Today's Stories`, `Relationships`, `Knowledge Updates`. Le altre passano
+  come «altro».
+
+### `sbk decay` (uscita: certo)
+
+```
+3 relationships need attention
+
+Chiara Fontana  inner     2.1× her usual gap  going cold
+Lucia Bianchi   affinity  1.6× her usual gap  cooling
+Paolo Riva      sympathy  1.3× his usual gap  cooling
+
+alerts today: 3 of 5 · closer circles fade slower
+```
+
+- Una riga per persona: nome, cerchia (`inner`, `affinity`, `sympathy`, `active`), `<numero>× her|his|their usual gap`,
+  stato (`going cold`, `cooling`, `steady`).
+- Ultima riga `alerts today: <fatti> of <massimo>` (certo: al massimo cinque avvisi al giorno).
+- Nessuna relazione da segnalare, **dedotto**: `No relationships need attention`.
+
+### `sbk tasks` (percorso del file: certo; campi del file e uscita a terminale: dedotto)
+
+Scrive i task del giorno in `l3/tasks/daily-tasks-<AAAA-MM-GG>.json` e stampa un riassunto. L'adattatore lancia il
+comando e poi legge il file: del terminale usa solo la riga `Written to <percorso>`, se c'è.
+
+```
+6 tasks for 2026-03-12 · 2 in Q1
+
+[Q1] 92  Prep · Globex call, Thursday             calendar prep
+[Q1] 88  Reply · Giulia Conti, term sheet         email reply
+[Q2] 64  Slack · #acme pilot thread               open thread
+[Q3] 41  Review merge · M. Rossi → Mario Rossi    entity review
+
+Written to <SBK_DATA_DIR>/l3/tasks/daily-tasks-2026-03-12.json
+```
+
+Il file:
+
+```json
+{
+  "date": "2026-03-12",
+  "generated_at": "2026-03-12T08:00:00Z",
+  "tasks": [
+    {
+      "id": "task_9c41aa",
+      "title": "Prep · Globex call, Thursday",
+      "kind": "meeting_prep",
+      "quadrant": "Q1",
+      "score": 92,
+      "due": "2026-03-12",
+      "person": "Giulia Conti",
+      "person_id": "person_71be20",
+      "source": "calendar",
+      "why": "Call with Globex in 20 minutes, two open points on the term sheet",
+      "done": false,
+      "meeting": {
+        "id": "evt_5521",
+        "title": "Globex call",
+        "start": "2026-03-12T10:30:00Z",
+        "minutes": 30,
+        "topic": "Globex term sheet",
+        "attendees": [{ "name": "Giulia Conti", "email": "giulia.conti@globex.example" }]
+      },
+      "email": null
+    }
+  ]
+}
+```
+
+- `kind`, dai sette raccoglitori della pagina (certo che sono sette, **dedotti** i nomi): `meeting_prep`, `email_reply`,
+  `slack_thread`, `action_item`, `reconnect`, `entity_review`, `milestone`.
+- `quadrant` da `Q1` a `Q4`, `score` da 0 a 100 (certo: Q1 solo con punteggio da 70 e scadenza entro tre giorni; al
+  massimo 15 task al giorno).
+- `meeting` c'è solo per `meeting_prep`; `email` (`{ "from", "subject", "received", "thread_id" }`) solo per `email_reply`.
+- Campi sconosciuti si ignorano; un task senza `id` o senza `title` si scarta e si conta fra gli avvisi.
+
+### `sbk draft` senza argomenti (prima riga: certo; il resto: dedotto)
+
+```
+3 emails need a reply · Giulia Conti · Mario Rossi · Paolo Riva
+
+1. Giulia Conti <giulia.conti@globex.example> · "Term sheet markup" · 2026-03-11
+2. Mario Rossi <mario.rossi@acme.example> · "Pilot, next steps" · 2026-03-09
+3. Paolo Riva <paolo.riva@initech.example> · "Intro to our CTO" · 2026-03-10
+```
+
+Nessuna email in attesa, **dedotto**: `No emails need a reply`.
+
+### `sbk draft "<nome o email>"` (dedotto, ricalcato sulle schede della pagina)
+
+```
+To: giulia.conti@globex.example
+Subject: Re: Term sheet markup
+
+Hi Giulia, thanks for the markup. On the two open points, here's where we land.
+
+(…testo…)
+
+grounded in 14 messages
+Draft · Review and adapt before sending
+```
+
+- Intestazioni `To:` e `Subject:`, riga vuota, testo, poi in coda `grounded in <numero> messages` e la riga `Draft · …`.
+- Le email non partono mai (certo: «Emails are drafts and are never sent for you»). Jarvis tiene la stessa regola.
+
+## Il profilo di una persona (dedotto)
+
+Il comando `lookup` dà la scheda. La storia (ruoli nel tempo, ultimi contatti, promesse aperte) nella pagina si vede
+solo nella dashboard. L'adattatore la prende, se c'è, da `l3/profiles/<person_id>.json`; se il file manca la scheda
+esce lo stesso, senza storia.
+
+```json
+{
+  "id": "person_3f9a1c",
+  "name": "Mario Rossi",
+  "circle": "active",
+  "facts": [
+    { "kind": "role", "value": "Head of Partnerships", "company": "Acme", "source": "email signature",
+      "confidence": 0.88, "valid_from": "2026-01-01", "valid_to": null, "superseded_by": null },
+    { "kind": "role", "value": "Sales lead", "company": "Acme", "source": "crm",
+      "confidence": 0.85, "valid_from": "2024-03-01", "valid_to": "2025-12-31", "superseded_by": "Head of Partnerships" }
+  ],
+  "commitments": [
+    { "text": "Send the pilot proposal by Friday", "by": "Mario Rossi", "due": "2026-03-13", "source": "recording",
+      "quote": "we can send you the pilot proposal by Friday", "open": true }
+  ],
+  "timeline": [
+    { "when": "2026-03-10", "source": "email", "title": "Pilot, next steps" }
+  ],
+  "weekly_contacts": [0, 1, 3, 2]
+}
+```
+
+Certo, dalla pagina: ogni fatto ha fonte, affidabilità, valido da, valido fino a e da cosa è stato sostituito; un ruolo
+cambiato resta come storia. I nomi dei campi sono nostri.
+
+## Quando arriva SBK vero
+
+1. Mettere in `config.json` il comando vero al posto del sostituto.
+2. Lanciare `node --test prove/adattatore.test.mjs` con `JARVIS_SBK_VERO=1`: le stesse prove contro i comandi veri.
+3. Correggere in `lib/sbk/analisi.mjs` e `lib/sbk/adattatore.mjs` solo i punti che qui sono «dedotto».
+4. Verificare su Windows: la pagina dichiara macOS o Linux.

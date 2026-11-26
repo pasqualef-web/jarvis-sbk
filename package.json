@@ -1,0 +1,15 @@
+{
+  "name": "jarvis-sbk",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Una prova: un assistente proattivo che usa SBK come memoria. Solo in locale, solo su dati di esempio.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "avvia": "node avvia.mjs",
+    "ferma": "node ferma.mjs",
+    "prove": "node --test \"prove/*.test.mjs\""
+  }
+}

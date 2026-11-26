@@ -1,0 +1,515 @@
+{
+  "adesso": "2026-03-12T09:18:00.000Z",
+  "nome": "Jarvis SBK",
+  "persona": "Tu",
+  "accento": "#22c55e",
+  "sbk": { "finto": true, "ok": true },
+  "giro": {
+    "ultimo": "2026-03-12T09:16:00.000Z",
+    "prossimo": "2026-03-12T09:21:00.000Z",
+    "inCorso": false,
+    "esito": "ok",
+    "errori": [],
+    "ogniMinuti": 5,
+    "minutiPrimaRiunione": 20
+  },
+  "giorno": {
+    "aggiornato": "2026-03-12T09:16:04.000Z",
+    "data": "2026-03-12",
+    "sintesi": "Globex sent a markup of the term sheet and wants an answer before Thursday's call. Mario Rossi has asked about the Acme pilot twice and is still waiting.",
+    "sezioni": [
+      {
+        "chiave": "urgente",
+        "titolo": "Urgent",
+        "voci": [
+          {
+            "titolo": "Globex terms",
+            "testo": "Giulia Conti sent a markup last night (email) and raised the same two points on Monday's call (recording).",
+            "azione": "reply before Thursday."
+          }
+        ]
+      },
+      {
+        "chiave": "storie",
+        "titolo": "Today's Stories",
+        "voci": [
+          {
+            "titolo": "Acme pilot",
+            "testo": "Three messages across email and Slack, no reply yet.",
+            "azione": "confirm the start date."
+          },
+          {
+            "titolo": "Initech intro",
+            "testo": "Paolo Riva offered to introduce you to their CTO.",
+            "azione": "say yes, suggest two slots."
+          }
+        ]
+      },
+      {
+        "chiave": "relazioni",
+        "titolo": "Relationships",
+        "voci": [
+          { "titolo": "Chiara Fontana (inner circle)", "testo": "Twice her usual gap." },
+          { "titolo": "Lucia Bianchi (affinity)", "testo": "No contact since early February, 1.6 times her usual gap." }
+        ]
+      },
+      {
+        "chiave": "conoscenza",
+        "titolo": "Knowledge Updates",
+        "voci": [
+          {
+            "titolo": "\"M. Rossi\" (calendar) and \"Mario Rossi\" (email) merged, same email address",
+            "testo": ""
+          }
+        ]
+      }
+    ]
+  },
+  "riunioni": [
+    {
+      "id": "evt_5521",
+      "titolo": "Globex call",
+      "inizio": "2026-03-12T09:30:00.000Z",
+      "minuti": 30,
+      "argomento": "Globex term sheet",
+      "partecipanti": [
+        { "nome": "Giulia Conti", "email": "giulia.conti@globex.example" },
+        { "nome": "Marco Ferri", "email": "marco.ferri@globex.example" }
+      ],
+      "taskId": "task_9c41aa",
+      "traMinuti": 12,
+      "brief": {
+        "preparato": "2026-03-12T09:11:20.000Z",
+        "partecipanti": [
+          {
+            "nome": "Giulia Conti",
+            "email": "giulia.conti@globex.example",
+            "azienda": "Globex",
+            "punteggio": 81.2,
+            "ultimoContatto": "2026-03-11",
+            "ruolo": "VP Finance",
+            "promesse": ["Send the signed NDA back by Friday"]
+          },
+          {
+            "nome": "Marco Ferri",
+            "email": "marco.ferri@globex.example",
+            "azienda": "Globex",
+            "punteggio": 58.6,
+            "ultimoContatto": "2026-03-09",
+            "ruolo": "Legal counsel",
+            "promesse": []
+          }
+        ],
+        "punti": {
+          "risposta": "Two points are still open on the term sheet: the liability cap, which Globex wants at twelve months of fees, and the notice period for termination. Giulia raised both on Monday's call and repeated them in last night's markup. You said you would come back with a position before Thursday.",
+          "fonti": [
+            { "tipo": "email", "data": "2026-03-11", "titolo": "Term sheet markup" },
+            { "tipo": "recording", "data": "2026-03-09", "titolo": "Globex weekly call" }
+          ]
+        }
+      }
+    },
+    {
+      "id": "evt_5530",
+      "titolo": "Initech intro",
+      "inizio": "2026-03-12T10:08:00.000Z",
+      "minuti": 45,
+      "argomento": "Intro to the Initech CTO",
+      "partecipanti": [
+        { "nome": "Paolo Riva", "email": "paolo.riva@initech.example" },
+        { "nome": "Anna Greco", "email": "anna.greco@initech.example" }
+      ],
+      "taskId": "task_b70c11",
+      "traMinuti": 50,
+      "brief": null
+    }
+  ],
+  "bozze": [
+    {
+      "id": "bz_giulia",
+      "motivo": "risposta",
+      "persona": {
+        "nome": "Giulia Conti",
+        "email": "giulia.conti@globex.example",
+        "azienda": "Globex",
+        "punteggio": 81.2,
+        "ultimoContatto": "2026-03-11"
+      },
+      "oggettoRicevuto": "Term sheet markup",
+      "ricevuta": "2026-03-11",
+      "a": "giulia.conti@globex.example",
+      "oggetto": "Re: Term sheet markup",
+      "testo": "Hi Giulia, thanks for the markup. On the two open points, here's where we land.\n\nLiability cap: we can accept twelve months of fees, provided the carve-outs for confidentiality stay as drafted.\n\nNotice period: sixty days works for us on both sides.\n\nHappy to walk through it on today's call.\n\nBest,",
+      "testoSbk": "Hi Giulia, thanks for the markup. On the two open points, here's where we land.\n\nLiability cap: we can accept twelve months of fees, provided the carve-outs for confidentiality stay as drafted.\n\nNotice period: sixty days works for us on both sides.\n\nHappy to walk through it on today's call.\n\nBest,",
+      "fondataSu": 14,
+      "stato": "pronta",
+      "modificata": false,
+      "creata": "2026-03-12T08:01:10.000Z",
+      "aggiornata": "2026-03-12T08:01:10.000Z"
+    },
+    {
+      "id": "bz_mario",
+      "motivo": "risposta",
+      "persona": {
+        "nome": "Mario Rossi",
+        "email": "mario.rossi@acme.example",
+        "azienda": "Acme",
+        "punteggio": 72.4,
+        "ultimoContatto": "2026-03-10"
+      },
+      "oggettoRicevuto": "Pilot, next steps",
+      "ricevuta": "2026-03-09",
+      "a": "mario.rossi@acme.example",
+      "oggetto": "Re: Pilot, next steps",
+      "testo": "Hi Mario, sorry for the slow reply.\n\nWe can start the pilot on Monday 23 March on the two sites we discussed. I'll send the first report on day 10, and we keep the weekly check-ins you asked for.\n\nDoes Tuesday at 10 work for the kickoff?\n\nBest,",
+      "testoSbk": "Hi Mario, sorry for the slow reply.\n\nWe can start the pilot as soon as the order form is signed, on the two sites we discussed. I'll send the first report on day 10, and we keep the weekly check-ins you asked for.\n\nBest,",
+      "fondataSu": 9,
+      "stato": "pronta",
+      "modificata": true,
+      "creata": "2026-03-12T08:01:14.000Z",
+      "aggiornata": "2026-03-12T08:47:30.000Z"
+    },
+    {
+      "id": "bz_paolo",
+      "motivo": "risposta",
+      "persona": {
+        "nome": "Paolo Riva",
+        "email": "paolo.riva@initech.example",
+        "azienda": "Initech",
+        "punteggio": 63.5,
+        "ultimoContatto": "2026-03-10"
+      },
+      "oggettoRicevuto": "Intro to our CTO",
+      "ricevuta": "2026-03-10",
+      "a": "paolo.riva@initech.example",
+      "oggetto": "Re: Intro to our CTO",
+      "testo": "Hi Paolo, yes please, I'd be glad to meet Anna.\n\nI could do Thursday morning or Friday after 3 pm. If neither works, send me a couple of options and I'll make one fit.\n\nThanks for setting this up.",
+      "testoSbk": "Hi Paolo, yes please, I'd be glad to meet Anna.\n\nI could do Thursday morning or Friday after 3 pm. If neither works, send me a couple of options and I'll make one fit.\n\nThanks for setting this up.",
+      "fondataSu": 6,
+      "stato": "pronta",
+      "modificata": false,
+      "creata": "2026-03-12T08:01:19.000Z",
+      "aggiornata": "2026-03-12T08:01:19.000Z"
+    },
+    {
+      "id": "bz_lucia",
+      "motivo": "riallaccio",
+      "persona": {
+        "nome": "Lucia Bianchi",
+        "email": "lucia.bianchi@mail.example",
+        "punteggio": 55.1,
+        "ultimoContatto": "2026-02-03"
+      },
+      "a": "lucia.bianchi@mail.example",
+      "oggetto": "Long time, coffee next week?",
+      "testo": "Hi Lucia, it's been a while since we last spoke in early February.\n\nI remember you were about to start the new workshop series: how did the first sessions go? I'd love to hear about it over a coffee next week, if you have half an hour.\n\nBest,",
+      "testoSbk": "Hi Lucia, it's been a while since we last spoke in early February.\n\nI remember you were about to start the new workshop series: how did the first sessions go? I'd love to hear about it over a coffee next week, if you have half an hour.\n\nBest,",
+      "fondataSu": 5,
+      "stato": "pronta",
+      "modificata": false,
+      "creata": "2026-03-12T09:14:02.000Z",
+      "aggiornata": "2026-03-12T09:14:02.000Z"
+    },
+    {
+      "id": "bz_tom",
+      "motivo": "risposta",
+      "persona": {
+        "nome": "Tom Baker",
+        "email": "tom.baker@acme.example",
+        "azienda": "Acme",
+        "punteggio": 47.9,
+        "ultimoContatto": "2026-03-12"
+      },
+      "oggettoRicevuto": "Site access for the pilot",
+      "ricevuta": "2026-03-11",
+      "a": "tom.baker@acme.example",
+      "oggetto": "Re: Site access for the pilot",
+      "testo": "Hi Tom, the two badges are enough for now. I'll send the names of the team by Friday.\n\nThanks,",
+      "testoSbk": "Hi Tom, the two badges are enough for now. I'll send the names of the team by Friday.\n\nThanks,",
+      "fondataSu": 4,
+      "stato": "inviata",
+      "modificata": false,
+      "creata": "2026-03-12T08:01:23.000Z",
+      "aggiornata": "2026-03-12T08:32:00.000Z"
+    },
+    {
+      "id": "bz_anna",
+      "motivo": "risposta",
+      "persona": {
+        "nome": "Anna Greco",
+        "email": "anna.greco@initech.example",
+        "azienda": "Initech",
+        "punteggio": 39.4,
+        "ultimoContatto": "2026-03-08"
+      },
+      "oggettoRicevuto": "Newsletter, March issue",
+      "ricevuta": "2026-03-08",
+      "a": "anna.greco@initech.example",
+      "oggetto": "Re: Newsletter, March issue",
+      "testo": "Hi Anna, thanks for sending this over.",
+      "testoSbk": "Hi Anna, thanks for sending this over.",
+      "fondataSu": 2,
+      "stato": "scartata",
+      "modificata": false,
+      "creata": "2026-03-12T08:01:27.000Z",
+      "aggiornata": "2026-03-12T08:35:40.000Z"
+    }
+  ],
+  "task": [
+    {
+      "id": "task_4be2d0",
+      "fonte": "sbk",
+      "titolo": "Reply · Giulia Conti, term sheet",
+      "tipo": "email_reply",
+      "tipoEtichetta": "Email",
+      "quadrante": "Q1",
+      "punteggio": 88,
+      "scadenza": "2026-03-12",
+      "persona": "Giulia Conti",
+      "perche": "Markup received last night, answer expected before today's call",
+      "stato": "aspetta te",
+      "scopo": "Rispondere a Giulia Conti sui due punti aperti del term sheet prima della call di oggi.",
+      "metodo": "Ho chiesto a SBK la bozza fondata sui messaggi con lei. Tu la leggi, la sistemi e la mandi dalla tua posta.",
+      "punto": { "testo": "Bozza pronta in «Da rispondere»: aspetta che tu la legga.", "quando": "2026-03-12T08:01:10.000Z" },
+      "collegato": { "tipo": "bozza", "id": "bz_giulia" }
+    },
+    {
+      "id": "task_77a3f9",
+      "fonte": "sbk",
+      "titolo": "Reconnect · Chiara Fontana",
+      "tipo": "reconnect",
+      "tipoEtichetta": "Riallaccio",
+      "quadrante": "Q2",
+      "punteggio": 57,
+      "persona": "Chiara Fontana",
+      "perche": "Inner circle, 2.1 times her usual gap",
+      "stato": "aspetta te",
+      "scopo": "Non lasciar raffreddare il rapporto con Chiara Fontana, che è nella cerchia più stretta.",
+      "metodo": "Prima ti chiedo se vuoi una bozza per riallacciare; se dici sì la preparo con SBK.",
+      "punto": { "testo": "Ti ho fatto la domanda in «Da decidere».", "quando": "2026-03-12T09:16:03.000Z" },
+      "collegato": { "tipo": "persona", "id": "Chiara Fontana" }
+    },
+    {
+      "id": "ES-15",
+      "fonte": "manager",
+      "codice": "ES-15",
+      "titolo": "Approvare il preventivo del pilot Acme",
+      "tipo": "manager",
+      "tipoEtichetta": "Task manager",
+      "scadenza": "2026-03-13",
+      "persona": "Mario Rossi",
+      "stato": "aspetta te",
+      "scopo": "Dare il via libera al preventivo prima che parta il pilot con Acme.",
+      "metodo": "Il preventivo è allegato al task: serve solo la tua approvazione.",
+      "punto": { "testo": "Preventivo rivisto, manca il tuo sì.", "quando": "2026-03-11T16:40:00.000Z" }
+    },
+    {
+      "id": "task_9c41aa",
+      "fonte": "sbk",
+      "titolo": "Prep · Globex call, Thursday",
+      "tipo": "meeting_prep",
+      "tipoEtichetta": "Riunione",
+      "quadrante": "Q1",
+      "punteggio": 92,
+      "scadenza": "2026-03-12",
+      "persona": "Giulia Conti",
+      "perche": "Call with Globex in 20 minutes, two open points on the term sheet",
+      "stato": "in corso",
+      "scopo": "Arrivare alla call con Globex sapendo chi c'è e quali punti sono aperti.",
+      "metodo": "Chiedo a SBK la scheda di ogni partecipante e i punti aperti sul term sheet, poi metto il brief in «Oggi».",
+      "punto": { "testo": "Brief pronto: 2 partecipanti, 2 punti aperti.", "quando": "2026-03-12T09:11:20.000Z" },
+      "collegato": { "tipo": "riunione", "id": "evt_5521" }
+    },
+    {
+      "id": "task_31d7c2",
+      "fonte": "sbk",
+      "titolo": "Send first pilot report to Acme",
+      "tipo": "action_item",
+      "tipoEtichetta": "Impegno",
+      "quadrante": "Q2",
+      "punteggio": 61,
+      "scadenza": "2026-04-02",
+      "persona": "Mario Rossi",
+      "perche": "You agreed to send the first report on day 10 of the pilot",
+      "stato": "in corso",
+      "scopo": "Mantenere la promessa fatta a Mario Rossi: primo report al decimo giorno del pilot.",
+      "metodo": "Tengo d'occhio la data di partenza del pilot e ti avviso tre giorni prima della scadenza.",
+      "punto": { "testo": "Il pilot non è ancora partito: la data dipende dalla risposta a Mario.", "quando": "2026-03-12T08:02:00.000Z" }
+    },
+    {
+      "id": "ES-12",
+      "fonte": "manager",
+      "codice": "ES-12",
+      "titolo": "Preparare la demo per Initech",
+      "tipo": "manager",
+      "tipoEtichetta": "Task manager",
+      "scadenza": "2026-03-17",
+      "persona": "Paolo Riva",
+      "stato": "in corso",
+      "scopo": "Avere una demo di venti minuti pronta per l'incontro con il CTO di Initech.",
+      "metodo": "Si parte dalla demo usata con Acme e si toglie quello che a Initech non serve.",
+      "punto": { "testo": "Scaletta fatta, mancano i dati di esempio.", "quando": "2026-03-12T09:13:00.000Z" }
+    },
+    {
+      "id": "task_58e0b4",
+      "fonte": "sbk",
+      "titolo": "Slack · #acme pilot thread",
+      "tipo": "slack_thread",
+      "tipoEtichetta": "Slack",
+      "quadrante": "Q2",
+      "punteggio": 64,
+      "persona": "Tom Baker",
+      "perche": "Open thread, Tom Baker asked who owns the weekly check-in",
+      "stato": "da fare",
+      "scopo": "Chiudere il thread su Slack in cui Tom Baker chiede chi tiene il punto settimanale.",
+      "metodo": "Ti porto il riassunto del thread e chi aspetta una risposta; la risposta la scrivi tu su Slack.",
+      "punto": null
+    },
+    {
+      "id": "task_b70c11",
+      "fonte": "sbk",
+      "titolo": "Milestone · Initech intro with the CTO",
+      "tipo": "milestone",
+      "tipoEtichetta": "Traguardo",
+      "quadrante": "Q3",
+      "punteggio": 38,
+      "scadenza": "2026-03-20",
+      "persona": "Anna Greco",
+      "perche": "First meeting with a new stakeholder at Initech",
+      "stato": "da fare",
+      "scopo": "Segnare il primo incontro con Anna Greco, CTO di Initech, come tappa del rapporto.",
+      "metodo": "Dopo l'incontro chiedo a SBK cosa è stato detto e aggiorno la sua scheda.",
+      "punto": null,
+      "collegato": { "tipo": "riunione", "id": "evt_5530" }
+    },
+    {
+      "id": "ES-14",
+      "fonte": "manager",
+      "codice": "ES-14",
+      "titolo": "Aggiornare il listino per il secondo trimestre",
+      "tipo": "manager",
+      "tipoEtichetta": "Task manager",
+      "scadenza": "2026-03-31",
+      "stato": "da fare",
+      "scopo": "Avere il listino nuovo prima che partano le offerte di aprile.",
+      "metodo": "Si parte dal listino attuale e si applicano gli aumenti decisi a febbraio.",
+      "punto": null
+    },
+    {
+      "id": "task_c2f605",
+      "fonte": "sbk",
+      "titolo": "Review merge · M. Rossi → Mario Rossi",
+      "tipo": "entity_review",
+      "tipoEtichetta": "Verifica",
+      "quadrante": "Q3",
+      "punteggio": 41,
+      "persona": "Mario Rossi",
+      "perche": "Two identities merged on the same email address",
+      "stato": "fatto",
+      "scopo": "Controllare che «M. Rossi» del calendario e «Mario Rossi» delle email siano davvero la stessa persona.",
+      "metodo": "Confronto gli indirizzi email delle due identità nella scheda di SBK.",
+      "punto": { "testo": "Stesso indirizzo email: l'unione è corretta.", "quando": "2026-03-12T08:20:00.000Z" },
+      "collegato": { "tipo": "persona", "id": "Mario Rossi" }
+    },
+    {
+      "id": "ES-9",
+      "fonte": "manager",
+      "codice": "ES-9",
+      "titolo": "Mandare il contratto firmato a Globex",
+      "tipo": "manager",
+      "tipoEtichetta": "Task manager",
+      "scadenza": "2026-03-10",
+      "persona": "Marco Ferri",
+      "stato": "fatto",
+      "scopo": "Chiudere la parte formale dell'accordo di riservatezza con Globex.",
+      "metodo": "Firma digitale e invio a Marco Ferri dell'ufficio legale.",
+      "punto": { "testo": "Inviato martedì, ricevuta di lettura arrivata.", "quando": "2026-03-10T15:05:00.000Z" }
+    }
+  ],
+  "decisioni": [
+    {
+      "id": "dec_41c9",
+      "chiave": "riallaccio:chiara fontana",
+      "tipo": "riallaccio",
+      "domanda": "Preparo una bozza per riallacciare con Chiara Fontana?",
+      "dettaglio": "È nella cerchia più stretta e non vi sentite da 2,1 volte il suo ritmo abituale. Se dici sì, chiedo la bozza a SBK e la trovi in «Da rispondere».",
+      "persona": "Chiara Fontana",
+      "creato": "2026-03-12T09:16:03.000Z",
+      "stato": "aperta"
+    }
+  ],
+  "raffreddamento": {
+    "aggiornato": "2026-03-12T09:16:02.000Z",
+    "righe": [
+      { "nome": "Chiara Fontana", "cerchia": "inner", "rapporto": 2.1, "stato": "going cold", "livello": "freddo" },
+      { "nome": "Lucia Bianchi", "cerchia": "affinity", "rapporto": 1.6, "stato": "cooling", "livello": "tiepido" },
+      { "nome": "Paolo Riva", "cerchia": "sympathy", "rapporto": 1.3, "stato": "cooling", "livello": "tiepido" }
+    ],
+    "avvisi": { "fatti": 3, "massimo": 5 }
+  },
+  "persone": [
+    { "nome": "Giulia Conti", "email": "giulia.conti@globex.example", "azienda": "Globex", "punteggio": 81.2, "ultimoContatto": "2026-03-11" },
+    { "nome": "Mario Rossi", "email": "mario.rossi@acme.example", "azienda": "Acme", "punteggio": 72.4, "ultimoContatto": "2026-03-10" },
+    { "nome": "Chiara Fontana", "email": "chiara.fontana@mail.example", "punteggio": 68, "ultimoContatto": "2026-01-22" },
+    { "nome": "Paolo Riva", "email": "paolo.riva@initech.example", "azienda": "Initech", "punteggio": 63.5, "ultimoContatto": "2026-03-10" },
+    { "nome": "Lucia Bianchi", "email": "lucia.bianchi@mail.example", "punteggio": 55.1, "ultimoContatto": "2026-02-03" },
+    { "nome": "Tom Baker", "email": "tom.baker@acme.example", "azienda": "Acme", "punteggio": 47.9, "ultimoContatto": "2026-03-12" }
+  ],
+  "chat": [
+    {
+      "id": "msg_001",
+      "da": "sistema",
+      "testo": "Giro fatto: 4 bozze pronte, 1 cosa da decidere, brief della call con Globex pronto.",
+      "quando": "2026-03-12T09:11:25.000Z"
+    },
+    {
+      "id": "msg_002",
+      "da": "tu",
+      "testo": "chi è Mario Rossi",
+      "quando": "2026-03-12T09:12:10.000Z",
+      "ordine": "ord_0007"
+    },
+    {
+      "id": "msg_003",
+      "da": "jarvis",
+      "testo": "Mario Rossi, Acme. Punteggio 72,4, ultimo contatto il 10 marzo. In memoria: 41 thread di email, 6 riunioni, 3 note del CRM.",
+      "quando": "2026-03-12T09:12:14.000Z",
+      "ordine": "ord_0007",
+      "rif": { "tipo": "persona", "id": "Mario Rossi" }
+    },
+    {
+      "id": "msg_004",
+      "da": "tu",
+      "testo": "cosa abbiamo concordato con Acme sul pilot?",
+      "quando": "2026-03-12T09:13:02.000Z",
+      "ordine": "ord_0008"
+    },
+    {
+      "id": "msg_005",
+      "da": "jarvis",
+      "testo": "A six-week pilot on two sites, starting after Acme signs the order form. Mario asked for weekly check-ins; you agreed to send the first report on day 10",
+      "quando": "2026-03-12T09:13:09.000Z",
+      "ordine": "ord_0008",
+      "fonti": [
+        { "tipo": "email", "data": "2026-02-27", "titolo": "Re: pilot scope" },
+        { "tipo": "recording", "data": "2026-03-02", "titolo": "Acme pilot review" }
+      ]
+    },
+    {
+      "id": "msg_006",
+      "da": "tu",
+      "testo": "bozza per Lucia Bianchi",
+      "quando": "2026-03-12T09:13:55.000Z",
+      "ordine": "ord_0009"
+    },
+    {
+      "id": "msg_007",
+      "da": "jarvis",
+      "testo": "Ho preparato la bozza per riallacciare con Lucia Bianchi. La trovi in «Da rispondere»: leggila e mandala tu.",
+      "quando": "2026-03-12T09:14:03.000Z",
+      "ordine": "ord_0009",
+      "rif": { "tipo": "bozza", "id": "bz_lucia" }
+    }
+  ],
+  "ordini": { "aperti": 0 }
+}

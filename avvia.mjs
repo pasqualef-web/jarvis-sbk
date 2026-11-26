@@ -1,0 +1,176 @@
+#!/usr/bin/env node
+// Accende Jarvis SBK: il pannello, il giro proattivo ogni tot minuti e l'esecutore degli ordini.
+// Un processo solo, che fa una cosa alla volta. Si ferma con Ctrl+C (oppure con `node ferma.mjs`).
+//
+//   node avvia.mjs            accende e stampa l'indirizzo del pannello
+//   node avvia.mjs --apri     in più apre il pannello nel browser
+//   node avvia.mjs --da-capo  mette da parte lo stato di prima e rigenera i dati di esempio (solo con SBK finto)
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
+import { caricaConfig } from './lib/config.mjs';
+import { apriDati } from './lib/dati.mjs';
+import { ErroreJarvis } from './lib/errori.mjs';
+import { leggiJson } from './lib/file.mjs';
+import { creaGiro } from './lib/giro.mjs';
+import { giornoLocale } from './lib/ore.mjs';
+import { creaEsecutore } from './lib/ordini.mjs';
+import { creaAdattatore } from './lib/sbk/adattatore.mjs';
+import { avviaServer } from './pannello/server.mjs';
+
+/** I file di stato di Jarvis dentro `dati/`: sono gli unici che `--da-capo` sposta. */
+const STATO = ['chat.jsonl', 'ordini', 'giorno.json', 'bozze.json', 'task.json', 'task-stato.json', 'riunioni.json', 'decisioni.json', 'raffreddamento.json', 'persone.json', 'stato.json'];
+
+/** Mette da parte lo stato di prima in `dati/vecchi/<ora>/`: si sposta, non si cancella. */
+function mettiDaParte(cartellaDati) {
+  const presenti = STATO.filter((nome) => fs.existsSync(path.join(cartellaDati, nome)));
+  if (presenti.length === 0) return null;
+  const dove = path.join(cartellaDati, 'vecchi', new Date().toISOString().replace(/[:.]/g, '-'));
+  fs.mkdirSync(dove, { recursive: true });
+  for (const nome of presenti) fs.renameSync(path.join(cartellaDati, nome), path.join(dove, nome));
+  return dove;
+}
+
+/**
+ * Con SBK finto: genera i dati di esempio se mancano o se sono di un altro giorno (le riunioni di esempio
+ * stanno a pochi minuti dal momento in cui si generano).
+ * @returns {Promise<boolean>} vero se li ha generati
+ */
+export async function preparaEsempio(config, { forza = false, adesso = new Date() } = {}) {
+  if (!config.sbk.finto) return false;
+  const meta = leggiJson(path.join(config.sbk.cartellaDati, 'l3', 'meta.json'), null);
+  if (!forza && meta?.today === giornoLocale(adesso)) return false;
+  const { prepara } = await import(new URL('./sbk-finto/prepara.mjs', import.meta.url).href);
+  await prepara({ dati: config.sbk.cartellaDati, adesso });
+  return true;
+}
+
+function apriNelBrowser(indirizzo) {
+  const [programma, argomenti] =
+    process.platform === 'win32' ? ['cmd', ['/c', 'start', '', indirizzo]] : process.platform === 'darwin' ? ['open', [indirizzo]] : ['xdg-open', [indirizzo]];
+  execFile(programma, argomenti, { windowsHide: true }, () => {});
+}
+
+/**
+ * Accende tutto. Serve anche alle prove, che passano una configurazione con porta 0 e cartelle temporanee.
+ * @param {object} cosa
+ * @param {object} cosa.config configurazione normalizzata
+ * @param {(riga: string) => void} [cosa.scrivi] dove vanno le righe di stato (di base il terminale)
+ * @param {() => Date} [cosa.orologio]
+ * @param {object} [cosa.sbk] un adattatore al posto di quello vero (per le prove)
+ * @returns {Promise<{ porta: number, indirizzo: string, token: string, giraOra: () => Promise<object>, quieto: () => Promise<void>, ferma: () => Promise<void> }>}
+ */
+export async function avvia({ config, scrivi = (riga) => console.log(riga), orologio = () => new Date(), sbk }) {
+  const dati = apriDati(config.cartellaDati, { orologio });
+  const adattatore = sbk ?? creaAdattatore(config, { orologio });
+  const giro = creaGiro({ config, dati, sbk: adattatore, orologio });
+  const esecutore = creaEsecutore({ config, dati, sbk: adattatore, giro, orologio });
+
+  let fermo = false;
+  let prossimo = null;
+  let timer = null;
+  let coda = Promise.resolve();
+
+  /** Mette un lavoro in coda: giro e ordini non girano mai insieme, così non scrivono gli stessi file. */
+  function metti(lavoro) {
+    const esito = coda.then(() => (fermo ? undefined : lavoro()));
+    coda = esito.catch((errore) => scrivi(`[errore] ${errore instanceof ErroreJarvis ? errore.message : errore?.message ?? errore}`));
+    return esito;
+  }
+
+  function programma() {
+    if (fermo) return;
+    clearTimeout(timer);
+    prossimo = new Date(orologio().getTime() + config.giro.minuti * 60000).toISOString();
+    timer = setTimeout(() => giraOra().catch(() => {}), config.giro.minuti * 60000);
+    timer.unref?.();
+  }
+
+  function giraOra() {
+    return metti(async () => {
+      try {
+        const esito = await giro.gira();
+        const ora = orologio().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+        scrivi(esito.errori.length ? `[giro ${ora}] ${esito.esito}: ${esito.errori.join('; ')}` : `[giro ${ora}] ok`);
+        return esito;
+      } finally {
+        // il prossimo giro si programma sempre, anche se questo è andato storto
+        programma();
+      }
+    });
+  }
+
+  const sveglia = () => metti(() => esecutore.esegui());
+
+  const server = await avviaServer({
+    config,
+    dati,
+    sbk: adattatore,
+    giro,
+    orologio,
+    info: () => ({ prossimo, inCorso: giro.inCorso() }),
+    dopoAzione: () => sveglia().catch(() => {}),
+  });
+
+  dati.pulisciOrdini(7);
+  // gli ordini scritti da un altro processo (i comandi da terminale) si vedono con un controllo ogni 2 secondi
+  const controllo = setInterval(() => {
+    try {
+      if (!esecutore.alLavoro() && esecutore.daFare()) sveglia().catch(() => {});
+    } catch {
+      // la cartella è occupata per un attimo: si riprova al prossimo controllo
+    }
+  }, 2000);
+  controllo.unref?.();
+
+  async function ferma() {
+    if (fermo) return;
+    fermo = true;
+    clearTimeout(timer);
+    clearInterval(controllo);
+    await coda.catch(() => {});
+    await server.chiudi();
+  }
+
+  return { porta: server.porta, indirizzo: server.indirizzo, token: server.token, giraOra, quieto: () => coda, ferma };
+}
+
+async function principale() {
+  const argomenti = process.argv.slice(2);
+  const sconosciuti = argomenti.filter((a) => !['--apri', '--da-capo'].includes(a));
+  if (sconosciuti.length) throw new ErroreJarvis(`Opzione sconosciuta: ${sconosciuti[0]}. Uso: node avvia.mjs [--apri] [--da-capo]`, { codice: 2 });
+
+  const { config, file } = caricaConfig({ file: process.env.JARVIS_SBK_CONFIG });
+  console.log(`${config.nome} · configurazione: ${path.basename(file)}`);
+
+  if (argomenti.includes('--da-capo')) {
+    if (!config.sbk.finto) throw new ErroreJarvis('«--da-capo» vale solo con SBK finto: con SBK vero non tocco niente.', { codice: 2 });
+    const dove = mettiDaParte(config.cartellaDati);
+    if (dove) console.log(`Stato di prima messo da parte in ${dove}`);
+  }
+  if (await preparaEsempio(config, { forza: argomenti.includes('--da-capo') })) {
+    console.log(`Dati di esempio di SBK generati in ${config.sbk.cartellaDati} (sostituto di prova, non è SBK)`);
+  }
+
+  const acceso = await avvia({ config });
+  console.log(`Pannello: ${acceso.indirizzo}  (solo da questo computer)`);
+  console.log(`Giro ogni ${config.giro.minuti} minuti. Per fermare: Ctrl+C.`);
+  if (argomenti.includes('--apri')) apriNelBrowser(acceso.indirizzo);
+
+  const spegni = () => {
+    acceso.ferma().finally(() => process.exit(0));
+  };
+  process.on('SIGINT', spegni);
+  process.on('SIGTERM', spegni);
+
+  await acceso.giraOra();
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  principale().catch((errore) => {
+    console.error(errore instanceof ErroreJarvis ? errore.message : errore);
+    process.exit(errore instanceof ErroreJarvis ? errore.codice : 1);
+  });
+}

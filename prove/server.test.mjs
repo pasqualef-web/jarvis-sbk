@@ -1,0 +1,289 @@
+// Prove del server del pannello: i controlli di sicurezza, uno per uno, e le API.
+// Le richieste si fanno con `http.request` diretto, per decidere a mano Host, Origin e le altre intestazioni.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { apriDati } from '../lib/dati.mjs';
+import { creaGiro } from '../lib/giro.mjs';
+import { avviaServer } from '../pannello/server.mjs';
+import { cartellaTemporanea, configDiProva, orologioFinto, sbkInMemoria } from './aiuti.mjs';
+
+async function accendi(t, { conGiro = true } = {}) {
+  const cartella = cartellaTemporanea(t);
+  const config = configDiProva(cartella);
+  const orologio = orologioFinto();
+  const sbk = sbkInMemoria(orologio);
+  const dati = apriDati(config.cartellaDati, { orologio });
+  const giro = creaGiro({ config, dati, sbk, orologio });
+  if (conGiro) await giro.gira();
+  let svegliato = 0;
+  const server = await avviaServer({ config, dati, sbk, giro, orologio, info: () => ({ prossimo: '2026-03-12T09:05:00.000Z', inCorso: false }), dopoAzione: () => { svegliato += 1; } });
+  t.after(() => server.chiudi());
+
+  /** Una richiesta fatta a mano. Di base ha tutto quello che serve; ogni prova toglie o cambia un pezzo. */
+  function chiedi(percorso, { metodo = 'GET', corpo, intestazioni = {}, senza = [] } = {}) {
+    const base = { Host: `127.0.0.1:${server.porta}`, 'X-Jarvis-Token': server.token };
+    if (metodo === 'POST') {
+      base.Origin = `http://127.0.0.1:${server.porta}`;
+      base['Content-Type'] = 'application/json';
+    }
+    const tutte = { ...base, ...intestazioni };
+    for (const nome of senza) delete tutte[nome];
+    const dato = corpo === undefined ? null : typeof corpo === 'string' ? corpo : JSON.stringify(corpo);
+    return new Promise((resolve, reject) => {
+      const richiesta = http.request({ host: '127.0.0.1', port: server.porta, path: percorso, method: metodo, headers: tutte }, (risposta) => {
+        const pezzi = [];
+        risposta.on('data', (p) => pezzi.push(p));
+        risposta.on('end', () => {
+          const testo = Buffer.concat(pezzi).toString('utf8');
+          let json = null;
+          try {
+            json = JSON.parse(testo);
+          } catch {
+            // non è JSON: resta il testo
+          }
+          resolve({ codice: risposta.statusCode, intestazioni: risposta.headers, testo, json });
+        });
+      });
+      richiesta.on('error', reject);
+      if (dato !== null) richiesta.write(dato);
+      richiesta.end();
+    });
+  }
+  return { config, dati, sbk, giro, server, chiedi, orologio, svegliato: () => svegliato };
+}
+
+test('la pagina arriva con il token, un nonce nuovo ogni volta e una CSP senza stili né script in linea', async (t) => {
+  const { chiedi, server } = await accendi(t, { conGiro: false });
+  const uno = await chiedi('/', { senza: ['X-Jarvis-Token'] });
+  assert.equal(uno.codice, 200);
+  assert.match(uno.intestazioni['content-type'], /^text\/html/);
+  assert.ok(uno.testo.includes(`<meta name="jarvis-token" content="${server.token}">`));
+
+  const csp = uno.intestazioni['content-security-policy'];
+  const nonce = csp.match(/'nonce-([^']+)'/)[1];
+  assert.match(csp, /default-src 'none'/);
+  assert.match(csp, /style-src 'self'(;|$)/);
+  assert.doesNotMatch(csp, /unsafe-inline|unsafe-eval/);
+  assert.match(csp, /frame-ancestors 'none'/);
+  const script = uno.testo.match(/<script\b[^>]*>/g) ?? [];
+  assert.ok(script.length >= 1);
+  assert.ok(script.every((s) => s.includes(`nonce="${nonce}"`)), 'ogni script ha il nonce');
+  assert.equal(uno.intestazioni['x-frame-options'], 'DENY');
+  assert.equal(uno.intestazioni['x-content-type-options'], 'nosniff');
+  assert.equal(uno.intestazioni['cache-control'], 'no-store');
+
+  const due = await chiedi('/index.html');
+  assert.notEqual(due.intestazioni['content-security-policy'], csp, 'il nonce cambia a ogni richiesta');
+});
+
+test('i file della pagina: solo nomi semplici con estensioni note, niente uscite dalla cartella', async (t) => {
+  const { chiedi } = await accendi(t, { conGiro: false });
+  const js = await chiedi('/app.js');
+  assert.equal(js.codice, 200);
+  assert.match(js.intestazioni['content-type'], /^text\/javascript/);
+  assert.equal((await chiedi('/stile.css')).codice, 200);
+  assert.equal((await chiedi('/viste.js')).codice, 200);
+
+  for (const cattivo of ['/..%2f..%2fpackage.json', '/%2e%2e/server.mjs', '/../server.mjs', '/sotto/app.js', '/.token', '/index.html.bak', '/app.js.map', '/server.mjs', '/non-esiste.js']) {
+    const r = await chiedi(cattivo);
+    assert.equal(r.codice, 404, `${cattivo} non deve uscire`);
+  }
+});
+
+test('Host sbagliato, sito esterno, metodo strano: tutto rifiutato prima di guardare altro', async (t) => {
+  const { chiedi, server } = await accendi(t, { conGiro: false });
+  assert.equal((await chiedi('/api/tutto', { intestazioni: { Host: 'sito-cattivo.example' } })).codice, 403);
+  assert.equal((await chiedi('/api/tutto', { intestazioni: { Host: `127.0.0.1:${server.porta + 1}` } })).codice, 403);
+  assert.equal((await chiedi('/', { intestazioni: { Host: 'sito-cattivo.example' } })).codice, 403);
+  assert.equal((await chiedi('/api/tutto', { intestazioni: { Host: `localhost:${server.porta}` } })).codice, 200);
+
+  assert.equal((await chiedi('/api/tutto', { intestazioni: { 'Sec-Fetch-Site': 'cross-site' } })).codice, 403);
+  assert.equal((await chiedi('/api/tutto', { intestazioni: { 'Sec-Fetch-Site': 'same-site' } })).codice, 403);
+  assert.equal((await chiedi('/api/tutto', { intestazioni: { 'Sec-Fetch-Site': 'same-origin' } })).codice, 200);
+
+  for (const metodo of ['PUT', 'DELETE', 'PATCH', 'OPTIONS']) {
+    assert.equal((await chiedi('/api/tutto', { metodo })).codice, 405, metodo);
+  }
+});
+
+test('senza token non si legge e non si scrive niente; il ping risponde a tutti', async (t) => {
+  const { chiedi, dati } = await accendi(t);
+  for (const percorso of ['/api/tutto', '/api/persona?nome=Mario%20Rossi']) {
+    assert.equal((await chiedi(percorso, { senza: ['X-Jarvis-Token'] })).codice, 403, percorso);
+    assert.equal((await chiedi(percorso, { intestazioni: { 'X-Jarvis-Token': 'a'.repeat(64) } })).codice, 403, percorso);
+    assert.equal((await chiedi(percorso, { intestazioni: { 'X-Jarvis-Token': 'corto' } })).codice, 403, percorso);
+  }
+  const chatPrima = dati.chat().length;
+  assert.equal((await chiedi('/api/messaggio', { metodo: 'POST', corpo: { testo: 'ciao' }, senza: ['X-Jarvis-Token'] })).codice, 403);
+  assert.equal(dati.chat().length, chatPrima);
+  assert.equal(dati.ordiniNuovi().length, 0);
+
+  const ping = await chiedi('/api/ping', { senza: ['X-Jarvis-Token'] });
+  assert.equal(ping.codice, 200);
+  assert.deepEqual(ping.json, { jarvis: 'sbk', pid: process.pid });
+});
+
+test('i POST vogliono l\'origine giusta, JSON, un oggetto, e non più di 64 KB', async (t) => {
+  const { chiedi, dati } = await accendi(t);
+  const corpo = { testo: 'ciao' };
+  assert.equal((await chiedi('/api/messaggio', { metodo: 'POST', corpo, senza: ['Origin'] })).codice, 403);
+  assert.equal((await chiedi('/api/messaggio', { metodo: 'POST', corpo, intestazioni: { Origin: 'http://sito-cattivo.example' } })).codice, 403);
+  assert.equal((await chiedi('/api/messaggio', { metodo: 'POST', corpo, intestazioni: { 'Content-Type': 'text/plain' } })).codice, 415);
+  assert.equal((await chiedi('/api/messaggio', { metodo: 'POST', corpo, intestazioni: { 'Content-Type': 'application/x-www-form-urlencoded' } })).codice, 415);
+  assert.equal((await chiedi('/api/messaggio', { metodo: 'POST', corpo: '{ rotto' })).codice, 400);
+  assert.equal((await chiedi('/api/messaggio', { metodo: 'POST', corpo: '[1,2]' })).codice, 400);
+  assert.equal((await chiedi('/api/messaggio', { metodo: 'POST', corpo: '"testo"' })).codice, 400);
+
+  const grande = await chiedi('/api/messaggio', { metodo: 'POST', corpo: { testo: 'x'.repeat(70 * 1024) } });
+  assert.equal(grande.codice, 413);
+  assert.equal(grande.json.errore, 'La richiesta è troppo grande.');
+
+  assert.equal((await chiedi('/api/non-esiste', { metodo: 'POST', corpo: {} })).codice, 404);
+  assert.equal((await chiedi('/', { metodo: 'POST', corpo: {} })).codice, 404);
+  assert.equal(dati.ordiniNuovi().length, 0, 'nessuna delle richieste rifiutate ha lasciato un ordine');
+});
+
+test('/api/tutto ha la forma del contratto', async (t) => {
+  const { chiedi } = await accendi(t);
+  const r = await chiedi('/api/tutto');
+  assert.equal(r.codice, 200);
+  const s = r.json;
+  assert.deepEqual(Object.keys(s).sort(), ['accento', 'adesso', 'bozze', 'cervello', 'chat', 'decisioni', 'giorno', 'giro', 'nome', 'ordini', 'persona', 'persone', 'raffreddamento', 'riunioni', 'sbk', 'task'].sort());
+  assert.deepEqual(s.cervello, { acceso: false, dal: null, inCoda: 0 });
+  assert.equal(s.nome, 'Jarvis SBK');
+  assert.equal(s.accento, '#22c55e');
+  assert.deepEqual(s.sbk, { finto: true, ok: true });
+  assert.deepEqual(Object.keys(s.giro).sort(), ['errori', 'esito', 'inCorso', 'minutiPrimaRiunione', 'ogniMinuti', 'prossimo', 'ultimo'].sort());
+  assert.equal(s.giro.esito, 'ok');
+  assert.equal(s.giro.prossimo, '2026-03-12T09:05:00.000Z');
+  assert.equal(s.giorno.data, '2026-03-12');
+  assert.ok(s.giorno.aggiornato);
+  assert.deepEqual(s.riunioni.map((x) => [x.titolo, x.traMinuti, Boolean(x.brief)]), [['Globex call', 12, true], ['Acme pilot review', 50, false]]);
+  assert.equal(s.bozze.length, 3);
+  assert.equal(s.task.length, 7);
+  assert.equal(s.decisioni.length, 1);
+  assert.equal(s.raffreddamento.righe.length, 3);
+  assert.deepEqual(s.raffreddamento.avvisi, { fatti: 3, massimo: 5 });
+  assert.ok(s.persone.length >= 4);
+  assert.deepEqual(s.persone.map((p) => p.punteggio), [...s.persone.map((p) => p.punteggio)].sort((a, b) => b - a), 'persone ordinate per punteggio');
+  assert.ok(s.chat.length >= 4);
+  assert.deepEqual(s.ordini, { aperti: 0 });
+  assert.equal(JSON.stringify(s).includes('.token'), false);
+});
+
+test('/api/tutto prima del primo giro: tutto vuoto, senza errori', async (t) => {
+  const { chiedi } = await accendi(t, { conGiro: false });
+  const s = (await chiedi('/api/tutto')).json;
+  assert.equal(s.giorno, null);
+  assert.equal(s.raffreddamento, null);
+  assert.deepEqual([s.riunioni, s.bozze, s.task, s.decisioni, s.persone, s.chat], [[], [], [], [], [], []]);
+  assert.equal(s.giro.ultimo, null);
+  assert.equal(s.giro.esito, null);
+  assert.equal(s.sbk.ok, true);
+});
+
+test('la scheda di una persona: trovata, non trovata, SBK che non risponde', async (t) => {
+  const { chiedi, sbk } = await accendi(t);
+  const r = await chiedi('/api/persona?nome=giulia%20conti');
+  assert.equal(r.codice, 200);
+  assert.equal(r.json.persona.nome, 'Giulia Conti');
+  assert.equal(r.json.persona.storia.ruoli.length, 2);
+  assert.equal(r.json.collegati.bozze.length, 1);
+  assert.deepEqual(r.json.collegati.riunioni, ['evt_globex']);
+  assert.ok(r.json.collegati.task.includes('task_mail1'));
+
+  // la seconda richiesta non richiama SBK
+  const chiamate = sbk.chiamate.length;
+  await chiedi('/api/persona?nome=Giulia%20Conti');
+  assert.equal(sbk.chiamate.length, chiamate);
+
+  const manca = await chiedi('/api/persona?nome=Nessuno');
+  assert.equal(manca.codice, 404);
+  assert.match(manca.json.errore, /non conosce nessuno/);
+  assert.equal((await chiedi('/api/persona')).codice, 400);
+  assert.equal((await chiedi(`/api/persona?nome=${'x'.repeat(300)}`)).codice, 400);
+
+  sbk.rotto = 'non-raggiungibile';
+  assert.equal((await chiedi('/api/persona?nome=Paolo%20Riva%20Nuovo')).codice, 503);
+});
+
+test('un messaggio della chat diventa una riga «tu» e un ordine, e sveglia l\'esecutore', async (t) => {
+  const { chiedi, dati, svegliato } = await accendi(t);
+  const r = await chiedi('/api/messaggio', { metodo: 'POST', corpo: { testo: '  chi è Mario Rossi?  ' } });
+  assert.equal(r.codice, 200);
+  assert.equal(r.json.ok, true);
+  const [ordine] = dati.ordiniNuovi();
+  assert.equal(ordine.id, r.json.ordine);
+  assert.equal(ordine.testo, 'chi è Mario Rossi?');
+  const ultimo = dati.chat().at(-1);
+  assert.deepEqual([ultimo.da, ultimo.testo, ultimo.ordine], ['tu', 'chi è Mario Rossi?', ordine.id]);
+  assert.equal(svegliato(), 1);
+  assert.equal((await chiedi('/api/tutto')).json.ordini.aperti, 1);
+
+  assert.equal((await chiedi('/api/messaggio', { metodo: 'POST', corpo: { testo: '' } })).codice, 400);
+  assert.equal((await chiedi('/api/messaggio', { metodo: 'POST', corpo: { testo: 'x'.repeat(2001) } })).codice, 400);
+  assert.equal((await chiedi('/api/messaggio', { metodo: 'POST', corpo: { testo: 42 } })).codice, 400);
+});
+
+test('il Sì a una domanda la chiude subito, scrive l\'ordine, e non si può rispondere due volte', async (t) => {
+  const { chiedi, dati } = await accendi(t);
+  const id = dati.leggiDecisioni()[0].id;
+  assert.equal((await chiedi('/api/decisione', { metodo: 'POST', corpo: { id, risposta: 'forse' } })).codice, 400);
+  assert.equal((await chiedi('/api/decisione', { metodo: 'POST', corpo: { id: 'dec_nonesiste', risposta: 'si' } })).codice, 404);
+
+  const r = await chiedi('/api/decisione', { metodo: 'POST', corpo: { id, risposta: 'si' } });
+  assert.equal(r.codice, 200);
+  assert.equal(dati.leggiDecisioni()[0].stato, 'si');
+  assert.deepEqual(dati.ordiniNuovi().map((o) => o.decisione), [{ id, risposta: 'si' }]);
+  assert.match(dati.chat().at(-1).testo, /^Sì · Chiara Fontana si sta raffreddando/);
+  assert.equal((await chiedi('/api/tutto')).json.decisioni.length, 0);
+  // il task collegato dice subito che la bozza è in preparazione
+  assert.equal(dati.leggiTask().find((x) => x.id === 'task_recon').stato, 'in corso');
+
+  assert.equal((await chiedi('/api/decisione', { metodo: 'POST', corpo: { id, risposta: 'no' } })).codice, 409);
+  assert.equal(dati.ordiniNuovi().length, 1);
+});
+
+test('le azioni sulle bozze e sui task aggiornano subito l\'elenco dei task', async (t) => {
+  const { chiedi, dati } = await accendi(t);
+  const bozza = dati.leggiBozze()[0];
+  const salva = await chiedi('/api/bozza', { metodo: 'POST', corpo: { id: bozza.id, azione: 'salva', testo: 'Hi Giulia, my own words.' } });
+  assert.equal(salva.codice, 200);
+  assert.equal(dati.leggiBozze()[0].modificata, true);
+  assert.match(dati.leggiTask().find((x) => x.id === 'task_mail1').punto.testo, /ritoccata da te/);
+
+  assert.equal((await chiedi('/api/bozza', { metodo: 'POST', corpo: { id: bozza.id, azione: 'inviata' } })).codice, 200);
+  assert.equal(dati.leggiTask().find((x) => x.id === 'task_mail1').stato, 'fatto');
+  const tutto = (await chiedi('/api/tutto')).json;
+  assert.equal(tutto.bozze.at(-1).id, bozza.id, 'le bozze chiuse vanno dopo quelle pronte');
+  assert.equal(tutto.bozze.at(-1).stato, 'inviata');
+
+  assert.equal((await chiedi('/api/bozza', { metodo: 'POST', corpo: { id: bozza.id, azione: 'spedisci' } })).codice, 400);
+  assert.equal((await chiedi('/api/bozza', { metodo: 'POST', corpo: { id: 'bozza_nonesiste', azione: 'scarta' } })).codice, 404);
+
+  assert.equal((await chiedi('/api/task', { metodo: 'POST', corpo: { id: 'task_merge', azione: 'fatto' } })).codice, 200);
+  assert.equal(dati.leggiTask().find((x) => x.id === 'task_merge').stato, 'fatto');
+  assert.equal((await chiedi('/api/task', { metodo: 'POST', corpo: { id: 'task_merge', azione: 'riapri' } })).codice, 200);
+  assert.equal(dati.leggiTask().find((x) => x.id === 'task_merge').stato, 'da fare');
+  assert.equal((await chiedi('/api/task', { metodo: 'POST', corpo: { id: 'task_merge', azione: 'cancella' } })).codice, 400);
+  assert.equal((await chiedi('/api/task', { metodo: 'POST', corpo: { id: 'task_nonesiste', azione: 'fatto' } })).codice, 404);
+});
+
+test('«fai un giro adesso» scrive un ordine solo, anche premendo più volte', async (t) => {
+  const { chiedi, dati, svegliato } = await accendi(t, { conGiro: false });
+  assert.equal((await chiedi('/api/giro', { metodo: 'POST', corpo: {} })).codice, 200);
+  assert.equal((await chiedi('/api/giro', { metodo: 'POST', corpo: {} })).codice, 200);
+  assert.deepEqual(dati.ordiniNuovi().map((o) => o.tipo), ['giro']);
+  assert.equal(svegliato(), 2);
+});
+
+test('una seconda copia sulla stessa porta non parte e non tocca il token', async (t) => {
+  const { config, dati, sbk, server } = await accendi(t, { conGiro: false });
+  await assert.rejects(
+    () => avviaServer({ config: { ...config, porta: server.porta }, dati, sbk }),
+    (e) => /già occupata/.test(e.message),
+  );
+  assert.equal(dati.leggiOCreaToken(), server.token);
+});

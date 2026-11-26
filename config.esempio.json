@@ -1,0 +1,26 @@
+{
+  "nome": "Jarvis SBK",
+  "persona": "Tu",
+  "accento": "#22c55e",
+  "pannello": { "porta": 4990 },
+  "cartellaDati": "dati",
+  "giro": {
+    "minuti": 2,
+    "minutiPrimaRiunione": 30,
+    "giorniSilenzio": 7
+  },
+  "sbk": {
+    "finto": true,
+    "comando": ["node", "sbk-finto/sbk.mjs"],
+    "cartellaDati": "dati/sbk-data",
+    "tempoMassimoSecondi": 60
+  },
+  "taskManager": {
+    "tipo": "file",
+    "file": "esempio/task-manager.json"
+  },
+  "cervello": {
+    "comando": ["claude"],
+    "argomenti": []
+  }
+}

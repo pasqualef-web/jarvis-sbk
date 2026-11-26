@@ -5,6 +5,7 @@ dist/
 __pycache__/
 
 # Dati e stato della persona: non si versionano mai
+config.json
 dati/
 conferme/
 segreti/
