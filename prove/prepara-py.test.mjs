@@ -61,6 +61,21 @@ for nome in ["xs-l2-merge", "knowledge-extract", "un-altro-di-sbk"]:
     (m.DATI / f"{nome}.pid").write_text("7")
 uscite["pidTolti"] = m.togli_pid_rimasti()
 uscite["pidRestati"] = sorted(p.name for p in m.DATI.glob("*.pid"))
+# un passo di un giro di prima ancora acceso: il suo blocco (.locks/<nome>.lock) è preso da qualcun altro
+(m.DATI / ".locks").mkdir(parents=True, exist_ok=True)
+(m.DATI / ".locks" / "xs-l2-merge.lock").write_text("")
+(m.DATI / ".locks" / "knowledge-extract.lock").write_text("")
+class FcntlFinto:
+    LOCK_EX, LOCK_NB, LOCK_UN = 2, 4, 8
+    @staticmethod
+    def flock(fd, operazione):
+        if "xs-l2-merge" in fd.name and operazione & 4:
+            raise BlockingIOError()
+sys.modules["fcntl"] = FcntlFinto
+uscite["accesi"] = m.passi_ancora_accesi()
+(m.DATI / ".locks" / "xs-l2-merge.lock").unlink()
+uscite["accesiDopo"] = m.passi_ancora_accesi()
+del sys.modules["fcntl"]
 copie = m.DATI / "backups-compaction"
 for i, scenario in enumerate(scenari):
     if scenario == "ok-dopo-una-copia-a-meta":
@@ -98,6 +113,8 @@ test('gli stadi gratuiti di prepara.py con un SBK finto: ambiente pulito, nome c
   assert.match(u.vietato, /^lo script tools\/cross-source\/xs-l3-extract\.py non si lancia nel container/);
   // via solo i .pid dei passi lanciati da qui
   assert.deepEqual([u.pidTolti, u.pidRestati], [2, ['un-altro-di-sbk.pid']]);
+  // un passo di prima con il blocco ancora preso: il giro non parte; libero (o senza file), sì
+  assert.deepEqual([u.accesi, u.accesiDopo], [['xs-l2-merge'], []]);
 
   const ok = u['0:ok'];
   assert.deepEqual(ok.stadi.map(({ nome, codice }) => [nome, codice]), [['conoscenza', 0]]);

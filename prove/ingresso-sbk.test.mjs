@@ -8,6 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { normalizzaConfig, RADICE } from '../lib/config.mjs';
 import { apriDati } from '../lib/dati.mjs';
 import { ErroreJarvis } from '../lib/errori.mjs';
@@ -177,11 +178,23 @@ test('il registro si accumula: una riunione che esce dai dati di Jarvis resta pe
 test('la configurazione del container: nome che comincia per wv197-, un\'immagine, Docker senza opzioni nascoste', (t) => {
   const cartella = cartellaTemporanea(t);
   const config = configConContenitore(cartella);
-  assert.deepEqual(Object.keys(config.sbk.contenitore).sort(), ['docker', 'immagine', 'nome', 'ogniGiorno', 'repo']);
+  assert.deepEqual(Object.keys(config.sbk.contenitore).sort(), ['docker', 'immagine', 'motore', 'nome', 'ogniGiorno', 'python', 'repo']);
   assert.equal(config.sbk.contenitore.ogniGiorno, null, 'di base la preparazione resta a mano');
   assert.deepEqual([config.sbk.contenitore.immagine, config.sbk.contenitore.nome], ['wv197-sbk:0.1', 'wv197-sbk-prepara']);
   assert.equal(normalizzaConfig({}, cartella).sbk.contenitore, null);
   const con = (contenitore) => () => normalizzaConfig({ sbk: { contenitore } }, cartella);
+  // di base con Docker; su Windows anche sul PC, con il Python di SBK scritto per intero (mai quello del PATH);
+  // altrove il motore «windows» non si può scegliere
+  assert.deepEqual([config.sbk.contenitore.motore, config.sbk.contenitore.python], ['docker', null]);
+  assert.throws(con({ repo: 'x', motore: 'linux' }), /«sbk\.contenitore\.motore» può essere «docker» oppure «windows»/);
+  if (process.platform !== 'win32') {
+    assert.throws(con({ repo: 'x', motore: 'windows', python: '/usr/bin/python3' }), /va solo su Windows/);
+    return;
+  }
+  const sulPc = con({ repo: 'x', motore: 'windows', python: 'C:\\sbk-ambiente\\Scripts\\python.exe' })();
+  assert.deepEqual([sulPc.sbk.contenitore.motore, sulPc.sbk.contenitore.python], ['windows', 'C:\\sbk-ambiente\\Scripts\\python.exe']);
+  assert.throws(con({ repo: 'x', motore: 'windows' }), /«sbk\.contenitore\.python» deve essere un testo non vuoto/);
+  assert.throws(con({ repo: 'x', motore: 'windows', python: 'python' }), /con il percorso intero/);
   assert.throws(con({ repo: 'x', nome: 'sbk-prepara' }), /deve cominciare per «wv197-»/);
   assert.throws(con({ repo: 'x', nome: 'wv197-X Y' }), /deve cominciare per «wv197-»/);
   assert.throws(con({ repo: 'x', immagine: 'wv197-sbk:0.1 --privileged' }), /il nome di un'immagine Docker/);
@@ -457,4 +470,63 @@ test('dal vivo: dai dati di Jarvis alla scheda di SBK vero, passando per il cont
   assert.ok(secondo.conoscenza.persone >= esito.conoscenza.persone && secondo.conoscenza.fatti > esito.conoscenza.fatti, JSON.stringify([esito.conoscenza, secondo.conoscenza]));
   t.diagnostic(resocontoPreparazione(secondo).replaceAll('\n', ' | '));
   assert.equal(fs.existsSync(path.join(datiSbk, 'l3', 'decay', 'cooldown.json')), false);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// La prova dal vivo sul PC, senza Docker, a richiesta: SBK vero lanciato con il suo Python e lo strato di
+// compatibilità di sbk-windows/, persone inventate.
+//   JARVIS_SBK_NATIVO=1  per accenderla (solo su Windows), con JARVIS_SBK_REPO e JARVIS_SBK_PYTHON
+// ---------------------------------------------------------------------------------------------------------------
+
+const sulPc = process.platform === 'win32' && process.env.JARVIS_SBK_NATIVO === '1' && process.env.JARVIS_SBK_REPO && process.env.JARVIS_SBK_PYTHON;
+
+/** Lo stato della cartella del codice di SBK, senza scrivere niente nemmeno nel suo git (`--no-optional-locks`). */
+function statoDelCodice(repo) {
+  // --ignored=matching e -uall: anche un file nuovo dentro una cartella già ignorata (per esempio un __pycache__)
+  return execFileSync('git', ['--no-optional-locks', '-C', repo, 'status', '--porcelain', '--ignored=matching', '--untracked-files=all'], { encoding: 'utf8', windowsHide: true });
+}
+
+test('sul PC, senza Docker: due preparazioni di fila con lo strato di compatibilità, e il codice di SBK resta com\'era', { skip: sulPc ? false : 'si accende su Windows con JARVIS_SBK_NATIVO=1, JARVIS_SBK_REPO e JARVIS_SBK_PYTHON' }, async (t) => {
+  const repo = process.env.JARVIS_SBK_REPO;
+  const cartella = cartellaTemporanea(t, 'jarvis-sbk-pc-');
+  const datiSbk = path.join(cartella, 'sbk-dati');
+  fs.mkdirSync(datiSbk, { recursive: true });
+  fs.writeFileSync(path.join(datiSbk, 'sbk.config.json'), JSON.stringify({ owner: 'Persona Di Prova', own_emails: ['io@esempio.example'], own_names: ['persona di prova'], enabled_sources: [] }));
+  const config = normalizzaConfig({
+    modo: 'vero',
+    pannello: { porta: 0 },
+    cartellaDati: 'dati',
+    taskManager: { tipo: 'fonti' },
+    sbk: { tipo: 'comando', contratto: 'cli', finto: false, comando: [process.env.JARVIS_SBK_PYTHON, path.join(repo, 'tools', 'sbk_cli.py')], cartellaDati: datiSbk, config: path.join(datiSbk, 'sbk.config.json'), tempoMassimoSecondi: 120, contenitore: { repo, motore: 'windows', python: process.env.JARVIS_SBK_PYTHON } },
+  }, cartella);
+  const dati = datiDiProva(cartella);
+  const prima = statoDelCodice(repo);
+
+  const primo = await preparaSbk({ config, dati, adesso: ADESSO });
+  assert.equal(primo.ok, true, primo.errore);
+  assert.deepEqual(primo.passi.map((p) => p.codice), [0, 0, 0]);
+  assert.deepEqual(primo.gratuiti.map((p) => p.codice === 0 || p.avviso === 'nome composto'), [true], JSON.stringify(primo.gratuiti));
+  // la seconda: su Windows, senza lo strato, ogni passo si fermava alla seconda scrittura dello stesso file
+  const secondo = await preparaSbk({ config, dati, adesso: new Date(ADESSO.getTime() + 86400000) });
+  assert.equal(secondo.ok, true, secondo.errore);
+  assert.deepEqual(secondo.passi.map((p) => p.codice), [0, 0, 0]);
+  assert.deepEqual(secondo.gratuiti.map((p) => p.codice === 0 || p.avviso === 'nome composto'), [true], JSON.stringify(secondo.gratuiti));
+  assert.equal(fs.readdirSync(path.join(datiSbk, 'backups-compaction')).filter((n) => /^jarvis-knowledge-.*\.tar\.gz$/.test(n)).length, 1);
+  t.diagnostic(resocontoPreparazione(secondo).replaceAll('\n', ' | '));
+
+  // la stessa memoria e la stessa conoscenza del container
+  const sbk = creaAdattatore(config);
+  const chiara = await sbk.persona('Chiara Fontana');
+  assert.deepEqual([chiara.nome, chiara.azienda, chiara.email], ['Chiara Fontana', 'Initech', 'chiara.fontana@initech.example']);
+  await assert.rejects(() => sbk.persona('io@esempio.example'), (e) => e.tipo === 'non-trovato', 'il proprietario non è un contatto');
+  const diChiara = conoscenzaDi(leggiConoscenza(config), { nome: 'Chiara Fontana', email: 'chiara.fontana@initech.example' });
+  assert.deepEqual(diChiara?.aziende.map((a) => a.valore), ['Initech'], JSON.stringify(diChiara));
+
+  // il codice di SBK non è cambiato (lo stadio della conoscenza prova a scriverci: lo strato glielo nega), niente file
+  // compilati accanto allo strato, la casa e la cartella temporanea dei processi stanno nella cartella dati di SBK
+  assert.equal(statoDelCodice(repo), prima);
+  assert.deepEqual(fs.readdirSync(path.join(RADICE, 'sbk-windows')), ['sitecustomize.py']);
+  assert.ok(fs.existsSync(path.join(datiSbk, 'jarvis', 'casa')) && fs.existsSync(path.join(datiSbk, 'jarvis', 'tmp')));
+  const registro = fs.readFileSync(path.join(datiSbk, 'l3', 'logs', 'jarvis-prepara.log'), 'utf8');
+  assert.doesNotMatch(registro, /FileExistsError|fcntl|ModuleNotFoundError/);
 });

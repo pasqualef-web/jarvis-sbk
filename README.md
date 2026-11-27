@@ -181,6 +181,11 @@ docker build -t wv197-sbk:0.1 sbk-contenitore      una volta sola: Python e i pa
 node jarvis.mjs sbk-prepara --vero                  ogni volta che vuoi aggiornare SBK (serve Docker acceso)
 ```
 
+Su Windows si può fare **senza Docker**, con il Python dell'ambiente di SBK che c'è già sul PC (quello delle letture):
+in configurazione `"contenitore": { "repo": "<cartella di SBK>", "motore": "windows", "python": "<python
+dell'ambiente di SBK, col percorso intero>" }`. Allora `sbk-prepara` lancia lo stesso `prepara.py` sul PC, con lo
+**strato di compatibilità** di `sbk-windows/` (vedi sotto). Docker non serve più.
+
 `sbk-prepara` fa tre cose:
 
 1. prende da `dati-vero` riunioni (quando, titolo, partecipanti), messaggi che aspettavano una risposta (quando, da
@@ -240,10 +245,39 @@ quando e su cosa (titolo della riunione, oggetto dell'email, nome del canale): m
 campo, ignora tutto il resto, lo somma al registro di `sbk-ingresso` senza doppioni e toglie il file da `lavori/`.
 Nel pannello lo storico non entra.
 
-Perché un container: su Windows i passi di SBK che costruiscono i dati si fermano alla seconda scrittura di un file,
-in Linux no. Le letture restano sul PC. Se SBK non ha le interazioni del calendario (Jarvis non gli collega la sua
-sorgente calendario), `prepara.py` gliene scrive un file vuoto, con le colonne giuste: senza, il suo calcolo del
-raffreddamento si ferma. Così il giro può chiedere a SBK chi si sta raffreddando, dall'ultimo contatto e dal punteggio.
+Perché un container, o lo strato: su Windows i passi di SBK che costruiscono i dati si fermavano alla seconda
+scrittura di un file, in Linux no. Le letture restano sul PC. Se SBK non ha le interazioni del calendario (Jarvis non
+gli collega la sua sorgente calendario), `prepara.py` gliene scrive un file vuoto, con le colonne giuste: senza, il suo
+calcolo del raffreddamento si ferma. Così il giro può chiedere a SBK chi si sta raffreddando, dall'ultimo contatto e
+dal punteggio.
+
+Lo **strato di compatibilità** (`sbk-windows/sitecustomize.py`) fa girare i passi di SBK sul PC senza toccarne il
+codice. Python lo carica da solo nei soli processi di SBK lanciati da Jarvis, e si accende solo lì; se non si accende,
+il processo si ferma subito.
+
+Detto chiaro: è una protezione contro gli errori noti del codice Python di SBK, **non un recinto** come il container.
+Copre quello che passa da Python. Quello che le librerie scritte in C fanno da sé (pyarrow che scrive un parquet) non
+passa da qui. Per i passi che Jarvis lancia oggi (unione, riconoscimento delle persone, conoscenza) basta, letto nel
+codice di SBK: scrivono solo nella sua cartella dati, non vanno in rete, non avviano altri programmi. Se un giorno se
+ne aggiungono altri, vanno riletti prima di accenderli sul PC; con Docker resta il recinto vero.
+
+Cosa fa:
+- le cose di Linux che SBK usa:
+  - i blocchi sui file;
+  - il rinominare sopra un file che c'è già (era quello che fermava i passi), ritentato per un attimo se
+    l'antivirus o un lettore tiene il file aperto;
+  - la domanda «quel processo c'è ancora?». Su Windows quella domanda manda un Ctrl+C: lo strato la fa senza mandare
+    niente, e rifiuta ogni altro `os.kill`;
+- niente rete da Python: ogni connessione e ogni ricerca di un nome è rifiutata, anche verso il PC stesso (il
+  container aveva una rete sua, qui ci sono i servizi del PC);
+- scritture, copie, spostamenti e cancellazioni da Python solo nella cartella dati di SBK. La casa e la cartella
+  temporanea dei processi stanno lì dentro (`<dati di SBK>/jarvis/`), e il codice di SBK resta com'è;
+- altri programmi: solo lo stesso Python, con lo strato acceso; niente shell, niente `os.system`;
+- l'ambiente del processo è chiuso: solo le poche variabili che servono a Windows per far partire Python, niente
+  chiavi, niente consensi a spendere.
+
+Un giro alla volta: un blocco nella cartella dati ferma un secondo giro che partisse insieme, e un giro non parte se
+un passo di quello di prima è ancora acceso.
 
 ### Perché la memoria cresce: posta e calendario nelle sorgenti di SBK
 
@@ -486,6 +520,14 @@ base si salta. Serve Docker acceso e l'immagine `wv197-sbk:0.1`:
 JARVIS_SBK_DOCKER=1 JARVIS_SBK_REPO="<cartella di SBK>" JARVIS_SBK_PYTHON="<python dell'ambiente di SBK>" node --test prove/ingresso-sbk.test.mjs
 ```
 
+La stessa prova sul PC, senza Docker, solo su Windows: due preparazioni di fila con lo strato, e il codice di SBK che
+resta com'era (`git status` uguale prima e dopo). E la prova dello strato da solo, con un Python qualunque:
+
+```
+JARVIS_SBK_NATIVO=1 JARVIS_SBK_REPO="<cartella di SBK>" JARVIS_SBK_PYTHON="<python dell'ambiente di SBK>" node --test prove/ingresso-sbk.test.mjs
+JARVIS_SBK_PYTHON="<python dell'ambiente di SBK>" node --test prove/strato-windows.test.mjs
+```
+
 Le funzioni di `prepara.py` che lanciano gli stadi gratuiti hanno la loro prova con un SBK finto
 (`prove/prepara-py.test.mjs`). Non serve Docker, serve solo un Python con pandas:
 `JARVIS_SBK_PYTHON="<python dell'ambiente di SBK>" node --test prove/prepara-py.test.mjs`.
@@ -495,8 +537,10 @@ Le funzioni di `prepara.py` che lanciano gli stadi gratuiti hanno la loro prova 
 - **SBK che si aggiorna da solo**: il giro lo sa fare una volta al giorno (`sbk.contenitore.ogniGiorno`), ma di
   base è spento: finché non lo accendi o rilanci `sbk-prepara`, la memoria nel pannello resta quella dell'ultima
   preparazione (lo dice «aggiornata …» in cima all'elenco).
-- **SBK senza Docker su Windows**: lo strato di compatibilità del piano (fetta 3, seconda metà) non c'è ancora; oggi la
-  preparazione vuole Docker acceso.
+- **SBK senza Docker su Mac e Linux**: lo strato è per Windows. Sul Mac SBK gira da sé, ma Jarvis non sa ancora
+  lanciarlo lì (fetta 6, l'installatore).
+- **La preparazione sul PC è di oggi**: provata su persone inventate. Va accesa in `config.vero.json`
+  (`"motore": "windows"`) e provata sui dati veri.
 - **Quello che SBK sa, nel pannello**: la scheda e il cervello leggono la conoscenza (chi è, primo e ultimo contatto,
   riunioni). Gli impegni con i dati di Jarvis non arrivano (SBK li crea solo da interazioni assegnate o con una
   scadenza). Il resto della fetta 5 (brief e riassunto del mattino dalla conoscenza, ricerca, presentazioni, «chi sa

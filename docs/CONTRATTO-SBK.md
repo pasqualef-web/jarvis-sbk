@@ -153,6 +153,60 @@ anche `enriched/entity-map.json` e `enriched/threads.parquet` (anche vuoto, con 
 Su Windows ogni passo riesce solo la prima volta su una cartella nuova: alla seconda scrittura dello stesso file si
 ferma (`FileExistsError`). L'orchestratore `xs-pipeline-run.py` su Windows non parte (letto).
 
+## SBK sul PC, senza Docker: lo strato di compatibilità (letto nel codice, provato dal vivo su persone inventate il 27/11)
+
+Con `sbk.contenitore.motore: "windows"` e `sbk.contenitore.python`, `lib/sbk/nativo.mjs` lancia lo stesso
+`sbk-contenitore/prepara.py` sul PC con il Python dell'ambiente di SBK, con `PYTHONPATH=sbk-windows` e
+`JARVIS_SBK_STRATO=1`. L'ambiente è chiuso: `SystemRoot`, `windir`, `PATH`, `PATHEXT`, `COMSPEC`,
+`NUMBER_OF_PROCESSORS`, `PROCESSOR_ARCHITECTURE`, `OS` dal PC, e poi `SBK_DATA_ROOT`, `SBK_CONFIG`,
+`JARVIS_SBK_CODICE`, `JARVIS_SBK_INGRESSO`, `HOME` e `USERPROFILE` (`<dati>/jarvis/casa`), `TEMP` e `TMP`
+(`<dati>/jarvis/tmp`), `PYTHONUTF8`, `PYTHONIOENCODING`, `PYTHONDONTWRITEBYTECODE`, `PYTHONNOUSERSITE`, `NO_COLOR`.
+Dopo 45 minuti si ferma `prepara.py` con i passi che ha acceso (`taskkill /T`).
+
+Quello che su Windows non andava, nel codice di SBK 123877e, e cosa fa `sbk-windows/sitecustomize.py`:
+- `safe_write_parquet` e `safe_write_json` (`tools/sbk_config.py` righe 2245 e 2300) scrivono un `.tmp` e fanno
+  `tmp.rename(p)`: su Linux sostituisce, su Windows dà `FileExistsError` se `p` c'è già. Lo strato fa `Path.rename` e
+  `os.rename` come `os.replace`;
+- `fcntl.flock` (`tools/sbk_config.py` righe 1863, 2526, 2801; `tools/pipeline_dlq.py`): un modulo `fcntl` con
+  `msvcrt.locking` su un byte; con `LOCK_NB` dà `BlockingIOError` come si aspetta `acquire_pid_lock` (riga 2808);
+  `LOCK_SH` vale come `LOCK_EX`; `fcntl.fcntl` dà `OSError`;
+- `os.kill(old_pid, 0)` (riga 2764): su Windows il segnale 0 è `CTRL_C_EVENT` e Python lo manda con
+  `GenerateConsoleCtrlEvent`. Lo strato risponde con `OpenProcess` e `GetExitCodeProcess`, senza mandare niente
+  (`ProcessLookupError` se il processo non c'è); ogni altro segnale dà `PermissionError`;
+- `os.replace`/`os.rename` ritentano per un attimo (20 volte, 50 ms) se Windows dice «accesso negato» o «file in
+  uso» (`winerror` 5 o 32): un lettore o l'antivirus che tiene aperto il file;
+- rete: `socket.socket.connect`, `connect_ex`, `sendto`, `sendmsg`, `socket.create_connection`, `getaddrinfo`,
+  `gethostbyname`, `gethostbyname_ex`, `gethostbyaddr`, `getnameinfo` danno `OSError`, anche verso il PC stesso.
+  Quindi `socket.socketpair()` e `asyncio` su Windows non partono: nessuno dei passi lanciati li usa;
+- scritture: `open`/`io.open` in scrittura, `os.open` con flag di scrittura, `os.replace`, `os.rename`,
+  `os.remove`, `os.unlink`, `os.rmdir`, `os.mkdir`, `os.chmod`, `os.utime`, `os.truncate`, `os.link`,
+  `os.symlink` (anche con i percorsi passati per nome), `shutil.copyfile`, `copy`, `copy2`, `copytree`, `move` e
+  `_winapi.CopyFile2` fuori da `SBK_DATA_ROOT` e da `JARVIS_SBK_SCRIVIBILI` danno `PermissionError`. `shutil`,
+  `bz2`, `lzma` e `tempfile` si importano dopo, così usano l'`open` dello strato. Il dispositivo `nul` è ammesso.
+  Lo stadio della conoscenza prova a scrivere nel codice di SBK (`tools/util/sb-ratchet.py`, dentro un `try`): resta
+  un avviso nel registro;
+- cartella temporanea: `TEMP` (o `TMP`) deve stare nella cartella dati, e `tempfile.tempdir` è quella: niente
+  ripiego su `C:\Windows\Temp` o sulla cartella corrente;
+- altri programmi: `subprocess.Popen` (e quindi `run`) solo con lo stesso `sys.executable`, un elenco di argomenti,
+  senza `shell`, senza le opzioni `-I`, `-S`, `-E` e, se c'è un `env`, con `JARVIS_SBK_STRATO=1`, la cartella
+  dello strato in `PYTHONPATH` e la stessa `SBK_DATA_ROOT`; `os.system`, `os.popen`, `os.startfile`, `os.exec*`,
+  `os.spawn*` danno `PermissionError`. Un processo può ancora fermare i suoi figli (`Popen.kill`);
+- `sys.dont_write_bytecode`: niente `__pycache__` accanto al codice;
+- se lo strato non si accende (manca `SBK_DATA_ROOT`, `TEMP` fuori dai dati, non è Windows), il processo esce subito
+  con codice 70.
+
+Cosa NON copre, perché non passa da Python: le scritture e la rete delle librerie in C (pyarrow scrive i parquet da sé,
+nella cartella dati), `_socket` usato direttamente, `ctypes`. Per i tre passi e la conoscenza basta (letto: non usano
+né `subprocess` né la rete, scrivono solo sotto `DATA_ROOT`); per altri passi va riletto prima. Il recinto vero resta
+il container.
+
+`prepara.py` sul PC si ferma se lo strato non è acceso (`controlla_strato`, su Windows o con `JARVIS_SBK_CODICE`),
+prende un blocco (`<dati>/jarvis/prepara.lock`) per fare un giro alla volta, e non parte se un passo di un giro di prima
+tiene ancora il suo blocco in `<dati>/.locks/` (`passi_ancora_accesi`). La configurazione accetta `motore: windows`
+solo su Windows. Visto dal vivo: due preparazioni di fila riescono, la
+conoscenza nasce, `git status` del codice di SBK è lo stesso prima e dopo. L'orchestratore `xs-pipeline-run.py` e
+gli stadi che usano `fcntl.fcntl` (`un_run_alla_volta.py`) non sono provati.
+
 ## Come Jarvis dà i dati a SBK (`node jarvis.mjs sbk-prepara`, visto su persone inventate il 27/11)
 
 1. `lib/sbk/ingresso.mjs` prende dalla cartella dati di Jarvis riunioni, messaggi venuti da Slack o Gmail e schede

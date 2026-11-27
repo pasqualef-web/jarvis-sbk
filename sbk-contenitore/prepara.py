@@ -1,4 +1,7 @@
-"""Gira DENTRO il container `wv197-sbk`: prepara i dati di SBK a partire da quello che gli passa Jarvis.
+"""Prepara i dati di SBK a partire da quello che gli passa Jarvis. Gira DENTRO il container `wv197-sbk`, oppure su Windows
+sul PC, con il Python di SBK e lo strato di compatibilità di Jarvis SBK (sbk-windows/, vedi lib/sbk/nativo.mjs): lì le
+quattro cartelle le dicono JARVIS_SBK_CODICE, JARVIS_SBK_INGRESSO e SBK_DATA_ROOT, e niente parte se lo strato non è
+acceso (`controlla_strato`).
 
 Cartelle viste dal container (le monta `lib/sbk/contenitore.mjs`):
     /sbk       il codice di SBK, in sola lettura
@@ -20,7 +23,8 @@ Sul terminale scrive UNA riga JSON con soli numeri ed esiti: mai nomi, email o t
 SBK (che nei registri scrive anche dei nomi) va in /dati/l3/logs/jarvis-prepara.log, dentro la cartella dati di SBK,
 e si cancella con lei.
 
-Il container parte senza rete: niente di quello che succede qui può uscire dal computer.
+Il container parte senza rete, e sul PC la rete la chiude lo strato: niente di quello che succede qui può uscire dal
+computer.
 """
 
 from __future__ import annotations
@@ -38,8 +42,9 @@ from pathlib import Path
 
 import pandas as pd
 
-SBK = Path("/sbk")
-INGRESSO = Path("/ingresso")
+# nel container le cartelle sono fisse; sul PC (Windows, senza Docker) le dice Jarvis (lib/sbk/nativo.mjs)
+SBK = Path(os.environ.get("JARVIS_SBK_CODICE", "/sbk"))
+INGRESSO = Path(os.environ.get("JARVIS_SBK_INGRESSO", "/ingresso"))
 DATI = Path(os.environ.get("SBK_DATA_ROOT", "/dati"))
 CARTELLA_PLUGIN = DATI / "jarvis" / "processed"
 REGISTRO = DATI / "l3" / "logs" / "jarvis-prepara.log"
@@ -536,6 +541,39 @@ def controlla_configurazione() -> None:
         raise Fermo("in sbk.config.json «enabled_sources» non è vuoto e non contiene «jarvis»: SBK ignorerebbe i dati di Jarvis")
 
 
+def controlla_strato() -> None:
+    """Fuori dal container (su Windows, o con le cartelle date da Jarvis per il PC) i passi di SBK girano solo con lo
+    strato di compatibilità di Jarvis SBK acceso (sbk-windows/sitecustomize.py): senza, sostituirebbero male i file,
+    potrebbero mandare un Ctrl+C a un processo, andare in rete e scrivere fuori dalla cartella dati."""
+    sul_pc = os.name == "nt" or "JARVIS_SBK_CODICE" in os.environ
+    if sul_pc and not getattr(sys.modules.get("sitecustomize"), "ATTIVO", False):
+        raise Fermo("sul PC i passi di SBK girano solo con lo strato di compatibilità di Jarvis SBK (sbk-windows), su Windows")
+
+
+def passi_ancora_accesi() -> list[str]:
+    """I passi lanciati da qui che hanno ancora il loro blocco (`<dati>/.locks/<nome>.lock`, sbk_config.py
+    `acquire_pid_lock`): un giro di prima finito male può averne lasciato uno vivo. Se c'è, il giro non parte (togliere
+    il suo .pid gli farebbe credere di essere solo, e due passi scriverebbero gli stessi file)."""
+    try:
+        import fcntl
+    except ImportError:
+        return []
+    accesi = []
+    for nome in PID_NOSTRI:
+        file = DATI / ".locks" / f"{nome}.lock"
+        if not file.exists():
+            continue
+        with open(file, "a") as fd:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(fd, fcntl.LOCK_UN)
+            except BlockingIOError:
+                accesi.append(nome)
+            except OSError:
+                pass
+    return accesi
+
+
 def controlla_elenchi() -> None:
     """Prima di lanciare qualcosa: nessuno degli script da lanciare è fra quelli che non si lanciano mai qui."""
     for _, script, *_ in [*PASSI, *GRATUITI]:
@@ -562,12 +600,38 @@ def lancia(nome: str, script: str, registro, argomenti: list[str] | None = None,
 # ----- gli stadi gratuiti dopo l'unione --------------------------------------------------------------------------------
 
 
+_BLOCCO = None
+
+
+def un_giro_alla_volta() -> None:
+    """Un giro di preparazione alla volta sulla stessa cartella dati.
+
+    Nel container lo garantisce già il suo nome fisso; sul PC (Windows, senza Docker) lo fa questo blocco, tenuto fino
+    alla fine del processo. Se è già preso, un altro giro sta lavorando: ci si ferma.
+    """
+    global _BLOCCO
+    file = DATI / "jarvis" / "prepara.lock"
+    file.parent.mkdir(parents=True, exist_ok=True)
+    fd = open(file, "a")
+    try:
+        import fcntl
+
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        fd.close()
+        raise Fermo("un altro giro di preparazione di SBK è già in corso su questa cartella dati")
+    except (ImportError, OSError):
+        pass
+    _BLOCCO = fd
+
+
 def togli_pid_rimasti() -> int:
     """I file .pid dei passi lanciati da qui, rimasti da un giro interrotto.
 
-    In un container nuovo i numeri dei processi ripartono da capo: SBK potrebbe scambiare quello scritto nel file per
-    un giro ancora vivo e saltare il passo (sbk_config.py, `acquire_pid_lock`). Il container ha un nome fisso, quindi ne
-    gira uno solo alla volta: quando parte, nessun altro sta usando questi file.
+    In un container nuovo i numeri dei processi ripartono da capo, e sul PC un numero può passare a un altro programma:
+    SBK potrebbe scambiare quello scritto nel file per un giro ancora vivo e saltare il passo (sbk_config.py,
+    `acquire_pid_lock`). Si chiama dopo `un_giro_alla_volta` e `passi_ancora_accesi`: quando parte, nessun altro giro e
+    nessun passo di prima sta usando questi file.
     """
     tolti = 0
     for nome in PID_NOSTRI:
@@ -692,8 +756,13 @@ def conta_persone() -> dict:
 def main() -> int:
     esito: dict = {"ok": False}
     try:
+        controlla_strato()
         controlla_configurazione()
         controlla_elenchi()
+        un_giro_alla_volta()
+        accesi = passi_ancora_accesi()
+        if accesi:
+            raise Fermo(f"un passo di SBK di un giro di prima è ancora acceso ({', '.join(accesi)}): aspetta che finisca e riprova")
         esito["pidRimasti"] = togli_pid_rimasti()
         tabella_contatti, contatti_scartati = contatti(leggi("contatti.json"))
         tabella_interazioni, interazioni_scartate = interazioni(leggi("interazioni.json"))
