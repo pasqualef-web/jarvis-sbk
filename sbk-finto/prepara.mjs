@@ -15,7 +15,7 @@ import { FONTI, creaMondo } from './mondo.mjs';
 export const SEGNAPOSTO = 'SOSTITUTO-DI-PROVA.txt';
 
 /** Le sole sottocartelle che `prepara` cancella e rigenera. */
-export const SOTTOCARTELLE = [...FONTI, 'enriched', 'exports', 'l3'];
+export const SOTTOCARTELLE = [...FONTI, 'enriched', 'exports', 'l3', 'knowledge'];
 
 const TESTO_SEGNAPOSTO = [
   'SOSTITUTO DI PROVA di SBK.',
@@ -145,6 +145,11 @@ export function prepara({ dati, adesso } = {}) {
   for (const bozza of mondo.bozze) scriviJson(`l3/drafts/${bozza.key}.json`, bozza);
   scrivi(`l3/brief/brief-${mondo.brief.date}.md`, mondo.brief.text);
   scriviJson(`l3/tasks/daily-tasks-${mondo.task.date}.json`, mondo.task);
+
+  // La conoscenza, nella forma di SBK vero (lo stadio «conoscenza»): un profilo per persona, un file per impegno.
+  for (const profilo of mondo.conoscenza.persone) scriviJson(`knowledge/entities/person/${profilo.entity_id}.json`, profilo);
+  for (const impegno of mondo.conoscenza.impegni) scriviJson(`knowledge/entities/commitment/${impegno.entity_id}.json`, impegno);
+  scriviJson('knowledge/meta/last-extraction.json', { timestamp: mondo.ancora, stand_in: true });
 
   return { dati: cartella, ancora: mondo.ancora, oggi: mondo.oggi, file };
 }

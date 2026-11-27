@@ -27,11 +27,14 @@ description: Esegue gli ordini arrivati dal pannello o scritti da Jarvis. Si usa
        `cerca`) e rispondi con quello che dice SBK, citando le fonti. Se è un lavoro, fallo secondo le regole del
        `CLAUDE.md`; se è lungo, affidalo a un agente in sottofondo e tieni il punto con `punto`.
      - **In modalità vero**: verso fuori leggi soltanto. SBK, se è collegato (`node ../jarvis.mjs stato`), dà solo
-       le schede delle persone che conosce (`node ../jarvis.mjs persona "<nome o email>"`). A una domanda rispondi
-       cercando nelle fonti che puoi usare, dicendo da dove lo prendi. Se chiede chi è una persona (`chi è …`): cerca, rispondi in chat e salva
+       le schede delle persone che conosce (`node ../jarvis.mjs persona "<nome o email>"`), con quello che ha
+       estratto su di loro: azienda, primo e ultimo contatto per canale, riunioni, e gli impegni se ne ha.
+       A una domanda rispondi cercando nelle fonti che puoi usare, dicendo da dove lo prendi. Se chiede chi è una persona (`chi è …`): cerca, rispondi in chat e salva
        la scheda provvisoria con `node ../jarvis.mjs fonte scheda lavori/scheda.json`
        (`{ "nome", "azienda", "email", "ruolo", "ultimoContatto", "note", "contatti": [ { "quando", "fonte", "titolo" } ], "promesse": [ { "testo", "scadenza" } ], "fonti": [ { "tipo", "data", "titolo" } ] }`).
-       Se chiede una bozza: scrivila in chat oppure falla entrare con `fonte messaggi`. Non la crei nelle fonti e non la invii.
+       Se chiede una bozza: prima guarda la scheda della persona (`persona "<email>"`), per non dimenticare un
+       impegno o l'ultima volta che vi siete sentiti; poi scrivila in chat oppure falla entrare con `fonte messaggi`.
+       Non la crei nelle fonti e non la invii.
        Se chiede un lavoro che vuol dire scrivere fuori (un repo, un task, un messaggio): rispondi che in questa
        modalità non lo fai e chiudi l'ordine come `bloccato` dicendo perché.
      - Se per farlo serve una scelta che spetta alla persona: `decidi "…" --dettaglio "…"`, chiudi l'ordine come fatto

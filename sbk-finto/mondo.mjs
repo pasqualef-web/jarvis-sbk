@@ -404,6 +404,8 @@ export function creaMondo(adesso) {
 
   const relazioni = [];
   const profili = [];
+  const conoscenzaPersone = [];
+  const conoscenzaImpegni = [];
   // Il riassunto dei contatti nella forma che SBK vero scrive a ogni unione (exports/contacts-summary.json): il
   // pannello lo legge per l'elenco delle persone in memoria. Persone e numeri inventati, come tutto il resto.
   const nodi = [];
@@ -454,6 +456,49 @@ export function creaMondo(adesso) {
       timeline: suoi.slice(0, 8).map((r) => ({ when: dataLocale(r.quando), source: TIPO_PER_FONTE[r.l1.source], title: r.l1.title })),
       weekly_contacts: [...scheda.settimane],
     });
+
+    // La conoscenza nella forma che scrive SBK vero (knowledge/entities/person/<id>.json, letta da
+    // lib/sbk/conoscenza.mjs): i fatti dalla posta, dal calendario e dalla porta. Un ruolo passato c'è, ma chiuso: il
+    // pannello non lo mostra. La classe interna c'è, e non si mostra.
+    const kid = `person_k${impronta(scheda.nome, 10)}`;
+    const scritto = isoBreve(ancora);
+    const fatto = (attribute, value, sourceType, altro = {}) => ({
+      fact_id: `f_${impronta(`${kid}|${attribute}|${value}`, 12)}`, entity_id: kid, entity_type: 'person', attribute, value,
+      confidence: 0.9, valid_from: null, valid_to: null, created_at: scritto, expired_at: null,
+      source: { source_type: sourceType, source_file: `enriched/${sourceType}`, record_id: scheda.email }, superseded_by: null, ...altro,
+    });
+    const viaEmail = contatti.filter((r) => r.l1.source === 'email');
+    const inRiunione = contatti.filter((r) => r.l1.source === 'calendar');
+    const fattiNoti = [
+      fatto('identity.name', scheda.nome, 'email'),
+      fatto('contact.email', scheda.email, 'email'),
+      ...(scheda.azienda ? [fatto('employment.company', scheda.azienda, 'jarvis', { confidence: 0.45 })] : []),
+      fatto('identity.classe', 'persona', 'classificatore', { confidence: 0.8 }),
+      ...scheda.ruoli.map((ruolo) => fatto('identity.headline', ruolo.value, 'jarvis', {
+        confidence: 0.45, valid_from: dataRelativa(ruolo.da), valid_to: ruolo.a ? dataRelativa(ruolo.a) : null,
+      })),
+      fatto('communication.email_total', scheda.conteggi.email_threads, 'email'),
+      ...(viaEmail.length ? [
+        fatto('communication.email_first_contact', dataLocale(viaEmail.at(-1).quando), 'email'),
+        fatto('communication.email_last_contact', dataLocale(viaEmail[0].quando), 'email'),
+      ] : []),
+      fatto('meeting.total_events', scheda.conteggi.meetings, 'calendar'),
+      ...(inRiunione.length ? [
+        fatto('meeting.first_meeting', dataLocale(inRiunione.at(-1).quando), 'calendar'),
+        fatto('meeting.last_meeting', dataLocale(inRiunione[0].quando), 'calendar'),
+      ] : []),
+    ];
+    for (const impegno of (impegni[scheda.nome] ?? []).filter((i) => i.open)) {
+      const record = `jarvis:${impronta(`${scheda.nome}|${impegno.text}`, 12)}`;
+      fattiNoti.push({ ...fatto('relationship.commitment', impegno.text, 'jarvis'), source: { source_type: 'jarvis', source_file: 'jarvis/processed/plugin-interactions.parquet', record_id: record } });
+      const cid = `commitment_${impronta(record, 16)}`;
+      const suo = (attribute, value) => ({ ...fatto(attribute, value, 'jarvis'), entity_id: cid, entity_type: 'commitment', source: { source_type: 'jarvis', source_file: 'jarvis/processed/plugin-interactions.parquet', record_id: record } });
+      conoscenzaImpegni.push({
+        entity_id: cid, entity_type: 'commitment', canonical_name: impegno.text, created_at: scritto, updated_at: scritto, version: 1,
+        facts: [suo('identity.name', impegno.text), suo('commitment.status', 'open'), ...(impegno.due ? [suo('commitment.due_date', impegno.due)] : [])],
+      });
+    }
+    conoscenzaPersone.push({ entity_id: kid, entity_type: 'person', canonical_name: scheda.nome, facts: fattiNoti, created_at: scritto, updated_at: scritto, version: 1 });
   }
 
   const persone = schede.map((scheda) => ({
@@ -703,6 +748,7 @@ export function creaMondo(adesso) {
     riassunto,
     relazioni,
     profili,
+    conoscenza: { persone: conoscenzaPersone, impegni: conoscenzaImpegni },
     record: record.map((r) => ({ fonte: r.l1.source, l1: r.l1, grezzo: r.grezzo })),
     riunioni,
     emailInAttesa,

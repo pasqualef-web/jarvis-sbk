@@ -30,7 +30,9 @@ node ../jarvis.mjs decidi "<domanda a cui si risponde sì o no>" --dettaglio "<q
 node ../jarvis.mjs conferma <numero dato dal freno> "<cosa fa il comando e perché serve>"
 node ../jarvis.mjs chat "<una riga per la persona>"
 
-node ../jarvis.mjs persona "<nome>"               la scheda: chi è, ruoli, promesse aperte, ultimi contatti
+node ../jarvis.mjs persona "<nome>"               la scheda: chi è, ruoli, promesse aperte, ultimi contatti, e quello che
+                                                  SBK ha estratto (azienda, primo e ultimo contatto per
+                                                  canale, riunioni, e gli impegni se ne ha)
 node ../jarvis.mjs cerca "<domanda>"              una domanda alla memoria (le fonti sono in inglese: chiedi in inglese)
 node ../jarvis.mjs giorno | rispondere | raffreddamento | task | resoconto | stato
 

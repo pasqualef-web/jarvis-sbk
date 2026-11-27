@@ -2,7 +2,7 @@
 // I comandi di Jarvis SBK dal terminale: le stesse cose del pannello, senza browser.
 //
 //   node jarvis.mjs giorno                     il brief di oggi (da SBK)
-//   node jarvis.mjs persona "<nome>"           la scheda di una persona, con la storia
+//   node jarvis.mjs persona "<nome>"           la scheda di una persona, con la storia e quello che SBK sa
 //   node jarvis.mjs cerca "<domanda>"          una domanda alla memoria di SBK
 //   node jarvis.mjs raffreddamento             chi si sta raffreddando
 //   node jarvis.mjs rispondere                 le email che aspettano una risposta
@@ -43,6 +43,7 @@ import { creaGiro } from './lib/giro.mjs';
 import { giorniFra, giornoLocale, numero, oraLocale } from './lib/ore.mjs';
 import { creaAdattatore } from './lib/sbk/adattatore.mjs';
 import { leggiPreparazione, preparaRicordando, preparazioneInCorso } from './lib/sbk/automatica.mjs';
+import { conoscenzaDi, leggiConoscenza, righeConoscenza } from './lib/sbk/conoscenza.mjs';
 import { preparaSbk, resocontoPreparazione } from './lib/sbk/contenitore.mjs';
 import { aggiungiStorico } from './lib/sbk/ingresso.mjs';
 import { resoconto } from './lib/task.mjs';
@@ -178,6 +179,16 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
         }
       } else {
         righe.push('', 'Storia: SBK non l\'ha su disco per questa persona.');
+      }
+      // i fatti che SBK ha estratto (lo stadio «conoscenza»), letti dai suoi file: per le risposte e le bozze
+      try {
+        const conoscenza = leggiConoscenza(config, orologio());
+        if (conoscenza) {
+          const sua = conoscenzaDi(conoscenza, p);
+          righe.push('', ...(sua ? righeConoscenza(sua) : [conoscenza.assente ? 'Conoscenza di SBK: non ancora preparata.' : 'Conoscenza di SBK: niente su questa persona.']));
+        }
+      } catch {
+        righe.push('', 'Conoscenza di SBK: non si legge adesso.');
       }
       return righe.join('\n');
     }

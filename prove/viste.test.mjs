@@ -2916,3 +2916,37 @@ test('app.js e index.html: la modalità sul <body>, la frase del server per la s
   assert.ok(azioni.has('bozza-lascia') && azioni.has('bozza-ripristina') && azioni.has('persona-riprova') && azioni.size >= 13, [...azioni].join());
   for (const azione of azioni) assert.ok(app.includes(`case '${azione}':`), `app.js non conosce l'azione ${azione}`);
 });
+
+test('Persone: la scheda mostra quello che SBK ha estratto (la sua conoscenza); senza, il blocco non c\'è', () => {
+  const conoscenza = {
+    id: 'person_k1', nome: 'Chiara Fontana', altriNomi: ['C. Fontana'], email: ['chiara.fontana@initech.example'],
+    aziende: [{ valore: 'Initech', affidabilita: 0.8, daJarvis: false }, { valore: 'Umbrella', affidabilita: 0.45, daJarvis: true }],
+    ruoli: [{ valore: 'CEO <b>', affidabilita: 0.45, daJarvis: false }],
+    canali: [
+      { chiave: 'email', etichetta: 'Email', primo: '2026-02-10', ultimo: '2026-03-10' },
+      { chiave: 'jarvis', etichetta: 'Da Jarvis', primo: null, ultimo: '2026-03-05' },
+      { chiave: 'riunioni', etichetta: 'Riunioni', primo: '2026-03-01', ultimo: '2026-03-01' },
+    ],
+    impegni: [{ titolo: 'Mandare la proposta', scadenza: '2026-03-20' }],
+    aggiornata: '2026-03-12T07:00:00.000Z',
+  };
+  const persona = { nome: 'Chiara Fontana', punteggio: 40, storia: { cerchia: 'affinity', ruoli: [], promesse: [], contatti: [], settimane: [] }, conoscenza };
+  const html = V.schedaPersona(persona, null, vero(), ADESSO);
+  const t = leggibile(html);
+  assert.match(t, /Cosa sa SBK Dai fatti che SBK ha estratto · aggiornata \d+ or[ae] fa /);
+  assert.match(t, /Azienda Initech, Umbrella da Jarvis Ruolo CEO <b> poco sicuro Email chiara\.fontana@initech\.example Anche come C\. Fontana /);
+  assert.match(t, /Primo e ultimo contatto Email dal 10 feb 2026 al 10 mar 2026 Da Jarvis l'ultima volta il 5 mar 2026 Riunioni l'ultima volta il 1 mar 2026 /);
+  assert.match(t, /Impegni Mandare la proposta entro 20 mar 2026/);
+  assert.match(html, /CEO &lt;b&gt;/, 'i valori sono testo, mai HTML');
+  assert.match(html, /<section class="blocco" data-k="conoscenza">/);
+  // niente conti nella conoscenza: quelli giusti sono della memoria, in cima alla scheda
+  assert.doesNotMatch(t, /messaggi|fatti estratti/);
+  // senza conoscenza, o con una conoscenza vuota, il blocco non c'è
+  assert.doesNotMatch(V.schedaPersona({ ...persona, conoscenza: undefined }, null, vero(), ADESSO), /Cosa sa SBK/);
+  assert.doesNotMatch(V.schedaPersona({ ...persona, conoscenza: { aggiornata: conoscenza.aggiornata } }, null, vero(), ADESSO), /Cosa sa SBK/);
+  // le classi nuove hanno il loro stile
+  const css = leggi('../pannello/pubblico/stile.css');
+  for (const classe of ['fatti-sbk', 'fatto-sbk', 'canali-sbk', 'canale-sbk', 'canali-titolo', 'impegni-sbk', 'conoscenza-testa']) {
+    assert.match(css, new RegExp(`\\.${classe}[\\s,{]`), classe);
+  }
+});

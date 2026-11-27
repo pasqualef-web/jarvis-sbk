@@ -16,6 +16,7 @@ import { rispondiRichiesta } from '../lib/conferme.mjs';
 import { ErroreJarvis, ErroreSbk } from '../lib/errori.mjs';
 import { leggiStatoFonti } from '../lib/fonti.mjs';
 import { leggiRegistro, storiaDaRegistro } from '../lib/sbk/ingresso.mjs';
+import { conoscenzaDi, leggiConoscenza } from '../lib/sbk/conoscenza.mjs';
 import { arricchisciScheda, leggiMemoria, voceDellaMemoria } from '../lib/sbk/memoria.mjs';
 import { leggiSveglia } from '../lib/sveglia.mjs';
 import { giornoLocale } from '../lib/ore.mjs';
@@ -254,7 +255,15 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
           })
           : trovata;
         dati.ricordaPersona(persona);
-        return persona;
+        // quello che SBK ha estratto su di lei (lo stadio «conoscenza»): letto dai suoi file, solo per la scheda, non
+        // si copia nei dati di Jarvis. Il campo c'è solo se SBK sa qualcosa di lei.
+        let conoscenza = null;
+        try {
+          conoscenza = conoscenzaDi(leggiConoscenza(config, orologio()), persona);
+        } catch {
+          conoscenza = null; // la scheda resta quella di sempre
+        }
+        return conoscenza ? { ...persona, conoscenza } : persona;
       })
       .catch((errore) => {
         // SBK vero non conosce la persona (o non ha ancora i dati): se il cervello ne ha già preparata una

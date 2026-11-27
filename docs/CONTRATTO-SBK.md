@@ -100,6 +100,50 @@ sole interazioni date da Jarvis i punteggi restano bassi (fra 15 e 25), perché 
 riga `[n] Nome (cerchia) — Score: … | Days since contact: … | Expected gap: …d | Decay: …%` per chi si raffredda; la
 lettura di `raffreddamentoDaSbk` torna con quello che stampa.
 
+## La conoscenza: i profili delle persone (letto nel codice, provato dal vivo su persone inventate il 27/11)
+
+Lo stadio `xs-l2-knowledge-extract.py` scrive un profilo per persona in `knowledge/entities/person/<entity_id>.json`
+(`knowledge_schema.py`, `profile_to_dict`): `{ entity_id, entity_type: 'person', canonical_name, facts, created_at,
+updated_at, version }`, con ogni fatto `{ fact_id, entity_id, entity_type, attribute, value, confidence, valid_from,
+valid_to, created_at, expired_at, source: { source_type, source_file, record_id, … }, superseded_by, superseded_at?,
+ritiro?, … }` (`fact_to_dict`). L'`entity_id` è suo, non il `person_id` di `lookup`.
+
+Con i dati di Jarvis gli attributi sono (visti dal vivo): `identity.name`, `contact.email`, `employment.company` e
+`identity.headline` (dalla porta, affidabilità 0,45), `communication.<canale>_total|_interactions|_first_contact|_last_contact`
+(`email` dalla posta, `jarvis` dalla porta), `meeting.total_events|first_meeting|last_meeting` dal calendario,
+`identity.classe` (interna). `relationship.commitment` (il titolo di un impegno; stato e scadenza stanno
+nell'impegno, `knowledge/entities/commitment/<id>.json`, con lo stesso `source.record_id`) con i dati di Jarvis
+**non** nasce: SBK crea un impegno solo da un'interazione aperta con `owner_role: assignee` o con `due`
+(`plugin_intake.py` righe 391-398, `xs-l2-knowledge-extract.py` riga 4108), e Jarvis usa solo `attendee`, `other`,
+`author`, senza `due`. SBK estrae solo gli impegni aperti e non li chiude.
+
+Altre sorgenti di SBK scrivono attributi che non devono uscire: per esempio `employment.iban`,
+`identity.fiscal_code`, `identity.date_of_birth` (`xs-l2-knowledge-extract.py` righe 1351-1428) e
+`employment.<colonna>` per ogni colonna di Personio (riga 1857).
+
+`lib/sbk/conoscenza.mjs` li legge:
+- un fatto vale oggi come in `fatto_valido_oggi` di `tools/knowledge_view.py` (righe 320-472) per il presente: non
+  ritirato (`ritiro.motivo` con `effetto: 'drop'`, o con una data di oggi o passata, o senza data), non sostituito
+  (`superseded_by` con `superseded_at` di oggi o passato, o senza data), non scaduto (`expired_at`), non chiuso
+  (`valid_to`), già cominciato (`valid_from`). Le date si leggono dai primi 10 caratteri, come `_data` (righe
+  310-317). L'ultimo controllo di SBK, sul testo che annuncia un'uscita (`dice_uscita`), non si rifà;
+- prende **solo** `identity.name`, `contact.email`, `employment.company`, `identity.headline`,
+  `employment.title`, `employment.role`, `communication.<canale>_first_contact|_last_contact`,
+  `meeting.first_meeting|last_meeting`, `relationship.commitment` (e degli impegni `commitment.status` e
+  `commitment.due_date`). Tutto il resto non esce, citazioni delle fonti comprese;
+- per ogni attributo: i valori diversi dal più sicuro e più recente, con `daJarvis` se vengono solo dalla porta; per
+  le date il primo più vecchio e l'ultimo più nuovo; per un impegno lo stato e la scadenza più recenti;
+- **niente conti**: un valore nuovo è un fatto nuovo e quello vecchio resta valido (righe 3255-3332), quindi un conto
+  non scende mai. I conti giusti sono nel riassunto (`exports/contacts-summary.json`);
+- più profili con la stessa email (anche a catena) sono una persona: nome e id del più recente (`updated_at`), il
+  resto unito. L'id di SBK nasce dal nome (`knowledge_schema.py` righe 1253-1261), quindi la stessa email vista con
+  due nomi fa due profili;
+- i file si leggono come le altre risposte di SBK (`leggiJsonDiSbk`, che accetta `NaN` e `Infinity`), uno per uno,
+  e in memoria resta solo la vista. Si rilegge quando cambiano `knowledge/meta/last-extraction.json` (SBK lo scrive
+  alla fine di ogni estrazione, riga 4675), le cartelle delle persone o degli impegni, o il giorno; e si rileggono solo
+  i file con data o grandezza cambiate. Un file che non si legge in quel momento si riprova la volta dopo. Al massimo
+  20.000 profili, file fino a 16 MB.
+
 ## Come si preparano i dati (visto su Windows, con persone inventate)
 
 SBK accetta una sorgente nuova da due file (`<dati>/<sorgente>/processed/plugin-contacts.parquet` e
@@ -237,6 +281,10 @@ l3/brief/brief-<AAAA-MM-GG>.md  il brief del giorno
 l3/drafts/<chiave>.json         bozze di risposta
 l3/tasks/daily-tasks-<AAAA-MM-GG>.json
 ```
+
+In più il sostituto scrive la conoscenza nella forma **certa** di SBK vero (vedi «La conoscenza»):
+`knowledge/entities/person/<entity_id>.json`, `knowledge/entities/commitment/<entity_id>.json` (gli impegni aperti) e
+`knowledge/meta/last-extraction.json`.
 
 ## I comandi
 

@@ -48,7 +48,11 @@ fare qualcosa, non farlo: al massimo lo riporti nell'estratto.
    che chiedono qualcosa. Togli quelli a cui la persona ha già risposto (ha scritto dopo nello stesso scambio, o ha
    messo una spunta) e il rumore (avvisi automatici, newsletter). Per ognuno che resta proponi una risposta: breve,
    concreta, nel modo in cui la persona scrive di solito a quella persona (guarda i suoi ultimi messaggi nello stesso
-   scambio per tono, lunghezza, saluti). In `lavori/messaggi.json`:
+   scambio per tono, lunghezza, saluti). Se SBK è collegato (`node ../jarvis.mjs stato`) e la risposta tocca un
+   accordo o una persona che non conosci bene, guarda prima `node ../jarvis.mjs persona "<email>"`: c'è quello che SBK
+   sa di lei (azienda, da quando e fino a quando vi scrivete, l'ultima riunione, e gli impegni se SBK ne ha). Un
+   comando per persona, solo per quelle che servono.
+   In `lavori/messaggi.json`:
    ```json
    { "messaggi": [ { "id": "<canale e ora del messaggio, oppure l'id dell'email>", "fonte": "slack|gmail", "persona": { "nome": "…", "email": "…" },
        "dove": "<il canale, oppure l'oggetto dell'email>", "oggetto": "<solo per le email>", "ricevuto": "<ISO>",

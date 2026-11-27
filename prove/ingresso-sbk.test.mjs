@@ -17,6 +17,7 @@ import { creaAdattatore } from '../lib/sbk/adattatore.mjs';
 import { leggiPreparazione } from '../lib/sbk/automatica.mjs';
 import { argomentiDocker, preparaSbk, resocontoPreparazione } from '../lib/sbk/contenitore.mjs';
 import { aggiornaIngresso, aggiungiStorico, cartellaIngresso, ricava, righePerSbk } from '../lib/sbk/ingresso.mjs';
+import { conoscenzaDi, leggiConoscenza } from '../lib/sbk/conoscenza.mjs';
 import { leggiMemoria } from '../lib/sbk/memoria.mjs';
 import { esegui } from '../jarvis.mjs';
 import { cartellaTemporanea } from './aiuti.mjs';
@@ -400,6 +401,16 @@ test('dal vivo: dai dati di Jarvis alla scheda di SBK vero, passando per il cont
   assert.equal(profili.some((p) => /persona di prova/i.test(p.canonical_name)), false, 'il proprietario non ha un profilo');
   const attributi = new Set(profili.flatMap((p) => p.facts.map((x) => x.attribute)));
   t.diagnostic(`attributi dei profili: ${[...attributi].sort().join(', ')}`);
+  // la stessa conoscenza come la leggono la scheda del pannello e il cervello (lib/sbk/conoscenza.mjs)
+  const conoscenza = leggiConoscenza(config);
+  assert.equal(conoscenza.scartati, 0);
+  const diChiara = conoscenzaDi(conoscenza, { nome: 'Chiara Fontana', email: 'chiara.fontana@initech.example' });
+  assert.deepEqual([diChiara?.nome, diChiara?.aziende.map((a) => a.valore)], ['Chiara Fontana', ['Initech']], JSON.stringify(diChiara));
+  const diGiulia = conoscenzaDi(conoscenza, { nome: 'Giulia Conti', email: 'giulia.conti@globex.example' });
+  assert.deepEqual(diGiulia?.canali.map((c) => c.chiave), ['email', 'riunioni'], JSON.stringify(diGiulia));
+  assert.ok(diGiulia.canali.every((c) => /^\d{4}-\d{2}-\d{2}$/.test(c.ultimo ?? '')), JSON.stringify(diGiulia.canali));
+  assert.equal(conoscenzaDi(conoscenza, { nome: 'Persona Di Prova', email: 'io@esempio.example' }), null, 'il proprietario non ha una scheda');
+  t.diagnostic(`conoscenza letta: ${conoscenza.profili.length} persone, Chiara ${diChiara.canali.length} canali, Giulia ${diGiulia.canali.length} canali`);
   // il raffreddamento vero non gira nel container: gli avvisi di oggi restano al pannello, che lo chiede in prova
   assert.equal(fs.existsSync(path.join(datiSbk, 'l3', 'decay', 'cooldown.json')), false);
 

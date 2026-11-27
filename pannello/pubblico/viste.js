@@ -1682,6 +1682,41 @@ function collegatiPersona(collegati, dati, adesso) {
   return righe.length ? bloccoStoria('Collegati', `<ul class="collegati">${righe.join('')}</ul>`, 'collegati') : '';
 }
 
+// Quello che SBK ha estratto su una persona (il suo stadio «conoscenza»): chi è, primo e ultimo contatto per canale, le
+// riunioni, gli impegni. Arriva con la scheda (`persona.conoscenza`, lib/sbk/conoscenza.mjs); senza, il blocco non c'è.
+// I conti per canale non stanno qui: sono quelli della memoria, in cima alla scheda.
+function conoscenzaPersona(k, adesso) {
+  if (!k || typeof k !== 'object') return '';
+  const quando = tempoFa(k.aggiornata, adesso);
+  // «da Jarvis»: SBK l'ha preso da quello che gli ha dato Jarvis; «poco sicuro»: SBK lo tiene con poca sicurezza
+  const nota = (v) => (v?.daJarvis === true ? 'da Jarvis' : finito(v?.affidabilita) && v.affidabilita < 0.5 ? 'poco sicuro' : '');
+  const conNote = (x) => elenco(x).filter((v) => v && testo(v.valore))
+    .map((v) => esc(v.valore) + (nota(v) ? ` <span class="discreto">${esc(nota(v))}</span>` : '')).join(', ');
+  const semplici = (x) => elenco(x).filter((v) => typeof v === 'string' && v).map(esc).join(', ');
+  const chi = [
+    ['Azienda', conNote(k.aziende)],
+    ['Ruolo', conNote(k.ruoli)],
+    ['Email', semplici(k.email)],
+    ['Anche come', semplici(k.altriNomi)],
+  ].filter(([, valore]) => valore);
+  const righeChi = chi.map(([etichetta, valore]) => `<div class="fatto-sbk"><dt>${esc(etichetta)}</dt><dd>${valore}</dd></div>`).join('');
+  const canali = elenco(k.canali).filter((c) => c && testo(c.etichetta) && (testo(c.primo) || testo(c.ultimo))).map((c) => {
+    const periodo = testo(c.primo) && testo(c.ultimo) && c.primo !== c.ultimo
+      ? `dal ${dataBreve(c.primo)} al ${dataBreve(c.ultimo)}`
+      : testo(c.ultimo) ? `l'ultima volta il ${dataBreve(c.ultimo)}` : `la prima volta il ${dataBreve(c.primo)}`;
+    return `<li class="canale-sbk"><span class="etichetta">${esc(c.etichetta)}</span><span>${esc(periodo)}</span></li>`;
+  }).join('');
+  const impegni = elenco(k.impegni).filter((i) => i && testo(i.titolo)).map((i) =>
+    `<li class="promessa"><span>${esc(i.titolo)}</span>` +
+    (testo(i.scadenza) ? `<span class="discreto">entro ${esc(dataBreve(i.scadenza))}</span>` : '') + '</li>').join('');
+  if (!righeChi && !canali && !impegni) return '';
+  const corpo = `<p class="discreto conoscenza-testa">Dai fatti che SBK ha estratto${quando ? ` · aggiornata ${esc(quando)}` : ''}</p>` +
+    (righeChi ? `<dl class="fatti-sbk">${righeChi}</dl>` : '') +
+    (canali ? `<span class="mini-titolo canali-titolo">Primo e ultimo contatto</span><ul class="canali-sbk">${canali}</ul>` : '') +
+    (impegni ? `<span class="mini-titolo impegni-sbk">Impegni</span><ul class="promesse">${impegni}</ul>` : '');
+  return bloccoStoria('Cosa sa SBK', corpo, 'conoscenza');
+}
+
 /** La scheda completa di una persona (Persona del contratto) con i suoi collegati. */
 export function schedaPersona(persona, collegati, dati, adesso) {
   const p = persona || {};
@@ -1721,6 +1756,7 @@ export function schedaPersona(persona, collegati, dati, adesso) {
     (alias ? `<div class="alias" data-k="alias"><span class="mini-titolo">Alias</span><ul>${alias}</ul></div>` : '') +
     (note ? bloccoStoria('Note', `<p class="note-testo">${esc(note)}</p>`, 'note') : '') +
     storiaPersona(p.storia, provvisoria || senzaSbk(dati)) +
+    conoscenzaPersona(p.conoscenza, adesso) +
     (elencoFonti ? bloccoStoria('Fonti', elencoFonti, 'fonti') : '') +
     collegatiPersona(collegati, dati, adesso) + '</article>';
 }

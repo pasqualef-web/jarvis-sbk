@@ -169,6 +169,13 @@ Errori: codice HTTP e `{ "errore": "<frase in italiano>" }`.
 `{ persona: Persona, collegati: { bozze: [id], task: [id], riunioni: [id] } }`. La scheda si chiede a SBK al momento
 (con memoria di qualche minuto). 404 se SBK non la trova, 503 se SBK non risponde.
 
+Con SBK collegato (anche il sostituto) e solo se SBK sa qualcosa di lei, `persona.conoscenza` è quello che ha estratto
+(`lib/sbk/conoscenza.mjs`, letto dai suoi file, non salvato nei dati di Jarvis):
+`{ id, nome, altriNomi: [testo], email: [testo], aziende: [Valore], ruoli: [Valore], canali: [{ chiave, etichetta,
+primo: giorno|null, ultimo: giorno|null }], impegni: [{ titolo, scadenza: giorno|null }], aggiornata: ISO|null }` con
+`Valore { valore, affidabilita: numero|null, daJarvis: bool }`. Le riunioni sono il canale `riunioni`, sempre in fondo.
+Al massimo 5 nomi e 5 email, 3 aziende e 3 ruoli, 10 impegni. Niente conti: quelli sono della memoria.
+
 ### POST
 
 | Percorso | Corpo | Effetto |

@@ -2914,6 +2914,53 @@ a.pr-mini:hover {
   overflow-wrap: anywhere;
 }
 
+/* «Cosa sa SBK»: i fatti della sua conoscenza, i canali, gli impegni */
+.fatti-sbk {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 14px;
+  margin-top: 10px;
+}
+
+.fatto-sbk {
+  display: contents;
+}
+
+.fatto-sbk dt {
+  color: var(--testo-2);
+  font-size: 13px;
+}
+
+.fatto-sbk dd {
+  overflow-wrap: anywhere;
+}
+
+.canali-sbk {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.canale-sbk {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 10px;
+}
+
+.canale-sbk .etichetta {
+  justify-self: start;
+}
+
+.conoscenza-testa {
+  margin-bottom: 2px;
+}
+
+.canali-titolo,
+.impegni-sbk {
+  margin-top: 14px;
+}
+
 .settimane {
   display: grid;
   grid-template-columns: repeat(18, minmax(0, 1fr));
@@ -3385,6 +3432,15 @@ a.pr-mini:hover {
 
   .contatto-titolo {
     grid-column: 1 / -1;
+  }
+
+  .fatti-sbk {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+
+  .fatto-sbk dd {
+    margin-bottom: 6px;
   }
 }
 

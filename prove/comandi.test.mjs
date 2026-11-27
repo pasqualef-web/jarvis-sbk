@@ -7,6 +7,7 @@ import path from 'node:path';
 import { RADICE } from '../lib/config.mjs';
 import { ErroreJarvis } from '../lib/errori.mjs';
 import { esegui } from '../jarvis.mjs';
+import { prepara as preparaSostituto } from '../sbk-finto/prepara.mjs';
 import { cartellaTemporanea, configDiProva, orologioFinto, sbkInMemoria } from './aiuti.mjs';
 
 function prepara(t) {
@@ -97,4 +98,19 @@ test('da riga di comando: un uso sbagliato esce con codice 2 e scrive su stderr'
   assert.equal(errore.status, 2);
   assert.match(errore.stderr, /Comando sconosciuto: comando-che-non-esiste/);
   assert.equal(errore.stdout, '');
+});
+
+test('persona: il cervello legge anche quello che SBK ha estratto (la sua conoscenza), per le risposte e le bozze', async (t) => {
+  const cartella = cartellaTemporanea(t);
+  const config = configDiProva(cartella);
+  const orologio = orologioFinto();
+  const comando = (...argomenti) => esegui(argomenti, { config, orologio, sbk: sbkInMemoria(orologio) });
+  // prima della preparazione lo dice
+  assert.match(await comando('persona', 'Giulia Conti'), /\n\nConoscenza di SBK: non ancora preparata\.$/);
+  // con la conoscenza (quella del sostituto: persone inventate nella forma di SBK vero)
+  preparaSostituto({ dati: config.sbk.cartellaDati, adesso: '2026-03-12T10:00:00Z' });
+  const giulia = await comando('persona', 'Giulia Conti');
+  assert.match(giulia, /\n\nConoscenza di SBK \(aggiornata il \d{4}-\d{2}-\d{2}\):\nAzienda: Globex \(da Jarvis\)\nRuolo: .+ \(da Jarvis\)\nEmail: giulia\.conti@globex\.example\nPrimo e ultimo contatto per canale:\n- Email: dal \d{4}-\d{2}-\d{2} al \d{4}-\d{2}-\d{2}\n- Riunioni: /);
+  // la classe interna di SBK non arriva al cervello
+  assert.doesNotMatch(giulia, /classe|persona\n/);
 });

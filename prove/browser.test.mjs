@@ -409,6 +409,11 @@ async function passi({ b, acceso, dati, config }) {
   const schedaPersona = await testo('#contenuto');
   assert.match(schedaPersona, /RUOLI NEL TEMPO/i);
   assert.match(schedaPersona, /ULTIME 18 SETTIMANE/i);
+  // quello che SBK ha estratto su di lei (la conoscenza del sostituto, nella forma di SBK vero)
+  assert.match(schedaPersona, /COSA SA SBK\s+Dai fatti che SBK ha estratto · aggiornata/i);
+  assert.match(schedaPersona, /PRIMO E ULTIMO CONTATTO\s+Email\s+dal \d+ \w+ \d{4} al \d+ \w+ \d{4}/i);
+  await b.valuta(`${b.q('#contenuto [data-k=conoscenza]')}.scrollIntoView({ block: 'center' })`);
+  await b.foto('6b-persona-conoscenza');
   await b.scrivi('#cerca-persona', 'Persona Che Non Esiste', { svuota: true });
   await b.invio();
   await b.aspetta(`${b.q('#contenuto')}.innerText.includes('SBK non conosce «Persona Che Non Esiste»')`, 'dice chiaro che SBK non la conosce');

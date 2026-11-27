@@ -268,6 +268,33 @@ scheda di `lookup` si completa con la memoria (cerchia, primo contatto, contatti
 quello che Jarvis ha dato a SBK: gli ultimi contatti e le ultime 18 settimane. Telefono e LinkedIn del riassunto non
 entrano nel pannello.
 
+### Quello che SBK sa di una persona: la conoscenza nella scheda
+
+Con la preparazione SBK costruisce anche la sua **conoscenza**: un profilo per persona, con i fatti che ha estratto da
+posta, calendario e porta (`knowledge/entities/person/` nella sua cartella dati). Jarvis la **legge**, senza lanciare
+niente e senza copiarla nei suoi dati, e la mette in due posti:
+
+- nel pannello, nella scheda della persona (vista **Persone**), il blocco **«Cosa sa SBK»**:
+  - chi è: azienda, ruolo, email, altri nomi. Accanto a un valore, «da Jarvis» vuol dire che SBK l'ha preso da quello
+    che gli ha dato Jarvis (per esempio la scheda provvisoria del cervello), «poco sicuro» che SBK lo tiene con poca
+    sicurezza;
+  - primo e ultimo contatto per canale (email, quello che le ha dato Jarvis) e delle riunioni. I conti per canale
+    restano quelli in cima alla scheda, dal riassunto di SBK: nella conoscenza un conto non scende mai;
+  - gli impegni aperti, con la scadenza, **quando SBK ne ha**. Con i dati di Jarvis oggi non ne crea: li fa solo da
+    un'interazione aperta assegnata alla persona o con una scadenza, e Jarvis non gliene passa. In modalità esempio
+    ci sono;
+  - in cima, da quando è aggiornata;
+- per il cervello, in `node ../jarvis.mjs persona "<nome o email>"`: le stesse cose in righe di testo. Le sue
+  procedure gli dicono di guardarle, se SBK è collegato, prima di proporre una risposta che tocca un accordo o una
+  persona che conosce poco, e prima di scrivere una bozza.
+
+Valgono solo i fatti validi oggi, con la regola di SBK: non ritirati, non sostituiti, non scaduti, non chiusi. Si
+mostrano solo quegli attributi: niente telefono, indirizzi dei profili, classe interna di SBK, né quello che altre
+sorgenti di SBK potrebbero scrivere (dati di contratto, bancari, personali). Il legame con la persona è per email, e
+più profili con la stessa email diventano una persona sola; per nome solo se manca un'email e il nome è di una
+persona sola. Si rilegge solo il profilo che SBK ha riscritto, e il giorno dopo (un fatto può scadere). In modalità
+esempio la conoscenza la scrive il sostituto, con le sue persone inventate.
+
 ## Le fonti a cui collegarsi
 
 In basso a sinistra il pannello elenca tutte le fonti a cui devi essere collegato per lavorare: stato (collegata, da
@@ -470,8 +497,10 @@ Le funzioni di `prepara.py` che lanciano gli stadi gratuiti hanno la loro prova 
   preparazione (lo dice «aggiornata …» in cima all'elenco).
 - **SBK senza Docker su Windows**: lo strato di compatibilità del piano (fetta 3, seconda metà) non c'è ancora; oggi la
   preparazione vuole Docker acceso.
-- **Quello che SBK sa, nel pannello**: la conoscenza (profili, impegni) adesso si costruisce, ma il pannello e il
-  cervello ancora non la leggono (fetta 5 del piano).
+- **Quello che SBK sa, nel pannello**: la scheda e il cervello leggono la conoscenza (chi è, primo e ultimo contatto,
+  riunioni). Gli impegni con i dati di Jarvis non arrivano (SBK li crea solo da interazioni assegnate o con una
+  scadenza). Il resto della fetta 5 (brief e riassunto del mattino dalla conoscenza, ricerca, presentazioni, «chi sa
+  cosa») non c'è.
 - **Punteggi**: con email e riunioni nelle sorgenti di SBK salgono (dal vivo, persone inventate: da 21 a 46 per chi
   scrive spesso nei due versi). Le email già nel registro prima del 27/11 non dicono se erano email o Slack: contano
   davvero solo dopo che lo storico le rilegge. Sopra 67 non si va senza altre sorgenti.

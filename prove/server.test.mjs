@@ -12,6 +12,7 @@ import { apriDati } from '../lib/dati.mjs';
 import { ErroreJarvis } from '../lib/errori.mjs';
 import { creaGiro } from '../lib/giro.mjs';
 import { avviaServer } from '../pannello/server.mjs';
+import { prepara as preparaSostituto } from '../sbk-finto/prepara.mjs';
 import { cartellaTemporanea, configDiProva, orologioFinto, sbkInMemoria } from './aiuti.mjs';
 
 async function accendi(t, { conGiro = true, extra = {}, collegamento = {}, ritocca = (c) => c } = {}) {
@@ -436,4 +437,15 @@ test('una seconda copia sulla stessa porta non parte e non tocca il token', asyn
     (e) => /già occupata/.test(e.message),
   );
   assert.equal(dati.leggiOCreaToken(), server.token);
+});
+
+test('la scheda porta quello che SBK ha estratto su di lei (la sua conoscenza), letto dai suoi file e non copiato nei dati di Jarvis', async (t) => {
+  const { chiedi, config, dati } = await accendi(t, { conGiro: false });
+  // la cartella dati di SBK con la conoscenza del sostituto: persone inventate, nella forma di SBK vero
+  preparaSostituto({ dati: config.sbk.cartellaDati, adesso: '2026-03-12T10:00:00Z' });
+  const scheda = (await chiedi('/api/persona?nome=Giulia%20Conti')).json.persona;
+  assert.deepEqual([scheda.conoscenza.nome, scheda.conoscenza.aziende.map((a) => a.valore), scheda.conoscenza.email], ['Giulia Conti', ['Globex'], ['giulia.conti@globex.example']]);
+  assert.deepEqual(scheda.conoscenza.canali.map((c) => c.chiave), ['email', 'riunioni']);
+  assert.ok(scheda.conoscenza.aggiornata);
+  assert.equal(JSON.stringify(dati.leggiPersone()).includes('conoscenza'), false, 'nei dati di Jarvis la scheda resta senza');
 });
