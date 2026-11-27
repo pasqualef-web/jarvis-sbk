@@ -3083,6 +3083,25 @@ a.pr-mini:hover {
   overflow-wrap: anywhere;
 }
 
+/* «Il mattino secondo SBK» in «Il giorno», finché il riassunto non c'è */
+.mattino {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.mattino-voci {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mattino-voce {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
 .strada-freccia {
   color: var(--testo-3);
 }

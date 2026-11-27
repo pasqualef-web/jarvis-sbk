@@ -156,12 +156,15 @@ test('/api/tutto ha la forma del contratto', async (t) => {
   const r = await chiedi('/api/tutto');
   assert.equal(r.codice, 200);
   const s = r.json;
-  assert.deepEqual(Object.keys(s).sort(), ['accento', 'adesso', 'bozze', 'cervello', 'chat', 'collegamenti', 'decisioni', 'fonti', 'giorno', 'giro', 'memoria', 'modo', 'nome', 'ordini', 'persona', 'persone', 'pr', 'raffreddamento', 'rete', 'riunioni', 'sbk', 'sessioni', 'task'].sort());
+  assert.deepEqual(Object.keys(s).sort(), ['accento', 'adesso', 'bozze', 'cervello', 'chat', 'collegamenti', 'decisioni', 'fonti', 'giorno', 'giro', 'mattino', 'memoria', 'modo', 'nome', 'ordini', 'persona', 'persone', 'pr', 'raffreddamento', 'rete', 'riunioni', 'sbk', 'sessioni', 'task'].sort());
   assert.equal(s.collegamenti, null, 'senza un elenco di fonti nella configurazione il riquadro non c\'è');
   // qui la cartella dati del sostituto non è stata preparata: la memoria lo dice, senza inventare persone
   assert.deepEqual([s.memoria.persone, /non sono ancora pronti/.test(s.memoria.errore)], [[], true]);
   // e la rete non c'è ancora: la pagina lo dice
   assert.deepEqual(s.rete, { assente: true });
+  // il riassunto del giorno c'è (il giro l'ha chiesto al sostituto): il mattino secondo SBK non serve
+  assert.ok(s.giorno);
+  assert.equal(s.mattino, null);
   assert.deepEqual(s.cervello, { acceso: false, dal: null, inCoda: 0, freno: false, fermo: null });
   assert.equal(s.modo, 'esempio');
   assert.deepEqual([s.pr, s.sessioni, s.fonti], [[], [], null], 'in modalità esempio le fonti vere non ci sono');
@@ -474,5 +477,15 @@ test('la rete di SBK: il riassunto per la vista «Rete» in /api/tutto e, nella 
     [['Giulia Conti', 'diretta', null], ['Emma Clarke', 'diretta', null], ['Ada Nuova', 'nuova', null]]);
   // Emma nella rete si raggiunge solo attraverso altri, ma la memoria del sostituto ha i vostri contatti: la conosci
   assert.deepEqual(conRiunione.riunioni[0].sbk.conti, { diretta: 2, tramite: 0, nota: 0, nuova: 1 });
+  // senza il riassunto del giorno (qui il giro non è partito): il mattino secondo SBK, con chi è nuovo per te
+  assert.equal(conRiunione.giorno, null);
+  assert.deepEqual(conRiunione.mattino.voci.map((v) => v.chiave).slice(0, 1), ['riunioni']);
+  assert.match(conRiunione.mattino.voci[0].testo, /^1 riunione oggi, alle \d\d:\d\d \(«Riunione di prova»\)\. Nuova per te: Ada Nuova\.$/);
+  // il riassunto di ieri resta in giorno.json finché il cervello non scrive quello nuovo: il mattino resta
+  dati.salvaGiorno({ data: '2026-03-11', sintesi: 'Yesterday.', sezioni: [] });
+  const conIeri = (await chiedi('/api/tutto')).json;
+  assert.deepEqual([conIeri.giorno.data, conIeri.mattino?.voci[0].chiave], ['2026-03-11', 'riunioni']);
+  dati.salvaGiorno({ data: '2026-03-12', sintesi: 'Today.', sezioni: [] });
+  assert.equal((await chiedi('/api/tutto')).json.mattino, null, 'con il riassunto di oggi il mattino non serve');
   assert.equal(JSON.stringify(dati.leggiRiunioni()).includes('"sbk"'), false, 'nei dati di Jarvis le riunioni restano senza');
 });

@@ -379,6 +379,7 @@ test('i comandi delle fonti leggono un file, controllano e dicono cosa hanno ten
 
   assert.equal(await comando('brief', 'r1', file('brief.json', { partecipanti: [{ nome: 'Giulia Conti' }], punti: null })), 'Brief salvato: 1 partecipanti.');
   assert.match(dati.chat().at(-1).testo, /^Il brief di «Globex call» è pronto in Oggi \(provvisorio, senza SBK\)\.$/);
+  assert.equal(await comando('mattino'), 'SBK non è collegato: il riassunto del giorno lo scrivi dalle fonti.');
   // senza SBK il comando per il brief lo dice: il cervello cerca tutto nelle fonti
   assert.match(await comando('riunione', 'r1'), /^Riunione «Globex call» · oggi alle \d\d:\d\d · 30 minuti\n\nSBK non è collegato: quello che serve lo cerchi nelle fonti\.$/);
   assert.equal(await comando('fonte', 'riunioni', file('riunioni2.json', { riunioni: [{ id: 'r2', titolo: 'Acme call', inizio: '2026-03-12T10:00:00Z', partecipanti: [{ nome: 'Persona Di Prova', email: 'io@esempio.example' }, { nome: 'Giulia Conti', email: 'giulia.conti@globex.example' }] }] })), 'Riunioni: 1 tenute, 0 scartate.');

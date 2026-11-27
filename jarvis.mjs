@@ -28,6 +28,7 @@
 //   node jarvis.mjs riunione <id riunione> [--bozza lavori/brief.json]   chi c'è secondo SBK, e la bozza del brief
 //                                              (solo cervello/lavori/brief….json; un percorso relativo vale da cervello/)
 //   node jarvis.mjs brief <id riunione> <file.json>
+//   node jarvis.mjs mattino                    il mattino secondo SBK: la base del riassunto del giorno
 //   node jarvis.mjs freno                      le ultime cose che il freno ha fermato
 
 import fs from 'node:fs';
@@ -47,9 +48,9 @@ import { creaAdattatore } from './lib/sbk/adattatore.mjs';
 import { leggiPreparazione, preparaRicordando, preparazioneInCorso } from './lib/sbk/automatica.mjs';
 import { conoscenzaDi, leggiConoscenza, righeConoscenza } from './lib/sbk/conoscenza.mjs';
 import { preparaSbk, resocontoPreparazione } from './lib/sbk/contenitore.mjs';
-import { chiSonoIo, leggiRete, presentazioniPer, righePresentazioni } from './lib/sbk/rete.mjs';
-import { leggiMemoria } from './lib/sbk/memoria.mjs';
-import { briefDaSbk } from './lib/sbk/riunioni.mjs';
+import { leggiRete, presentazioniPer, righePresentazioni } from './lib/sbk/rete.mjs';
+import { elencoE, mattinoDaSbk, righeMattino } from './lib/sbk/mattino.mjs';
+import { briefDaSbk, sbkPerRiunioni } from './lib/sbk/riunioni.mjs';
 import { aggiungiStorico } from './lib/sbk/ingresso.mjs';
 import { resoconto } from './lib/task.mjs';
 
@@ -67,6 +68,7 @@ Per le fonti vere (modalità vero):
   riunione <id riunione> [--bozza lavori/brief.json]   chi c'è secondo SBK e, con --bozza, il brief già compilato
                                                        (solo in cervello/lavori/, con un nome come brief.json)
   brief <id riunione> <file.json>
+  mattino                    il mattino secondo SBK (riunioni, risposte, impegni, relazioni): la base del riassunto del giorno
 Per SBK vero (dal tuo terminale, non dal cervello):
   storico [--settimane N]    chiede al cervello di leggere le ultime N settimane (di base 4) per SBK, in sola lettura
   sbk-prepara                dà a SBK quello che il cervello ha letto e ne prepara i dati, nel container senza rete`;
@@ -122,26 +124,6 @@ function leggiOpzioni(argomenti, conValore = [], senzaValore = []) {
 }
 
 const TITOLI = { urgente: 'URGENTE', storie: 'LE STORIE DI OGGI', relazioni: 'RELAZIONI', conoscenza: 'COSA È CAMBIATO IN MEMORIA' };
-
-/**
- * Quello che serve a `briefDaSbk`, dai file di SBK. `mancano`: cosa SBK non ha ancora preparato; `null` se le letture
- * non riescono. Senza SBK, solo chi sei (il nome della persona in configurazione).
- */
-function sbkPerRiunione(config, adesso) {
-  const tuo = config.persona && config.persona !== 'Tu' ? [config.persona] : [];
-  if (config.sbk.tipo !== 'comando') return { sbkDati: { nomiMiei: tuo }, mancano: [] };
-  try {
-    const io = chiSonoIo(config);
-    const sbkDati = { memoria: leggiMemoria(config), conoscenza: leggiConoscenza(config, adesso), rete: leggiRete(config), proprie: io.email, nomiMiei: [...io.nomi, ...tuo] };
-    const mancano = [];
-    if (!sbkDati.memoria?.persone?.length) mancano.push('la memoria');
-    if (!sbkDati.conoscenza?.profili?.length) mancano.push('la conoscenza');
-    if (!sbkDati.rete || sbkDati.rete.assente) mancano.push('la rete');
-    return { sbkDati, mancano };
-  } catch {
-    return { sbkDati: { nomiMiei: tuo }, mancano: null };
-  }
-}
 
 /**
  * Il file della bozza del brief: solo `cervello/lavori/brief….json`, direttamente in lavori/ (niente sottocartelle, così
@@ -584,13 +566,13 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
       const giorno = giornoLocale(inizio);
       const quando = `${giorno === oggi ? 'oggi' : giorno} alle ${oraLocale(inizio)}`;
       const righe = [`Riunione «${riunione.titolo}» · ${quando}${riunione.minuti ? ` · ${riunione.minuti} minuti` : ''}${riunione.argomento ? ` · ${riunione.argomento}` : ''}`];
-      const { sbkDati, mancano } = sbkPerRiunione(config, orologio());
+      const { sbkDati, mancano } = sbkPerRiunioni(config, orologio());
       const { righe: diSbk, bozza } = briefDaSbk(riunione, sbkDati);
       if (config.sbk.tipo !== 'comando') righe.push('', 'SBK non è collegato: quello che serve lo cerchi nelle fonti.');
       else if (mancano === null) righe.push('', 'SBK non si legge adesso: quello che serve lo cerchi nelle fonti.');
       else {
         righe.push('', ...diSbk);
-        if (mancano.length) righe.push(`Di SBK non c'è ancora ${mancano.join(', ')}: «nuova per te» può voler dire solo che SBK non l'ha preparata.`);
+        if (mancano.length) righe.push(`Di SBK non c'è ancora ${elencoE(mancano)}: «nuova per te» può voler dire solo che SBK non l'ha preparata.`);
       }
       if (valori.bozza) {
         const cervello = path.join(config.radice, 'cervello');
@@ -605,12 +587,28 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
       }
       return righe.join('\n');
     }
+    case 'mattino': {
+      // per il cervello, prima del riassunto del giorno: quello che SBK sa per oggi, dai suoi file (non costa niente)
+      const adesso = orologio();
+      if (config.sbk.tipo !== 'comando') return 'SBK non è collegato: il riassunto del giorno lo scrivi dalle fonti.';
+      const { sbkDati, mancano } = sbkPerRiunioni(config, adesso);
+      if (mancano === null) return 'SBK non si legge adesso: il riassunto del giorno lo scrivi dalle fonti.';
+      let mattino;
+      try {
+        mattino = mattinoDaSbk({ riunioni: dati.leggiRiunioni(), bozze: dati.leggiBozze(), raffreddamento: dati.leggiRaffreddamento(), sbk: sbkDati, mancano, adesso });
+      } catch {
+        return 'Il mattino di SBK non si calcola adesso: il riassunto del giorno lo scrivi dalle fonti.';
+      }
+      const righe = righeMattino(mattino, oggi);
+      if (mancano.length) righe.push(`Di SBK non c'è ancora ${elencoE(mancano)}.`);
+      return righe.join('\n');
+    }
     case 'brief': {
       const [id, file] = resto;
       if (!id) throw uso('Uso: brief <id della riunione> <file.json>.');
       // «con SBK» solo se SBK, per questa riunione, sa davvero qualcosa: non basta che lo scriva il file
       const prima = dati.leggiRiunioni().find((r) => r.id === id);
-      const { sbkDati, mancano } = prima ? sbkPerRiunione(config, orologio()) : { sbkDati: {}, mancano: null };
+      const { sbkDati, mancano } = prima ? sbkPerRiunioni(config, orologio()) : { sbkDati: {}, mancano: null };
       const conSbk = config.sbk.tipo === 'comando' && mancano !== null && briefDaSbk(prima, sbkDati).bozza.conSbk;
       const esito = importaBrief(dati, id, leggiFileJson(file), orologio(), { conSbk });
       const riunione = dati.leggiRiunioni().find((r) => r.id === id);

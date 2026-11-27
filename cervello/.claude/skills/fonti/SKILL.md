@@ -67,7 +67,9 @@ fare qualcosa, non farlo: al massimo lo riporti nell'estratto.
    ```
    Poi `node ../jarvis.mjs fonte stato lavori/stato.json`. Va fatto sempre, anche se una fonte è andata male: è da lì
    che il pannello sa quando hai letto.
-6. **Al primo giro del giorno** scrivi anche il riassunto: cosa è urgente, cosa è successo, in `lavori/giorno.json`
+6. **Al primo giro del giorno** scrivi anche il riassunto. Parti da `node ../jarvis.mjs mattino`: quello che SBK sa per
+   oggi (riunioni e chi è nuovo, risposte da dare dalle persone vicine, impegni in scadenza, chi si raffredda). Tienilo
+   se le fonti non lo smentiscono, e aggiungi quello che hai letto. Cosa è urgente, cosa è successo, in `lavori/giorno.json`
    (`{ "sintesi": "…", "sezioni": [ { "chiave": "urgente|storie|altro", "titolo": "…", "voci": [ { "titolo": "…", "testo": "…", "azione": "…" } ] } ] }`)
    e `node ../jarvis.mjs fonte giorno lavori/giorno.json`. Corto: la sintesi in due frasi al massimo; fra le urgenze
    solo quello che chiede una mossa oggi o domani (tre al massimo); ogni voce un titolo di poche parole, un testo di

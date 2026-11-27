@@ -1129,20 +1129,34 @@ function voceGiorno(v, urgente) {
     '</div></li>';
 }
 
+// Il mattino secondo SBK (`dati.mattino`, lib/sbk/mattino.mjs): riunioni, risposte da dare, impegni, relazioni, in una
+// riga ciascuno. Sta in «Il giorno» solo finché il riassunto di oggi non c'è.
+function mattinoSbk(m) {
+  const voci = elenco(m?.voci).filter((v) => v && testo(v.titolo) && testo(v.testo)).slice(0, 6);
+  if (!voci.length) return '';
+  return '<div class="mattino" data-k="mattino"><span class="mini-titolo">Il mattino secondo SBK</span><ul class="mattino-voci">' +
+    voci.map((v) => `<li class="mattino-voce"><strong>${esc(v.titolo)}</strong> <span>${esc(v.testo)}</span></li>`).join('') +
+    '</ul></div>';
+}
+
 // Il riassunto del giorno in poche righe (il resto si apre con «mostra tutto»), oppure la frase che dice
 // perché non c'è ancora.
 function riassuntoGiorno(giorno, dati, adesso) {
   if (!giorno) {
-    if (senzaSbk(dati)) {
-      return '<p class="nota-riga" data-k="riassunto">Il riassunto del giorno lo prepara il cervello alla prima lettura delle fonti.</p>';
+    const mattino = mattinoSbk(dati?.mattino);
+    // in modalità vero il riassunto lo scrive il cervello, con SBK o senza: il giro non lo chiede a nessuno
+    if (senzaSbk(dati) || modoDi(dati) === 'vero') {
+      return mattino + '<p class="nota-riga" data-k="riassunto">Il riassunto del giorno lo prepara il cervello alla prima lettura delle fonti.</p>';
     }
+    if (mattino) return mattino;
     return !dati?.giro?.ultimo
       ? '<p class="nota-riga" data-k="riassunto"><span class="puntini" aria-hidden="true"><i></i><i></i><i></i></span>' +
         '<span><strong>Sto facendo il primo giro…</strong> Chiedo a SBK il brief di oggi, le email da rispondere, i task e chi si sta raffreddando.</span></p>'
       : '<p class="nota-riga" data-k="riassunto"><span><strong>Il brief di oggi non è ancora arrivato.</strong> Lo richiedo al prossimo giro.</span></p>';
   }
   const aggiornato = giorno.aggiornato ? tempoFa(giorno.aggiornato, adesso) : '';
-  return '<div class="riassunto" data-k="riassunto">' +
+  // il server manda il mattino solo quando il riassunto non è di oggi: allora sta sopra quello vecchio
+  return mattinoSbk(dati?.mattino) + '<div class="riassunto" data-k="riassunto">' +
     testoLungo(giorno.sintesi, 'sintesi', { lang: 'en' }) +
     (aggiornato ? `<p class="discreto giorno-agg">aggiornato ${esc(aggiornato)}</p>` : '') + '</div>';
 }

@@ -3049,6 +3049,27 @@ test('Oggi: con SBK, al posto di «Con …» chi c\'è con quello che SBK ne sa;
   const t = leggibile(V.vistaOggi(senza, ADESSO));
   assert.match(t, /Con Giulia Conti ?, Marco Ferri/);
   assert.doesNotMatch(t, /secondo SBK|persone? nuov/);
+  // in «Il giorno», finché il riassunto non c'è: il mattino secondo SBK, e in modalità vero la riga del cervello
+  const MATTINO = { voci: [
+    { chiave: 'riunioni', titolo: 'Riunioni', testo: '2 riunioni oggi, la prima alle 10:30 («Globex call»). Nuove per te: Ada <b>Nuova</b>.' },
+    { chiave: 'rispondere', titolo: 'Da rispondere', testo: '3 risposte da dare.' },
+    { titolo: 'senza testo' }, null,
+  ] };
+  const conMattino = leggibile(V.vistaOggi({ ...vero(), giorno: null, mattino: MATTINO }, ADESSO));
+  assert.match(conMattino, /Il giorno Il mattino secondo SBK Riunioni 2 riunioni oggi, la prima alle 10:30 \(«Globex call»\)\. Nuove per te: Ada <b>Nuova<\/b>\. Da rispondere 3 risposte da dare\. Il riassunto del giorno lo prepara il cervello alla prima lettura delle fonti\./);
+  assert.ok(V.vistaOggi({ ...vero(), giorno: null, mattino: MATTINO }, ADESSO).includes('Ada &lt;b&gt;Nuova&lt;/b&gt;'));
+  // in modalità vero con SBK, senza mattino, la riga giusta (non «lo richiedo al prossimo giro»)
+  const veroConSbk = leggibile(V.vistaOggi({ ...vero(), giorno: null, mattino: null, sbk: { tipo: 'comando', finto: false, ok: true } }, ADESSO));
+  assert.match(veroConSbk, /Il giorno Il riassunto del giorno lo prepara il cervello alla prima lettura delle fonti\./);
+  assert.doesNotMatch(veroConSbk, /Il mattino secondo SBK|prossimo giro/);
+  // in modalità esempio, prima che il giorno arrivi: il mattino al posto della riga d'attesa
+  const esempio = { ...tutto(), giorno: null, mattino: MATTINO };
+  assert.match(leggibile(V.vistaOggi(esempio, ADESSO)), /Il giorno Il mattino secondo SBK Riunioni 2 riunioni oggi/);
+  assert.doesNotMatch(leggibile(V.vistaOggi(esempio, ADESSO)), /Sto facendo il primo giro|non è ancora arrivato/);
+  // con un riassunto che non è di oggi (il server manda il mattino solo allora): il mattino sta sopra
+  const sopra = leggibile(V.vistaOggi({ ...tutto(), mattino: MATTINO }, ADESSO));
+  assert.match(sopra, /Il giorno Il mattino secondo SBK Riunioni .* Da rispondere 3 risposte da dare\. Globex sent a markup/);
+  assert.doesNotMatch(leggibile(V.vistaOggi(tutto(), ADESSO)), /Il mattino secondo SBK/);
   // il brief del cervello partito da quello che sa SBK lo dice, al posto di «provvisorio, senza SBK»
   const conSbk = vero();
   conSbk.riunioni[0].brief = { ...conSbk.riunioni[0].brief, conSbk: true };
@@ -3057,8 +3078,9 @@ test('Oggi: con SBK, al posto di «Con …» chi c\'è con quello che SBK ne sa;
   assert.equal(conta(conSbkHtml, 'provvisorio, senza SBK'), 0);
   // ogni classe nuova ha la sua regola nel foglio di stile
   const css = leggi('../pannello/pubblico/stile.css');
-  for (const c of ['sbk-riunione', 'sbk-partecipanti', 'sbk-partecipante', 'sbk-fra', 'pillola-verde', 'pillola-accento', 'pillola-ambra', 'pillola-spenta']) {
-    assert.ok(html.includes(c), `la classe ${c} non è usata`);
+  const tutteLeClassi = html + V.vistaOggi({ ...vero(), giorno: null, mattino: MATTINO }, ADESSO);
+  for (const c of ['sbk-riunione', 'sbk-partecipanti', 'sbk-partecipante', 'sbk-fra', 'pillola-verde', 'pillola-accento', 'pillola-ambra', 'pillola-spenta', 'mattino', 'mattino-voci', 'mattino-voce']) {
+    assert.ok(tutteLeClassi.includes(c), `la classe ${c} non è usata`);
     assert.match(css, new RegExp(`\\.${c}[\\s,{:]`), c);
   }
 });

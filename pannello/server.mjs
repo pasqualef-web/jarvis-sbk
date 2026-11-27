@@ -17,8 +17,9 @@ import { ErroreJarvis, ErroreSbk } from '../lib/errori.mjs';
 import { leggiStatoFonti } from '../lib/fonti.mjs';
 import { leggiRegistro, storiaDaRegistro } from '../lib/sbk/ingresso.mjs';
 import { conoscenzaDi, leggiConoscenza } from '../lib/sbk/conoscenza.mjs';
-import { chiSonoIo, leggiRete, presentazioniPer, riassuntoRete } from '../lib/sbk/rete.mjs';
-import { riunioniConSbk } from '../lib/sbk/riunioni.mjs';
+import { leggiRete, presentazioniPer, riassuntoRete } from '../lib/sbk/rete.mjs';
+import { riunioniConSbk, sbkPerRiunioni } from '../lib/sbk/riunioni.mjs';
+import { mattinoDaSbk } from '../lib/sbk/mattino.mjs';
 import { arricchisciScheda, leggiMemoria, voceDellaMemoria } from '../lib/sbk/memoria.mjs';
 import { leggiSveglia } from '../lib/sveglia.mjs';
 import { giornoLocale } from '../lib/ore.mjs';
@@ -56,14 +57,33 @@ function csp(nonce) {
   ].join('; ');
 }
 
-/** Le riunioni con quello che SBK sa dei partecipanti; senza SBK, o se qualcosa non si legge, come sono. */
-function riunioniSicure(riunioni, config, memoria, adesso) {
+/**
+ * Le riunioni con quello che SBK sa dei partecipanti (tu escluso, anche per il nome in configurazione); senza SBK, o
+ * se qualcosa non si legge, come sono.
+ */
+function riunioniSicure(riunioni, config, adesso) {
   if (config.sbk.tipo !== 'comando' || !riunioni.length) return riunioni;
   try {
-    const io = chiSonoIo(config);
-    return riunioniConSbk(riunioni, { memoria, conoscenza: leggiConoscenza(config, adesso), rete: leggiRete(config), proprie: io.email, nomiMiei: io.nomi });
+    const { sbkDati, mancano } = sbkPerRiunioni(config, adesso);
+    return mancano === null ? riunioni : riunioniConSbk(riunioni, sbkDati);
   } catch {
     return riunioni;
+  }
+}
+
+/**
+ * Il mattino secondo SBK (lib/sbk/mattino.mjs), solo con SBK e solo finché non c'è il riassunto di oggi (quello di
+ * ieri resta in `giorno.json` finché il cervello non scrive il nuovo). Le riunioni arrivano già con il loro `sbk`
+ * (riunioniSicure, tenuto in memoria): non si ricalcola. `null` se non c'è niente da dire o se qualcosa non si legge.
+ */
+function mattinoSicuro({ config, giornoDiOggi, riunioni, bozze, raffreddamento, adesso }) {
+  if (config.sbk.tipo !== 'comando' || giornoDiOggi) return null;
+  try {
+    const { sbkDati, mancano } = sbkPerRiunioni(config, adesso);
+    if (mancano === null) return null;
+    return mattinoDaSbk({ riunioni, bozze, raffreddamento, sbk: sbkDati, mancano, adesso });
+  } catch {
+    return null;
   }
 }
 
@@ -91,6 +111,7 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
   const stato = dati.leggiStato();
   const vivo = info() ?? {};
   const giorno = dati.leggiGiorno();
+  const giornoDiOggi = giorno?.giorno?.data === oggi;
 
   const riunioni = dati
     .leggiRiunioni()
@@ -98,6 +119,8 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
     .filter((r) => [oggi, domani].includes(giornoLocale(new Date(r.inizio))))
     .map((r) => ({ ...r, traMinuti: Math.round((new Date(r.inizio).getTime() - adesso.getTime()) / 60000) }));
   const memoria = leggiMemoria(config);
+  // con SBK, ogni riunione porta quello che SBK sa di chi c'è (lib/sbk/riunioni.mjs); serve anche al mattino
+  const riunioniSbk = riunioniSicure(riunioni, config, adesso);
 
   const bozze = dati
     .leggiBozze()
@@ -128,8 +151,9 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
       minutiPrimaRiunione: config.giro.minutiPrimaRiunione,
     },
     giorno: giorno ? { ...giorno.giorno, aggiornato: giorno.aggiornato } : null,
-    // con SBK, ogni riunione porta quello che SBK sa di chi c'è (lib/sbk/riunioni.mjs)
-    riunioni: riunioniSicure(riunioni, config, memoria, adesso),
+    // con SBK e senza il riassunto di oggi: il mattino secondo SBK (lib/sbk/mattino.mjs)
+    mattino: mattinoSicuro({ config, giornoDiOggi, riunioni: riunioniSbk, bozze, raffreddamento, adesso }),
+    riunioni: riunioniSbk,
     bozze,
     task: dati.leggiTask(),
     decisioni: dati.leggiDecisioni().filter((d) => d.stato === 'aperta'),

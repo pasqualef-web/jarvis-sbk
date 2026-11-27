@@ -132,7 +132,7 @@ test('riunione: per il brief del cervello, chi c\'è secondo SBK e la bozza già
   // prima della preparazione di SBK: nessuno è noto, e il comando dice perché
   const prima = await comando('riunione', 'r1');
   assert.match(prima, /\n\nChi c'è, secondo SBK: 2 persone \(2 nuove per te\)\./);
-  assert.match(prima, /\nDi SBK non c'è ancora la memoria, la conoscenza, la rete: «nuova per te» può voler dire solo che SBK non l'ha preparata\.$/);
+  assert.match(prima, /\nDi SBK non c'è ancora la memoria, la conoscenza e la rete: «nuova per te» può voler dire solo che SBK non l'ha preparata\.$/);
   // un brief che si dice «con SBK» quando SBK non sa niente: il pannello non ci crede
   const lavori = path.join(config.radice, 'cervello', 'lavori');
   await comando('riunione', 'r1', '--bozza', 'lavori/brief.json');
@@ -174,4 +174,22 @@ test('riunione: per il brief del cervello, chi c\'è secondo SBK e la bozza già
   await assert.rejects(() => comando('riunione'), (e) => e.codice === 2);
   await assert.rejects(() => comando('riunione', 'r1', 'r2'), (e) => e.codice === 2);
   await assert.rejects(() => comando('riunione', 'r1', '--altro', 'x'), (e) => e.codice === 2);
+});
+
+test('mattino: per il riassunto del giorno del cervello, quello che SBK sa per oggi', async (t) => {
+  const cartella = cartellaTemporanea(t);
+  const config = configDiProva(cartella);
+  const orologio = orologioFinto();
+  const comando = (...argomenti) => esegui(argomenti, { config, orologio, sbk: sbkInMemoria(orologio) });
+  const dati = apriDati(config.cartellaDati, { orologio });
+  dati.salvaRiunioni([{ id: 'r1', titolo: 'Globex call', inizio: '2026-03-12T10:00:00.000Z', minuti: 30, argomento: null, link: null, partecipanti: [
+    { nome: 'Giulia Conti', email: 'giulia.conti@globex.example' },
+    { nome: 'Ada Nuova', email: 'ada.nuova@altrove.example' },
+  ] }]);
+  // prima della preparazione di SBK: le riunioni ci sono, di chi c'è non si dice niente, e dice cosa manca
+  assert.match(await comando('mattino'), /^Il mattino secondo SBK \(2026-03-12\):\n- Riunioni: 1 riunione oggi, alle \d\d:\d\d \(«Globex call»\)\.\nDi SBK non c'è ancora la memoria, la conoscenza e la rete\.$/);
+  preparaSostituto({ dati: config.sbk.cartellaDati, adesso: '2026-03-12T10:00:00Z' });
+  const mattino = await comando('mattino');
+  assert.match(mattino, /^Il mattino secondo SBK \(2026-03-12\):\n- Riunioni: 1 riunione oggi, alle \d\d:\d\d \(«Globex call»\)\. Nuova per te: Ada Nuova\.(\n- [^\n]+)*$/);
+  assert.doesNotMatch(mattino, /Di SBK non c'è ancora/);
 });

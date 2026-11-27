@@ -374,6 +374,21 @@ riunione risulta «solo attraverso altri», cioè attraverso chi era lì con te,
 resta fuori dalla tua rete. In modalità esempio la rete la scrive il
 sostituto, con le sue persone inventate e qualche legame aggiunto apposta perché la pagina abbia qualcosa da mostrare.
 
+### Il mattino secondo SBK
+
+Finché il riassunto di oggi non c'è, «Il giorno» in Oggi mostra **«Il mattino secondo SBK»**, sopra il riassunto di ieri se
+è rimasto. Lo mette insieme Jarvis,
+senza modello e senza cervello, da quello che ha già:
+- **riunioni**: quante oggi, la prima, e chi è nuovo per te (come in «Chi c'è, secondo SBK»; senza dati di SBK non si
+  dice niente di chi c'è);
+- **da rispondere**: quante risposte, e quante da persone vicine (cerchia stretta o di simpatia, dalla memoria di SBK);
+- **impegni**: quelli che la conoscenza di SBK ha in scadenza entro due giorni, poi gli scaduti da non più di 30 giorni;
+- **si raffreddano**: chi, prima i freddi.
+
+È l'idea del briefing del mattino di SBK (agenda, email da rispondere, follow-up), con i dati di Jarvis. In modalità
+vero il riassunto lo scrive il cervello alla prima lettura delle fonti, e parte da `node ../jarvis.mjs mattino`. Prima
+di allora, o se il cervello è fermo, si vede il mattino di SBK.
+
 ### Il brief parte da SBK
 
 In modalità vero il brief di una riunione lo prepara il cervello, con la procedura `brief`. Il primo passo è
@@ -629,7 +644,9 @@ Le funzioni di `prepara.py` che lanciano gli stadi gratuiti hanno la loro prova 
 - **Quello che SBK sa, nel pannello**: la scheda e il cervello leggono la conoscenza (chi è, primo e ultimo contatto,
   riunioni). Gli impegni con i dati di Jarvis non arrivano (SBK li crea solo da interazioni assegnate o con una
   scadenza). Le presentazioni ci sono (la rete), nelle riunioni di Oggi c'è chi c'è secondo SBK e il brief del
-  cervello parte da SBK. Il resto della fetta 5 non c'è: il riassunto del mattino, la ricerca, «chi sa cosa».
+  cervello parte da SBK, e c'è il mattino secondo SBK. Il resto della fetta 5 vuole una decisione: le bozze con la
+  voce (il file identità chiama un modello), la ricerca (l'indice bge-m3 è un modello da scaricare), «chi sa cosa» (in
+  SBK nasce dagli episodi, che vengono dall'estrazione con il modello).
 - **La rete con i dati veri**: il grafo lega a te solo chi ti scrive o a cui scrivi, e fra loro chi si vede in
   riunione. Con poca posta (oggi lo storico ha 0 email per SBK) quasi tutti risultano fuori dalla tua rete: si riempie
   con lo storico a 12 settimane.

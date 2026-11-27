@@ -146,6 +146,9 @@ Errori: codice HTTP e `{ "errore": "<frase in italiano>" }`.
   giro: { ultimo: ISO|null, prossimo: ISO|null, inCorso: bool, esito: 'ok'|'parziale'|'errore'|null,
           errori: [string], ogniMinuti: numero, minutiPrimaRiunione: numero },
   giorno: (Giorno & { aggiornato: ISO }) | null,
+  mattino: null | { voci: [{ chiave: 'riunioni'|'rispondere'|'impegni'|'relazioni', titolo, testo }] },
+                                                     // il mattino secondo SBK (lib/sbk/mattino.mjs): solo con SBK e
+                                                     // solo finché non c'è il `giorno` di oggi
   riunioni: [Riunione & { traMinuti: numero, sbk? }], // oggi e domani, non finite; traMinuti negativo se già iniziata
   //   sbk (lib/sbk/riunioni.mjs), non salvato nei dati di Jarvis; manca senza SBK, se memoria, conoscenza e rete
   //   sono tutte vuote o assenti, e se nella riunione ci sei solo tu:
@@ -422,6 +425,7 @@ fonte scheda <file>             { nome, azienda?, email?, ruolo?, ultimoContatto
 fonte giorno <file>             { sintesi, sezioni: [{ chiave, titolo, voci: [{ titolo, testo, azione? }] }] }
 fonte stato <file>              { "fonti": [{ nome, esito, dettaglio? }] }
 fonte storico <file>            { riunioni?, messaggi?, persone? }: vedi «Lo storico per SBK» (solo per SBK, mai testi)
+mattino                         il mattino secondo SBK, in testo: la base del riassunto del giorno
 riunione <id> [--bozza <file>]  chi c'è secondo SBK, in testo; con --bozza scrive il brief già compilato, solo come
                                 cervello/lavori/brief….json (un percorso relativo vale da cervello/; niente sottocartelle o collegamenti)
 brief <id riunione> <file>      { conSbk?: true, partecipanti: [{ nome, email?, azienda?, ruolo?, ultimoContatto?, promesse?: [..], note? }], punti: { risposta, fonti } | null }
