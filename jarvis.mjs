@@ -25,6 +25,8 @@
 // In modalità vero il cervello fa entrare le fonti con questi (ognuno controlla la forma del file che riceve):
 //   node jarvis.mjs cosa-leggere               da quando leggere, quali fonti, dove scrivere i file
 //   node jarvis.mjs fonte task|riunioni|messaggi|scheda|giorno|stato|storico <file.json>
+//   node jarvis.mjs riunione <id riunione> [--bozza lavori/brief.json]   chi c'è secondo SBK, e la bozza del brief
+//                                              (solo cervello/lavori/brief….json; un percorso relativo vale da cervello/)
 //   node jarvis.mjs brief <id riunione> <file.json>
 //   node jarvis.mjs freno                      le ultime cose che il freno ha fermato
 
@@ -37,7 +39,7 @@ import { caricaConfig } from './lib/config.mjs';
 import { leggiRichiesta } from './lib/conferme.mjs';
 import { apriDati } from './lib/dati.mjs';
 import { ErroreJarvis, ErroreSbk } from './lib/errori.mjs';
-import { leggiRighe, staDentro } from './lib/file.mjs';
+import { leggiRighe, scriviJson, staDentro } from './lib/file.mjs';
 import { importaBrief, importaGiorno, importaMessaggi, importaRiunioni, importaScheda, importaStato, importaTask, leggiStatoFonti } from './lib/fonti.mjs';
 import { creaGiro } from './lib/giro.mjs';
 import { giorniFra, giornoLocale, numero, oraLocale } from './lib/ore.mjs';
@@ -45,7 +47,9 @@ import { creaAdattatore } from './lib/sbk/adattatore.mjs';
 import { leggiPreparazione, preparaRicordando, preparazioneInCorso } from './lib/sbk/automatica.mjs';
 import { conoscenzaDi, leggiConoscenza, righeConoscenza } from './lib/sbk/conoscenza.mjs';
 import { preparaSbk, resocontoPreparazione } from './lib/sbk/contenitore.mjs';
-import { leggiRete, presentazioniPer, righePresentazioni } from './lib/sbk/rete.mjs';
+import { chiSonoIo, leggiRete, presentazioniPer, righePresentazioni } from './lib/sbk/rete.mjs';
+import { leggiMemoria } from './lib/sbk/memoria.mjs';
+import { briefDaSbk } from './lib/sbk/riunioni.mjs';
 import { aggiungiStorico } from './lib/sbk/ingresso.mjs';
 import { resoconto } from './lib/task.mjs';
 
@@ -59,7 +63,10 @@ Per il cervello:
   chat "<testo>" | decidi "<domanda>" [--dettaglio "…"] | prossimo | task aspetta <id> "<testo>"
   conferma <numero dato dal freno> "<cosa fa il comando e perché serve>"
 Per le fonti vere (modalità vero):
-  cosa-leggere | fonte task|riunioni|messaggi|scheda|giorno|stato|storico <file.json> | brief <id riunione> <file.json> | freno
+  cosa-leggere | fonte task|riunioni|messaggi|scheda|giorno|stato|storico <file.json> | freno
+  riunione <id riunione> [--bozza lavori/brief.json]   chi c'è secondo SBK e, con --bozza, il brief già compilato
+                                                       (solo in cervello/lavori/, con un nome come brief.json)
+  brief <id riunione> <file.json>
 Per SBK vero (dal tuo terminale, non dal cervello):
   storico [--settimane N]    chiede al cervello di leggere le ultime N settimane (di base 4) per SBK, in sola lettura
   sbk-prepara                dà a SBK quello che il cervello ha letto e ne prepara i dati, nel container senza rete`;
@@ -115,6 +122,49 @@ function leggiOpzioni(argomenti, conValore = [], senzaValore = []) {
 }
 
 const TITOLI = { urgente: 'URGENTE', storie: 'LE STORIE DI OGGI', relazioni: 'RELAZIONI', conoscenza: 'COSA È CAMBIATO IN MEMORIA' };
+
+/**
+ * Quello che serve a `briefDaSbk`, dai file di SBK. `mancano`: cosa SBK non ha ancora preparato; `null` se le letture
+ * non riescono. Senza SBK, solo chi sei (il nome della persona in configurazione).
+ */
+function sbkPerRiunione(config, adesso) {
+  const tuo = config.persona && config.persona !== 'Tu' ? [config.persona] : [];
+  if (config.sbk.tipo !== 'comando') return { sbkDati: { nomiMiei: tuo }, mancano: [] };
+  try {
+    const io = chiSonoIo(config);
+    const sbkDati = { memoria: leggiMemoria(config), conoscenza: leggiConoscenza(config, adesso), rete: leggiRete(config), proprie: io.email, nomiMiei: [...io.nomi, ...tuo] };
+    const mancano = [];
+    if (!sbkDati.memoria?.persone?.length) mancano.push('la memoria');
+    if (!sbkDati.conoscenza?.profili?.length) mancano.push('la conoscenza');
+    if (!sbkDati.rete || sbkDati.rete.assente) mancano.push('la rete');
+    return { sbkDati, mancano };
+  } catch {
+    return { sbkDati: { nomiMiei: tuo }, mancano: null };
+  }
+}
+
+/**
+ * Il file della bozza del brief: solo `cervello/lavori/brief….json`, direttamente in lavori/ (niente sottocartelle, così
+ * un collegamento lasciato lì non porta fuori) e mai un collegamento. Un percorso relativo vale da `cervello/`, come
+ * per il cervello.
+ */
+function fileDellaBozza(cervello, scelto) {
+  const lavori = path.join(cervello, 'lavori');
+  const file = path.resolve(cervello, scelto);
+  const nome = path.relative(lavori, file);
+  const eCollegamento = (p) => {
+    try {
+      return fs.lstatSync(p).isSymbolicLink();
+    } catch {
+      return false; // non c'è ancora: va bene
+    }
+  };
+  const collegamento = eCollegamento(file) || eCollegamento(lavori);
+  if (!/^brief[\w-]*\.json$/i.test(nome) || collegamento) {
+    throw new ErroreJarvis('La bozza del brief si scrive solo in cervello/lavori/, con un nome come brief.json.');
+  }
+  return file;
+}
 
 function quantoFa(giorno, oggi) {
   const n = giorniFra(giorno, oggi);
@@ -523,12 +573,52 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
       }
       return detto;
     }
+    case 'riunione': {
+      // per il cervello, prima del brief: quello che SBK sa già di chi c'è, letto dai suoi file (non costa niente)
+      const { resto: posizionali, valori } = leggiOpzioni(resto, ['bozza']);
+      const [id] = posizionali;
+      if (!id || posizionali.length > 1) throw uso('Uso: riunione <id della riunione> [--bozza lavori/brief.json].');
+      const riunione = dati.leggiRiunioni().find((r) => r.id === id);
+      if (!riunione) throw new ErroreJarvis('Questa riunione non c\'è: rileggi le riunioni prima di preparare il brief.');
+      const inizio = new Date(riunione.inizio);
+      const giorno = giornoLocale(inizio);
+      const quando = `${giorno === oggi ? 'oggi' : giorno} alle ${oraLocale(inizio)}`;
+      const righe = [`Riunione «${riunione.titolo}» · ${quando}${riunione.minuti ? ` · ${riunione.minuti} minuti` : ''}${riunione.argomento ? ` · ${riunione.argomento}` : ''}`];
+      const { sbkDati, mancano } = sbkPerRiunione(config, orologio());
+      const { righe: diSbk, bozza } = briefDaSbk(riunione, sbkDati);
+      if (config.sbk.tipo !== 'comando') righe.push('', 'SBK non è collegato: quello che serve lo cerchi nelle fonti.');
+      else if (mancano === null) righe.push('', 'SBK non si legge adesso: quello che serve lo cerchi nelle fonti.');
+      else {
+        righe.push('', ...diSbk);
+        if (mancano.length) righe.push(`Di SBK non c'è ancora ${mancano.join(', ')}: «nuova per te» può voler dire solo che SBK non l'ha preparata.`);
+      }
+      if (valori.bozza) {
+        const cervello = path.join(config.radice, 'cervello');
+        const file = fileDellaBozza(cervello, valori.bozza);
+        try {
+          scriviJson(file, bozza);
+        } catch {
+          throw new ErroreJarvis(`Non riesco a scrivere la bozza in lavori/${path.basename(file)}.`);
+        }
+        righe.push('', `Bozza del brief scritta in lavori/${path.basename(file)}: ` +
+          'completa note e punti aperti dalle fonti, correggi quello che le fonti dicono diverso, poi passala a «brief».');
+      }
+      return righe.join('\n');
+    }
     case 'brief': {
       const [id, file] = resto;
       if (!id) throw uso('Uso: brief <id della riunione> <file.json>.');
-      const esito = importaBrief(dati, id, leggiFileJson(file), orologio());
+      // «con SBK» solo se SBK, per questa riunione, sa davvero qualcosa: non basta che lo scriva il file
+      const prima = dati.leggiRiunioni().find((r) => r.id === id);
+      const { sbkDati, mancano } = prima ? sbkPerRiunione(config, orologio()) : { sbkDati: {}, mancano: null };
+      const conSbk = config.sbk.tipo === 'comando' && mancano !== null && briefDaSbk(prima, sbkDati).bozza.conSbk;
+      const esito = importaBrief(dati, id, leggiFileJson(file), orologio(), { conSbk });
       const riunione = dati.leggiRiunioni().find((r) => r.id === id);
-      dati.aggiungiMessaggio({ da: 'jarvis', testo: `Il brief di «${riunione.titolo}» è pronto in Oggi (provvisorio, senza SBK).`, rif: { tipo: 'riunione', id } });
+      // la bozza in lavori/ ha i dati delle persone: importata, si toglie (come lo storico)
+      const lavori = path.join(config.radice, 'cervello', 'lavori');
+      if (/^brief[\w-]*\.json$/i.test(path.basename(file)) && staDentro(lavori, path.resolve(file))) fs.rmSync(path.resolve(file), { force: true });
+      const come = riunione.brief?.conSbk ? 'dal cervello, partendo da quello che sa SBK' : 'provvisorio, senza SBK';
+      dati.aggiungiMessaggio({ da: 'jarvis', testo: `Il brief di «${riunione.titolo}» è pronto in Oggi (${come}).`, rif: { tipo: 'riunione', id } });
       creaGiro({ config, dati, sbk: adattatore, orologio }).ricalcolaTask();
       return `Brief salvato: ${esito.partecipanti} partecipanti.`;
     }

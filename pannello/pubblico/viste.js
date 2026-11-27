@@ -971,7 +971,11 @@ function schedaRiunione({ riunione, minuti }, adesso, senza = false) {
       : `<p class="discreto">${senza ? 'Non ci sono punti aperti per questa riunione.' : 'In memoria non ci sono punti aperti per questa riunione.'}</p>`;
     const piede = [];
     if (brief.preparato) piede.push(`brief preparato ${esc(tempoFa(brief.preparato, adesso))}`);
-    if (brief.provvisorio === true) piede.push('<span class="etichetta etichetta-provvisoria">provvisorio, senza SBK</span>');
+    if (brief.provvisorio === true) {
+      piede.push(brief.conSbk === true
+        ? '<span class="etichetta etichetta-verde">dal cervello, con SBK</span>'
+        : '<span class="etichetta etichetta-provvisoria">provvisorio, senza SBK</span>');
+    }
     const promesse = persone.reduce((n, p) => n + elenco(p?.promesse).filter((x) => testo(x)).length, 0);
     const nota = [
       persone.length ? `${persone.length} ${plurale(persone.length, 'persona', 'persone')}` : '',

@@ -3,8 +3,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
 import { RADICE } from '../lib/config.mjs';
+import { apriDati } from '../lib/dati.mjs';
 import { ErroreJarvis } from '../lib/errori.mjs';
 import { esegui } from '../jarvis.mjs';
 import { prepara as preparaSostituto } from '../sbk-finto/prepara.mjs';
@@ -115,4 +117,61 @@ test('persona: il cervello legge anche quello che SBK ha estratto (la sua conosc
   assert.doesNotMatch(giulia, /classe|persona\n/);
   // chi può presentartela, dalla rete di SBK: Giulia la conosci già (le strade sono provate in rete.test.mjs)
   assert.match(giulia, /\n\nChi può presentartela: nessuno serve, vi conoscete già \(/);
+});
+
+test('riunione: per il brief del cervello, chi c\'è secondo SBK e la bozza già compilata, scritta solo in cervello/lavori', async (t) => {
+  const cartella = cartellaTemporanea(t);
+  const config = configDiProva(cartella);
+  const orologio = orologioFinto();
+  const comando = (...argomenti) => esegui(argomenti, { config, orologio, sbk: sbkInMemoria(orologio) });
+  const dati = apriDati(config.cartellaDati, { orologio });
+  dati.salvaRiunioni([{ id: 'r1', titolo: 'Globex call', inizio: '2026-03-12T10:00:00.000Z', minuti: 30, argomento: 'Globex term sheet', link: null, partecipanti: [
+    { nome: 'Giulia Conti', email: 'giulia.conti@globex.example' },
+    { nome: 'Ada Nuova', email: 'ada.nuova@altrove.example' },
+  ] }]);
+  // prima della preparazione di SBK: nessuno è noto, e il comando dice perché
+  const prima = await comando('riunione', 'r1');
+  assert.match(prima, /\n\nChi c'è, secondo SBK: 2 persone \(2 nuove per te\)\./);
+  assert.match(prima, /\nDi SBK non c'è ancora la memoria, la conoscenza, la rete: «nuova per te» può voler dire solo che SBK non l'ha preparata\.$/);
+  // un brief che si dice «con SBK» quando SBK non sa niente: il pannello non ci crede
+  const lavori = path.join(config.radice, 'cervello', 'lavori');
+  await comando('riunione', 'r1', '--bozza', 'lavori/brief.json');
+  const finto = path.join(lavori, 'brief.json');
+  fs.writeFileSync(finto, JSON.stringify({ ...JSON.parse(fs.readFileSync(finto, 'utf8')), conSbk: true }));
+  assert.equal(await comando('brief', 'r1', finto), 'Brief salvato: 2 partecipanti.');
+  assert.equal('conSbk' in dati.leggiRiunioni()[0].brief, false);
+  assert.match(dati.chat().at(-1).testo, /\(provvisorio, senza SBK\)\.$/);
+  // con i dati del sostituto (persone inventate nella forma di SBK vero)
+  preparaSostituto({ dati: config.sbk.cartellaDati, adesso: '2026-03-12T10:00:00Z' });
+  const testo = await comando('riunione', 'r1');
+  assert.match(testo, /^Riunione «Globex call» · oggi alle \d\d:\d\d · 30 minuti · Globex term sheet\n\nChi c'è, secondo SBK: 2 persone \(1 la conosci, 1 nuova per te\)\.\n- Giulia Conti <giulia\.conti@globex\.example>: la conosci · cerchia [^\n]+ · Globex \(da Jarvis\)\n {2}Ruolo: [^\n]+ \(da Jarvis\)\n {2}Impegno aperto: [^\n]+ \(entro il 2026-03-12\)\n- Ada Nuova <ada\.nuova@altrove\.example>: nuova per te, SBK non ne sa niente$/);
+  assert.doesNotMatch(testo, /Di SBK non c'è ancora/);
+  // la bozza, in cervello/lavori (un percorso relativo vale da cervello/, come per il cervello); «brief» la accetta
+  // così com'è, dice che è partita da SBK e la toglie da lavori/
+  const file = path.join(lavori, 'brief.json');
+  assert.match(await comando('riunione', 'r1', '--bozza', 'lavori/brief.json'), /\n\nBozza del brief scritta in lavori\/brief\.json: completa note e punti aperti dalle fonti/);
+  const bozza = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.deepEqual([bozza.conSbk, bozza.partecipanti.map((p) => p.nome), bozza.partecipanti[0].azienda, bozza.punti], [true, ['Giulia Conti', 'Ada Nuova'], 'Globex', null]);
+  assert.equal(await comando('brief', 'r1', file), 'Brief salvato: 2 partecipanti.');
+  assert.equal(dati.leggiRiunioni()[0].brief.conSbk, true);
+  assert.match(dati.chat().at(-1).testo, /^Il brief di «Globex call» è pronto in Oggi \(dal cervello, partendo da quello che sa SBK\)\.$/);
+  assert.equal(fs.existsSync(file), false, 'importata, la bozza esce da lavori/');
+  // fuori da cervello/lavori, la cartella stessa, un altro nome, una sottocartella, un collegamento: niente
+  const altrove = path.join(cartella, 'altrove');
+  fs.mkdirSync(altrove);
+  fs.symlinkSync(altrove, path.join(lavori, 'ponte'), 'junction');
+  fs.symlinkSync(altrove, path.join(lavori, 'brief-ponte.json'), 'junction');
+  fs.writeFileSync(path.join(lavori, 'riunioni.json'), '{"tuo":true}');
+  for (const fuori of [path.join(cartella, 'brief.json'), path.join(lavori, '..', 'brief.json'), lavori, 'lavori', path.join(lavori, 'brief.txt'),
+    'lavori/riunioni.json', 'lavori/ponte/brief.json', 'lavori/brief-ponte.json', 'lavori/sotto/brief.json', 'lavori/brief.json:x.json']) {
+    await assert.rejects(() => comando('riunione', 'r1', '--bozza', fuori), /si scrive solo in cervello\/lavori\/, con un nome come brief\.json/, fuori);
+  }
+  assert.deepEqual(fs.readdirSync(altrove), [], 'niente è passato dal collegamento');
+  assert.equal(fs.readFileSync(path.join(lavori, 'riunioni.json'), 'utf8'), '{"tuo":true}', 'un altro file di lavori/ non si tocca');
+  assert.equal(fs.existsSync(path.join(cartella, 'brief.json')), false);
+  assert.equal(fs.existsSync(path.join(config.radice, 'cervello', 'brief.json')), false);
+  await assert.rejects(() => comando('riunione', 'r9'), /Questa riunione non c'è/);
+  await assert.rejects(() => comando('riunione'), (e) => e.codice === 2);
+  await assert.rejects(() => comando('riunione', 'r1', 'r2'), (e) => e.codice === 2);
+  await assert.rejects(() => comando('riunione', 'r1', '--altro', 'x'), (e) => e.codice === 2);
 });

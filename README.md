@@ -110,8 +110,9 @@ Come funziona:
   sessione di Claude Code. Jarvis gli dice quando: ogni `fonti.minuti` minuti, solo dentro `fonti.orario`. Quello che
   il cervello legge passa da un controllo (`node jarvis.mjs fonte …`) prima di arrivare nel pannello.
 - **GitHub e le cartelle di lavoro le legge Jarvis da solo**, senza cervello: `gh` in sola lettura e i nomi dei worktree.
-- **SBK non c'è**: schede delle persone e brief li prepara il cervello al momento cercando nelle fonti, e nel pannello
-  c'è scritto «provvisorio, senza SBK». Quando arriva SBK vero si riattacca l'adattatore e basta.
+- **Senza SBK** (`sbk.tipo: "nessuno"`): schede delle persone e brief li prepara il cervello al momento cercando nelle
+  fonti, e nel pannello c'è scritto «provvisorio, senza SBK». Con SBK vero collegato il brief lo prepara sempre il
+  cervello, ma parte da quello che SBK sa (vedi «Il brief parte da SBK»).
 - **Verso fuori si legge soltanto.** Niente viene inviato, non si creano bozze in Slack o in Gmail (restano nel
   pannello), non si scrive sui task, sul calendario, su GitHub, nei repo. Lo fa rispettare un gancio che gira prima di
   ogni strumento della sessione: in modalità vero passa solo quello che è in un elenco corto (gli strumenti di lettura
@@ -373,6 +374,23 @@ riunione risulta «solo attraverso altri», cioè attraverso chi era lì con te,
 resta fuori dalla tua rete. In modalità esempio la rete la scrive il
 sostituto, con le sue persone inventate e qualche legame aggiunto apposta perché la pagina abbia qualcosa da mostrare.
 
+### Il brief parte da SBK
+
+In modalità vero il brief di una riunione lo prepara il cervello, con la procedura `brief`. Il primo passo è
+`node ../jarvis.mjs riunione <id> --bozza lavori/brief.json`:
+- stampa chi c'è secondo SBK, con le stesse regole del blocco qui sotto, più ruolo e impegni aperti dalla conoscenza;
+- scrive la bozza del brief già compilata con nome, email, azienda, ruolo, ultimo contatto e fino a tre impegni aperti
+  (gli altri posti sono per quello che il cervello trova nelle fonti). La scrive solo come `cervello/lavori/brief….json`:
+  niente sottocartelle, niente collegamenti, nessun altro file di `lavori/`;
+- se di SBK manca qualcosa (memoria, conoscenza o rete non ancora preparate) lo dice, e tu sei escluso anche senza SBK
+  (con il nome della persona in configurazione).
+
+Il cervello cerca nelle fonti solo il resto: ultimi scambi, cose rimaste aperte, chi è chi SBK non conosce, punti
+aperti sull'argomento. Se le fonti dicono una cosa diversa da SBK, vince la fonte, detta nella nota. Il comando non
+costa niente: legge memoria, conoscenza e rete dai file di SBK. Nel pannello il brief porta «dal cervello, con SBK» se
+SBK sapeva qualcosa di almeno una persona (lo ricontrolla `brief`, non basta il file), altrimenti «provvisorio, senza
+SBK». Importata, la bozza esce da `lavori/`.
+
 ### Chi c'è in una riunione, secondo SBK
 
 In Oggi, nella scheda di una riunione, al posto della riga «Con …» c'è **«Chi c'è, secondo SBK»**: una riga per ogni
@@ -610,9 +628,8 @@ Le funzioni di `prepara.py` che lanciano gli stadi gratuiti hanno la loro prova 
   (`"motore": "windows"`) e provata sui dati veri.
 - **Quello che SBK sa, nel pannello**: la scheda e il cervello leggono la conoscenza (chi è, primo e ultimo contatto,
   riunioni). Gli impegni con i dati di Jarvis non arrivano (SBK li crea solo da interazioni assegnate o con una
-  scadenza). Le presentazioni ci sono (la rete), e nelle riunioni di Oggi c'è chi c'è secondo SBK. Il resto della
-  fetta 5 non c'è: il brief del cervello che legge la conoscenza (la procedura `brief` cerca ancora solo nelle
-  fonti), il riassunto del mattino, la ricerca, «chi sa cosa».
+  scadenza). Le presentazioni ci sono (la rete), nelle riunioni di Oggi c'è chi c'è secondo SBK e il brief del
+  cervello parte da SBK. Il resto della fetta 5 non c'è: il riassunto del mattino, la ricerca, «chi sa cosa».
 - **La rete con i dati veri**: il grafo lega a te solo chi ti scrive o a cui scrivi, e fra loro chi si vede in
   riunione. Con poca posta (oggi lo storico ha 0 email per SBK) quasi tutti risultano fuori dalla tua rete: si riempie
   con lo storico a 12 settimane.

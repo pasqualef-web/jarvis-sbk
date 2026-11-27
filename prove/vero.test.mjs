@@ -379,6 +379,18 @@ test('i comandi delle fonti leggono un file, controllano e dicono cosa hanno ten
 
   assert.equal(await comando('brief', 'r1', file('brief.json', { partecipanti: [{ nome: 'Giulia Conti' }], punti: null })), 'Brief salvato: 1 partecipanti.');
   assert.match(dati.chat().at(-1).testo, /^Il brief di «Globex call» è pronto in Oggi \(provvisorio, senza SBK\)\.$/);
+  // senza SBK il comando per il brief lo dice: il cervello cerca tutto nelle fonti
+  assert.match(await comando('riunione', 'r1'), /^Riunione «Globex call» · oggi alle \d\d:\d\d · 30 minuti\n\nSBK non è collegato: quello che serve lo cerchi nelle fonti\.$/);
+  assert.equal(await comando('fonte', 'riunioni', file('riunioni2.json', { riunioni: [{ id: 'r2', titolo: 'Acme call', inizio: '2026-03-12T10:00:00Z', partecipanti: [{ nome: 'Persona Di Prova', email: 'io@esempio.example' }, { nome: 'Giulia Conti', email: 'giulia.conti@globex.example' }] }] })), 'Riunioni: 1 tenute, 0 scartate.');
+  const bozzaVera = path.join(cartella, 'cervello', 'lavori', 'brief.json');
+  assert.match(await comando('riunione', 'r2', '--bozza', bozzaVera), /SBK non è collegato[\s\S]*Bozza del brief scritta in lavori\/brief\.json/);
+  const scritta = JSON.parse(fs.readFileSync(bozzaVera, 'utf8'));
+  assert.deepEqual([scritta.conSbk, scritta.partecipanti.map((p) => [p.nome, p.email])], [false, [['Giulia Conti', 'giulia.conti@globex.example']]], 'tu non ci sei, anche senza SBK');
+  // un file che si dice «con SBK» quando SBK non è collegato non basta
+  fs.writeFileSync(bozzaVera, JSON.stringify({ ...scritta, conSbk: true }));
+  assert.equal(await comando('brief', 'r2', bozzaVera), 'Brief salvato: 1 partecipanti.');
+  assert.equal('conSbk' in dati.leggiRiunioni()[0].brief, false);
+  assert.match(dati.chat().at(-1).testo, /\(provvisorio, senza SBK\)\.$/);
   await assert.rejects(() => comando('brief', 'r9', file('b2.json', {})), (e) => e.http === 404);
 
   await assert.rejects(() => comando('fonte', 'inventata', 'x.json'), (e) => e.codice === 2);

@@ -253,8 +253,11 @@ rimasta da una sessione di prima non si riesce a chiudere).
 `node avvia.mjs --vero` legge `config.vero.json` (della persona, ignorato da git) al posto dell'esempio. Cambia questo:
 
 - `modo: 'vero'`, porta e cartella dati sue (`dati-vero/`): i dati veri non stanno mai insieme a quelli di esempio.
-- `sbk.tipo: 'nessuno'`: SBK non è collegato. Il giro salta i passi di SBK; schede e brief li prepara il cervello dalle
-  fonti e sono marcati `provvisorio`.
+- `sbk.tipo: 'nessuno'` (di base): SBK non è collegato. Il giro salta i passi di SBK; schede e brief li prepara il
+  cervello dalle fonti e sono marcati `provvisorio`. Con SBK vero collegato i brief restano del cervello
+  (`provvisorio`), ma partono da `node jarvis.mjs riunione <id> --bozza lavori/brief.json` (da `cervello/`). Portano
+  `conSbk: true` se lo dice il file e se `brief`, ricontrollando i file di SBK, trova che SBK sapeva qualcosa di
+  almeno una persona. Importata, la bozza esce da `cervello/lavori/`.
 - `taskManager.tipo: 'fonti'`: i task sono quelli che il cervello ha letto dal task manager.
 - Ogni `fonti.minuti` minuti, dentro `fonti.orario`, Node scrive un ordine `fonti` per il cervello («leggi le fonti»).
   Quando una riunione entra nella finestra senza brief scrive un ordine `brief`.
@@ -300,7 +303,8 @@ Sessione   { nome, repo, ramo?, task?: codice }
 
 Task       in più: link?, statoFonte?, fase?, pr?: [{ numero, link, controlli }], sessioni?: [nome]
 Riunione   in più: link?, fonte?: 'calendario'|'posta'|'chat'
-brief      in più: provvisorio?: true; ogni partecipante può avere note?: string
+brief      in più: provvisorio?: true, conSbk?: true (il cervello è partito da quello che sa SBK); ogni partecipante
+           può avere note?: string
 Bozza      in più: fonte?: 'slack'|'gmail', dove?, estratto?, link?; stato anche 'superata' (non aspetta più)
 Persona    in più: provvisoria?: true, ruolo?, note?, fonti?: [Fonte]
 ```
@@ -418,7 +422,9 @@ fonte scheda <file>             { nome, azienda?, email?, ruolo?, ultimoContatto
 fonte giorno <file>             { sintesi, sezioni: [{ chiave, titolo, voci: [{ titolo, testo, azione? }] }] }
 fonte stato <file>              { "fonti": [{ nome, esito, dettaglio? }] }
 fonte storico <file>            { riunioni?, messaggi?, persone? }: vedi «Lo storico per SBK» (solo per SBK, mai testi)
-brief <id riunione> <file>      { partecipanti: [{ nome, email?, azienda?, ruolo?, ultimoContatto?, promesse?: [..], note? }], punti: { risposta, fonti } | null }
+riunione <id> [--bozza <file>]  chi c'è secondo SBK, in testo; con --bozza scrive il brief già compilato, solo come
+                                cervello/lavori/brief….json (un percorso relativo vale da cervello/; niente sottocartelle o collegamenti)
+brief <id riunione> <file>      { conSbk?: true, partecipanti: [{ nome, email?, azienda?, ruolo?, ultimoContatto?, promesse?: [..], note? }], punti: { risposta, fonti } | null }
 ```
 
 Le bozze dei messaggi restano nel pannello: non si creano bozze in Slack o in Gmail.

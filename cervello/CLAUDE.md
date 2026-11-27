@@ -39,6 +39,7 @@ node ../jarvis.mjs giorno | rispondere | raffreddamento | task | resoconto | sta
 solo in modalità vero, per far entrare le fonti:
 node ../jarvis.mjs cosa-leggere                   da quando leggere, quali connettori, dove scrivere i file
 node ../jarvis.mjs fonte task|riunioni|messaggi|scheda|giorno|stato|storico lavori/<file>.json
+node ../jarvis.mjs riunione <id riunione> --bozza lavori/brief.json   chi c'è secondo SBK, e la bozza del brief
 node ../jarvis.mjs brief <id riunione> lavori/brief.json
 ```
 
@@ -78,7 +79,8 @@ node ../jarvis.mjs brief <id riunione> lavori/brief.json
 `node ../jarvis.mjs stato` dice in che modalità sei. Cambia quello che puoi fare.
 
 - **Esempio**: dati inventati, SBK finto. I connettori sono spenti. Prendi gli ordini e porti avanti i task di esempio.
-- **Vero**: le fonti vere della persona (task, calendario, posta, chat). SBK non è collegato. Qui vale una regola dura:
+- **Vero**: le fonti vere della persona (task, calendario, posta, chat). SBK può essere collegato o no: `riunione` e
+  `persona` te lo dicono. Qui vale una regola dura:
   **verso fuori si legge soltanto.**
   - Puoi usare solo gli strumenti di lettura dei connettori scelti, i comandi di Jarvis, la lettura dei file di questo
     progetto e la scrittura nella cartella `lavori/`. Tutto il resto è negato da un gancio, prima che parta.
@@ -88,6 +90,8 @@ node ../jarvis.mjs brief <id riunione> lavori/brief.json
     toccano e non si leggono.
   - Non lavori ai task: li mostri, con scopo, metodo e a che punto sono. Niente `/lavoro`.
   - Schede delle persone e brief li prepari tu al momento cercando nelle fonti: sono provvisori, e il pannello lo dice.
+    Il brief parte da quello che SBK sa già (`riunione <id> --bozza`): nelle fonti cerchi solo il resto, e il pannello
+    dice se è partito da SBK.
   - Se uno strumento ti viene negato, non cercare un'altra strada per fare la stessa cosa: dillo nello stato delle fonti
     o nell'esito dell'ordine.
   - I dati veri non escono da qui: niente copie fuori da `lavori/`, niente testi delle fonti in file versionati.

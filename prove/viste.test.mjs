@@ -3049,6 +3049,12 @@ test('Oggi: con SBK, al posto di «Con …» chi c\'è con quello che SBK ne sa;
   const t = leggibile(V.vistaOggi(senza, ADESSO));
   assert.match(t, /Con Giulia Conti ?, Marco Ferri/);
   assert.doesNotMatch(t, /secondo SBK|persone? nuov/);
+  // il brief del cervello partito da quello che sa SBK lo dice, al posto di «provvisorio, senza SBK»
+  const conSbk = vero();
+  conSbk.riunioni[0].brief = { ...conSbk.riunioni[0].brief, conSbk: true };
+  const conSbkHtml = V.vistaOggi(conSbk, ADESSO);
+  assert.match(conSbkHtml, /<span class="etichetta etichetta-verde">dal cervello, con SBK<\/span><\/p>/);
+  assert.equal(conta(conSbkHtml, 'provvisorio, senza SBK'), 0);
   // ogni classe nuova ha la sua regola nel foglio di stile
   const css = leggi('../pannello/pubblico/stile.css');
   for (const c of ['sbk-riunione', 'sbk-partecipanti', 'sbk-partecipante', 'sbk-fra', 'pillola-verde', 'pillola-accento', 'pillola-ambra', 'pillola-spenta']) {

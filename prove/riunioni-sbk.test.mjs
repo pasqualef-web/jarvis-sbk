@@ -6,7 +6,10 @@ import assert from 'node:assert/strict';
 import { conoscenzaDaProfili } from '../lib/sbk/conoscenza.mjs';
 import { memoriaDaRiassunto } from '../lib/sbk/memoria.mjs';
 import { reteDaGrafo } from '../lib/sbk/rete.mjs';
-import { riunioniConSbk, sbkDellaRiunione } from '../lib/sbk/riunioni.mjs';
+import { importaBrief } from '../lib/fonti.mjs';
+import { apriDati } from '../lib/dati.mjs';
+import { briefDaSbk, riunioniConSbk, sbkDellaRiunione } from '../lib/sbk/riunioni.mjs';
+import { cartellaTemporanea, orologioFinto } from './aiuti.mjs';
 
 const OGGI = '2026-11-27';
 const IO = 'io@esempio.example';
@@ -35,6 +38,8 @@ function sbk() {
       { attribute: 'contact.email', value: 'giulia.conti@globex.example', confidence: 0.9 },
       { attribute: 'contact.email', value: 'g.conti@altro.example', confidence: 0.8 },
       { attribute: 'employment.company', value: 'Globex', confidence: 0.9 },
+      { attribute: 'employment.title', value: 'CFO', confidence: 0.3 },
+      { attribute: 'relationship.commitment', value: 'Send the signed term sheet', confidence: 0.9, source: { record_id: 'c1' } },
     ]),
     profilo('k2', 'Lucia Bianchi', [
       { attribute: 'contact.email', value: 'lucia.bianchi@mail.example', confidence: 0.9 },
@@ -44,7 +49,7 @@ function sbk() {
       { attribute: 'contact.email', value: 'pietro.sala@mail.example', confidence: 0.9 },
       { attribute: 'communication.email_last_contact', value: '2026-09-15' },
     ]),
-  ], new Map(), OGGI, '2026-11-27T08:00:00Z');
+  ], new Map([['c1', { stato: 'open', scadenza: '2026-12-01' }]]), OGGI, '2026-11-27T08:00:00Z');
   const rete = reteDaGrafo({
     nodes: [
       { person_id: 'p_owner', name: 'Persona Di Prova', email: IO, score: 100 },
@@ -163,4 +168,62 @@ test('le riunioni per /api/tutto: «sbk» si tiene finché niente cambia, anche 
   // senza SBK: le riunioni come sono, lo stesso elenco
   assert.equal(riunioniConSbk(riunioni, { memoria: null, conoscenza: null, rete: null, proprie: [] }), riunioni);
   assert.equal(riunioniConSbk(riunioni, { memoria: { persone: [] }, conoscenza: { profili: [] }, rete: { assente: true }, proprie: [] }), riunioni);
+});
+
+test('per il cervello, prima del brief: chi c\'è in righe di testo e la bozza del brief, già compilata e accettata da «brief»', (t) => {
+  const r = riunione([
+    { nome: 'Persona Di Prova', email: IO },
+    { nome: 'Giulia Conti', email: 'giulia.conti@globex.example' },
+    { nome: 'Marco Ferri', email: 'marco.ferri@globex.example' },
+    { nome: 'Ada Nuova', email: 'ada@altrove.example' },
+  ]);
+  const { righe, bozza } = briefDaSbk(r, sbk());
+  assert.deepEqual(righe, [
+    'Chi c\'è, secondo SBK: 3 persone (1 la conosci, 1 attraverso altri, 1 nuova per te).',
+    '- Giulia Conti <giulia.conti@globex.example>: la conosci · cerchia stretta · ultimo contatto 2026-11-20 · Globex',
+    '  Ruolo: CFO (poco sicuro)',
+    '  Impegno aperto: Send the signed term sheet (entro il 2026-12-01)',
+    '- Marco Ferri <marco.ferri@globex.example>: attraverso Giulia Conti',
+    '- Ada Nuova <ada@altrove.example>: nuova per te, SBK non ne sa niente',
+    'Fra loro: Giulia Conti e Marco Ferri si sono visti 1 volta.',
+  ]);
+  const vuota = { azienda: null, ruolo: null, ultimoContatto: null, promesse: [], note: null };
+  assert.deepEqual(bozza, {
+    conSbk: true,
+    partecipanti: [
+      { nome: 'Giulia Conti', email: 'giulia.conti@globex.example', azienda: 'Globex', ruolo: 'CFO', ultimoContatto: '2026-11-20', promesse: ['Send the signed term sheet (entro il 2026-12-01)'], note: null },
+      { nome: 'Marco Ferri', email: 'marco.ferri@globex.example', ...vuota },
+      { nome: 'Ada Nuova', email: 'ada@altrove.example', ...vuota },
+    ],
+    punti: null,
+  });
+  // la bozza passa il controllo di «brief» così com'è, e il brief ricorda che è partito da SBK
+  const orologio = orologioFinto('2026-11-27T09:00:00Z');
+  const dati = apriDati(cartellaTemporanea(t), { orologio });
+  dati.salvaRiunioni([{ ...r, inizio: '2026-11-27T10:00:00.000Z', minuti: 30 }]);
+  assert.deepEqual(importaBrief(dati, 'r1', JSON.parse(JSON.stringify(bozza)), orologio(), { conSbk: true }), { partecipanti: 3 });
+  const brief = dati.leggiRiunioni()[0].brief;
+  assert.deepEqual([brief.provvisorio, brief.conSbk, brief.partecipanti[0].promesse, brief.partecipanti[2].ruolo], [true, true, ['Send the signed term sheet (entro il 2026-12-01)'], null]);
+  // «con SBK» vale solo se lo dicono il file E chi chiama (che ha controllato SBK): il file da solo non basta
+  importaBrief(dati, 'r1', bozza, orologio());
+  assert.equal('conSbk' in dati.leggiRiunioni()[0].brief, false, 'il file da solo non basta');
+  importaBrief(dati, 'r1', { ...bozza, conSbk: 'sì' }, orologio(), { conSbk: true });
+  assert.equal('conSbk' in dati.leggiRiunioni()[0].brief, false, 'solo true vale');
+  importaBrief(dati, 'r1', { ...bozza, conSbk: false }, orologio(), { conSbk: true });
+  assert.equal('conSbk' in dati.leggiRiunioni()[0].brief, false);
+  // al massimo 3 impegni da SBK: nel brief ne stanno 5, gli altri posti sono per quelli che il cervello trova nelle fonti
+  const tanti = sbk();
+  tanti.conoscenza = conoscenzaDaProfili([profilo('k9', 'Ada Nuova', [
+    { attribute: 'contact.email', value: 'ada@altrove.example', confidence: 0.9 },
+    { attribute: 'employment.company', value: 'Initech', confidence: 0.9, source: { source_type: 'jarvis' } },
+    ...[1, 2, 3, 4].map((n) => ({ attribute: 'relationship.commitment', value: `Impegno ${n}`, confidence: 0.9, source: { record_id: `i${n}` } })),
+  ])], new Map(), OGGI);
+  const conTanti = briefDaSbk(riunione([{ nome: 'Ada Nuova', email: 'ada@altrove.example' }]), tanti);
+  assert.deepEqual(conTanti.bozza.partecipanti[0].promesse, ['Impegno 1', 'Impegno 2', 'Impegno 3']);
+  assert.match(conTanti.righe[1], /: SBK la conosce, ma niente contatti con te · Initech \(da Jarvis\)$/);
+  assert.equal(conTanti.bozza.partecipanti[0].azienda, 'Initech', 'nella bozza il valore, senza la nota');
+  // solo tu; SBK che non sa niente di nessuno
+  assert.deepEqual(briefDaSbk(riunione([{ nome: 'Io', email: IO }]), sbk()), { righe: ['Chi c\'è, secondo SBK: nella riunione non c\'è nessuno oltre a te.'], bozza: { conSbk: false, partecipanti: [], punti: null } });
+  const ignoti = briefDaSbk(riunione([{ nome: 'Ada', email: 'ada@altrove.example' }, { nome: 'Bea' }]));
+  assert.deepEqual([ignoti.righe[0], ignoti.bozza.conSbk], ['Chi c\'è, secondo SBK: 2 persone (2 nuove per te).', false]);
 });
