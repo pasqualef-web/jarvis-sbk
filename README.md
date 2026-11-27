@@ -373,6 +373,28 @@ riunione risulta «solo attraverso altri», cioè attraverso chi era lì con te,
 resta fuori dalla tua rete. In modalità esempio la rete la scrive il
 sostituto, con le sue persone inventate e qualche legame aggiunto apposta perché la pagina abbia qualcosa da mostrare.
 
+### Chi c'è in una riunione, secondo SBK
+
+In Oggi, nella scheda di una riunione, al posto della riga «Con …» c'è **«Chi c'è, secondo SBK»**: una riga per ogni
+partecipante, tu escluso. Ogni riga dice:
+- come lo conosci:
+  - **la conosci**: nella rete c'è un legame fra voi, oppure la memoria o la conoscenza di SBK hanno contatti con te
+    (email, riunioni). Serve perché nella rete le riunioni non legano a te chi c'era;
+  - **attraverso** qualcuno: nessun contatto con te, ma una strada nella rete; è il primo della strada più forte, come
+    in «Chi può presentartela»;
+  - **SBK la conosce**: SBK ne sa qualcosa (memoria, conoscenza o rete), ma niente contatti con te né strade;
+  - **nuova per te**: SBK non ne sa niente. La sua scheda si apre per nome;
+- la cerchia, l'ultimo contatto e l'azienda, se SBK li sa.
+
+Una persona si ritrova anche per nome, se il nome è di una persona sola, e con le altre email che SBK sa di lei. Due
+righe della stessa persona diventano una.
+
+Sotto, chi fra loro si conosce già, con come si sono sentiti. Nelle riunioni più tardi la riga dice quante persone sono
+nuove per te. Si vede anche prima del brief, non costa niente: mette insieme memoria, conoscenza e rete, che il
+pannello legge già dai file di SBK, e non lancia niente. Le strade si calcolano una volta per rete, per tutte le
+riunioni. Tu sei riconosciuto dalle email e dai nomi di `sbk.config.json` (`own_emails`, `owner`, `own_names`) e
+dalle email dei tuoi nodi nella rete: chi ha il tuo stesso nome e cognome non compare. Senza SBK resta la riga «Con …».
+
 ## Le fonti a cui collegarsi
 
 In basso a sinistra il pannello elenca tutte le fonti a cui devi essere collegato per lavorare: stato (collegata, da
@@ -435,7 +457,8 @@ La regola della pagina: in cima solo quello che ti chiede una mossa, il resto ch
    cervello; in fondo il riquadro **Fonti**, con quante sono collegate e, in cima, quelle da sistemare.
 2. **Oggi**: quattro numeri (urgenze, riunioni, risposte da dare, task aperti). Sotto, aperti: «Da decidere» (una
    persona si sta raffreddando: preparo una bozza?), «Tra poco» con la riunione fra 12 minuti (il brief si apre con un
-   clic) e «Urgenze». Chiusi, con il loro numero: le riunioni più tardi, le storie del giorno, chi si raffredda.
+   clic) e «Urgenze». Con SBK, nella riunione c'è chi c'è e come lo conosci (la conosci, attraverso chi, nuova per
+   te). Chiusi, con il loro numero: le riunioni più tardi, le storie del giorno, chi si raffredda.
 3. **Da rispondere**: tre email aspettano. È aperta la prima, con la bozza già pronta e su quanti messaggi è fondata;
    le altre si aprono. La bozza la puoi ritoccare, copiare, aprire nella posta, segnare come inviata o scartare.
 4. **Task**: un elenco solo, quelli di SBK e quelli del task manager, raggruppati: aspettano te, in corso, in attesa
@@ -587,8 +610,9 @@ Le funzioni di `prepara.py` che lanciano gli stadi gratuiti hanno la loro prova 
   (`"motore": "windows"`) e provata sui dati veri.
 - **Quello che SBK sa, nel pannello**: la scheda e il cervello leggono la conoscenza (chi è, primo e ultimo contatto,
   riunioni). Gli impegni con i dati di Jarvis non arrivano (SBK li crea solo da interazioni assegnate o con una
-  scadenza). Le presentazioni ci sono (la rete). Il resto della fetta 5 (brief e riassunto del mattino dalla
-  conoscenza, ricerca, «chi sa cosa») non c'è.
+  scadenza). Le presentazioni ci sono (la rete), e nelle riunioni di Oggi c'è chi c'è secondo SBK. Il resto della
+  fetta 5 non c'è: il brief del cervello che legge la conoscenza (la procedura `brief` cerca ancora solo nelle
+  fonti), il riassunto del mattino, la ricerca, «chi sa cosa».
 - **La rete con i dati veri**: il grafo lega a te solo chi ti scrive o a cui scrivi, e fra loro chi si vede in
   riunione. Con poca posta (oggi lo storico ha 0 email per SBK) quasi tutti risultano fuori dalla tua rete: si riempie
   con lo storico a 12 settimane.

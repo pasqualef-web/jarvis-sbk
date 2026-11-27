@@ -463,4 +463,16 @@ test('la rete di SBK: il riassunto per la vista «Rete» in /api/tutto e, nella 
   const giulia = (await chiedi('/api/persona?nome=Giulia%20Conti')).json.persona;
   assert.equal(giulia.presentazioni.diretta, true);
   assert.equal(JSON.stringify(dati.leggiPersone()).includes('presentazioni'), false, 'nei dati di Jarvis la scheda resta senza');
+  // nelle riunioni di Oggi: chi c'è, con quello che SBK ne sa (i casi sono provati in riunioni-sbk.test.mjs)
+  dati.salvaRiunioni([{ id: 'r_prova', titolo: 'Riunione di prova', inizio: '2026-03-12T10:00:00.000Z', minuti: 30, argomento: null, link: null, partecipanti: [
+    { nome: 'Giulia Conti', email: 'giulia.conti@globex.example' },
+    { nome: 'Emma Clarke', email: 'emma.clarke@globex.example' },
+    { nome: 'Ada Nuova', email: 'ada.nuova@altrove.example' },
+  ] }]);
+  const conRiunione = (await chiedi('/api/tutto')).json;
+  assert.deepEqual(conRiunione.riunioni[0].sbk.persone.map((p) => [p.nome, p.come, p.tramite?.nome ?? null]),
+    [['Giulia Conti', 'diretta', null], ['Emma Clarke', 'diretta', null], ['Ada Nuova', 'nuova', null]]);
+  // Emma nella rete si raggiunge solo attraverso altri, ma la memoria del sostituto ha i vostri contatti: la conosci
+  assert.deepEqual(conRiunione.riunioni[0].sbk.conti, { diretta: 2, tramite: 0, nota: 0, nuova: 1 });
+  assert.equal(JSON.stringify(dati.leggiRiunioni()).includes('"sbk"'), false, 'nei dati di Jarvis le riunioni restano senza');
 });

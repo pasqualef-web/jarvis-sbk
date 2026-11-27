@@ -3010,3 +3010,49 @@ test('Persone: nella scheda chi può presentartela, prima la strada più forte; 
     assert.match(css, new RegExp(`\\.${classe}[\\s,{:]`), classe);
   }
 });
+
+test('Oggi: con SBK, al posto di «Con …» chi c\'è con quello che SBK ne sa; in «Più tardi» quante persone nuove', () => {
+  const d = vero();
+  const giulia = { nome: 'Giulia Conti', email: 'giulia.conti@globex.example', azienda: 'Globex' };
+  d.riunioni[0].sbk = {
+    persone: [
+      { ...giulia, come: 'diretta', tramite: null, cerchia: 'inner', punteggio: 72, ultimoContatto: '2026-03-05' },
+      { nome: 'Marco Ferri', email: 'marco.ferri@globex.example', come: 'tramite', tramite: giulia, cerchia: null, punteggio: null, ultimoContatto: null, azienda: null },
+      { nome: 'Ada <b>Nuova</b>', email: null, come: 'nuova', tramite: null },
+      { nome: 'Lucia Bianchi', email: 'lucia.bianchi@mail.example', come: 'nota', cerchia: 'constructor' },
+      { nome: 'Bea Nuova', email: 'bea@altrove.example', come: 'nuova' },
+      { nome: 'Chi Sa', come: 'boh' },
+      { nome: 'Chi Altro', come: 'constructor' },
+      null,
+    ],
+    fraLoro: [{ a: giulia, b: { nome: 'Marco Ferri' }, legame: { email: 0, inCopia: 0, riunioni: 3, messaggi: 0 } }, { a: giulia, b: {} }],
+    conti: { diretta: 1, tramite: 1, nota: 1, nuova: 1 },
+  };
+  d.riunioni[1].sbk = { persone: [{ nome: 'Paolo Riva', come: 'nuova' }, { nome: 'Lucia Bianchi', come: 'nuova' }], conti: { diretta: 0, tramite: 0, nota: 0, nuova: 2 } };
+  const html = V.vistaOggi(d, ADESSO);
+  // fuori dai blocchi chiusi: al posto della riga «Con …», una riga per persona; il blocco non è chiuso
+  const fuori = leggibile(html.replace(/<details class="piega[\s\S]*?<\/details>/g, ''));
+  assert.match(fuori, /Tra poco Punto settimanale con Globex tra 12 minuti .* Apri la riunione Chi c'è, secondo SBK GC Giulia Conti la conosci cerchia stretta · ultimo contatto 7 giorni fa · Globex MF Marco Ferri attraverso Giulia Conti A< Ada <b>Nuova<\/b> nuova per te LB Lucia Bianchi SBK la conosce BN Bea Nuova nuova per te Fra loro: Giulia Conti e Marco Ferri si sono visti 3 volte\. Il giorno/);
+  // un «come» o una cerchia che il pannello non conosce (anche una chiave di Object) non si mostra e non rompe niente
+  assert.doesNotMatch(fuori, /Con Giulia Conti|Chi Sa|Chi Altro|function|undefined/);
+  // chi è nuovo per te si apre per nome (SBK non lo conosce: la scheda provvisoria è per nome); gli altri per email
+  assert.match(html, /<a class="persona-rete" href="#persone\/Bea%20Nuova">/);
+  assert.match(html, /<a class="persona-rete" href="#persone\/lucia\.bianchi%40mail\.example">/);
+  assert.equal(conta(html, 'data-k="sbk"'), 1);
+  assert.ok(html.includes('Ada &lt;b&gt;Nuova&lt;/b&gt;') && !html.includes('<b>Nuova'), 'il nome si scrive com\'è, non come codice');
+  assert.match(html, /<a class="persona-rete" href="#persone\/giulia\.conti%40globex\.example">/);
+  // in «Più tardi», la riga della riunione dice quante persone sono nuove per te
+  assert.match(leggibile(html), /il brief arriva 20 minuti prima · 2 persone nuove per te/);
+  // senza SBK, o con un blocco senza nessuno da mostrare, resta la riga di prima
+  const senza = vero();
+  senza.riunioni[0].sbk = { persone: [{ nome: 'Chi Sa', come: 'boh' }], conti: {} };
+  const t = leggibile(V.vistaOggi(senza, ADESSO));
+  assert.match(t, /Con Giulia Conti ?, Marco Ferri/);
+  assert.doesNotMatch(t, /secondo SBK|persone? nuov/);
+  // ogni classe nuova ha la sua regola nel foglio di stile
+  const css = leggi('../pannello/pubblico/stile.css');
+  for (const c of ['sbk-riunione', 'sbk-partecipanti', 'sbk-partecipante', 'sbk-fra', 'pillola-verde', 'pillola-accento', 'pillola-ambra', 'pillola-spenta']) {
+    assert.ok(html.includes(c), `la classe ${c} non è usata`);
+    assert.match(css, new RegExp(`\\.${c}[\\s,{:]`), c);
+  }
+});

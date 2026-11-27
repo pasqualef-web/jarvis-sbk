@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { normalizzaConfig } from '../lib/config.mjs';
-import { leggiRete, presentazioniPer, reteDaGrafo, riassuntoRete, righePresentazioni } from '../lib/sbk/rete.mjs';
+import { chiSonoIo, comeNellaRete, legamiFra, leggiRete, presentazioniPer, reteDaGrafo, riassuntoRete, righePresentazioni } from '../lib/sbk/rete.mjs';
 import { prepara } from '../sbk-finto/prepara.mjs';
 import { cartellaTemporanea } from './aiuti.mjs';
 
@@ -182,4 +182,39 @@ test('il sostituto di SBK (modalità esempio) scrive la rete nella forma di SBK 
   assert.equal(s.persone, 16);
   assert.ok(s.elencoGruppi.length >= 3 && s.ponti.length >= 1 && s.soloTramite.totale === 3 && s.staccate === 0, JSON.stringify({ gruppi: s.elencoGruppi.length, ponti: s.ponti.length, lontane: s.soloTramite.totale, staccate: s.staccate }));
   for (const p of s.soloTramite.persone) assert.ok(presentazioniPer(r, p).strade.length >= 1, p.nome);
+  // per le riunioni: il primo della strada più forte, con un solo calcolo per rete, è lo stesso delle presentazioni
+  for (const p of [...r.persone.values()].filter((x) => !x.proprietario)) {
+    const pr = presentazioniPer(r, p);
+    assert.deepEqual(comeNellaRete(r, p), { id: p.id, diretta: pr.diretta, tramite: pr.diretta ? null : pr.strade[0]?.tramite[0] ?? null }, p.nome);
+  }
+});
+
+test('per le riunioni: dove sta una persona rispetto a te, i legami fra alcune persone, chi sei tu', (t) => {
+  const r = reteDaGrafo(grafo(), IO);
+  assert.deepEqual(comeNellaRete(r, { email: 'giulia.conti@globex.example' }), { id: 'p1', diretta: true, tramite: null });
+  assert.deepEqual(comeNellaRete(r, { email: ' Noah.Fischer@initech.example ' }), { id: 'p4', diretta: false, tramite: { nome: 'Giulia Conti', email: 'giulia.conti@globex.example', azienda: 'Globex' } });
+  assert.deepEqual(comeNellaRete(r, { email: 'sara.gallo@contoso.example' }), { id: 'p10', diretta: false, tramite: null });
+  assert.equal(comeNellaRete(r, { email: 'io@esempio.example' }), null, 'tu non sei una persona della rete');
+  assert.equal(comeNellaRete(r, { nome: 'Marco Ferri' }), null, 'due omonimi senza email');
+  assert.equal(comeNellaRete({ assente: true }, { email: 'x@y.example' }), null);
+  // i legami fra alcune persone, dal più forte; il proprietario e chi non c'è non contano
+  assert.deepEqual(legamiFra(r, [{ email: 'giulia.conti@globex.example' }, { email: 'emma.clarke@globex.example' }, { email: 'noah.fischer@initech.example' }, { email: 'io@esempio.example' }])
+    .map((l) => [l.a.nome, l.b.nome, l.legame.riunioni]), [['Giulia Conti', 'Emma Clarke', 12], ['Emma Clarke', 'Noah Fischer', 1]]);
+  assert.deepEqual(legamiFra(null, [{ email: 'x@y.example' }]), []);
+  assert.deepEqual(r.emailProprie, ['io@esempio.example']);
+  // chi sei tu: email, id, nomi (owner e own_names, in minuscolo); si rilegge quando cambia il file
+  const cartella = cartellaTemporanea(t);
+  const datiSbk = path.join(cartella, 'sbk-dati');
+  fs.mkdirSync(datiSbk, { recursive: true });
+  const config = normalizzaConfig({ sbk: { tipo: 'comando', contratto: 'cli', finto: false, comando: ['sbk'], cartellaDati: datiSbk } }, cartella);
+  assert.deepEqual(chiSonoIo(config), { email: [], id: null, nomi: [] });
+  const file = path.join(datiSbk, 'sbk.config.json');
+  fs.writeFileSync(file, JSON.stringify({ owner: 'Persona Di Prova ', own_names: ['PDP', 'persona di prova', 3], own_emails: ['io@esempio.example', ''], own_person_id: 'p_mio' }));
+  const io = chiSonoIo(config);
+  assert.deepEqual(io, { email: ['io@esempio.example'], id: 'p_mio', nomi: ['pdp', 'persona di prova'] });
+  assert.equal(chiSonoIo(config), io, 'niente è cambiato: lo stesso');
+  const fra = new Date(Date.now() + 5000);
+  fs.writeFileSync(file, JSON.stringify({ owner: 'Altro Nome', own_emails: ['altro@esempio.example'] }));
+  fs.utimesSync(file, fra, fra);
+  assert.deepEqual(chiSonoIo(config), { email: ['altro@esempio.example'], id: null, nomi: ['altro nome'] });
 });

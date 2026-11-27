@@ -956,7 +956,8 @@ function schedaRiunione({ riunione, minuti }, adesso, senza = false) {
   // Chi c'è si legge sempre, in una riga; il brief intero (schede, punti aperti) sta chiuso e si apre con un clic.
   const chi = elenco(riunione.partecipanti).length ? riunione.partecipanti : elenco(brief?.partecipanti);
   const nomi = elenco(chi).map((p) => linkPersona(nomeDi(p), 'nome')).filter(Boolean).join(', ');
-  const con = nomi ? `<p class="discreto riunione-con" data-k="con">Con ${nomi}</p>` : '';
+  // con SBK, al posto della riga «Con …» c'è chi c'è con quello che SBK ne sa
+  const con = sbkDellaRiunione(riunione.sbk, adesso) || (nomi ? `<p class="discreto riunione-con" data-k="con">Con ${nomi}</p>` : '');
   let corpo;
   if (!brief) {
     corpo = '<p class="attesa" data-k="attesa"><span class="puntini" aria-hidden="true"><i></i><i></i><i></i></span>' +
@@ -988,12 +989,49 @@ function schedaRiunione({ riunione, minuti }, adesso, senza = false) {
     `</header>${corpo}</article>`;
 }
 
+// Quello che SBK sa di chi c'è in una riunione (`riunione.sbk`, lib/sbk/riunioni.mjs): per ognuno come lo conosci
+// (direttamente, attraverso qualcuno, SBK ne sa qualcosa, nuovo per te), cerchia, ultimo contatto, azienda; poi chi fra
+// loro si conosce già. Senza SBK il blocco non c'è.
+const COME_LA_CONOSCI = {
+  diretta: ['la conosci', 'pillola-verde'],
+  tramite: ['attraverso', 'pillola-accento'],
+  nota: ['SBK la conosce', 'pillola-spenta'],
+  nuova: ['nuova per te', 'pillola-ambra'],
+};
+
+function sbkDellaRiunione(s, adesso) {
+  if (!s || typeof s !== 'object') return '';
+  const persone = elenco(s.persone).filter((p) => p && testo(p.nome) && scelta(COME_LA_CONOSCI, p.come));
+  if (!persone.length) return '';
+  const righe = persone.map((p) => {
+    const [parola, tono] = scelta(COME_LA_CONOSCI, p.come);
+    const come = p.come === 'tramite' && testo(p.tramite?.nome) ? `${parola} ${p.tramite.nome}` : parola;
+    const dettagli = [
+      scelta(CERCHIE, p.cerchia) || '',
+      testo(p.ultimoContatto) ? `ultimo contatto ${giorniFa(p.ultimoContatto, adesso)}` : '',
+      testo(p.azienda),
+    ].filter(Boolean);
+    // chi è nuovo per te SBK non lo conosce: la sua scheda si apre per nome, come nella riga «Con …»
+    const chi = p.come === 'nuova' ? { nome: p.nome, email: null } : p;
+    return `<li class="sbk-partecipante">${personaRete(chi)}<span class="pillola ${tono}">${esc(come)}</span>` +
+      (dettagli.length ? `<span class="discreto">${esc(dettagli.join(' · '))}</span>` : '') + '</li>';
+  }).join('');
+  const fra = elenco(s.fraLoro).filter((l) => l && testo(l.a?.nome) && testo(l.b?.nome)).slice(0, 3)
+    .map((l) => `${l.a.nome} e ${l.b.nome} ${legameInParole(l.legame)}`);
+  return '<div class="sbk-riunione" data-k="sbk">' +
+    '<span class="mini-titolo">Chi c\'è, secondo SBK</span>' +
+    `<ul class="sbk-partecipanti">${righe}</ul>` +
+    (fra.length ? `<p class="discreto sbk-fra">Fra loro: ${esc(fra.join('; '))}.</p>` : '') + '</div>';
+}
+
 function rigaPiuTardi({ riunione }, adesso, soglia) {
   const giorno = giornoDi(riunione.inizio);
   const oggi = giorno === giornoDi(adesso);
   const quando = (oggi ? '' : giorniFa(giorno, adesso) + ' ') + ora(riunione.inizio);
   const nomi = elenco(riunione.partecipanti).map(nomeDi).filter(Boolean).join(', ');
-  const nota = riunione.brief ? 'brief pronto' : `il brief arriva ${soglia} minuti prima`;
+  const nuove = finito(riunione.sbk?.conti?.nuova) ? riunione.sbk.conti.nuova : 0;
+  const nota = [riunione.brief ? 'brief pronto' : `il brief arriva ${soglia} minuti prima`,
+    nuove ? `${nuove} ${plurale(nuove, 'persona nuova', 'persone nuove')} per te` : ''].filter(Boolean).join(' · ');
   return `<li class="tardi" id="${esc(idDom('riunione', riunione.id))}" data-k="${esc(riunione.id)}">` +
     `<span class="tardi-ora num">${esc(quando)}</span>` +
     `<span class="tardi-corpo"><span class="tardi-titolo">${esc(riunione.titolo)}</span>` +

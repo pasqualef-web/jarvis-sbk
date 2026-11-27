@@ -212,7 +212,9 @@ async function passi({ b, acceso, dati, config }) {
   assert.match(oggi, /DA DECIDERE/i);
   assert.match(oggi, /Chiara Fontana si sta raffreddando/);
   assert.match(oggi, /TRA POCO/i);
-  assert.match(oggi, /Con Giulia Conti, Marco Ferri/);
+  // chi c'è nella riunione, con quello che ne sa SBK (al posto della riga «Con …»)
+  assert.match(oggi, /CHI C'È, SECONDO SBK\s+GC\s+Giulia Conti\s+la conosci\s+cerchia [^\n]+ · Globex\s+MF\s+Marco Ferri\s+la conosci\s+cerchia [^\n]+\s+Fra loro: Giulia Conti e Marco Ferri si sono visti \d+ volte/i);
+  assert.doesNotMatch(oggi, /Con Giulia Conti, Marco Ferri/, 'la riga «Con …» lascia il posto al blocco di SBK');
   assert.match(oggi, /Globex terms/);
   assert.ok(oggi.search(/DA DECIDERE/i) < oggi.search(/TRA POCO/i) && oggi.search(/TRA POCO/i) < oggi.search(/URGENZE/i));
   // il resto è chiuso: il brief e le riunioni più tardi si leggono solo dopo averli aperti. Del brief si vede

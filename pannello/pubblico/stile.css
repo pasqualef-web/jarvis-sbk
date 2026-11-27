@@ -3054,6 +3054,35 @@ a.pr-mini:hover {
   line-height: 1.55;
 }
 
+/* «Cosa sa SBK di chi c'è» nella scheda di una riunione */
+.sbk-riunione {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 10px 0 12px;
+  padding: 10px 14px;
+  border-radius: var(--raggio-medio);
+  background: rgb(255 255 255 / 0.025);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+}
+
+.sbk-partecipanti {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sbk-partecipante {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+.sbk-fra {
+  overflow-wrap: anywhere;
+}
+
 .strada-freccia {
   color: var(--testo-3);
 }

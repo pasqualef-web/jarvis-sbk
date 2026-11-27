@@ -17,7 +17,8 @@ import { ErroreJarvis, ErroreSbk } from '../lib/errori.mjs';
 import { leggiStatoFonti } from '../lib/fonti.mjs';
 import { leggiRegistro, storiaDaRegistro } from '../lib/sbk/ingresso.mjs';
 import { conoscenzaDi, leggiConoscenza } from '../lib/sbk/conoscenza.mjs';
-import { leggiRete, presentazioniPer, riassuntoRete } from '../lib/sbk/rete.mjs';
+import { chiSonoIo, leggiRete, presentazioniPer, riassuntoRete } from '../lib/sbk/rete.mjs';
+import { riunioniConSbk } from '../lib/sbk/riunioni.mjs';
 import { arricchisciScheda, leggiMemoria, voceDellaMemoria } from '../lib/sbk/memoria.mjs';
 import { leggiSveglia } from '../lib/sveglia.mjs';
 import { giornoLocale } from '../lib/ore.mjs';
@@ -55,14 +56,17 @@ function csp(nonce) {
   ].join('; ');
 }
 
-/**
- * Compone lo stato che la pagina chiede con `GET /api/tutto`.
- * @param {object} cosa
- * @param {object} cosa.config
- * @param {object} cosa.dati
- * @param {() => { prossimo?: string|null, inCorso?: boolean }} [cosa.info] quello che sa chi tiene acceso il giro
- * @param {() => Date} [cosa.orologio]
- */
+/** Le riunioni con quello che SBK sa dei partecipanti; senza SBK, o se qualcosa non si legge, come sono. */
+function riunioniSicure(riunioni, config, memoria, adesso) {
+  if (config.sbk.tipo !== 'comando' || !riunioni.length) return riunioni;
+  try {
+    const io = chiSonoIo(config);
+    return riunioniConSbk(riunioni, { memoria, conoscenza: leggiConoscenza(config, adesso), rete: leggiRete(config), proprie: io.email, nomiMiei: io.nomi });
+  } catch {
+    return riunioni;
+  }
+}
+
 /** Il riassunto della rete di SBK per la vista «Rete»: se il file non si legge, la pagina lo dice; mai un errore qui. */
 function reteSicura(config) {
   try {
@@ -72,6 +76,14 @@ function reteSicura(config) {
   }
 }
 
+/**
+ * Compone lo stato che la pagina chiede con `GET /api/tutto`.
+ * @param {object} cosa
+ * @param {object} cosa.config
+ * @param {object} cosa.dati
+ * @param {() => { prossimo?: string|null, inCorso?: boolean }} [cosa.info] quello che sa chi tiene acceso il giro
+ * @param {() => Date} [cosa.orologio]
+ */
 export function componiTutto({ config, dati, info = () => ({}), orologio = () => new Date() }) {
   const adesso = orologio();
   const oggi = giornoLocale(adesso);
@@ -85,6 +97,7 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
     .filter((r) => new Date(r.inizio).getTime() + r.minuti * 60000 > adesso.getTime())
     .filter((r) => [oggi, domani].includes(giornoLocale(new Date(r.inizio))))
     .map((r) => ({ ...r, traMinuti: Math.round((new Date(r.inizio).getTime() - adesso.getTime()) / 60000) }));
+  const memoria = leggiMemoria(config);
 
   const bozze = dati
     .leggiBozze()
@@ -115,7 +128,8 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
       minutiPrimaRiunione: config.giro.minutiPrimaRiunione,
     },
     giorno: giorno ? { ...giorno.giorno, aggiornato: giorno.aggiornato } : null,
-    riunioni,
+    // con SBK, ogni riunione porta quello che SBK sa di chi c'è (lib/sbk/riunioni.mjs)
+    riunioni: riunioniSicure(riunioni, config, memoria, adesso),
     bozze,
     task: dati.leggiTask(),
     decisioni: dati.leggiDecisioni().filter((d) => d.stato === 'aperta'),
@@ -132,7 +146,7 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
     // le fonti a cui la persona si deve collegare, dall'elenco della configurazione; `null` se l'elenco non c'è
     collegamenti: leggiCollegamenti({ config, dati, stato }),
     // la memoria di SBK: le persone che conosce (dal riassunto che scrive lui); `null` se il pannello non ha SBK
-    memoria: leggiMemoria(config),
+    memoria,
     // la rete di SBK (gruppi, ponti, legami forti, chi si raggiunge solo attraverso altri); `null` senza SBK
     rete: reteSicura(config),
   };

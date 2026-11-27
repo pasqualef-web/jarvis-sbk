@@ -146,7 +146,13 @@ Errori: codice HTTP e `{ "errore": "<frase in italiano>" }`.
   giro: { ultimo: ISO|null, prossimo: ISO|null, inCorso: bool, esito: 'ok'|'parziale'|'errore'|null,
           errori: [string], ogniMinuti: numero, minutiPrimaRiunione: numero },
   giorno: (Giorno & { aggiornato: ISO }) | null,
-  riunioni: [Riunione & { traMinuti: numero }],      // oggi e domani, non finite; traMinuti negativo se già iniziata
+  riunioni: [Riunione & { traMinuti: numero, sbk? }], // oggi e domani, non finite; traMinuti negativo se già iniziata
+  //   sbk (lib/sbk/riunioni.mjs), non salvato nei dati di Jarvis; manca senza SBK, se memoria, conoscenza e rete
+  //   sono tutte vuote o assenti, e se nella riunione ci sei solo tu:
+  //   { persone: [{ nome, email|null, come: 'diretta'|'tramite'|'nota'|'nuova', tramite: Breve|null,
+  //                 cerchia|null, ultimoContatto: AAAA-MM-GG|null, azienda|null }],                  al massimo 30
+  //     fraLoro: [{ a: Breve, b: Breve, legame: Conti }],                                               al massimo 5
+  //     conti: { diretta, tramite, nota, nuova } }
   bozze: [Bozza],                                    // tutte quelle di oggi; prima le pronte
   task: [Task],                                      // prima quelli che aspettano la persona
   decisioni: [Decisione],                            // solo le aperte
