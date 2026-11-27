@@ -134,6 +134,49 @@ ferma (`FileExistsError`). L'orchestratore `xs-pipeline-run.py` su Windows non p
    i passi va in `<dati>/l3/logs/jarvis-prepara.log`.
 4. Si rifiuta se in `sbk.config.json` mancano `owner` e `own_emails`, o se `enabled_sources` non è vuoto e non
    contiene `jarvis`.
+5. Prima di tutto toglie i file `.pid` dei passi che lancia lui (`xs-l2-merge`, `xs-l2-entity-resolve`,
+   `knowledge-extract`), rimasti da un giro interrotto: in un container nuovo i numeri dei processi ripartono da capo e
+   `acquire_pid_lock` (`tools/sbk_config.py`) potrebbe credere vivo il giro di prima e saltare il passo.
+6. Se i tre passi sono andati bene, lancia gli **stadi gratuiti** (`GRATUITI`), uno per uno; non danno mai errore
+   (codice dello script, -1 tempo scaduto, -2 errore inatteso, -3 copia della conoscenza non riuscita). Prima di
+   tutto `controlla_elenchi` rifiuta il giro se un passo o uno stadio è fra i `VIETATI`. Oggi lo stadio è uno:
+   - `xs-l2-knowledge-extract.py --incremental`: lo store della conoscenza in `<dati>/knowledge/`
+     (`entities/{person,organization,commitment}/<id>.json`, `facts/<tipo>/<id>.jsonl`, `meta/`). Dei suoi 12
+     estrattori lavorano quelli di posta, calendario e porta (gli altri non trovano i loro file e danno `[]`). Prima
+     una copia di `knowledge/` in `<dati>/backups-compaction/jarvis-knowledge-<istante>.tar.gz` (le ultime 3). Esce con
+     1 anche quando ha scritto tutto ma segnala un nome composto («COINING GATE RED» nel registro): per Jarvis è fatto,
+     con un avviso. Prova a scrivere un file nel codice di SBK (`tools/util/sb-ratchet.py`, dentro un `try`): con
+     `/sbk` in sola lettura resta un avviso nel registro.
+
+   Il raffreddamento vero (`xs-l3-decay.py` senza `--dry-run`) è fra i vietati: scrive in `cooldown.json` gli avvisi
+   del giorno (righe 970-978) e chi è lì viene saltato (righe 874-879), quindi il `decay --dry-run` del pannello non
+   vedrebbe più quelle persone fino al giorno dopo. La storia salvata (`decay-state.json`) non cambierebbe chi viene
+   segnalato: la percentuale è `exp(-λ·giorni)`, la base si semplifica (righe 818-819).
+
+   L'ambiente degli stadi è quello del container, più `SBK_REGISTRO`, `SBK_IGNOTO`, `SBK_RELAZIONE`,
+   `SBK_ORGANIZZAZIONE`, `SBK_ARCHIVIO` a `blocco` (come li mette l'orchestratore, `xs-pipeline-run.py`) e
+   `SBK_CHIAVI_ANTHROPIC=spente`; senza `SBK_ALLOW_SPEND`, `SBK_CONSENTI_SPESA`, `SBK_SPESA_STADI`,
+   `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`. Un `.env` nel codice di SBK lo carica `xs_l3_common.py` (riga 46):
+   né i tre passi né la conoscenza, né i moduli che la conoscenza carica al volo, lo importano o chiamano `load_dotenv`
+   (controllati gli import diretti, non tutta la catena); in ogni caso il container è senza rete. Nella riga JSON: `gratuiti: [{ nome,
+   codice, secondi, avviso?, errore? }]`, `conoscenza: { persone, fatti, impegni }`, `pidRimasti`.
+
+   I file d'ingresso si leggono una volta sola per giro: se Jarvis li riscrive mentre il container lavora, il giro va
+   avanti con quelli letti all'inizio.
+
+   Restano fuori (letto nel codice di SBK 123877e): `xs-l3-extract.py`, `xs-l3-extract-relationships.py`,
+   `xs-l3-deep-extract.py` (chiamano il modello, a pagamento: il consenso `SBK_ALLOW_SPEND` lo controlla solo
+   l'orchestratore, non gli script); `xs-l3-index.py` (scarica i modelli di embedding); `xs-l3-birthday-calendar.py`
+   (scrive sul calendario Google); `xs-l3-decay.py` (vedi sopra); `xs-pipeline-run.py`. Non servono ancora: i punteggi v4 (`rq_*`, `rq/events.db`)
+   contano eventi di posta e calendario che leggono solo da `emails/` e `calendars/` o dalle coppie con il
+   proprietario, quindi con i dati di Jarvis avrebbero solo gli impegni; il grafo (`xs-l3-graph.py`) vuole `networkx`
+   e `scipy`, che nell'immagine `wv197-sbk:0.1` non ci sono; episodi, «chi sa cosa» e indici vogliono i fatti degli
+   stadi a pagamento.
+7. Due cose di SBK viste nel codice e non corrette (il codice di SBK non si tocca): il raffreddamento legge il
+   calendario dalle colonne `email_a`/`email_b` con il proprietario da una parte (`xs-l3-decay.py` 618-619), mentre
+   le sorgenti calendario scrivono `from_email`/`to_email` senza il proprietario, quindi le riunioni non gli contano;
+   il periodo di silenzio degli avvisi si cancella il giorno dopo (righe 183-184 e 975), quindi gli stessi avvisi
+   tornano ogni giorno.
 
 Visto: due giri di fila nella stessa cartella riescono (su Windows il secondo si fermava); 6 contatti diventano 5
 persone riconosciute (quella senza email SBK la conta ma non la tiene); il proprietario non compare fra i contatti;

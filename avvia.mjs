@@ -74,7 +74,8 @@ export async function avvia({ config, scrivi = (riga) => console.log(riga), orol
   // ordini andrebbero a una sessione che non c'è
   if (ripulisciSegnoRimasto(dati)) scrivi('Tolto il segno di un cervello che non c\'è più (rimasto dallo spegnimento).');
   const adattatore = sbk ?? creaAdattatore(config, { orologio });
-  const giro = creaGiro({ config, dati, sbk: adattatore, orologio });
+  // il giro del pannello è l'unico che lancia da solo la preparazione di SBK di ogni giorno (sbk.contenitore.ogniGiorno)
+  const giro = creaGiro({ config, dati, sbk: adattatore, orologio, preparaDaSola: true });
   const esecutore = creaEsecutore({ config, dati, sbk: adattatore, giro, orologio });
 
   let fermo = false;

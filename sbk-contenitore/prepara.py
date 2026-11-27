@@ -12,7 +12,9 @@ Cosa fa, nell'ordine:
 2. se SBK non ha l'elenco dei thread di posta (Jarvis non gli dà la posta), ne scrive uno vuoto con le sue colonne:
    senza, il comando `lookup` di SBK si ferma; lo stesso per le interazioni del calendario, senza le quali si ferma
    il calcolo del raffreddamento (`decay`);
-3. lancia i tre passi di SBK: unione, riconoscimento delle persone, di nuovo unione.
+3. lancia i tre passi di SBK: unione, riconoscimento delle persone, di nuovo unione;
+4. se sono andati bene, gli stadi gratuiti della sua catena (`GRATUITI`, oggi la conoscenza), senza modelli, senza
+   rete, con i controlli della conoscenza accesi e una copia della conoscenza di prima.
 
 Sul terminale scrive UNA riga JSON con soli numeri ed esiti: mai nomi, email o titoli. Quello che dicono i passi di
 SBK (che nei registri scrive anche dei nomi) va in /dati/l3/logs/jarvis-prepara.log, dentro la cartella dati di SBK,
@@ -29,6 +31,7 @@ import os
 import re
 import subprocess
 import sys
+import tarfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -55,6 +58,28 @@ PASSI = [
     ("riconoscimento delle persone", "tools/cross-source/xs-l2-entity-resolve.py"),
     ("unione con le persone riconosciute", "tools/cross-source/xs-l2-merge.py"),
 ]
+
+# Gli stadi gratuiti della catena di SBK che girano dopo l'unione: regole e conti, niente modelli, niente rete, scritture
+# solo nella cartella dati (letto nel codice di SBK 123877e, vedi docs/CONTRATTO-SBK.md di Jarvis SBK).
+# - conoscenza: i profili delle persone e gli impegni, dai file di posta, calendario e porta che scrive Jarvis.
+# Il raffreddamento (xs-l3-decay.py) qui NON gira: lanciato davvero segnerebbe gli avvisi di oggi come già dati, e il
+# pannello, che lo chiede a SBK in prova (`decay --dry-run`), non vedrebbe più quelle persone fino a domani.
+# Fuori, e `controlla_elenchi` lo verifica a ogni giro: gli stadi a pagamento (xs-l3-extract*, xs-l3-deep-extract),
+# l'indice che scarica i modelli (xs-l3-index), quello che scrive sul calendario Google (xs-l3-birthday-calendar),
+# il raffreddamento vero e l'orchestratore.
+GRATUITI = [
+    ("conoscenza", "tools/cross-source/xs-l2-knowledge-extract.py", ["--incremental"]),
+]
+VIETATI = ("xs-l3-extract", "xs-l3-deep-extract", "xs-l3-index", "xs-l3-birthday-calendar", "xs-l3-decay", "xs-pipeline-run")
+# il tempo massimo di ogni passo e di ogni stadio
+TEMPO_PASSO = 1800
+# le variabili che aprono la spesa o danno una chiave: agli stadi non arrivano mai
+SPESA = ("SBK_ALLOW_SPEND", "SBK_CONSENTI_SPESA", "SBK_SPESA_STADI", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
+# i controlli della conoscenza come li accende l'orchestratore di SBK (xs-pipeline-run.py, «--sentinelle blocco»)
+SENTINELLE = ("SBK_REGISTRO", "SBK_IGNOTO", "SBK_RELAZIONE", "SBK_ORGANIZZAZIONE", "SBK_ARCHIVIO")
+# i file .pid che i passi lanciati da qui lasciano nella cartella dati (sbk_config.py, `acquire_pid_lock`)
+PID_NOSTRI = ("xs-l2-merge", "xs-l2-entity-resolve", "knowledge-extract")
+COPIE_DELLA_CONOSCENZA = 3
 
 
 class Fermo(Exception):
@@ -83,7 +108,14 @@ def istante(valore) -> str:
     return quando.astimezone(timezone.utc).isoformat()
 
 
+# I file d'ingresso letti una volta sola per giro: se Jarvis li riscrive mentre il container lavora (lo storico che
+# arriva, un'altra preparazione), questo giro va avanti con quelli che ha letto all'inizio.
+_LETTI: dict[str, list[dict] | None] = {}
+
+
 def leggi(nome: str) -> list[dict]:
+    if nome in _LETTI:
+        return _LETTI[nome]
     file = INGRESSO / nome
     if not file.is_file():
         raise Fermo(f"manca il file d'ingresso {nome}")
@@ -91,7 +123,8 @@ def leggi(nome: str) -> list[dict]:
     righe = dato.get("righe") if isinstance(dato, dict) else None
     if not isinstance(righe, list):
         raise Fermo(f"nel file {nome} manca l'elenco «righe»")
-    return [r for r in righe[:MASSIMO_RIGHE] if isinstance(r, dict)]
+    _LETTI[nome] = [r for r in righe[:MASSIMO_RIGHE] if isinstance(r, dict)]
+    return _LETTI[nome]
 
 
 def contatti(righe: list[dict]) -> tuple[pd.DataFrame, int]:
@@ -225,10 +258,11 @@ def nome_per(e: str, nomi: dict[str, str]) -> str:
 
 
 def facoltativo(nome: str) -> list[dict] | None:
-    """Un file d'ingresso che può mancare (le versioni di prima di Jarvis non lo scrivevano)."""
-    if not (INGRESSO / nome).is_file():
-        return None
-    return leggi(nome)
+    """Un file d'ingresso che può mancare (le versioni di prima di Jarvis non lo scrivevano). Anche il «manca» vale per
+    tutto il giro: un file che compare a metà lo legge il giro dopo."""
+    if nome not in _LETTI and not (INGRESSO / nome).is_file():
+        _LETTI[nome] = None
+    return _LETTI[nome] if nome in _LETTI else leggi(nome)
 
 
 def indirizzi(valore, propri: set[str], esclusi: set[str] = frozenset()) -> list[str]:
@@ -502,19 +536,144 @@ def controlla_configurazione() -> None:
         raise Fermo("in sbk.config.json «enabled_sources» non è vuoto e non contiene «jarvis»: SBK ignorerebbe i dati di Jarvis")
 
 
-def lancia(nome: str, script: str, registro) -> dict:
+def controlla_elenchi() -> None:
+    """Prima di lanciare qualcosa: nessuno degli script da lanciare è fra quelli che non si lanciano mai qui."""
+    for _, script, *_ in [*PASSI, *GRATUITI]:
+        if any(v in script for v in VIETATI):
+            raise Fermo(f"lo script {script} non si lancia nel container: chiama un modello, la rete o scrive fuori")
+
+
+def lancia(nome: str, script: str, registro, argomenti: list[str] | None = None, ambiente: dict | None = None) -> dict:
     inizio = time.monotonic()
-    registro.write(f"\n===== {datetime.now(timezone.utc).isoformat()} · {nome} · {script}\n")
+    registro.write(f"\n===== {datetime.now(timezone.utc).isoformat()} · {nome} · {script} {' '.join(argomenti or [])}\n")
     registro.flush()
     esito = subprocess.run(
-        [sys.executable, str(SBK / script)],
+        [sys.executable, str(SBK / script), *(argomenti or [])],
         cwd=str(SBK),
         stdout=registro,
         stderr=subprocess.STDOUT,
-        timeout=1800,
+        env=ambiente,
+        timeout=TEMPO_PASSO,
         check=False,
     )
     return {"nome": nome, "codice": esito.returncode, "secondi": round(time.monotonic() - inizio, 1)}
+
+
+# ----- gli stadi gratuiti dopo l'unione --------------------------------------------------------------------------------
+
+
+def togli_pid_rimasti() -> int:
+    """I file .pid dei passi lanciati da qui, rimasti da un giro interrotto.
+
+    In un container nuovo i numeri dei processi ripartono da capo: SBK potrebbe scambiare quello scritto nel file per
+    un giro ancora vivo e saltare il passo (sbk_config.py, `acquire_pid_lock`). Il container ha un nome fisso, quindi ne
+    gira uno solo alla volta: quando parte, nessun altro sta usando questi file.
+    """
+    tolti = 0
+    for nome in PID_NOSTRI:
+        file = DATI / f"{nome}.pid"
+        if file.exists():
+            file.unlink()
+            tolti += 1
+    return tolti
+
+
+def ambiente_gratuiti() -> dict:
+    """L'ambiente degli stadi gratuiti: quello del container, senza niente che apra la spesa, con i controlli accesi.
+
+    Un `.env` nel codice di SBK lo carica `xs_l3_common.py` (riga 46), che la conoscenza non importa (controllati gli
+    import diretti); in ogni caso il container è senza rete.
+    """
+    ambiente = {k: v for k, v in os.environ.items() if k not in SPESA}
+    ambiente.update({s: "blocco" for s in SENTINELLE})
+    ambiente["SBK_CHIAVI_ANTHROPIC"] = "spente"
+    return ambiente
+
+
+def salva_conoscenza() -> bool:
+    """Prima di riscriverla, una copia della conoscenza di prima, dove SBK cerca le sue (tools/util/sb-kb-ripara.py).
+
+    Si tengono le ultime COPIE_DELLA_CONOSCENZA copie fatte da qui; quelle di SBK, con un altro nome, non si toccano.
+    Una copia lasciata a metà da un giro interrotto (`.tmp`) si toglie.
+    """
+    conoscenza = DATI / "knowledge"
+    cartella = DATI / "backups-compaction"
+    for meta in cartella.glob("jarvis-knowledge-*.tar.gz.tmp") if cartella.is_dir() else []:
+        meta.unlink()
+    if not conoscenza.is_dir():
+        return False
+    cartella.mkdir(parents=True, exist_ok=True)
+    nome = f"jarvis-knowledge-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')}.tar.gz"
+    provvisorio = cartella / (nome + ".tmp")
+    with tarfile.open(provvisorio, "w:gz") as archivio:
+        archivio.add(conoscenza, arcname="knowledge")
+    os.replace(provvisorio, cartella / nome)
+    for vecchia in sorted(cartella.glob("jarvis-knowledge-*.tar.gz"))[:-COPIE_DELLA_CONOSCENZA]:
+        vecchia.unlink()
+    return True
+
+
+def nel_registro_dal(posizione: int, testo: bytes) -> bool:
+    with REGISTRO.open("rb") as registro:
+        registro.seek(posizione)
+        return testo in registro.read()
+
+
+def lancia_gratuiti() -> list[dict]:
+    """Gli stadi gratuiti, uno per uno. Non danno mai errore: com'è andato ogni stadio sta nel suo esito.
+
+    Codici: quello dello script; -1 se non è finito in tempo; -2 per un errore inatteso; -3 se la copia della
+    conoscenza di prima non è riuscita (e allora la conoscenza non si riscrive).
+    """
+    REGISTRO.parent.mkdir(parents=True, exist_ok=True)
+    ambiente = ambiente_gratuiti()
+    stadi = []
+    with REGISTRO.open("a", encoding="utf-8") as registro:
+        for nome, script, argomenti in GRATUITI:
+            inizio = time.monotonic()
+            secondi = lambda: round(time.monotonic() - inizio, 1)  # noqa: E731
+            if nome == "conoscenza":
+                try:
+                    salva_conoscenza()
+                except Exception as errore:  # noqa: BLE001 - solo il tipo: il messaggio potrebbe contenere percorsi
+                    stadi.append({"nome": nome, "codice": -3, "secondi": secondi(), "errore": f"copia della conoscenza non riuscita ({type(errore).__name__})"})
+                    continue
+            try:
+                registro.flush()
+                posizione = REGISTRO.stat().st_size
+                stadio = lancia(nome, script, registro, argomenti, ambiente)
+                registro.flush()
+                # La conoscenza esce con 1 anche quando ha scritto tutto ma ha segnalato un nome composto (per esempio
+                # «Rossi, Mario»: xs-l2-knowledge-extract.py, «COINING GATE RED»): è fatta, con un avviso.
+                if nome == "conoscenza" and stadio["codice"] == 1 and nel_registro_dal(posizione, b"COINING GATE RED"):
+                    stadio["avviso"] = "nome composto"
+            except subprocess.TimeoutExpired:
+                stadio = {"nome": nome, "codice": -1, "secondi": secondi(), "errore": f"non è finito entro {TEMPO_PASSO // 60} minuti"}
+            except Exception as errore:  # noqa: BLE001
+                stadio = {"nome": nome, "codice": -2, "secondi": secondi(), "errore": f"errore inatteso ({type(errore).__name__})"}
+            stadi.append(stadio)
+    return stadi
+
+
+def conta_gratuiti() -> dict:
+    """Quanto sa adesso la conoscenza di SBK: soli numeri. Non dà mai errore."""
+    entita = DATI / "knowledge" / "entities"
+    try:
+        if not (entita / "person").is_dir():
+            return {}
+        profili = list((entita / "person").glob("*.json"))
+        fatti = 0
+        for file in profili:
+            try:
+                dato = json.loads(file.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            elenco = dato.get("facts") if isinstance(dato, dict) else None
+            fatti += sum(1 for f in elenco if isinstance(f, dict) and not f.get("expired_at") and not f.get("superseded_by")) if isinstance(elenco, list) else 0
+        impegni = len(list((entita / "commitment").glob("*.json"))) if (entita / "commitment").is_dir() else 0
+        return {"conoscenza": {"persone": len(profili), "fatti": fatti, "impegni": impegni}}
+    except OSError:
+        return {}
 
 
 def conta_persone() -> dict:
@@ -534,6 +693,8 @@ def main() -> int:
     esito: dict = {"ok": False}
     try:
         controlla_configurazione()
+        controlla_elenchi()
+        esito["pidRimasti"] = togli_pid_rimasti()
         tabella_contatti, contatti_scartati = contatti(leggi("contatti.json"))
         tabella_interazioni, interazioni_scartate = interazioni(leggi("interazioni.json"))
         if tabella_contatti.empty and tabella_interazioni.empty and not facoltativo("posta.json") and not facoltativo("calendario.json"):
@@ -569,11 +730,19 @@ def main() -> int:
         esito["ok"] = all(p["codice"] == 0 for p in passi) and len(passi) == len(PASSI)
         if not esito["ok"]:
             esito["errore"] = f"il passo «{passi[-1]['nome']}» di SBK è uscito con codice {passi[-1]['codice']}: il dettaglio è nel registro di SBK (l3/logs/jarvis-prepara.log)"
+        else:
+            # le persone sono pronte: gli stadi gratuiti le fanno crescere. Se uno non riesce, la preparazione resta
+            # riuscita e il resoconto lo dice (lancia_gratuiti e conta_gratuiti non danno mai errore).
+            esito["gratuiti"] = lancia_gratuiti()
+            esito.update(conta_gratuiti())
     except Fermo as motivo:
+        esito["ok"] = False
         esito["errore"] = str(motivo)
     except subprocess.TimeoutExpired:
-        esito["errore"] = "un passo di SBK non è finito entro 30 minuti"
+        esito["ok"] = False
+        esito["errore"] = f"un passo di SBK non è finito entro {TEMPO_PASSO // 60} minuti"
     except Exception as errore:  # noqa: BLE001 - qui si dice solo il tipo: il messaggio potrebbe contenere dati
+        esito["ok"] = False
         esito["errore"] = f"errore inatteso ({type(errore).__name__})"
     print(json.dumps(esito, ensure_ascii=False))
     return 0 if esito["ok"] else 1

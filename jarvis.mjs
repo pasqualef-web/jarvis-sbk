@@ -42,6 +42,7 @@ import { importaBrief, importaGiorno, importaMessaggi, importaRiunioni, importaS
 import { creaGiro } from './lib/giro.mjs';
 import { giorniFra, giornoLocale, numero, oraLocale } from './lib/ore.mjs';
 import { creaAdattatore } from './lib/sbk/adattatore.mjs';
+import { leggiPreparazione, preparaRicordando, preparazioneInCorso } from './lib/sbk/automatica.mjs';
 import { preparaSbk, resocontoPreparazione } from './lib/sbk/contenitore.mjs';
 import { aggiungiStorico } from './lib/sbk/ingresso.mjs';
 import { resoconto } from './lib/task.mjs';
@@ -529,7 +530,11 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
       if (ambiente.JARVIS_SBK_CONFIG) {
         throw new ErroreJarvis('La preparazione dei dati di SBK non si lancia dalla sessione del cervello: la lancia la persona dal suo terminale.', { codice: 3 });
       }
-      const esito = await preparaSbk({ config, dati, adesso: orologio(), ...(lanciaContenitore ? { lancia: lanciaContenitore } : {}) });
+      // ricordata come quella del giro: se il giro la fa ogni giorno (sbk.contenitore.ogniGiorno), oggi non la rifà
+      const adesso = orologio();
+      const inCorso = preparazioneInCorso(leggiPreparazione(dati), adesso);
+      if (inCorso) throw new ErroreJarvis(`Una preparazione di SBK è già in corso dalle ${oraLocale(inCorso)}: aspetta che finisca (lo dice in chat).`);
+      const { esito } = await preparaRicordando({ dati, adesso, fai: () => preparaSbk({ config, dati, adesso, ...(lanciaContenitore ? { lancia: lanciaContenitore } : {}) }) });
       const testo = resocontoPreparazione(esito);
       if (!esito.ok) throw new ErroreJarvis(testo);
       return testo;

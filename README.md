@@ -189,7 +189,40 @@ node jarvis.mjs sbk-prepara --vero                  ogni volta che vuoi aggiorna
    `dati-vero/sbk-ingresso/`, così le riunioni passate restano anche quando escono dai dati di Jarvis;
 2. lancia il container `wv197-sbk-prepara`, **senza rete**, con il disco in sola lettura, che si cancella da solo alla
    fine: trasforma i due file nella forma di SBK e lancia i suoi passi di unione e di riconoscimento delle persone;
-3. scrive solo numeri: quante persone e interazioni, com'è andato ogni passo.
+   poi, se sono andati bene, gli **stadi gratuiti** della sua catena (vedi sotto);
+3. scrive solo numeri: quante persone e interazioni, com'è andato ogni passo, quanto sa SBK.
+
+Gli stadi gratuiti stanno in un elenco chiuso (`GRATUITI` in `sbk-contenitore/prepara.py`), senza modelli, senza rete,
+senza chiavi. Oggi è uno:
+
+- **conoscenza** (`xs-l2-knowledge-extract.py --incremental`): i profili delle persone (i fatti che SBK ricava da
+  posta, calendario e porta) e gli impegni, in `knowledge/` nella cartella dati di SBK. Prima di riscriverla il
+  container ne salva una copia in `backups-compaction/` (tiene le ultime 3). I controlli di SBK sui nomi strani sono
+  accesi come li accende lui.
+
+Fuori restano, e lo script li rifiuta per nome prima di lanciare qualunque cosa:
+- gli stadi che mandano i tuoi dati a un modello (a pagamento);
+- l'indice per la ricerca (scarica modelli da internet);
+- quello che scrive sul tuo calendario Google;
+- il raffreddamento vero. Lanciato davvero, segnerebbe gli avvisi di oggi come già dati, e il pannello, che lo chiede a
+  SBK in prova, non vedrebbe più quelle persone fino al giorno dopo. Salvare la sua storia non cambierebbe chi viene
+  segnalato.
+
+Non ci sono ancora:
+- i punteggi v4, perché contano email e riunioni che dalla porta di Jarvis non arrivano: con i soli impegni sarebbero
+  numeri finti;
+- il grafo, che vuole due pacchetti in più nell'immagine.
+
+Se vuoi che la preparazione la faccia il giro da solo, una volta al giorno in orario di lavoro, aggiungi l'ora in
+configurazione: `"contenitore": { "repo": "…", "ogniGiorno": "14:00" }`, prima della fine dell'orario
+(`fonti.orario.alle`).
+- Parte dopo quell'ora, in sottofondo: il giro e gli ordini non la aspettano. Com'è andata lo dice in chat.
+- La lancia solo il giro del pannello. `node jarvis.mjs giro` non la fa partire, che sia lanciato da te o dal cervello.
+- Se il cervello sta leggendo lo storico, aspetta che finisca.
+- Se quel giorno l'hai già lanciata tu, non la rifà. Se non riesce, riprova il giorno dopo.
+- Mentre gira, `sbk-prepara` a mano non parte.
+
+Di base è spenta: resta a mano.
 
 Lo lanci tu dal tuo terminale: dalla sessione del cervello si rifiuta. Dopo, le schede di chi incontri e di chi ti
 scrive vengono da SBK.
@@ -426,11 +459,19 @@ base si salta. Serve Docker acceso e l'immagine `wv197-sbk:0.1`:
 JARVIS_SBK_DOCKER=1 JARVIS_SBK_REPO="<cartella di SBK>" JARVIS_SBK_PYTHON="<python dell'ambiente di SBK>" node --test prove/ingresso-sbk.test.mjs
 ```
 
+Le funzioni di `prepara.py` che lanciano gli stadi gratuiti hanno la loro prova con un SBK finto
+(`prove/prepara-py.test.mjs`). Non serve Docker, serve solo un Python con pandas:
+`JARVIS_SBK_PYTHON="<python dell'ambiente di SBK>" node --test prove/prepara-py.test.mjs`.
+
 ## Cosa manca
 
-- **SBK che si aggiorna da solo**: i dati veri sono entrati il 27/11 (lo storico di due settimane), ma `sbk-prepara`
-  si lancia ancora a mano: finché non lo si rifà, la memoria nel pannello resta quella dell'ultima preparazione (lo
-  dice «aggiornata …» in cima all'elenco). Ogni quanto rifarlo da solo è da decidere.
+- **SBK che si aggiorna da solo**: il giro lo sa fare una volta al giorno (`sbk.contenitore.ogniGiorno`), ma di
+  base è spento: finché non lo accendi o rilanci `sbk-prepara`, la memoria nel pannello resta quella dell'ultima
+  preparazione (lo dice «aggiornata …» in cima all'elenco).
+- **SBK senza Docker su Windows**: lo strato di compatibilità del piano (fetta 3, seconda metà) non c'è ancora; oggi la
+  preparazione vuole Docker acceso.
+- **Quello che SBK sa, nel pannello**: la conoscenza (profili, impegni) adesso si costruisce, ma il pannello e il
+  cervello ancora non la leggono (fetta 5 del piano).
 - **Punteggi**: con email e riunioni nelle sorgenti di SBK salgono (dal vivo, persone inventate: da 21 a 46 per chi
   scrive spesso nei due versi). Le email già nel registro prima del 27/11 non dicono se erano email o Slack: contano
   davvero solo dopo che lo storico le rilegge. Sopra 67 non si va senza altre sorgenti.

@@ -14,6 +14,7 @@ import { ErroreJarvis } from '../lib/errori.mjs';
 import { importaMessaggi, importaRiunioni, importaScheda } from '../lib/fonti.mjs';
 import { giudica, zone } from '../lib/freno.mjs';
 import { creaAdattatore } from '../lib/sbk/adattatore.mjs';
+import { leggiPreparazione } from '../lib/sbk/automatica.mjs';
 import { argomentiDocker, preparaSbk, resocontoPreparazione } from '../lib/sbk/contenitore.mjs';
 import { aggiornaIngresso, aggiungiStorico, cartellaIngresso, ricava, righePerSbk } from '../lib/sbk/ingresso.mjs';
 import { leggiMemoria } from '../lib/sbk/memoria.mjs';
@@ -175,7 +176,8 @@ test('il registro si accumula: una riunione che esce dai dati di Jarvis resta pe
 test('la configurazione del container: nome che comincia per wv197-, un\'immagine, Docker senza opzioni nascoste', (t) => {
   const cartella = cartellaTemporanea(t);
   const config = configConContenitore(cartella);
-  assert.deepEqual(Object.keys(config.sbk.contenitore).sort(), ['docker', 'immagine', 'nome', 'repo']);
+  assert.deepEqual(Object.keys(config.sbk.contenitore).sort(), ['docker', 'immagine', 'nome', 'ogniGiorno', 'repo']);
+  assert.equal(config.sbk.contenitore.ogniGiorno, null, 'di base la preparazione resta a mano');
   assert.deepEqual([config.sbk.contenitore.immagine, config.sbk.contenitore.nome], ['wv197-sbk:0.1', 'wv197-sbk-prepara']);
   assert.equal(normalizzaConfig({}, cartella).sbk.contenitore, null);
   const con = (contenitore) => () => normalizzaConfig({ sbk: { contenitore } }, cartella);
@@ -253,6 +255,8 @@ test('un giro di preparazione con Docker finto: riuscito, fallito, Docker spento
   assert.deepEqual(await preparaSbk({ config, dati, adesso: ADESSO }).then((e) => [e.ok, e.errore]), [false, 'Docker non risponde: accendi Docker Desktop e riprova.']);
   process.env.FINTO_DOCKER_ESITO = 'immagine';
   assert.match((await preparaSbk({ config, dati, adesso: ADESSO })).errore, /^L'immagine «wv197-sbk:0\.1» non c'è: costruiscila con «docker build -t wv197-sbk:0\.1 sbk-contenitore»/);
+  const scaduto = await preparaSbk({ config, dati, adesso: ADESSO, lancia: async () => ({ codice: -1, stdout: '', stderr: '', avvio: 'SIGTERM', scaduto: true }) });
+  assert.equal(scaduto.errore, 'La preparazione di SBK ha superato i 45 minuti e l\'ho lasciata: il container «wv197-sbk-prepara» potrebbe essere ancora acceso (lo vedi con «docker ps»).');
   process.env.FINTO_DOCKER_ESITO = 'muto';
   assert.match((await preparaSbk({ config, dati, adesso: ADESSO })).errore, /è uscito con codice 1 senza dire com'è andata/);
 
@@ -266,6 +270,51 @@ test('un giro di preparazione con Docker finto: riuscito, fallito, Docker spento
   assert.equal(fs.readFileSync(registro, 'utf8').trim().split('\n').length, righe);
 });
 
+test('gli stadi gratuiti di SBK nel container: un elenco chiuso, senza modelli, senza calendario Google, senza chiavi', () => {
+  const codice = fs.readFileSync(path.join(RADICE, 'sbk-contenitore', 'prepara.py'), 'utf8');
+  const blocco = /^GRATUITI = \[([\s\S]*?)^\]/m.exec(codice)[1];
+  const script = [...blocco.matchAll(/"(tools\/[^"]+\.py)"/g)].map((m) => m[1]);
+  assert.deepEqual(script, ['tools/cross-source/xs-l2-knowledge-extract.py']);
+  // in tutto lo script non c'è nessuno stadio a pagamento, l'indice che scarica i modelli, il calendario Google, il
+  // raffreddamento vero (consumerebbe gli avvisi che il pannello chiede in prova) o l'orchestratore (che ha il suo
+  // consenso alla spesa): né fra i passi né altrove
+  const lanciati = [...codice.matchAll(/"(tools\/[^"]+\.py)"/g)].map((m) => m[1]);
+  const vietati = ['xs-l3-extract', 'xs-l3-deep-extract', 'xs-l3-index', 'xs-l3-birthday-calendar', 'xs-l3-decay', 'xs-pipeline-run'];
+  for (const vietato of [...vietati, 'xs-l3-extract-relationships']) assert.equal(lanciati.some((s) => s.includes(vietato)), false, vietato);
+  // e lo script stesso lo controlla prima di lanciare qualunque cosa (controlla_elenchi, chiamata all'inizio di main)
+  const elenco = /^VIETATI = \(([^)]*)\)/m.exec(codice)[1];
+  for (const vietato of vietati) assert.match(elenco, new RegExp(`"${vietato}"`));
+  assert.match(codice, /controlla_configurazione\(\)\n\s+controlla_elenchi\(\)\n/);
+  // l'ambiente degli stadi: via tutto quello che apre la spesa o porta una chiave, controlli della conoscenza accesi
+  const spesa = /^SPESA = \(([^)]*)\)/m.exec(codice)[1];
+  for (const v of ['SBK_ALLOW_SPEND', 'SBK_CONSENTI_SPESA', 'SBK_SPESA_STADI', 'ANTHROPIC_API_KEY']) assert.match(spesa, new RegExp(`"${v}"`));
+  assert.match(codice, /ambiente\["SBK_CHIAVI_ANTHROPIC"\] = "spente"/);
+  assert.match(codice, /ambiente\.update\(\{s: "blocco" for s in SENTINELLE\}\)/);
+  // i soli argomenti passati: nessun «--allow-spend», nessun «--dry-run» (scriverebbe lo stesso, a metà)
+  assert.deepEqual([...blocco.matchAll(/\[("[^\]]*")?\]\)/g)].map((m) => m[1] ?? ''), ['"--incremental"']);
+});
+
+test('il resoconto con gli stadi gratuiti: fatti, non riusciti, nome composto segnalato; quanto sa SBK', () => {
+  const esito = {
+    ok: true, persone: 5, conIdentificativo: 5, passi: [{ nome: 'unione', codice: 0, secondi: 2 }],
+    gratuiti: [
+      { nome: 'conoscenza', codice: 1, secondi: 30.5, avviso: 'nome composto' },
+      { nome: 'altro', codice: 2, secondi: 1.1 },
+      { nome: 'lento', codice: -1, secondi: 1800, errore: 'non è finito entro 30 minuti' },
+    ],
+    conoscenza: { persone: 5, fatti: 61, impegni: 2 },
+  };
+  assert.equal(resocontoPreparazione(esito), [
+    '· unione: fatto in 2 s',
+    'SBK conosce 5 persone (5 riconosciute).',
+    '· conoscenza: fatto in 30.5 s, con un nome composto segnalato da SBK: il dettaglio è nel registro di SBK (l3/logs/jarvis-prepara.log)',
+    '· altro: non riuscito (codice 2) in 1.1 s: il dettaglio è nel registro di SBK (l3/logs/jarvis-prepara.log)',
+    '· lento: non riuscito in 1800 s: non è finito entro 30 minuti',
+    'Conoscenza di SBK: 5 profili di persone con 61 fatti, 2 impegni.',
+    'Dati di SBK pronti.',
+  ].join('\n'));
+});
+
 test('il comando sbk-prepara: lo lancia la persona dal suo terminale, mai il cervello; senza SBK vero non parte', async (t) => {
   const cartella = cartellaTemporanea(t);
   const config = configConContenitore(cartella);
@@ -275,6 +324,18 @@ test('il comando sbk-prepara: lo lancia la persona dal suo terminale, mai il cer
   const comando = (ambiente, conf = config) => esegui(['sbk-prepara'], { config: conf, ambiente, lanciaContenitore, orologio: () => ADESSO });
 
   assert.equal(await comando({}), 'Dati per SBK: 6 persone e 6 interazioni (6 nuove da questo giro): 1 email e 2 riunioni nelle sue sorgenti posta e calendario, 3 dalla porta per le sorgenti nuove.\nSBK conosce 4 persone (4 riconosciute).\nDati di SBK pronti.');
+  // ricordata come quella del giro: se il giro la fa ogni giorno, oggi non la rifà
+  const ricordata = leggiPreparazione(apriDati(config.cartellaDati));
+  assert.deepEqual([ricordata.giorno, ricordata.ok, ricordata.persone, ricordata.inCorso], ['2026-03-12', true, 4, false]);
+  // se ne sta già girando una (per esempio quella del giro), non ne parte un'altra: Docker non viene chiamato
+  fs.writeFileSync(path.join(config.cartellaDati, 'sbk-preparazione.json'), JSON.stringify({ ...ricordata, inCorso: true, dal: new Date(ADESSO.getTime() - 5 * 60000).toISOString() }));
+  let chiamato = false;
+  await assert.rejects(
+    () => esegui(['sbk-prepara'], { config, ambiente: {}, lanciaContenitore: async () => { chiamato = true; return { codice: 0, stdout: '', stderr: '' }; }, orologio: () => ADESSO }),
+    (e) => /^Una preparazione di SBK è già in corso dalle \d\d:\d\d: aspetta che finisca/.test(e.message),
+  );
+  assert.equal(chiamato, false);
+  fs.writeFileSync(path.join(config.cartellaDati, 'sbk-preparazione.json'), JSON.stringify(ricordata));
   await assert.rejects(() => comando({ JARVIS_SBK_CONFIG: path.join(cartella, 'config.vero.json') }), (e) => e.codice === 3 && /non si lancia dalla sessione del cervello/.test(e.message));
   const senzaSbk = normalizzaConfig({ modo: 'vero', cartellaDati: 'dati', sbk: { tipo: 'nessuno' }, taskManager: { tipo: 'fonti' } }, cartella);
   await assert.rejects(() => comando({}, senzaSbk), (e) => e.codice === 2 && /servono «sbk\.tipo: comando», «sbk\.contratto: cli» e «sbk\.contenitore»/.test(e.message));
@@ -322,10 +383,25 @@ test('dal vivo: dai dati di Jarvis alla scheda di SBK vero, passando per il cont
   const augusto = { nome: 'Augusto Bianchi', email: 'augusto.bianchi@umbrella.example' };
   aggiungiStorico({ config, adesso: ADESSO, json: { messaggi: [1, 2, 3].map((n) => ({ id: `aug-${n}`, fonte: 'gmail', verso: n % 2 ? 'ricevuto' : 'inviato', quando: `2026-03-0${n}T09:00:00Z`, titolo: 'Umbrella', persone: [augusto] })) } });
 
+  // un giro di prima interrotto ha lasciato il file .pid dell'unione: con i numeri dei processi che ripartono da capo,
+  // SBK potrebbe crederlo vivo e saltare il passo. Il container lo toglie prima di cominciare.
+  fs.writeFileSync(path.join(datiSbk, 'xs-l2-merge.pid'), '7');
+
   const esito = await preparaSbk({ config, dati, adesso: ADESSO });
   assert.equal(esito.ok, true, esito.errore);
   assert.deepEqual(esito.passi.map((p) => p.codice), [0, 0, 0]);
   assert.ok(esito.persone >= 4, `persone: ${esito.persone}`);
+  assert.equal(esito.pidRimasti, 1);
+  // gli stadi gratuiti: la conoscenza fa i profili delle persone
+  assert.deepEqual(esito.gratuiti.map((p) => [p.nome, p.codice === 0 || p.avviso === 'nome composto']), [['conoscenza', true]], JSON.stringify(esito.gratuiti));
+  assert.ok(esito.conoscenza.persone >= 4 && esito.conoscenza.fatti > esito.conoscenza.persone, JSON.stringify(esito.conoscenza));
+  const profili = fs.readdirSync(path.join(datiSbk, 'knowledge', 'entities', 'person')).map((n) => JSON.parse(fs.readFileSync(path.join(datiSbk, 'knowledge', 'entities', 'person', n), 'utf8')));
+  assert.ok(profili.some((p) => p.canonical_name === 'Chiara Fontana'), profili.map((p) => p.canonical_name).join(', '));
+  assert.equal(profili.some((p) => /persona di prova/i.test(p.canonical_name)), false, 'il proprietario non ha un profilo');
+  const attributi = new Set(profili.flatMap((p) => p.facts.map((x) => x.attribute)));
+  t.diagnostic(`attributi dei profili: ${[...attributi].sort().join(', ')}`);
+  // il raffreddamento vero non gira nel container: gli avvisi di oggi restano al pannello, che lo chiede in prova
+  assert.equal(fs.existsSync(path.join(datiSbk, 'l3', 'decay', 'cooldown.json')), false);
 
   const sbk = creaAdattatore(config);
   const chiara = await sbk.persona('Chiara Fontana');
@@ -356,4 +432,18 @@ test('dal vivo: dai dati di Jarvis alla scheda di SBK vero, passando per il cont
   // nella cartella dati di SBK non c'è niente dei testi, delle bozze o delle note
   const leggibili = fs.readdirSync(datiSbk, { recursive: true }).filter((n) => /\.(json|jsonl|log)$/.test(n)).map((n) => fs.readFileSync(path.join(datiSbk, n), 'utf8')).join('\n');
   for (const segreto of SEGRETI) assert.equal(leggibili.includes(segreto), false, segreto);
+
+  // un altro giorno: lo storico porta le email recenti con Giulia, nei due versi e in più conversazioni. Prima di
+  // riscrivere la conoscenza il container ne salva una copia; la conoscenza riparte da dov'era e cresce
+  const oggi = new Date();
+  const giulia = { nome: 'Giulia Conti', email: 'giulia.conti@globex.example' };
+  aggiungiStorico({ config, adesso: oggi, json: { messaggi: Array.from({ length: 8 }, (_, n) => ({ id: `giulia-${n}`, fonte: 'gmail', verso: n % 2 ? 'ricevuto' : 'inviato', quando: new Date(oggi.getTime() - (n + 1) * 86400000).toISOString(), titolo: `Globex ${n % 4}`, thread: `globex-${n % 4}`, persone: [giulia] })) } });
+  const secondo = await preparaSbk({ config, dati, adesso: oggi });
+  assert.equal(secondo.ok, true, secondo.errore);
+  assert.deepEqual(secondo.gratuiti.map((p) => p.codice === 0 || p.avviso === 'nome composto'), [true], JSON.stringify(secondo.gratuiti));
+  assert.equal(secondo.pidRimasti, 0, 'il giro di prima non ha lasciato file .pid');
+  assert.deepEqual(fs.readdirSync(path.join(datiSbk, 'backups-compaction')).filter((n) => /^jarvis-knowledge-.*\.tar\.gz$/.test(n)).length, 1);
+  assert.ok(secondo.conoscenza.persone >= esito.conoscenza.persone && secondo.conoscenza.fatti > esito.conoscenza.fatti, JSON.stringify([esito.conoscenza, secondo.conoscenza]));
+  t.diagnostic(resocontoPreparazione(secondo).replaceAll('\n', ' | '));
+  assert.equal(fs.existsSync(path.join(datiSbk, 'l3', 'decay', 'cooldown.json')), false);
 });
