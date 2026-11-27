@@ -293,8 +293,17 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
         if (!chi) throw new ErroreJarvis('Nessuna attesa accesa.', { codice: 1 });
         return `attesa accesa (processo ${chi.pid})`;
       }
-      const esito = await attendi({ dati });
+      // la sessione per cui si aspetta: la scrive nell'ambiente il lanciatore della sessione (cervello/sessione.mjs)
+      const esito = await attendi({ dati, sessione: process.env.JARVIS_SBK_SESSIONE || undefined });
       if (esito.esito === 'occupata') throw new ErroreJarvis('già in attesa', { codice: 3 });
+      if (esito.esito === 'rimasta') {
+        throw new ErroreJarvis(
+          `attesa rimasta: un'attesa di una sessione di prima (processo ${esito.chi.pid}) tiene la sveglia e non si chiude. Senza sveglia gli ordini restano fermi: va chiusa a mano.`,
+          { codice: 4 },
+        );
+      }
+      // questa sessione non è (o non è più) quella accesa: di solito nessuno legge questa riga
+      if (esito.esito === 'superata') return 'attesa chiusa: questa sessione del cervello non è più quella accesa. Non riaccendere l\'attesa.';
       return esito.esito === 'ordini' ? `ORDINI NUOVI: ${esito.ordini.join(', ')}` : 'nessun ordine';
     }
     case 'ordini': {

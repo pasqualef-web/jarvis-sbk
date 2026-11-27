@@ -1677,7 +1677,7 @@ test('il riquadro «Fonti» in fondo alla barra: tutte le fonti a cui collegarsi
   const html = V.barra(d, ADESSO, 'oggi');
   const riquadro = riquadroFonti(html);
   assert.ok(riquadro.startsWith('<section class="fonti-riquadro" data-k="fonti" aria-label="Fonti a cui collegarsi">' +
-    '<div class="fonti-testa"><h2 class="fonti-titolo">Fonti</h2><span class="fonti-conto num">5 su 10 collegate</span></div>' +
+    '<div class="fonti-testa"><h2 class="fonti-titolo"><a class="fonti-titolo-link" href="#fonti">Fonti</a></h2><span class="fonti-conto num">5 su 10 collegate</span></div>' +
     '<ul class="fonti-voci" role="list"><li class="fonte fonte-errore" data-k="calendario"'));
   assert.ok(riquadro.endsWith('</ul><p class="fonti-piede">controllate 2 min fa</p></section>'));
   // Tutte e dieci, una riga ciascuna. In cima quelle che chiedono una mossa (in errore, da collegare, non ancora
@@ -1688,12 +1688,14 @@ test('il riquadro «Fonti» in fondo alla barra: tutte le fonti a cui collegarsi
 
   // Collegata: una riga sola con pallino, nome e quando è stata letta. La parola «collegata» c'è nel titolo e per
   // i lettori di schermo; come ci si collega non si mostra mai (lo è già).
+  // Tutta la riga è un collegamento alla scheda guidata della fonte (#fonti/<id>).
   assert.ok(riquadro.includes('<li class="fonte fonte-collegata" data-k="github" title="GitHub: collegata · letta 2 min fa">' +
+    '<a class="fonte-link" href="#fonti/github">' +
     '<span class="fonte-riga"><span class="pallino pallino-collegata" aria-hidden="true"></span><span class="fonte-nome">GitHub</span>' +
-    '<span class="fonte-quando num"><span class="solo-lettori">collegata, letta </span>2 min fa</span></span></li>'));
+    '<span class="fonte-quando num"><span class="solo-lettori">collegata, letta </span>2 min fa</span></span></a></li>'));
   // …e il dettaglio in piccolo, solo se c'è.
   assert.ok(riquadro.includes('<span class="fonte-nome">PostHog</span><span class="fonte-quando num"><span class="solo-lettori">collegata, letta </span>' +
-    '2 min fa</span></span><span class="fonte-dettaglio">Chiave presente (non provata).</span></li>'));
+    '2 min fa</span></span><span class="fonte-dettaglio">Chiave presente (non provata).</span></a></li>'));
   const collegate = [...riquadro.matchAll(/<li class="fonte fonte-collegata"[\s\S]*?<\/li>/g)].map((m) => m[0]);
   assert.equal(collegate.length, 5);
   assert.equal(collegate.filter((r) => r.includes('fonte-dettaglio')).length, 1);
@@ -1702,17 +1704,17 @@ test('il riquadro «Fonti» in fondo alla barra: tutte le fonti a cui collegarsi
 
   // In errore, con una lettura passata: a destra quando, sotto il nome la parola, il dettaglio e come ci si collega.
   assert.ok(riquadro.includes('<li class="fonte fonte-errore" data-k="calendario" title="Calendario: errore · letta ieri · Accesso scaduto. · ' +
-    'Rifai l&#39;accesso al connettore del calendario dalle impostazioni di Claude."><span class="fonte-riga">' +
+    'Rifai l&#39;accesso al connettore del calendario dalle impostazioni di Claude."><a class="fonte-link" href="#fonti/calendario"><span class="fonte-riga">' +
     '<span class="pallino pallino-errore" aria-hidden="true"></span><span class="fonte-nome">Calendario</span>' +
     '<span class="fonte-quando num"><span class="solo-lettori">ultima lettura </span>ieri</span></span>' +
     '<span class="fonte-dettaglio"><strong class="fonte-parola">errore</strong> · Accesso scaduto.</span>' +
-    '<span class="fonte-come">Rifai l&#39;accesso al connettore del calendario dalle impostazioni di Claude.</span></li>'));
+    '<span class="fonte-come">Rifai l&#39;accesso al connettore del calendario dalle impostazioni di Claude.</span></a></li>'));
   // Da collegare e mai letta: niente a destra.
   assert.ok(riquadro.includes('<span class="fonte-nome">SBK</span></span><span class="fonte-dettaglio"><strong class="fonte-parola">da collegare</strong>' +
-    ' · SBK non è collegato a questo pannello.</span><span class="fonte-come">Si collega dalla configurazione, quando SBK è installato.</span></li>'));
+    ' · SBK non è collegato a questo pannello.</span><span class="fonte-come">Si collega dalla configurazione, quando SBK è installato.</span></a></li>'));
   // Non ancora controllata: neutra.
   assert.ok(riquadro.includes('<li class="fonte fonte-in-attesa" data-k="clarity" title="Clarity: in attesa · Non ancora controllata. · Metti la chiave nel file delle chiavi.">' +
-    '<span class="fonte-riga"><span class="pallino pallino-in-attesa" aria-hidden="true"></span><span class="fonte-nome">Clarity</span></span>' +
+    '<a class="fonte-link" href="#fonti/clarity"><span class="fonte-riga"><span class="pallino pallino-in-attesa" aria-hidden="true"></span><span class="fonte-nome">Clarity</span></span>' +
     '<span class="fonte-dettaglio"><strong class="fonte-parola">in attesa</strong> · Non ancora controllata.</span>'));
   assert.match(leggibile(riquadro), /^ Fonti 5 su 10 collegate Calendario ultima lettura ieri errore · Accesso scaduto\. Rifai l'accesso al connettore del calendario dalle impostazioni di Claude\. CloudWatch \(log AWS\) da collegare · Il controllo non è passato/);
   assert.match(leggibile(riquadro), /Task manager collegata, letta 4 min fa Posta collegata, letta 4 min fa Slack collegata, letta 4 min fa GitHub collegata, letta 2 min fa PostHog collegata, letta 2 min fa Chiave presente \(non provata\)\. controllate 2 min fa ?$/);
@@ -1722,7 +1724,9 @@ test('il riquadro «Fonti» in fondo alla barra: tutte le fonti a cui collegarsi
   const parole = { collegata: 'collegata', 'da-collegare': 'da collegare', errore: 'errore', 'in-attesa': 'in attesa' };
   const righe = [...riquadro.matchAll(/<li class="fonte fonte-([a-z-]+)" data-k="[^"]*" title="([^"]*)">([\s\S]*?)<\/li>/g)];
   assert.equal(righe.length, 10);
-  for (const [, stato, titolo, dentro] of righe) {
+  for (const [, stato, titolo, conLink] of righe) {
+    assert.match(conLink, /^<a class="fonte-link" href="#fonti\/[a-z-]+">[\s\S]*<\/a>$/, titolo);
+    const dentro = conLink.replace(/^<a [^>]*>/, '').replace(/<\/a>$/, '');
     assert.ok(dentro.startsWith(`<span class="fonte-riga"><span class="pallino pallino-${stato}" aria-hidden="true"></span><span class="fonte-nome">`), stato);
     assert.ok(leggibile(dentro).includes(parole[stato]), `${titolo}: manca la parola`);
     assert.match(titolo, new RegExp(`^[^:]+: ${parole[stato]}( · |$)`));
@@ -1758,7 +1762,10 @@ test('il riquadro «Fonti» in fondo alla barra: tutte le fonti a cui collegarsi
   assert.deepEqual([...hs.matchAll(/<li class="fonte fonte-([a-z-]+)" data-k="([^"]*)"/g)].map((m) => `${m[2]}: ${m[1]}`), ['Tre: errore', 'a: in-attesa', 'b: in-attesa']);
   assert.match(leggibile(hs), /^ Fonti 0 su 3 collegate Tre errore Uno in attesa Due in attesa ?$/);
   assert.doesNotMatch(hs, /fonti-piede|fonte-quando|constructor|COLLEGATA/);
-  assert.deepEqual(V.fontiDaCollegare(strane).voci[0], { id: 'a', nome: 'Uno', stato: 'in-attesa', letta: 'mai', dettaglio: '', come: '' });
+  assert.deepEqual(V.fontiDaCollegare(strane).voci[0], {
+    id: 'a', nome: 'Uno', stato: 'in-attesa', letta: 'mai', dettaglio: '', come: '',
+    tipo: '', serve: '', passi: [], avvia: '', pagina: '', verifica: '',
+  });
 
   // Anche con i dati di esempio il riquadro c'è, se il server manda le fonti: una per stato.
   const esempio = riquadroFonti(V.barra(tutto(), ADESSO, 'oggi'));
@@ -1793,6 +1800,97 @@ test('il riquadro «Fonti» sta fisso in fondo alla barra e, se non c\'è posto,
   assert.match(regola('.pallino-da-collegare'), /border-color:\s*var\(--ambra\);[^}]*background:\s*transparent;/);
   assert.match(regola('.pallino-errore'), /background:\s*var\(--rosso\);/);
   assert.match(regola('.pallino-in-attesa'), /border-color:\s*var\(--testo-3\);[^}]*background:\s*transparent;/);
+});
+
+/** Lo stato vero con la guida del collegamento su alcune fonti, come la manda il server nuovo. */
+function conGuida() {
+  return con(vero(), (c) => {
+    const per = Object.fromEntries(c.collegamenti.voci.map((v) => [v.id, v]));
+    Object.assign(per.github, {
+      tipo: 'comando', serve: 'Le tue PR.', avvia: 'gh auth login --web',
+      passi: ['Premi «Avvia il collegamento».', 'Finisci il login nel browser.', 'Torna qui e premi «Verifica adesso».'],
+      verifica: 'Si lancia «gh auth status» e si guarda solo se riesce: la sua uscita non si legge.',
+    });
+    Object.assign(per.posthog, { tipo: 'chiave', pagina: 'https://servizio.esempio.example/chiavi', passi: ['Crea la chiave.'] });
+    Object.assign(per.cloudwatch, { tipo: 'comando', passi: ['Rifai il login AWS.'] });
+    Object.assign(per.sbk, { tipo: 'fisso' });
+  });
+}
+
+test('il clic su una fonte porta alla sua scheda guidata: passi, «Avvia il collegamento» solo se c\'è il comando, «Verifica adesso»', () => {
+  const d = conGuida();
+  assert.ok(V.NOMI_VISTE.includes('fonti'));
+  assert.equal(V.VISTE.some((v) => v.id === 'fonti'), false, 'nella barra non c\'è: ci si arriva dal riquadro');
+  assert.equal(V.hrefFonte('github'), '#fonti/github');
+  const html = V.vistaFonti(d, ADESSO, { fonte: 'github' });
+  assert.equal(V.vista('fonti', d, ADESSO, { fonte: 'github' }), html);
+  controllaSicuro(html, 'fonti', { esterni: true });
+  assert.match(leggibile(html), /^ Fonti Collega le fonti da cui Jarvis legge, in sola lettura\. Il login lo fai sempre tu, con il tuo account: Jarvis non vede password né codici\./);
+
+  // una scheda per fonte, nello stesso ordine del riquadro (prima quelle da sistemare)
+  assert.deepEqual([...html.matchAll(/<article class="scheda fonte-scheda fonte-([a-z-]+)[^"]*" id="fonte-([a-z-]+)"/g)].map((m) => `${m[2]}: ${m[1]}`), [
+    'calendario: errore', 'cloudwatch: da-collegare', 'database: da-collegare', 'sbk: da-collegare', 'clarity: in-attesa',
+    'task-manager: collegata', 'posta: collegata', 'slack: collegata', 'github: collegata', 'posthog: collegata']);
+  const scheda = (id) => new RegExp(`<article [^>]*id="fonte-${id}"[\\s\\S]*?</article>`).exec(html)[0];
+
+  // GitHub: è quella cliccata (segnata), con a cosa serve, i passi in ordine, i due pulsanti e cosa fa la verifica
+  const gh = scheda('github');
+  assert.match(gh, /class="scheda fonte-scheda fonte-collegata fonte-aperta"/);
+  assert.match(leggibile(gh), /GitHub collegata · letta 2 min fa Le tue PR\. Premi «Avvia il collegamento»\. Finisci il login nel browser\. Torna qui e premi «Verifica adesso»\. Avvia il collegamento Verifica adesso Si lancia «gh auth status»/);
+  assert.match(gh, /<ol class="fonte-passi"><li>Premi «Avvia il collegamento»\.<\/li>/);
+  assert.match(gh, /<button type="button" class="bottone" data-k="fonte-avvia" data-azione="fonte-avvia" data-id="github">/);
+  assert.match(gh, /<button type="button" class="bottone" data-k="fonte-verifica" data-azione="fonte-verifica" data-id="github">/);
+  assert.equal(conta(html, 'fonte-aperta'), 1);
+  // una fonte senza comando di login: solo «Verifica adesso», in evidenza se non è collegata
+  const cw = scheda('cloudwatch');
+  assert.doesNotMatch(cw, /fonte-avvia/);
+  assert.match(cw, /class="bottone bottone-pieno" data-k="fonte-verifica"/);
+  // la pagina del servizio si apre in un'altra scheda, solo https
+  assert.match(scheda('posthog'), /<a class="collegamento esterno" data-k="pagina" href="https:\/\/servizio\.esempio\.example\/chiavi" target="_blank" rel="noopener noreferrer"><span>Apri la pagina<\/span><\/a>/);
+  const ostile = V.vistaFonti(con(d, (c) => { c.collegamenti.voci.find((v) => v.id === 'posthog').pagina = 'javascript:alert(1)'; }), ADESSO);
+  assert.doesNotMatch(ostile, /Apri la pagina|javascript:/);
+  // una fonte d'esempio non si verifica; una senza guida (server di prima) mostra il «come» come passo, senza pulsanti
+  assert.doesNotMatch(scheda('sbk'), /<button/);
+  assert.match(scheda('calendario'), /<ol class="fonte-passi"><li>Rifai l&#39;accesso al connettore del calendario dalle impostazioni di Claude\.<\/li><\/ol>/);
+  assert.doesNotMatch(scheda('calendario'), /<button/);
+
+  // mentre la richiesta viaggia i pulsanti sono fermi; poi la frase del server, o l'errore
+  const ferma = V.vistaFonti(d, ADESSO, { fonte: 'github', inCorso: { 'fonte:github': true } });
+  assert.equal(conta(/<article [^>]*id="fonte-github"[\s\S]*?<\/article>/.exec(ferma)[0], ' disabled>'), 2);
+  assert.match(ferma, /Un momento…/);
+  const fatta = V.vistaFonti(d, ADESSO, { esiti: { 'fonte:github': 'Si è aperta una finestra con «gh auth login --web».' } });
+  assert.match(fatta, /<p class="fonte-esito" role="status" data-k="esito">Si è aperta una finestra con «gh auth login --web»\.<\/p>/);
+  const andataMale = V.vistaFonti(d, ADESSO, { errori: { 'fonte:github': 'Su questo computer non trovo il programma «gh».' } });
+  assert.match(andataMale, /<p class="errore" role="alert" data-k="errore">.*Su questo computer non trovo il programma «gh»\./);
+
+  // nomi e testi ostili restano testo
+  const brutta = V.vistaFonti(con(d, (c) => {
+    Object.assign(c.collegamenti.voci[0], { nome: '<img src=x onerror=alert(1)>', serve: '"><script>x</script>', passi: ['<b>uno</b>'], avvia: 'x" onclick="y' });
+  }), ADESSO);
+  controllaSicuro(brutta, 'fonti ostili', { esterni: true });
+  assert.doesNotMatch(brutta, /<img|<script|<b>/);
+
+  // nessuna fonte, o un server che non le manda: lo dice
+  assert.match(leggibile(V.vistaFonti(con(d, (c) => { c.collegamenti.voci = []; }), ADESSO)), /Nessuna fonte in elenco\./);
+  assert.match(leggibile(V.vistaFonti({}, ADESSO)), /Nessuna fonte in elenco\./);
+});
+
+test('nel riquadro la fonte aperta nella pagina Fonti è segnata; sulle altre viste nessuna', () => {
+  const d = conGuida();
+  const segnate = (html) => [...html.matchAll(/<a class="fonte-link" href="#fonti\/([a-z-]+)" aria-current="true">/g)].map((m) => m[1]);
+  assert.deepEqual(segnate(V.barra(d, ADESSO, 'fonti', { fonte: 'github' })), ['github']);
+  assert.deepEqual(segnate(V.barra(d, ADESSO, 'oggi', { fonte: 'github' })), []);
+  assert.deepEqual(segnate(V.barra(d, ADESSO, 'fonti', { fonte: '' })), []);
+  // il titolo del riquadro porta alla pagina con tutte le fonti
+  assert.match(V.barra(d, ADESSO, 'oggi'), /<h2 class="fonti-titolo"><a class="fonti-titolo-link" href="#fonti">Fonti<\/a><\/h2>/);
+  // e le classi nuove hanno il loro stile
+  const css = leggi('../pannello/pubblico/stile.css');
+  const usate = new Set();
+  for (const html of [V.vistaFonti(d, ADESSO, { fonte: 'github', esiti: { 'fonte:github': 'ok' } }), V.barra(d, ADESSO, 'fonti', { fonte: 'github' })]) {
+    for (const m of html.matchAll(/\sclass="([^"]*)"/g)) for (const c of m[1].split(/\s+/).filter(Boolean)) usate.add(c);
+  }
+  const mancanti = [...usate].filter((c) => !SOLO_APPIGLIO.has(c) && !new RegExp(`\\.${c}(?![A-Za-z0-9_-])`).test(css));
+  assert.deepEqual(mancanti, []);
 });
 
 test('con un server di prima (senza collegamenti) il riquadro «Fonti» ripiega sull\'ultima lettura; senza niente non c\'è', () => {
@@ -2492,9 +2590,11 @@ test('dati ostili nei campi nuovi della modalità vero, uno per uno: sempre prot
   // Barra, riquadro delle fonti: nome, dettaglio, «come», id, e uno stato mai visto (vale «in attesa», e il suo
   // testo non diventa una classe); una data che non è una data non si mostra.
   assert.ok(viste.barra.includes(`<span class="fonte-nome">${pScript}</span><span class="fonte-quando num"><span class="solo-lettori">collegata, letta </span>4 min fa</span>`));
+  // l'id ostile finisce anche nel collegamento alla scheda guidata: codificato, resta dentro #fonti/
   assert.ok(viste.barra.includes(`<li class="fonte fonte-in-attesa" data-k="${pImg}" title="${pImg}: in attesa · ${pScript} · ${pAttr}">` +
+    '<a class="fonte-link" href="#fonti/%22%3E%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E">' +
     `<span class="fonte-riga"><span class="pallino pallino-in-attesa" aria-hidden="true"></span><span class="fonte-nome">${pImg}</span></span>` +
-    `<span class="fonte-dettaglio"><strong class="fonte-parola">in attesa</strong> · ${pScript}</span><span class="fonte-come">${pAttr}</span></li>`));
+    `<span class="fonte-dettaglio"><strong class="fonte-parola">in attesa</strong> · ${pScript}</span><span class="fonte-come">${pAttr}</span></a></li>`));
   assert.ok(viste.barra.includes(`<strong class="fonte-parola">da collegare</strong> · ${pAttr}</span><span class="fonte-come">${pScript}</span>`));
   assert.equal(conta(viste.barra, '<li class="fonte fonte-'), 10);
   assert.doesNotMatch(leggibile(viste.barra), /controllate /, 'una data che non è una data non si mostra');

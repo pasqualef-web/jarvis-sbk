@@ -10,7 +10,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { avvia } from '../avvia.mjs';
 import { ambientePulito, argomentiSessione, impostazioniDiModo, sessione } from '../cervello/sessione.mjs';
-import { attendi, attesaViva, processoVivo, statoCervello } from '../lib/cervello.mjs';
+import { attendi, attesaRimasta, attesaViva, chiudiAttesaSenzaCervello, nomeSerratura, processoVivo, statoCervello } from '../lib/cervello.mjs';
 import { normalizzaConfig, RADICE } from '../lib/config.mjs';
 import { apriDati } from '../lib/dati.mjs';
 import { ErroreJarvis } from '../lib/errori.mjs';
@@ -87,6 +87,146 @@ test('l\'attesa finisce appena arriva un ordine per il cervello, e ne basta una'
   assert.deepEqual(await attendi({ dati }), { esito: 'ordini', ordini: [mio.id] });
   dati.prendiOrdine(mio.id);
   assert.deepEqual(await attendi({ dati, massimoMs: 300, controlloMs: 100 }), { esito: 'nessuno' });
+});
+
+/**
+ * Un'attesa «orfana»: un altro processo che tiene la serratura e risponde come un'attesa, con `dal` e (se c'è)
+ * `sessione`. Senza `sessione` è com'era un'attesa prima di questa correzione. Resta accesa finché qualcuno non la
+ * ferma (al massimo un minuto).
+ */
+async function attesaOrfana(t, cartellaDati, { dal, sessione = '', dicePid = 0 }) {
+  const codice = [
+    "const net = require('node:net');",
+    'const [nome, dal, sessione, dicePid] = process.argv.slice(1);',
+    // `dicePid`: il pid che dichiara, se non è il suo (per fare un'attesa che non si riesce a chiudere)
+    'const io = { pid: Number(dicePid) || process.pid, dal };',
+    'if (sessione) io.sessione = sessione;',
+    "const serratura = net.createServer((p) => { p.on('error', () => {}); p.end(JSON.stringify(io) + '\\n'); });",
+    "serratura.listen(nome, () => process.stdout.write('pronta\\n'));",
+    'setTimeout(() => process.exit(0), 60000);',
+  ].join('\n');
+  const figlio = spawn(process.execPath, ['-e', codice, nomeSerratura(cartellaDati), dal, sessione, String(dicePid)], { stdio: ['ignore', 'pipe', 'ignore'] });
+  const uscito = new Promise((resolve) => figlio.once('exit', resolve));
+  t.after(() => figlio.kill());
+  await new Promise((resolve, reject) => {
+    figlio.stdout.on('data', (pezzo) => (String(pezzo).includes('pronta') ? resolve() : null));
+    figlio.once('exit', () => reject(new Error('l\'attesa orfana non è partita')));
+  });
+  return { pid: figlio.pid, uscito };
+}
+
+async function aspettaChe(condizione, ms = 5000) {
+  const fine = Date.now() + ms;
+  while (Date.now() < fine) {
+    if (await condizione()) return true;
+    await pausa(50);
+  }
+  return false;
+}
+
+test('un\'attesa rimasta da una sessione di prima (anche di una versione di prima) non blocca: si chiude e si prende la serratura', async (t) => {
+  const { dati } = prepara(t);
+  // com'era stamattina: l'attesa della sessione di ieri, che non diceva per quale sessione aspettava
+  const orfana = await attesaOrfana(t, dati.cartella, { dal: '2020-01-01T08:00:00.000Z' });
+  assert.equal((await attesaViva(dati.cartella)).pid, orfana.pid);
+
+  dati.scriviCervello(process.pid); // la sessione nuova
+  t.after(() => dati.togliCervello(process.pid));
+  const mia = attendi({ dati, controlloMs: 100 });
+  assert.ok(await aspettaChe(async () => (await attesaViva(dati.cartella))?.pid === process.pid), 'la sessione nuova ha la sua attesa');
+  await orfana.uscito;
+  assert.equal((await attesaViva(dati.cartella)).sessione, statoCervello(dati).dal, 'l\'attesa nuova dice per quale sessione aspetta');
+
+  // e la sveglia funziona: l'ordine per il cervello la chiude
+  const ordine = dati.creaOrdine({ tipo: 'testo', testo: 'prepara la nota per la call' });
+  dati.affidaOrdine(ordine.id, 'cervello');
+  assert.deepEqual(await mia, { esito: 'ordini', ordini: [ordine.id] });
+});
+
+test('un\'attesa legata a un\'altra sessione si sostituisce; nella stessa sessione ne basta una', async (t) => {
+  const { dati } = prepara(t);
+  dati.scriviCervello(process.pid);
+  t.after(() => dati.togliCervello(process.pid));
+  const sessione = statoCervello(dati).dal;
+  const orfana = await attesaOrfana(t, dati.cartella, { dal: sessione, sessione: '2020-01-01T08:00:00.000Z' });
+
+  const mia = attendi({ dati, controlloMs: 100 });
+  assert.ok(await aspettaChe(async () => (await attesaViva(dati.cartella))?.pid === process.pid));
+  await orfana.uscito;
+  // una seconda attesa della stessa sessione non chiude la prima
+  assert.equal((await attendi({ dati })).esito, 'occupata');
+  assert.equal((await attesaViva(dati.cartella)).pid, process.pid);
+
+  const ordine = dati.creaOrdine({ tipo: 'testo', testo: 'ciao' });
+  dati.affidaOrdine(ordine.id, 'cervello');
+  assert.deepEqual(await mia, { esito: 'ordini', ordini: [ordine.id] });
+
+  // quando decidere: senza sessione non si tocca niente; con la sessione conta per quale aspetta, o quando è partita
+  assert.equal(attesaRimasta({ pid: 1, dal: '2020-01-01T00:00:00.000Z', sessione: null }, null), false);
+  assert.equal(attesaRimasta({ pid: 1, dal: '2020-01-01T00:00:00.000Z', sessione: 'a' }, 'a'), false);
+  assert.equal(attesaRimasta({ pid: 1, dal: '2020-01-01T00:00:00.000Z', sessione: 'a' }, 'b'), true);
+  assert.equal(attesaRimasta({ pid: 1, dal: '2026-03-12T10:00:00.000Z', sessione: null }, '2026-03-12T09:00:00.000Z'), false);
+  assert.equal(attesaRimasta({ pid: 1, dal: '2026-03-12T08:00:00.000Z', sessione: null }, '2026-03-12T09:00:00.000Z'), true);
+});
+
+test('una finestra del cervello rimasta aperta da prima non si prende la sveglia della sessione nuova', async (t) => {
+  const { dati, comando } = prepara(t);
+  dati.scriviCervello(process.pid);
+  t.after(() => dati.togliCervello(process.pid));
+  const accesa = statoCervello(dati).dal;
+  // la sessione accesa aspetta…
+  const mia = attendi({ dati, sessione: accesa, controlloMs: 100 });
+  assert.ok(await aspettaChe(async () => (await attesaViva(dati.cartella))?.pid === process.pid));
+  // …e la sessione vecchia, con la sua ora di accensione, non aspetta e non le toglie niente
+  assert.deepEqual(await attendi({ dati, sessione: '2020-01-01T08:00:00.000Z' }), { esito: 'superata' });
+  const ordine = dati.creaOrdine({ tipo: 'testo', testo: 'ciao' });
+  dati.affidaOrdine(ordine.id, 'cervello');
+  assert.deepEqual(await attendi({ dati, sessione: '2020-01-01T08:00:00.000Z' }), { esito: 'superata' }, 'nemmeno con un ordine pronto: non lo prende');
+  assert.deepEqual(await mia, { esito: 'ordini', ordini: [ordine.id] });
+
+  // dal terminale della sessione vecchia il comando lo dice, e dice di non riaccenderla
+  const prima = process.env.JARVIS_SBK_SESSIONE;
+  process.env.JARVIS_SBK_SESSIONE = '2020-01-01T08:00:00.000Z';
+  try {
+    assert.match(await comando('attendi'), /^attesa chiusa: questa sessione del cervello non è più quella accesa\. Non riaccendere l'attesa\.$/);
+  } finally {
+    if (prima === undefined) delete process.env.JARVIS_SBK_SESSIONE;
+    else process.env.JARVIS_SBK_SESSIONE = prima;
+  }
+});
+
+test('un\'attesa rimasta che non si riesce a chiudere non passa per «già in attesa»: lo dice', async (t) => {
+  const { dati, comando } = prepara(t);
+  // un'attesa di un'altra sessione che dichiara un pid che non si può fermare (qui: quello della prova stessa)
+  await attesaOrfana(t, dati.cartella, { dal: '2020-01-01T08:00:00.000Z', sessione: '2020-01-01T08:00:00.000Z', dicePid: process.pid });
+  dati.scriviCervello(process.pid);
+  t.after(() => dati.togliCervello(process.pid));
+  const esito = await attendi({ dati });
+  assert.equal(esito.esito, 'rimasta');
+  await assert.rejects(() => comando('attendi'), (e) => e instanceof ErroreJarvis && e.codice === 4 && /^attesa rimasta: .*\(processo \d+\).*va chiusa a mano\.$/.test(e.message));
+});
+
+test('l\'attesa si chiude da sola quando la sessione per cui aspettava finisce, e libera la serratura', async (t) => {
+  const { dati } = prepara(t);
+  dati.scriviCervello(process.pid);
+  const mia = attendi({ dati, controlloMs: 50 });
+  assert.ok(await aspettaChe(async () => (await attesaViva(dati.cartella))?.pid === process.pid));
+  dati.togliCervello(process.pid);
+  assert.deepEqual(await mia, { esito: 'superata' });
+  assert.equal(await attesaViva(dati.cartella), null);
+});
+
+test('con il cervello spento l\'attesa rimasta si chiude; con il cervello acceso non si tocca', async (t) => {
+  const { dati } = prepara(t);
+  const orfana = await attesaOrfana(t, dati.cartella, { dal: '2020-01-01T08:00:00.000Z' });
+  dati.scriviCervello(process.pid);
+  assert.equal(await chiudiAttesaSenzaCervello(dati), null, 'cervello acceso: l\'attesa potrebbe essere sua');
+  assert.equal((await attesaViva(dati.cartella)).pid, orfana.pid);
+  dati.togliCervello(process.pid);
+  assert.equal(await chiudiAttesaSenzaCervello(dati), orfana.pid);
+  await orfana.uscito;
+  assert.equal(await attesaViva(dati.cartella), null);
+  assert.equal(await chiudiAttesaSenzaCervello(dati), null, 'non c\'è più niente da chiudere');
 });
 
 test('a chi vanno gli ordini: cervello acceso, cervello spento', async (t) => {
@@ -367,6 +507,7 @@ test('il lanciatore: avvia Claude Code nella cartella del cervello, da /avvio, e
   await pausa(700);
   assert.deepEqual(dati.leggiCervello().pid, process.pid);
   assert.equal(statoCervello(dati).acceso, true);
+  const accesaDal = statoCervello(dati).dal;
   await assert.rejects(() => sessione({ config, fileConfig: file, ambiente, stdio: 'ignore' }), (e) => e instanceof ErroreJarvis && e.codice === 3 && /già acceso/.test(e.message));
 
   assert.equal(await inCorso, 7, 'esce con il codice della sessione');
@@ -380,9 +521,9 @@ test('il lanciatore: avvia Claude Code nella cartella del cervello, da /avvio, e
   assert.deepEqual(JSON.parse(fs.readFileSync(impostazioni, 'utf8')), { permissions: { deny: ['mcp__*'] } });
   assert.equal(path.resolve(righe[0].cartella), path.join(RADICE, 'cervello'));
   assert.equal(righe[0].ambiente.JARVIS_SBK_CONFIG, file);
-  // al processo arrivano solo l'account della configurazione e la configurazione di Jarvis SBK: di quello che
-  // comincia per CLAUDE_, ANTHROPIC_ o ORCA_ nel terminale non passa niente
-  assert.deepEqual(righe[0].ambiente, { CLAUDE_CONFIG_DIR: 'C:/account-di-prova', TELEGRAM_MCP_AUTOSTART: 'false', JARVIS_SBK_CONFIG: file });
+  // al processo arrivano solo l'account della configurazione, la configurazione di Jarvis SBK e l'ora di accensione
+  // della sessione (per la sveglia): di quello che comincia per CLAUDE_, ANTHROPIC_ o ORCA_ nel terminale non passa niente
+  assert.deepEqual(righe[0].ambiente, { CLAUDE_CONFIG_DIR: 'C:/account-di-prova', TELEGRAM_MCP_AUTOSTART: 'false', JARVIS_SBK_CONFIG: file, JARVIS_SBK_SESSIONE: accesaDal });
 });
 
 test('il nome della sessione è una voce a parte dal nome nel pannello e non comincia mai per «Jarvis»', () => {
@@ -475,4 +616,27 @@ test('dall\'inizio alla fine con un cervello finto: il messaggio della chat arri
   ]);
   assert.deepEqual(dopo.cervello, { acceso: false, dal: null, inCoda: 0, freno: false });
   assert.equal(dopo.ordini.aperti, 0);
+});
+
+test('la sveglia del 27/11: con un\'attesa rimasta dalla sessione di prima, il cervello nuovo si sveglia lo stesso', async (t) => {
+  // Stamattina alle 09:54 un'attesa della sessione di prima teneva la serratura: il cervello nuovo ha avuto «già in
+  // attesa», è rimasto senza sveglia e gli ordini sono rimasti «nuovo». Qui si rifà la stessa sequenza con il
+  // cervello finto, che usa i comandi veri (`node ../jarvis.mjs attendi`) e si ferma se l'attesa dice «già in attesa».
+  const { config, file, registro } = configSuFile(t);
+  const dati = apriDati(config.cartellaDati);
+  const orfana = await attesaOrfana(t, config.cartellaDati, { dal: new Date(Date.now() - 3600000).toISOString() });
+
+  const ambiente = { ...process.env, FINTO_CLAUDE_REGISTRO: registro, FINTO_CLAUDE_COPIONE: 'ordini' };
+  const fine = sessione({ config, fileConfig: file, ambiente, stdio: 'ignore' });
+  await orfana.uscito; // la sessione nuova chiude l'attesa rimasta prima di partire
+  assert.ok(await aspettaChe(async () => {
+    const chi = await attesaViva(config.cartellaDati);
+    return Boolean(chi) && chi.pid !== orfana.pid;
+  }, 15000), 'il cervello nuovo ha acceso la sua attesa');
+
+  const ordine = dati.creaOrdine({ tipo: 'testo', testo: 'Chi devo richiamare oggi?' });
+  dati.affidaOrdine(ordine.id, 'cervello');
+  assert.equal(await fine, 0, 'il cervello finto si è svegliato e ha chiuso l\'ordine');
+  assert.equal(dati.leggiOrdine(ordine.id).stato, 'fatto');
+  assert.equal(await attesaViva(config.cartellaDati), null);
 });

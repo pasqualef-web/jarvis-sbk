@@ -44,5 +44,6 @@ description: Esegue gli ordini arrivati dal pannello o scritti da Jarvis. Si usa
      sola ed entro 30 minuti. Con il no: non lanciarlo e non cercare un altro modo per fare la stessa cosa; dillo
      nell'esito.
 4. **Riaccendi l'attesa in sottofondo**: `node ../jarvis.mjs attendi` con `run_in_background: true`. Va fatto sempre,
-   anche se un ordine è andato male: senza attesa nessuno ti sveglia più.
+   anche se un ordine è andato male: senza attesa nessuno ti sveglia più. Le sole eccezioni sono `attesa chiusa` e
+   `attesa rimasta`: fai come dice `/avvio`.
 5. Se non ci sono altri ordini: in modalità esempio torna ai task con `/lavoro`; in modalità vero fermati e aspetta.

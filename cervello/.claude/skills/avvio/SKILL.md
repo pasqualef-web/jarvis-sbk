@@ -20,7 +20,12 @@ Deve finire in un paio di minuti. Il lavoro lungo non si fa qui.
    `run_in_background: true`. Non aspettarla e non controllarla: quando finisce vieni svegliato tu.
    - Se finisce con `ORDINI NUOVI: …` esegui `/comandi`.
    - Se finisce con `nessun ordine` riaccendila.
-   - Se dice `già in attesa` va bene così: ce n'è già una.
+   - Se dice `già in attesa` va bene così: ce n'è già una di questa sessione (quelle rimaste da una sessione di
+     prima si chiudono da sole e non rispondono così).
+   - Se finisce con `attesa chiusa`: **non riaccenderla**. Questa sessione non è più quella accesa (ne è partita
+     un'altra, oppure il pannello è stato spento): scrivilo in una riga qui nel terminale e fermati.
+   - Se dice `attesa rimasta`: la sveglia è bloccata. Scrivilo alla persona, con il numero del processo:
+     `node ../jarvis.mjs chat "La sveglia è bloccata da un'attesa rimasta (processo N): va chiusa, poi riaccendo."`
 3. **Smaltisci quello che c'è già**: esegui `/comandi` una volta.
 4. **Dillo alla persona**, in una riga:
    - modalità esempio: `node ../jarvis.mjs chat "Sono acceso. Prendo gli ordini dalla chat e porto avanti i task."`

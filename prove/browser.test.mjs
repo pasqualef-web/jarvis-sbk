@@ -178,6 +178,9 @@ test('nel browser vero: la pagina si carica senza errori e ogni azione arriva fi
         { id: 'task', nome: 'Task manager', tipo: 'fisso', stato: 'collegata' },
         { id: 'posta', nome: 'Posta', tipo: 'fisso', stato: 'da-collegare', come: 'Collega la posta dalle impostazioni.' },
         { id: 'codice', nome: 'Codice', tipo: 'fisso', stato: 'errore', come: 'Rifai l\'accesso dal terminale.' },
+        // una fonte che si controlla davvero, senza lanciare niente: una cartella che all'inizio non c'è
+        // (niente «avvia»: la prova nel browser non apre mai una finestra di login)
+        { id: 'appunti', nome: 'Appunti', tipo: 'cartella', cartella: 'appunti', serve: 'Gli appunti delle riunioni.' },
       ],
     },
   });
@@ -187,7 +190,7 @@ test('nel browser vero: la pagina si carica senza errori e ogni azione arriva fi
   try {
     assert.equal((await acceso.giraOra()).esito, 'ok');
     b = await apriBrowser(path.join(cartella, 'profilo-browser'));
-    await passi({ b, acceso, dati: apriDati(config.cartellaDati) });
+    await passi({ b, acceso, dati: apriDati(config.cartellaDati), config });
   } finally {
     // prima si chiude il browser e si spegne il pannello, e solo dopo la cartella temporanea si può togliere
     await b?.chiudi();
@@ -195,7 +198,7 @@ test('nel browser vero: la pagina si carica senza errori e ogni azione arriva fi
   }
 });
 
-async function passi({ b, acceso, dati }) {
+async function passi({ b, acceso, dati, config }) {
   const testo = (selettore) => b.valuta(`${b.q(selettore)}?.innerText ?? ''`);
   const aperto = (selettore) => b.valuta(`${b.q(selettore)}?.open === true`);
   const pausa = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -240,8 +243,8 @@ async function passi({ b, acceso, dati }) {
 
   // 1c. il riquadro «Fonti»: in fondo alla barra, a sinistra, con tutte le fonti e il loro stato
   const fonti = await testo('#barra .fonti-riquadro');
-  assert.match(fonti, /^Fonti\s+2 su 4 collegate/);
-  assert.match(fonti, /Codice\s+errore\s+Rifai l'accesso dal terminale\.\s+Posta\s+da collegare\s+Collega la posta dalle impostazioni\.\s+SBK\s/);
+  assert.match(fonti, /^Fonti\s+2 su 5 collegate/);
+  assert.match(fonti, /Codice\s+errore\s+Rifai l'accesso dal terminale\.\s+Posta\s+da collegare\s+Collega la posta dalle impostazioni\.\s+Appunti\s+da collegare · La cartella non c'è su questo computer\.\s+SBK\s/);
   assert.match(fonti, /Task manager\s+collegata/);
   assert.doesNotMatch(fonti, /Parte da solo insieme al pannello/, 'di una fonte collegata non si dice come collegarsi');
   const posto = await b.valuta(`(() => { const f = ${b.q('#barra .fonti-riquadro')}.getBoundingClientRect(); const a = ${b.q('#barra')}.getBoundingClientRect();
@@ -266,6 +269,32 @@ async function passi({ b, acceso, dati }) {
   await pausa(300);
   assert.equal(await b.valuta(`(() => { const v = ${b.q('#barra .fonti-voci')}; return v.scrollHeight > v.clientHeight + 1; })()`), false,
     'tornata alta la finestra, le fonti ci stanno di nuovo tutte');
+
+  // 1d. il clic su una fonte apre la sua scheda guidata; «Verifica adesso» rifà il controllo e il riquadro cambia
+  await b.clic('#barra a.fonte-link[href="#fonti/appunti"]');
+  await b.aspetta(`location.hash === '#fonti/appunti' && Boolean(${b.q('#contenuto #fonte-appunti.fonte-aperta')})`, 'si apre la scheda guidata della fonte');
+  assert.equal(await b.valuta(`${b.q('#barra a.fonte-link[href="#fonti/appunti"]')}.getAttribute('aria-current')`), 'true');
+  assert.equal(await b.valuta(`document.querySelectorAll('#barra .voce[aria-current]').length`), 0, 'sulla pagina Fonti nessuna vista della barra è segnata');
+  const guida = await testo('#contenuto #fonte-appunti');
+  assert.match(guida, /^Appunti\s+da collegare/);
+  assert.match(guida, /Gli appunti delle riunioni\.[\s\S]*Controlla che su questo computer ci sia la cartella [\s\S]*Torna qui e premi «Verifica adesso»\./);
+  assert.match(guida, /Si guarda solo se la cartella c'è: quello che contiene non si legge\./);
+  assert.equal(await b.valuta(`Boolean(${b.q('#fonte-appunti [data-azione="fonte-avvia"]')})`), false, 'senza comando di login non c\'è «Avvia il collegamento»');
+  assert.equal(await b.valuta(`Boolean(${b.q('#fonte-codice [data-azione="fonte-verifica"]')})`), false, 'una fonte d\'esempio non si verifica');
+  await b.foto('1d-fonte-da-collegare');
+  // la persona fa il suo passo (qui: la cartella adesso c'è), poi preme «Verifica adesso»
+  fs.mkdirSync(config.fonti.elenco.find((f) => f.id === 'appunti').cartella);
+  await b.clic('#fonte-appunti [data-azione="fonte-verifica"]');
+  await b.aspetta(`/Appunti: collegata\\./.test(${b.q('#fonte-appunti .fonte-esito')}?.innerText ?? '')`, 'la verifica dice che adesso è collegata');
+  await b.aspetta(`Boolean(${b.q('#barra li.fonte-collegata[data-k="appunti"]')})`, 'nel riquadro diventa collegata');
+  assert.match(await testo('#barra .fonti-riquadro'), /^Fonti\s+3 su 5 collegate/);
+  assert.match(await testo('#contenuto #fonte-appunti'), /^Appunti\s+collegata · letta/);
+  await b.foto('1d-fonte-collegata');
+  // il titolo del riquadro porta alla pagina con tutte le fonti; poi si torna a Oggi
+  await b.clic('#barra a.fonti-titolo-link');
+  await b.aspetta(`location.hash === '#fonti' && document.querySelectorAll('#contenuto .fonte-scheda').length === 5 && !${b.q('#contenuto .fonte-aperta')}`, 'la pagina con tutte le fonti');
+  await b.valuta("location.hash = '#oggi'");
+  await b.aspetta(`${b.q('#contenuto')}?.innerText.includes('Globex call')`, 'si torna a Oggi');
 
   // 2. la chat: scrivo, Invio manda, la risposta di Jarvis arriva da sola
   await b.scrivi('#chat-testo', 'chi è Mario Rossi?');

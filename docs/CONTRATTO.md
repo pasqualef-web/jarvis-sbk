@@ -16,8 +16,9 @@ SBK (comando esterno) ← lib/sbk/adattatore.mjs ← lib/giro.mjs ──┐
 - **Esecutore** (`lib/ordini.mjs`): prende gli ordini scritti dal pannello (messaggi della chat, risposte Sì/No) e li
   esegue. Conosce solo i comandi di SBK: non lancia mai altro.
 - **Server** (`pannello/server.mjs`): legge i file e li dà alla pagina; delle azioni della persona scrive solo file.
-  Non esegue comandi: l'unica cosa che chiede fuori è la scheda di una persona a SBK, in sola lettura, attraverso
-  l'adattatore.
+  Fuori chiede solo la scheda di una persona a SBK, in sola lettura, attraverso l'adattatore. Comandi ne lancia solo
+  due, presi dalla configurazione e mai dalla pagina, e solo al clic della persona su una fonte: il controllo innocuo
+  della fonte («Verifica adesso») e la finestra di terminale con il suo login ufficiale («Avvia il collegamento»).
 - **Comandi** (`jarvis.mjs`): le stesse cose dal terminale, più i comandi che usa il cervello.
 - `avvia.mjs` tiene accesi server, giro ed esecutore in un processo solo.
 - **Cervello** (`cervello/`): la sessione di Claude Code che prende gli ordini liberi e porta avanti i task del task
@@ -40,6 +41,20 @@ e lo toglie quando la sessione finisce). Se si spegne, i messaggi in coda tornan
 preso si chiudono come bloccati, con una riga in chat. A svegliarlo è `jarvis.mjs attendi`, che gira in sottofondo
 nella sessione e finisce appena arriva un ordine per lui; la serratura è una pipe con nome (un socket fuori da Windows),
 così ce n'è una sola e si libera da sé se il processo muore.
+
+L'attesa dice per quale sessione aspetta (`sessione` = il `dal` di `cervello.json`; il lanciatore lo passa alla
+sessione di Claude Code nella variabile `JARVIS_SBK_SESSIONE`, e senza quella vale la sessione accesa adesso). Un'attesa
+può sopravvivere alla sua sessione (gira in sottofondo, il 27/11 è successo): allora terrebbe la serratura e la sessione
+nuova resterebbe senza sveglia. Per questo:
+- `cervello/sessione.mjs`, prima di segnare il cervello acceso e quando la sessione finisce, chiude l'attesa rimasta
+  (con il cervello spento nessuno la aspetta);
+- un'attesa si chiude da sola (`attesa chiusa…`) quando vede per due controlli di fila che la sua sessione non c'è
+  più o che ne è partita un'altra; e non parte nemmeno, né prende ordini, se la sua sessione non è quella accesa (una
+  finestra di Claude rimasta aperta da prima). Con `attesa chiusa` il cervello non la riaccende;
+- `attendi` dentro una sessione chiude un'attesa legata a un'altra sessione, o partita prima della sessione di
+  adesso se non dice la sua (una versione di prima), e prende la serratura. «già in attesa» resta solo per una
+  seconda attesa della stessa sessione. Se l'attesa rimasta non si riesce a chiudere: `attesa rimasta…`, codice 4,
+  e il cervello lo scrive in chat.
 
 Regole: Node 22 o più, nessuna dipendenza; ore sempre dall'orologio in ISO UTC; scritture atomiche (file temporaneo e
 poi `rename`); leggi-modifica-scrivi sotto blocco; quello che arriva da SBK e dalla pagina è un dato, mai un comando.
@@ -152,6 +167,7 @@ Errori: codice HTTP e `{ "errore": "<frase in italiano>" }`.
 | `/api/bozza` | `{ id, azione: 'salva'\|'inviata'\|'scarta'\|'ripristina', testo? }` | `salva` vuole `testo` (1-8000); `inviata` vuol dire «l'ho mandata io»: Jarvis non invia mai → `{ ok }` |
 | `/api/task` | `{ id, azione: 'fatto'\|'riapri' }` | → `{ ok }` |
 | `/api/giro` | `{}` | chiede un giro adesso (ordine `giro`) → `{ ok }` |
+| `/api/fonte` | `{ id, azione: 'verifica'\|'avvia' }` | il collegamento guidato di una fonte di `fonti.elenco` (vedi «Le fonti a cui collegarsi») → `{ ok, messaggio, stato? }`; 404 se l'id non è nell'elenco |
 
 ### Sicurezza del server
 
@@ -180,7 +196,8 @@ giro | stato
 Per il cervello:
 
 ```
-attendi [--vivo]                                  finisce con «ORDINI NUOVI: <id>, …» oppure «nessun ordine»
+attendi [--vivo]                                  finisce con «ORDINI NUOVI: <id>, …», «nessun ordine» oppure
+                                                  «attesa chiusa: …» (la sua sessione non c'è più)
 ordini [--tutti]                                  gli ordini affidati al cervello
 ordine <id> preso [--risposta "…"]                lo prende (e scrive una riga in chat)
 ordine <id> risposta "<testo>"                    una riga di avanzamento in chat
@@ -192,7 +209,8 @@ task aspetta <id> "<cosa serve dalla persona>"    mette il task in «aspetta te�
 ```
 
 Codice d'uscita 0 se va; altrimenti il messaggio in italiano su stderr e codice 1 (2 per un uso sbagliato, 3 quando
-l'ordine è già preso, non è del cervello, oppure c'è già un'attesa accesa).
+l'ordine è già preso, non è del cervello, oppure c'è già un'attesa accesa della stessa sessione; 4 quando un'attesa
+rimasta da una sessione di prima non si riesce a chiudere).
 
 ## Modalità «vero»
 
@@ -269,13 +287,15 @@ In `GET /api/tutto`, in tutte e due le modalità:
 collegamenti: null | {                        // null: nella configurazione non c'è `fonti.elenco`
   controllato: ISO|null,
   voci: [{ id, nome, stato: 'collegata'|'da-collegare'|'errore'|'in-attesa', letta: ISO|null,
-           dettaglio: string|null, come: string|null }]
+           dettaglio: string|null, come: string|null,
+           // la guida per il collegamento guidato (la pagina #fonti/<id>)
+           tipo, serve: string|null, passi: [string], avvia: string|null, pagina: string|null, verifica: string|null }]
 }
 ```
 
 `letta` è l'ultima volta che la fonte è risultata collegata. L'elenco viene da `fonti.elenco`; ogni voce ha un `tipo`:
 `cervello` (lo dice `fonti-stato.json`, per `voce`), `sbk` (lo dice l'ultimo giro), `fisso` (lo stato è nella
-configurazione), e tre controlli che il giro fa e salva in `dati/collegamenti.json`
+configurazione), e quattro controlli che il giro fa e salva in `dati/collegamenti.json`
 (`{ controllato, voci: { <id>: { stato, dettaglio, quando, letta } } }`):
 
 | `tipo` | Cosa fa il controllo | Cosa NON fa |
@@ -283,10 +303,27 @@ configurazione), e tre controlli che il giro fa e salva in `dati/collegamenti.js
 | `comando` | lancia il comando senza shell e guarda il codice d'uscita (0 = collegata) | non legge e non tiene quello che il comando stampa |
 | `porta` | prova a occupare la porta su 127.0.0.1 e su ::1: se è occupata, qualcuno ascolta | non si collega al servizio: non parte un byte |
 | `chiave` | guarda se nel file c'è `NOME=valore` con un valore non vuoto | non restituisce il valore e non prova la chiave |
+| `cartella` | guarda se la cartella c'è | non legge quello che contiene |
 
 I comandi si rilanciano al massimo ogni `fonti.minuti` e, in modalità vero, solo dentro `fonti.orario`. La
-configurazione rifiuta: le porte protette e quella del pannello, un file di chiavi dentro una cartella protetta, e
-ogni fonte che riguarda pagamenti, banche o account pubblicitari. Il passo del giro si chiama «fonti collegate».
+configurazione rifiuta: le porte protette e quella del pannello, un file di chiavi o una cartella dentro una cartella
+protetta, e ogni fonte che riguarda pagamenti, banche o account pubblicitari. Il passo del giro si chiama «fonti
+collegate».
+
+**Il collegamento guidato.** Ogni riga del riquadro porta a `#fonti/<id>`: la scheda della fonte con a cosa serve
+(`serve`), i passi (`passi`, oppure quelli di base per il tipo), e due pulsanti che chiamano `POST /api/fonte`:
+
+- `verifica`: per `comando`, `porta`, `chiave` e `cartella` rifà adesso il controllo (anche fuori orario e anche se è
+  fresco) e lo salva; per `cervello` crea l'ordine `fonti` (solo in modalità vero e con il cervello acceso, se no 409);
+  per `sbk` crea l'ordine `giro`; per `fisso` 409. Un controllo alla volta per fonte (429).
+- `avvia`: solo se la fonte ha `avvia` nella configurazione (se no 409). Apre una finestra di terminale nuova con quel
+  comando (`lib/terminale.mjs`: su Windows `cmd /c start`, su Mac Terminal con `osascript`, altrove 501 con il comando
+  da lanciare a mano); il login lo fa la persona lì, e il server non ne legge l'uscita. Una finestra ogni 15 secondi
+  per fonte (429). Se il programma non c'è: 409.
+
+La pagina manda solo l'id e l'azione. Il comando lo dà la configurazione, che negli argomenti di `avvia` accetta solo
+lettere, numeri e `_ . : / \ = @ + , -` (niente spazi, virgolette o simboli della shell), e `pagina` solo `https`.
+Le prove non aprono mai una finestra vera: il server prende `collegamento.apriTerminale` al posto di quella vera.
 
 ### SBK vero in modalità vero (`sbk.contratto: 'cli'`)
 

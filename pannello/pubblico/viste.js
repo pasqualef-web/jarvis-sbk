@@ -30,6 +30,10 @@ export const VISTE = [
   { id: 'chat', nome: 'Chat', icona: 'chat' },
 ];
 
+// Le viste che non stanno nella barra: ci si arriva da un collegamento. «fonti» è la pagina del collegamento
+// guidato, aperta dal clic su una fonte del riquadro in basso a sinistra (#fonti/<id>).
+export const NOMI_VISTE = [...VISTE.map((v) => v.id), 'fonti'];
+
 // I filtri della vista Task sono per fonte, e ci sono solo se nell'elenco le fonti sono più di una.
 export const FILTRI_TASK = [
   { id: 'tutti', nome: 'Tutti' },
@@ -495,6 +499,8 @@ export function uiVuota() {
     scheda: null,      // { stato: 'carica'|'ok'|'non-trovata'|'sbk'|'errore', nome, persona?, collegati?, errore? }
                        // (con 'non-trovata', `errore` è la frase del server, se ne ha scritta una)
     cerca: '',         // quello che c'è nella casella «Cerca una persona…»
+    fonte: '',         // l'id della fonte aperta nella pagina Fonti (#fonti/<id>)
+    esiti: {},         // chiave dell'azione → frase del server quando è andata bene (per ora: le azioni sulle fonti)
   };
 }
 
@@ -736,6 +742,13 @@ export function fontiDaCollegare(dati) {
         letta: v.letta ?? null,
         dettaglio: testo(v.dettaglio).trim(),
         come: testo(v.come).trim(),
+        // la guida per collegarla (un server di prima non la manda: allora la scheda ha solo il «come»)
+        tipo: testo(v.tipo),
+        serve: testo(v.serve).trim(),
+        passi: elenco(v.passi).map((p) => testo(p).trim()).filter(Boolean),
+        avvia: testo(v.avvia).trim(),
+        pagina: testo(v.pagina).trim(),
+        verifica: testo(v.verifica).trim(),
       })),
     };
   }
@@ -811,7 +824,8 @@ function etichettaModo(dati) {
 // Collegata: una riga sola e, solo se c'è, il dettaglio in piccolo (mai come ci si collega: lo è già).
 // Le altre: sotto il nome la parola dello stato con il dettaglio, e come ci si collega.
 // Accanto al pallino c'è sempre la parola: scritta, oppure nel titolo della riga e per i lettori di schermo.
-function rigaFonte(v, adesso) {
+// Con un id (il server nuovo lo manda sempre) la riga è un collegamento: porta alla scheda guidata della fonte.
+function rigaFonte(v, adesso, scelta = '') {
   const parola = STATI_FONTE[v.stato];
   const quando = tempoFa(v.letta, adesso);
   const collegata = v.stato === 'collegata';
@@ -831,15 +845,23 @@ function rigaFonte(v, adesso) {
   } else if (collegata) {
     destra = `<span class="fonte-quando">${parola}</span>`;
   }
-  return `<li class="fonte fonte-${v.stato}" data-k="${esc(v.id || v.nome)}" title="${esc(titolo)}">` +
-    `<span class="fonte-riga"><span class="pallino pallino-${v.stato}" aria-hidden="true"></span>` +
-    `<span class="fonte-nome">${esc(v.nome)}</span>${destra}</span>${sotto.join('')}</li>`;
+  const dentro = `<span class="fonte-riga"><span class="pallino pallino-${v.stato}" aria-hidden="true"></span>` +
+    `<span class="fonte-nome">${esc(v.nome)}</span>${destra}</span>${sotto.join('')}`;
+  const corpo = v.id
+    ? `<a class="fonte-link" href="${esc(hrefFonte(v.id))}"${v.id === scelta ? ' aria-current="true"' : ''}>${dentro}</a>`
+    : dentro;
+  return `<li class="fonte fonte-${v.stato}" data-k="${esc(v.id || v.nome)}" title="${esc(titolo)}">${corpo}</li>`;
+}
+
+/** L'indirizzo della scheda guidata di una fonte. */
+export function hrefFonte(id) {
+  return '#fonti/' + encodeURIComponent(id);
 }
 
 // Il riquadro «Fonti», fisso in fondo alla barra: tutte le fonti a cui la persona si deve collegare, quante sono
 // collegate e, per quelle che non lo sono, cosa fare. Non mostra mai altro che i campi arrivati dal server.
-// Se il server non manda niente sulle fonti il riquadro non c'è.
-function riquadroFonti(dati, adesso) {
+// Se il server non manda niente sulle fonti il riquadro non c'è. `scelta` è la fonte aperta nella pagina Fonti.
+function riquadroFonti(dati, adesso, scelta = '') {
   const f = fontiDaCollegare(dati);
   if (!f) return '';
   const voci = f.voci.map((v, i) => [v, i]).sort((a, b) => ORDINE_FONTI[a[0].stato] - ORDINE_FONTI[b[0].stato] || a[1] - b[1])
@@ -848,12 +870,13 @@ function riquadroFonti(dati, adesso) {
   const tutte = voci.length > 0 && collegate === voci.length;
   const controllo = tempoFa(f.controllato, adesso);
   return '<section class="fonti-riquadro" data-k="fonti" aria-label="Fonti a cui collegarsi">' +
-    '<div class="fonti-testa"><h2 class="fonti-titolo">Fonti</h2>' +
+    '<div class="fonti-testa"><h2 class="fonti-titolo">' +
+    (voci.some((v) => v.id) ? '<a class="fonti-titolo-link" href="#fonti">Fonti</a>' : 'Fonti') + '</h2>' +
     (voci.length
       ? `<span class="fonti-conto${tutte ? ' fonti-tutte' : ''} num">${collegate} su ${voci.length} collegate</span>`
       : '') + '</div>' +
     (voci.length
-      ? `<ul class="fonti-voci" role="list">${voci.map((v) => rigaFonte(v, adesso)).join('')}</ul>`
+      ? `<ul class="fonti-voci" role="list">${voci.map((v) => rigaFonte(v, adesso, scelta)).join('')}</ul>`
       : '<p class="fonti-nota">Nessuna fonte in elenco.</p>') +
     (controllo ? `<p class="fonti-piede">controllate ${esc(controllo)}</p>` : '') +
     '</section>';
@@ -892,7 +915,7 @@ export function barra(dati, adesso, vista = 'oggi', ui = null) {
       classe: 'bottone-largo', fermo: inCorso }) +
     errore(u, 'giro') +
     '</div>' +
-    riquadroFonti(dati, adesso);
+    riquadroFonti(dati, adesso, vista === 'fonti' ? u.fonte : '');
 }
 
 // ───────────────────────────── vista Oggi ─────────────────────────────
@@ -1693,6 +1716,65 @@ export function vistaPersone(dati, adesso, ui = null) {
     `<div class="persona-scheda" data-k="scheda">${destra}</div></div>`;
 }
 
+// ───────────────────────────── vista Fonti: il collegamento guidato ─────────────────────────────
+
+// La scheda di una fonte: com'è adesso, a cosa serve, i passi per collegarla e i pulsanti. «Avvia il collegamento»
+// c'è solo se la configurazione dà il comando di login; «Verifica adesso» per tutte tranne quelle d'esempio. Le
+// pagine dei servizi si aprono solo se l'indirizzo passa da linkSicuro.
+function schedaFonte(v, adesso, u, aperta) {
+  const chiave = 'fonte:' + v.id;
+  const parola = STATI_FONTE[v.stato];
+  const quando = tempoFa(v.letta, adesso);
+  const collegata = v.stato === 'collegata';
+  const fermo = Boolean(u.inCorso[chiave]);
+  // con un server di prima la guida non c'è: restano lo stato e il «come»
+  const passi = elenco(v.passi).length ? v.passi : v.come ? [v.come] : [];
+  const azioni = [];
+  if (v.id && testo(v.avvia)) {
+    azioni.push(bottone({ azione: 'fonte-avvia', id: v.id, etichetta: 'Avvia il collegamento', icona: 'apri',
+      classe: collegata ? '' : 'bottone-pieno', fermo }));
+  }
+  if (v.id && testo(v.tipo) && v.tipo !== 'fisso') {
+    azioni.push(bottone({ azione: 'fonte-verifica', id: v.id, etichetta: fermo ? 'Un momento…' : 'Verifica adesso', icona: 'giro',
+      classe: !testo(v.avvia) && !collegata ? 'bottone-pieno' : '', fermo }));
+  }
+  if (testo(v.pagina)) azioni.push(linkEsterno(v.pagina, 'Apri la pagina', { chiave: 'pagina' }));
+  const esito = testo(u.esiti?.[chiave]);
+  return `<article class="scheda fonte-scheda fonte-${v.stato}${aperta ? ' fonte-aperta' : ''}" id="${esc(idDom('fonte', v.id || v.nome))}" ` +
+    `data-k="${esc(v.id || v.nome)}">` +
+    '<header class="fonte-scheda-testa">' +
+    `<span class="pallino pallino-${v.stato}" aria-hidden="true"></span>` +
+    `<h2 class="fonte-scheda-nome">${esc(v.nome)}</h2>` +
+    `<span class="fonte-scheda-stato">${esc(parola)}${quando ? ` · letta ${esc(quando)}` : ''}</span></header>` +
+    (v.serve ? `<p class="fonte-serve">${esc(v.serve)}</p>` : '') +
+    (v.dettaglio ? `<p class="fonte-scheda-dettaglio">${esc(v.dettaglio)}</p>` : '') +
+    (passi.length
+      ? `<ol class="fonte-passi">${passi.map((p) => `<li>${esc(p)}</li>`).join('')}</ol>`
+      : '') +
+    (azioni.length ? `<div class="azioni">${azioni.join('')}</div>` : '') +
+    (esito ? `<p class="fonte-esito" role="status" data-k="esito">${esc(esito)}</p>` : '') +
+    errore(u, chiave) +
+    (v.verifica ? `<p class="fonte-verifica">${icona('scudo')}<span>${esc(v.verifica)}</span></p>` : '') +
+    '</article>';
+}
+
+/**
+ * La pagina delle fonti: tutte, nell'ordine del riquadro (prima quelle da sistemare), ognuna con la sua scheda.
+ * Quella scelta con il clic nel riquadro (`ui.fonte`) è segnata, e la pagina ci scorre sopra.
+ */
+export function vistaFonti(dati, adesso, ui = null) {
+  const u = uiPiena(ui);
+  const f = fontiDaCollegare(dati);
+  const sotto = 'Collega le fonti da cui Jarvis legge, in sola lettura. Il login lo fai sempre tu, con il tuo account: Jarvis non vede password né codici.';
+  if (!f || !f.voci.length) {
+    return testata('Fonti', sotto) + vuoto('Nessuna fonte in elenco.', 'Le fonti si scrivono in «fonti.elenco» della configurazione (vedi README).');
+  }
+  const voci = f.voci.map((v, i) => [v, i]).sort((a, b) => ORDINE_FONTI[a[0].stato] - ORDINE_FONTI[b[0].stato] || a[1] - b[1])
+    .map(([v]) => v);
+  return testata('Fonti', sotto) +
+    `<div class="fonti-schede" data-k="fonti-schede">${voci.map((v) => schedaFonte(v, adesso, u, Boolean(u.fonte) && v.id === u.fonte)).join('')}</div>`;
+}
+
 // ───────────────────────────── chat ─────────────────────────────
 
 function messaggio(m, adesso) {
@@ -1734,6 +1816,7 @@ export function vista(nome, dati, adesso, ui = null) {
     case 'rispondere': return vistaRispondere(dati, adesso, ui);
     case 'task': return vistaTask(dati, adesso, ui);
     case 'persone': return vistaPersone(dati, adesso, ui);
+    case 'fonti': return vistaFonti(dati, adesso, ui);
     default: return vistaOggi(dati, adesso, ui);
   }
 }

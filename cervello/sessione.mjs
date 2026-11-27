@@ -11,7 +11,7 @@
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { statoCervello } from '../lib/cervello.mjs';
+import { chiudiAttesaSenzaCervello, statoCervello } from '../lib/cervello.mjs';
 import { caricaConfig } from '../lib/config.mjs';
 import { apriDati } from '../lib/dati.mjs';
 import { ErroreJarvis } from '../lib/errori.mjs';
@@ -108,7 +108,12 @@ export async function sessione({ config, fileConfig, ambiente = process.env, std
   const fileImpostazioni = path.join(config.cartellaDati, 'cervello-impostazioni.json');
   scriviJson(fileImpostazioni, impostazioniDiModo(config));
 
+  // un'attesa rimasta da una sessione di prima terrebbe la serratura: la sessione nuova resterebbe senza sveglia
+  await chiudiAttesaSenzaCervello(dati);
   dati.scriviCervello(process.pid);
+  // la sessione si riconosce dall'ora di accensione: l'attesa che lancerà la porta con sé (JARVIS_SBK_SESSIONE), così
+  // una finestra di Claude rimasta aperta da prima non può prendersi la sveglia di questa
+  const suaSessione = dati.leggiCervello()?.dal;
   const pulisci = () => dati.togliCervello(process.pid);
   process.once('exit', pulisci);
   // Ctrl+C va alla sessione, che decide lei cosa farne: qui non si muore prima di aver pulito
@@ -119,7 +124,7 @@ export async function sessione({ config, fileConfig, ambiente = process.env, std
     return await new Promise((resolve, reject) => {
       const figlio = spawn(programma, [...primi, ...argomentiSessione(config, fileImpostazioni)], {
         cwd: QUI,
-        env: ambientePulito(ambiente, fileConfig, config.cervello.ambiente),
+        env: { ...ambientePulito(ambiente, fileConfig, config.cervello.ambiente), ...(suaSessione ? { JARVIS_SBK_SESSIONE: suaSessione } : {}) },
         stdio,
         windowsHide: false,
       });
@@ -136,6 +141,12 @@ export async function sessione({ config, fileConfig, ambiente = process.env, std
     process.off('SIGINT', ignora);
     process.off('exit', pulisci);
     pulisci();
+    // l'attesa lanciata in sottofondo dalla sessione può sopravviverle: senza sessione non sveglierebbe nessuno
+    try {
+      await chiudiAttesaSenzaCervello(dati);
+    } catch {
+      // si chiude comunque da sola appena vede che la sessione non c'è più
+    }
   }
 }
 

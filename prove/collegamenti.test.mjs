@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
-import { controllaCollegamenti, leggiCollegamenti, provaChiave, provaComando, provaPorta } from '../lib/collegamenti.mjs';
+import { controllaCollegamenti, leggiCollegamenti, provaCartella, provaChiave, provaComando, provaPorta, verificaFonte } from '../lib/collegamenti.mjs';
 import { normalizzaConfig, RADICE, STATI_TASK } from '../lib/config.mjs';
 import { apriDati } from '../lib/dati.mjs';
 import { ErroreJarvis } from '../lib/errori.mjs';
@@ -43,9 +43,10 @@ test('l\'elenco delle fonti viene dalla configurazione: forma controllata, e sen
   assert.deepEqual(normalizzaConfig({}, cartella).fonti.elenco, []);
   const config = normalizzaConfig({ fonti: { elenco: elencoDiProva(cartella) } }, cartella);
   assert.equal(config.fonti.elenco.length, 10);
-  assert.deepEqual(config.fonti.elenco[0], { id: 'task', nome: 'Task manager', tipo: 'cervello', come: 'Nella sessione del cervello: /mcp e accedi al task manager.', voce: 'task' });
+  const senzaGuida = { avvia: null, serve: null, passi: [], pagina: null };
+  assert.deepEqual(config.fonti.elenco[0], { id: 'task', nome: 'Task manager', tipo: 'cervello', come: 'Nella sessione del cervello: /mcp e accedi al task manager.', voce: 'task', ...senzaGuida });
   assert.equal(config.fonti.elenco[2].come, null);
-  assert.deepEqual(config.fonti.elenco[6], { id: 'db', nome: 'Database di produzione (sola lettura)', tipo: 'porta', come: 'Apri il tunnel verso il database.', porta: 15999 });
+  assert.deepEqual(config.fonti.elenco[6], { id: 'db', nome: 'Database di produzione (sola lettura)', tipo: 'porta', come: 'Apri il tunnel verso il database.', porta: 15999, ...senzaGuida });
   assert.equal(config.fonti.elenco[7].file, path.join(cartella, 'chiavi.env'));
 
   const sbagliate = [
@@ -164,7 +165,7 @@ test('lo stato di tutte le fonti: collegata, da collegare, errore, e quando è s
   // prima di ogni controllo: tutto in attesa, niente inventato
   let voci = leggiCollegamenti({ config, dati }).voci;
   assert.deepEqual(voci.map((v) => v.stato), Array(10).fill('in-attesa'));
-  assert.deepEqual(Object.keys(voci[0]), ['id', 'nome', 'stato', 'letta', 'dettaglio', 'come']);
+  assert.deepEqual(Object.keys(voci[0]), ['id', 'nome', 'stato', 'letta', 'dettaglio', 'come', 'tipo', 'serve', 'passi', 'avvia', 'pagina', 'verifica']);
 
   const lanciati = [];
   const prove = {
@@ -218,6 +219,138 @@ test('lo stato di tutte le fonti: collegata, da collegare, errore, e quando è s
   prove.porta = async () => ({ stato: 'tutto-bene', dettaglio: 42 });
   await controllaCollegamenti({ config, dati, adesso: orologio(), prove });
   assert.deepEqual([leggiCollegamenti({ config, dati }).voci[6].stato, leggiCollegamenti({ config, dati }).voci[6].dettaglio], ['errore', null]);
+});
+
+test('il collegamento guidato nella configurazione: avvia, serve, passi e pagina, controllati', (t) => {
+  const cartella = cartellaTemporanea(t);
+  const con = (fonte, extra = {}) => normalizzaConfig({ ...extra, fonti: { elenco: [{ id: 'x', nome: 'GitHub', tipo: 'comando', comando: ['gh', 'auth', 'status'], ...fonte }] } }, cartella).fonti.elenco[0];
+  const buona = con({
+    avvia: ['gh', 'auth', 'login', '--web'],
+    serve: 'Le tue PR.',
+    passi: ['Primo passo.', 'Secondo passo.'],
+    pagina: 'https://servizio.esempio.example/chiavi',
+  });
+  assert.deepEqual([buona.avvia, buona.serve, buona.passi, buona.pagina], [['gh', 'auth', 'login', '--web'], 'Le tue PR.', ['Primo passo.', 'Secondo passo.'], 'https://servizio.esempio.example/chiavi']);
+  // percorsi e profili vanno bene; il programma può avere spazi nel percorso
+  assert.deepEqual(con({ avvia: ['C:/Program Files/Amazon/AWSCLIV2/aws.exe', 'sso', 'login', '--profile', 'mio-profilo'] }).avvia.length, 5);
+
+  const sbagliate = [
+    [{ avvia: [] }, /avvia/],
+    [{ avvia: 'gh auth login' }, /avvia/],
+    [{ avvia: ['gh', 'auth login'] }, /avvia.*senza spazi/],
+    [{ avvia: ['gh', 'auth', '&', 'calc'] }, /avvia/],
+    [{ avvia: ['gh', 'auth', 'login"'] }, /avvia/],
+    [{ avvia: ['gh', '$(whoami)'] }, /avvia/],
+    [{ avvia: ['gh', 'a|b'] }, /avvia/],
+    [{ avvia: ['gh', '%PATH%'] }, /avvia/],
+    [{ avvia: ['gh&calc', 'auth'] }, /avvia/],
+    [{ avvia: ['gh', 'auth\nlogin'] }, /avvia/],
+    [{ passi: 'un passo' }, /passi/],
+    [{ passi: Array(9).fill('passo') }, /al massimo 8/],
+    [{ passi: [''] }, /passi\[0\]/],
+    [{ serve: '' }, /serve/],
+    [{ pagina: 'http://servizio.esempio.example' }, /https/],
+    [{ pagina: 'javascript:alert(1)' }, /https/],
+    [{ pagina: 'https://utente:password@servizio.esempio.example' }, /senza nome utente né password/],
+    [{ pagina: 'non è un indirizzo' }, /https/],
+  ];
+  for (const [fonte, schema] of sbagliate) {
+    assert.throws(() => con(fonte), (e) => e instanceof ErroreJarvis && schema.test(e.message), JSON.stringify(fonte));
+  }
+  // i soldi restano fuori anche dal comando di collegamento e dalla pagina
+  assert.throws(() => con({ avvia: ['stripe', 'login'] }), /pagamenti, banche e account pubblicitari/);
+  assert.throws(() => con({ pagina: 'https://dashboard.stripe.com/apikeys' }), /pagamenti, banche e account pubblicitari/);
+});
+
+test('una cartella: c\'è o non c\'è, senza leggere cosa contiene; una cartella protetta non si guarda', (t) => {
+  const cartella = cartellaTemporanea(t);
+  const appunti = path.join(cartella, 'Riunioni');
+  fs.mkdirSync(appunti);
+  fs.writeFileSync(path.join(appunti, 'appunti.txt'), SEGRETO);
+  assert.deepEqual(provaCartella(appunti), { stato: 'collegata', dettaglio: null });
+  assert.equal(provaCartella(path.join(cartella, 'non-c-e')).stato, 'da-collegare');
+  assert.equal(provaCartella(path.join(appunti, 'appunti.txt')).stato, 'errore');
+
+  const config = normalizzaConfig({ fonti: { elenco: [{ id: 'riunioni', nome: 'Appunti delle riunioni', tipo: 'cartella', cartella: 'Riunioni' }] } }, cartella);
+  assert.equal(config.fonti.elenco[0].cartella, appunti);
+  assert.throws(() => normalizzaConfig({ fonti: { elenco: [{ id: 'x', nome: 'x', tipo: 'cartella' }] } }, cartella), /fonti\.elenco\[0\]\.cartella/);
+  const protetti = { protetti: { cartelle: ['altro-assistente/segreti'] } };
+  assert.throws(() => normalizzaConfig({ ...protetti, fonti: { elenco: [{ id: 'x', nome: 'x', tipo: 'cartella', cartella: 'altro-assistente/segreti/dentro' }] } }, cartella), /cartella protetta/);
+  assert.throws(() => normalizzaConfig({ ...protetti, fonti: { elenco: [{ id: 'x', nome: 'x', tipo: 'cartella', cartella: 'altro-assistente' }] } }, cartella), /cartella protetta/, 'nemmeno una che ne contiene una');
+});
+
+test('«Verifica adesso» rifà subito il controllo di una fonte, anche se è fresco, e lo salva accanto agli altri', async (t) => {
+  const cartella = cartellaTemporanea(t);
+  const config = configDiProva(cartella, { fonti: { minuti: 15, elenco: elencoDiProva(cartella) } });
+  const orologio = orologioFinto();
+  const dati = apriDati(config.cartellaDati, { orologio });
+  const lanciati = [];
+  let risposta = { stato: 'da-collegare', dettaglio: 'Il controllo non è passato.' };
+  const prove = { comando: async (comando) => (lanciati.push(comando.at(-1)), risposta), porta: async () => ({ stato: 'collegata', dettaglio: null }) };
+  await controllaCollegamenti({ config, dati, adesso: orologio(), prove });
+  assert.equal(lanciati.length, 2);
+  const codice = config.fonti.elenco.find((f) => f.id === 'codice');
+
+  // la persona si è appena collegata: il controllo è fresco, ma «Verifica adesso» lo rifà lo stesso
+  orologio.avanti(1);
+  risposta = { stato: 'collegata', dettaglio: null };
+  assert.deepEqual(await verificaFonte({ dati, fonte: codice, adesso: orologio(), prove }), { stato: 'collegata', dettaglio: null });
+  assert.equal(lanciati.length, 3);
+  const per = Object.fromEntries(leggiCollegamenti({ config, dati }).voci.map((v) => [v.id, v]));
+  assert.deepEqual([per.codice.stato, per.codice.letta], ['collegata', orologio().toISOString()]);
+  assert.equal(per.db.stato, 'collegata', 'le altre restano com\'erano');
+  // e il giro subito dopo non rilancia niente: i controlli dei comandi sono freschi
+  await controllaCollegamenti({ config, dati, adesso: orologio(), prove });
+  assert.equal(lanciati.length, 3);
+  assert.equal(leggiCollegamenti({ config, dati }).voci.find((v) => v.id === 'codice').stato, 'collegata');
+  // le fonti che non si controllano da qui non passano da questa funzione
+  await assert.rejects(() => verificaFonte({ dati, fonte: config.fonti.elenco[0], prove }), /non si controlla da qui/);
+
+  // un giro lento (la rete che non risponde) e intanto «Verifica adesso»: alla fine resta il controllo più nuovo
+  orologio.avanti(30);
+  let sblocca;
+  const lento = { ...prove, comando: (comando) => (comando.at(-1) === 'process.exit(0)' ? new Promise((resolve) => { sblocca = resolve; }) : prove.comando(comando)) };
+  const giro = controllaCollegamenti({ config, dati, adesso: orologio(), prove: lento });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  orologio.avanti(1);
+  risposta = { stato: 'collegata', dettaglio: null };
+  await verificaFonte({ dati, fonte: codice, adesso: orologio(), prove });
+  sblocca({ stato: 'da-collegare', dettaglio: 'Il controllo non ha risposto in 15 secondi.' });
+  await giro;
+  assert.deepEqual(leggiCollegamenti({ config, dati }).voci.find((v) => v.id === 'codice').stato, 'collegata');
+});
+
+test('la guida di ogni fonte: i passi di base per tipo, oppure quelli della configurazione, e cosa fa la verifica', (t) => {
+  const cartella = cartellaTemporanea(t);
+  const elenco = [
+    { id: 'gh', nome: 'GitHub', tipo: 'comando', comando: ['gh', 'auth', 'status'], avvia: ['gh', 'auth', 'login', '--web'], serve: 'Le tue PR.' },
+    { id: 'log', nome: 'Log', tipo: 'comando', comando: ['aws', 'sts', 'get-caller-identity'], come: 'In un terminale: aws sso login' },
+    { id: 'posta', nome: 'Posta', tipo: 'cervello', voce: 'posta' },
+    { id: 'chiave', nome: 'Analisi', tipo: 'chiave', file: 'chiavi.env', variabile: 'ANALISI_API_KEY', pagina: 'https://servizio.esempio.example/chiavi' },
+    { id: 'riunioni', nome: 'Riunioni', tipo: 'cartella', cartella: 'Riunioni', passi: ['Esporta gli appunti nella cartella Riunioni.'] },
+    { id: 'db', nome: 'Database', tipo: 'porta', porta: 15999, avvia: ['tunnel', '--porta', '15999'] },
+  ];
+  const config = configDiProva(cartella, { fonti: { elenco } });
+  const dati = apriDati(config.cartellaDati);
+  const per = Object.fromEntries(leggiCollegamenti({ config, dati }).voci.map((v) => [v.id, v]));
+
+  assert.equal(per.gh.avvia, 'gh auth login --web');
+  assert.equal(per.gh.serve, 'Le tue PR.');
+  assert.match(per.gh.passi[0], /Avvia il collegamento.*gh auth login --web/);
+  assert.match(per.gh.passi[1], /Jarvis non li vede/);
+  assert.match(per.gh.verifica, /gh auth status.*la sua uscita non si legge/);
+  assert.deepEqual(per.log.passi, ['In un terminale: aws sso login', 'Torna qui e premi «Verifica adesso».']);
+  assert.equal(per.log.avvia, null);
+  assert.match(per.posta.passi[0], /\/mcp/);
+  assert.match(per.posta.verifica, /rileggerle/);
+  assert.match(per.chiave.passi[0], /Apri la pagina/);
+  assert.match(per.chiave.passi[1], /ANALISI_API_KEY=…/);
+  assert.equal(per.chiave.pagina, 'https://servizio.esempio.example/chiavi');
+  assert.match(per.chiave.verifica, /non si legge e non si prova/);
+  assert.deepEqual(per.riunioni.passi, ['Esporta gli appunti nella cartella Riunioni.']);
+  assert.match(per.db.passi[0], /Lasciala aperta/);
+  // nella guida non c'è niente di nessuno: solo quello che c'è nella configurazione della persona
+  assert.equal(JSON.stringify(per).includes('wevion'), false);
 });
 
 test('nel giro e nel pannello: il passo c\'è solo se la configurazione elenca delle fonti', async (t) => {

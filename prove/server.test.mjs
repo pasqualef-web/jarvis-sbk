@@ -5,20 +5,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { apriDati } from '../lib/dati.mjs';
+import { ErroreJarvis } from '../lib/errori.mjs';
 import { creaGiro } from '../lib/giro.mjs';
 import { avviaServer } from '../pannello/server.mjs';
 import { cartellaTemporanea, configDiProva, orologioFinto, sbkInMemoria } from './aiuti.mjs';
 
-async function accendi(t, { conGiro = true } = {}) {
+async function accendi(t, { conGiro = true, extra = {}, collegamento = {}, ritocca = (c) => c } = {}) {
   const cartella = cartellaTemporanea(t);
-  const config = configDiProva(cartella);
+  const config = ritocca(configDiProva(cartella, extra));
   const orologio = orologioFinto();
   const sbk = sbkInMemoria(orologio);
   const dati = apriDati(config.cartellaDati, { orologio });
   const giro = creaGiro({ config, dati, sbk, orologio });
   if (conGiro) await giro.gira();
   let svegliato = 0;
-  const server = await avviaServer({ config, dati, sbk, giro, orologio, info: () => ({ prossimo: '2026-03-12T09:05:00.000Z', inCorso: false }), dopoAzione: () => { svegliato += 1; } });
+  const server = await avviaServer({ config, dati, sbk, giro, orologio, collegamento, info: () => ({ prossimo: '2026-03-12T09:05:00.000Z', inCorso: false }), dopoAzione: () => { svegliato += 1; } });
   t.after(() => server.chiudi());
 
   /** Una richiesta fatta a mano. Di base ha tutto quello che serve; ogni prova toglie o cambia un pezzo. */
@@ -279,6 +280,110 @@ test('«fai un giro adesso» scrive un ordine solo, anche premendo più volte', 
   assert.equal((await chiedi('/api/giro', { metodo: 'POST', corpo: {} })).codice, 200);
   assert.equal((await chiedi('/api/giro', { metodo: 'POST', corpo: {} })).codice, 200);
   assert.deepEqual(dati.ordiniNuovi().map((o) => o.tipo), ['giro']);
+  assert.equal(svegliato(), 2);
+});
+
+// Le fonti per le prove del collegamento guidato. I programmi non esistono apposta: anche se per sbaglio partisse
+// il lanciatore vero, non si aprirebbe niente.
+const FONTI_GUIDATE = [
+  { id: 'codice', nome: 'GitHub', tipo: 'comando', comando: ['programma-di-prova-che-non-esiste', 'auth', 'status'], avvia: ['programma-di-prova-che-non-esiste', 'auth', 'login', '--web'] },
+  { id: 'log', nome: 'Log', tipo: 'comando', comando: ['programma-di-prova-che-non-esiste', 'sts'] },
+  { id: 'posta', nome: 'Posta', tipo: 'cervello', voce: 'posta' },
+  { id: 'sbk', nome: 'SBK', tipo: 'sbk' },
+  { id: 'esempio', nome: 'Esempio', tipo: 'fisso', stato: 'collegata' },
+];
+
+function terminaleFinto() {
+  const aperti = [];
+  const apriTerminale = async ({ comando, titolo }) => {
+    aperti.push({ comando, titolo });
+    return { comando: comando.join(' ') };
+  };
+  return { apriTerminale, aperti };
+}
+
+test('il clic su una fonte: «Avvia il collegamento» apre il login della configurazione, mai uno mandato dalla pagina', async (t) => {
+  const finto = terminaleFinto();
+  const { chiedi, orologio } = await accendi(t, { conGiro: false, extra: { fonti: { elenco: FONTI_GUIDATE } }, collegamento: { apriTerminale: finto.apriTerminale } });
+  const fonte = (corpo) => chiedi('/api/fonte', { metodo: 'POST', corpo });
+
+  // la pagina prova a mandare un comando suo: si ignora, parte quello della configurazione
+  const aperta = await fonte({ id: 'codice', azione: 'avvia', comando: ['calc.exe'], avvia: ['calc.exe'] });
+  assert.equal(aperta.codice, 200);
+  assert.match(aperta.json.messaggio, /Si è aperta una finestra con «programma-di-prova-che-non-esiste auth login --web»: finisci lì il login/);
+  assert.deepEqual(finto.aperti, [{ comando: ['programma-di-prova-che-non-esiste', 'auth', 'login', '--web'], titolo: 'Jarvis SBK - GitHub' }]);
+
+  // un secondo clic subito dopo non apre una seconda finestra; dopo 15 secondi sì
+  assert.equal((await fonte({ id: 'codice', azione: 'avvia' })).codice, 429);
+  orologio.avanti(0.5);
+  assert.equal((await fonte({ id: 'codice', azione: 'avvia' })).codice, 200);
+  assert.equal(finto.aperti.length, 2);
+
+  // senza comando di collegamento, con un id che non c'è, con un'azione strana: niente
+  assert.equal((await fonte({ id: 'log', azione: 'avvia' })).codice, 409);
+  assert.equal((await fonte({ id: 'non-c-e', azione: 'avvia' })).codice, 404);
+  assert.equal((await fonte({ id: ['codice'], azione: 'avvia' })).codice, 404);
+  assert.equal((await fonte({ id: 'codice', azione: 'cancella' })).codice, 400);
+  assert.equal(finto.aperti.length, 2);
+
+  // senza token o da un altro sito non si apre niente
+  assert.equal((await chiedi('/api/fonte', { metodo: 'POST', corpo: { id: 'codice', azione: 'avvia' }, senza: ['X-Jarvis-Token'] })).codice, 403);
+  assert.equal((await chiedi('/api/fonte', { metodo: 'POST', corpo: { id: 'codice', azione: 'avvia' }, intestazioni: { Origin: 'https://sito-cattivo.example' } })).codice, 403);
+  assert.equal(finto.aperti.length, 2);
+});
+
+test('il clic su una fonte: se la finestra non si apre lo dice, e si può riprovare subito', async (t) => {
+  let volte = 0;
+  const apriTerminale = async () => {
+    volte += 1;
+    throw new ErroreJarvis('Su questo computer non trovo il programma «gh»: installalo, poi riprova.', { http: 409 });
+  };
+  const { chiedi } = await accendi(t, { conGiro: false, extra: { fonti: { elenco: FONTI_GUIDATE } }, collegamento: { apriTerminale } });
+  const prima = await chiedi('/api/fonte', { metodo: 'POST', corpo: { id: 'codice', azione: 'avvia' } });
+  assert.deepEqual([prima.codice, prima.json.errore], [409, 'Su questo computer non trovo il programma «gh»: installalo, poi riprova.']);
+  assert.equal((await chiedi('/api/fonte', { metodo: 'POST', corpo: { id: 'codice', azione: 'avvia' } })).codice, 409);
+  assert.equal(volte, 2, 'dopo un errore non si aspettano 15 secondi');
+});
+
+test('«Verifica adesso»: rifà il controllo, chiede al cervello di rileggere, fa partire un giro', async (t) => {
+  const lanciati = [];
+  const prove = { comando: async (comando) => (lanciati.push(comando.join(' ')), { stato: 'collegata', dettaglio: null }) };
+  const { chiedi, dati, svegliato } = await accendi(t, { conGiro: false, extra: { fonti: { elenco: FONTI_GUIDATE } }, collegamento: { apriTerminale: terminaleFinto().apriTerminale, prove } });
+  const verifica = (id) => chiedi('/api/fonte', { metodo: 'POST', corpo: { id, azione: 'verifica' } });
+
+  const comando = await verifica('codice');
+  assert.deepEqual([comando.codice, comando.json.stato, comando.json.messaggio], [200, 'collegata', 'GitHub: collegata.']);
+  assert.deepEqual(lanciati, ['programma-di-prova-che-non-esiste auth status'], 'il controllo della configurazione, non il login');
+  const tutto = await chiedi('/api/tutto');
+  const codice = tutto.json.collegamenti.voci.find((v) => v.id === 'codice');
+  assert.deepEqual([codice.stato, codice.avvia], ['collegata', 'programma-di-prova-che-non-esiste auth login --web']);
+
+  // SBK: parte un giro
+  assert.equal((await verifica('sbk')).codice, 200);
+  assert.deepEqual(dati.ordiniNuovi().map((o) => o.tipo), ['giro']);
+  assert.equal(svegliato(), 1);
+  // un esempio non si verifica; le fonti del cervello in modalità esempio nemmeno
+  assert.equal((await verifica('esempio')).codice, 409);
+  assert.match((await verifica('posta')).json.errore, /solo in modalità vero/);
+});
+
+test('«Verifica adesso» su una fonte del cervello, in modalità vero: con il cervello spento lo dice, acceso gli chiede di rileggere', async (t) => {
+  const { chiedi, dati, svegliato } = await accendi(t, {
+    conGiro: false,
+    extra: { fonti: { elenco: FONTI_GUIDATE } },
+    collegamento: { apriTerminale: terminaleFinto().apriTerminale },
+    ritocca: (c) => ({ ...c, modo: 'vero' }),
+  });
+  const verifica = () => chiedi('/api/fonte', { metodo: 'POST', corpo: { id: 'posta', azione: 'verifica' } });
+  const spento = await verifica();
+  assert.deepEqual([spento.codice, /cervello è spento/.test(spento.json.errore)], [409, true]);
+  assert.equal(dati.ordiniPerCervello({ tutti: true }).length, 0);
+
+  dati.scriviCervello(process.pid);
+  t.after(() => dati.togliCervello(process.pid));
+  assert.equal((await verifica()).codice, 200);
+  assert.equal((await verifica()).codice, 200, 'premere due volte non fa due letture');
+  assert.deepEqual(dati.ordiniPerCervello({ tutti: true }).map((o) => o.tipo), ['fonti']);
   assert.equal(svegliato(), 2);
 });
 

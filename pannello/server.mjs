@@ -1,6 +1,8 @@
 // Il server del pannello. Ascolta solo su 127.0.0.1, dà alla pagina lo stato letto dai file e scrive su file
-// le azioni della persona. Non esegue comandi: l'unica cosa che chiede fuori è la scheda di una persona a SBK,
-// in sola lettura, attraverso l'adattatore. Le regole di sicurezza stanno in docs/CONTRATTO.md.
+// le azioni della persona. Fuori chiede solo la scheda di una persona a SBK, in sola lettura, attraverso
+// l'adattatore. Comandi ne lancia solo due, e solo dalla configurazione, mai dalla pagina: il controllo innocuo di
+// una fonte («Verifica adesso») e la finestra con il login ufficiale di una fonte («Avvia il collegamento»), dove
+// il login lo fa la persona. Le regole di sicurezza stanno in docs/CONTRATTO.md.
 
 import fs from 'node:fs';
 import http from 'node:http';
@@ -8,7 +10,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { frenoVerificato, statoCervello } from '../lib/cervello.mjs';
-import { leggiCollegamenti } from '../lib/collegamenti.mjs';
+import { leggiCollegamenti, verificaFonte } from '../lib/collegamenti.mjs';
+import { apriTerminale as apriTerminaleVero } from '../lib/terminale.mjs';
 import { rispondiRichiesta } from '../lib/conferme.mjs';
 import { ErroreJarvis, ErroreSbk } from '../lib/errori.mjs';
 import { leggiStatoFonti } from '../lib/fonti.mjs';
@@ -130,14 +133,20 @@ function uguali(a, b) {
  * @param {() => object} [cosa.info]
  * @param {() => void} [cosa.dopoAzione] chiamata dopo ogni ordine scritto, per svegliare l'esecutore
  * @param {() => Date} [cosa.orologio]
+ * @param {object} [cosa.collegamento] al posto delle cose vere, per le prove: `{ apriTerminale, prove }` (le prove
+ *   non aprono mai una finestra di login vera e non lanciano i controlli veri)
  * @returns {Promise<{ porta: number, indirizzo: string, token: string, chiudi: () => Promise<void> }>}
  */
-export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = () => {}, orologio = () => new Date() }) {
+export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = () => {}, orologio = () => new Date(), collegamento = {} }) {
   let token = '';
   let porta = config.porta;
   const origine = () => `http://127.0.0.1:${porta}`;
   const schede = new Map(); // nome in minuscolo → { quando, promessa }
   let schedeInCorso = 0;
+  const apriTerminale = collegamento.apriTerminale ?? apriTerminaleVero;
+  const verificheInCorso = new Set(); // id delle fonti che si stanno controllando adesso
+  const finestreAperte = new Map(); // id della fonte → quando si è aperta l'ultima finestra di login
+  const ATTESA_FINESTRA_MS = 15000;
 
   function rispondi(res, codice, corpo, intestazioni = {}) {
     const testo = typeof corpo === 'string' ? corpo : JSON.stringify(corpo);
@@ -275,8 +284,60 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
     }
   }
 
+  /**
+   * Il clic su una fonte nel pannello: «verifica» rifà adesso il controllo, «avvia» apre la finestra con il login
+   * ufficiale. La pagina manda solo l'id: cosa lanciare lo dice la configurazione.
+   */
+  async function apiFonte(res, corpo) {
+    const fonte = typeof corpo.id === 'string' ? config.fonti.elenco.find((f) => f.id === corpo.id) : null;
+    if (!fonte) throw new ErroreJarvis('Questa fonte non è nell\'elenco.', { http: 404 });
+
+    if (corpo.azione === 'avvia') {
+      if (!fonte.avvia) throw new ErroreJarvis(`Per «${fonte.nome}» non c'è un comando di collegamento: segui i passi della scheda.`, { http: 409 });
+      const prima = finestreAperte.get(fonte.id);
+      if (prima && orologio().getTime() - prima < ATTESA_FINESTRA_MS) {
+        throw new ErroreJarvis('La finestra del collegamento si è appena aperta: cercala fra le finestre aperte.', { http: 429 });
+      }
+      finestreAperte.set(fonte.id, orologio().getTime());
+      try {
+        const aperta = await apriTerminale({ comando: fonte.avvia, titolo: `Jarvis SBK - ${fonte.nome}` });
+        return rispondi(res, 200, { ok: true, messaggio: `Si è aperta una finestra con «${aperta.comando}»: finisci lì il login, poi premi «Verifica adesso».` });
+      } catch (sbaglio) {
+        finestreAperte.delete(fonte.id);
+        throw sbaglio;
+      }
+    }
+
+    if (corpo.azione !== 'verifica') throw new ErroreJarvis('Su una fonte puoi chiedere «verifica» oppure «avvia».');
+    if (fonte.tipo === 'fisso') throw new ErroreJarvis('È una fonte di esempio: il suo stato è scritto nella configurazione.', { http: 409 });
+    if (fonte.tipo === 'sbk') {
+      dati.creaOrdine({ tipo: 'giro' });
+      dopoAzione();
+      return rispondi(res, 200, { ok: true, messaggio: 'Parte un giro: lo stato di SBK si aggiorna appena finisce.' });
+    }
+    if (fonte.tipo === 'cervello') {
+      if (config.modo !== 'vero') throw new ErroreJarvis('Le fonti del cervello si rileggono solo in modalità vero.', { http: 409 });
+      if (!statoCervello(dati).acceso) {
+        throw new ErroreJarvis('Il cervello è spento: è lui che legge questa fonte. Accendilo, poi premi di nuovo «Verifica adesso».', { http: 409 });
+      }
+      dati.creaOrdine({ tipo: 'fonti' }); // ce n'è al massimo uno aperto: premere più volte non ne fa altri
+      dopoAzione();
+      return rispondi(res, 200, { ok: true, messaggio: 'Ho chiesto al cervello di rileggere le fonti: lo stato si aggiorna appena ha finito.' });
+    }
+    if (verificheInCorso.has(fonte.id)) throw new ErroreJarvis('Sto già controllando questa fonte.', { http: 429 });
+    verificheInCorso.add(fonte.id);
+    try {
+      const esito = await verificaFonte({ dati, fonte, adesso: orologio(), prove: collegamento.prove });
+      const frase = esito.stato === 'collegata' ? `${fonte.nome}: collegata.` : `${fonte.nome}: non ancora.${esito.dettaglio ? ` ${esito.dettaglio}` : ''}`;
+      return rispondi(res, 200, { ok: true, stato: esito.stato, messaggio: frase });
+    } finally {
+      verificheInCorso.delete(fonte.id);
+    }
+  }
+
   async function apiPost(req, res, percorso) {
     const corpo = await leggiCorpo(req);
+    if (percorso === '/api/fonte') return apiFonte(res, corpo);
     if (percorso === '/api/messaggio') {
       const ordine = dati.creaOrdine({ tipo: 'testo', testo: corpo.testo });
       dati.aggiungiMessaggio({ da: 'tu', testo: ordine.testo, ordine: ordine.id });

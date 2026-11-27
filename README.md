@@ -215,13 +215,47 @@ collegare, errore), quando è stata letta l'ultima volta e, se manca, come si co
 | `comando` | si lancia un comando di sola lettura e si guarda solo se esce con 0 | `comando`, per esempio `["gh", "auth", "status"]` |
 | `porta` | si guarda se su questo computer qualcuno ascolta su una porta (un tunnel aperto) | `porta` |
 | `chiave` | si guarda se in un file di chiavi c'è quel nome con un valore | `file` e `variabile` (il NOME, mai il valore) |
+| `cartella` | si guarda se una cartella c'è su questo computer (per esempio quella degli appunti delle riunioni) | `cartella` |
 | `sbk` | lo dice l'ultimo giro | niente |
 | `fisso` | lo stato è scritto qui: serve per gli esempi | `stato` |
 
 I controlli sono letture innocue e non mostrano mai un valore: di un comando si butta via l'uscita, di una chiave si
-sa solo se c'è (non viene provata), per una porta non parte niente verso il servizio dall'altra parte. I comandi si
-rilanciano al massimo ogni `fonti.minuti` minuti e, in modalità vero, solo nell'orario di lavoro. Il comando lo
-scegli tu: deve essere una lettura. Pagamenti, banche e account pubblicitari fra le fonti non si possono mettere.
+sa solo se c'è (non viene provata), per una porta non parte niente verso il servizio dall'altra parte, di una
+cartella non si legge cosa contiene. I comandi si rilanciano al massimo ogni `fonti.minuti` minuti e, in modalità
+vero, solo nell'orario di lavoro. Il comando lo scegli tu: deve essere una lettura. Pagamenti, banche e account
+pubblicitari fra le fonti non si possono mettere.
+
+### Il collegamento guidato: il clic su una fonte
+
+Un clic su una fonte del riquadro apre la sua scheda (la pagina **Fonti**): a cosa serve, com'è adesso, i passi per
+collegarla e due pulsanti.
+
+- **Avvia il collegamento** apre una finestra di terminale nuova con il login ufficiale della fonte, per esempio
+  `gh auth login --web`. Il login lo fai tu, lì e nel browser, con il tuo account: Jarvis non vede password né
+  codici e non legge cosa succede nella finestra. Su Windows la finestra la apre `cmd /c start`; su Mac Terminal
+  (questo non è ancora stato provato su un Mac). Su altri sistemi la scheda ti dice il comando da lanciare a mano.
+- **Verifica adesso** rifà subito il controllo della fonte. Per le fonti che legge il cervello gli chiede di
+  rileggerle (serve il cervello acceso, in modalità vero); per SBK fa partire un giro.
+
+Il pulsante «Avvia» c'è solo se nella configurazione la fonte ha `avvia`. Tutto il resto è facoltativo:
+
+| Voce | Cosa scrivere |
+|---|---|
+| `avvia` | il comando di login, un pezzo per voce: `["gh", "auth", "login", "--web"]`. Negli argomenti niente spazi, virgolette o simboli della shell |
+| `serve` | a cosa serve la fonte, in una riga |
+| `passi` | i passi, se quelli di base per il tipo non bastano (al massimo 8) |
+| `pagina` | la pagina del servizio, per esempio dove si crea una chiave (solo `https`) |
+
+Esempi per chiunque (i nomi dei profili sono tuoi):
+
+```json
+{ "id": "github", "nome": "GitHub", "tipo": "comando", "comando": ["gh", "auth", "status"], "avvia": ["gh", "auth", "login", "--web"] }
+{ "id": "aws", "nome": "AWS", "tipo": "comando", "comando": ["aws", "sts", "get-caller-identity", "--profile", "il-tuo-profilo"], "avvia": ["aws", "sso", "login", "--profile", "il-tuo-profilo"] }
+{ "id": "riunioni", "nome": "Appunti delle riunioni", "tipo": "cartella", "cartella": "C:/Users/te/Desktop/Riunioni" }
+```
+
+Se la tua azienda usa le chiavi di accesso invece del login unico, per AWS metti `"avvia": ["aws", "configure",
+"--profile", "il-tuo-profilo"]`: le chiavi le scrivi tu nella finestra.
 
 ## Cosa guardare nel pannello
 
@@ -304,7 +338,8 @@ jarvis.mjs           i comandi dal terminale
 lib/sbk/             gli adattatori verso SBK: adattatore.mjs (il sostituto) e vero.mjs (il comando vero, solo letture);
                      ingresso.mjs (cosa Jarvis dà a SBK) e contenitore.mjs (il container che ne prepara i dati)
 sbk-contenitore/     l'immagine del container (Dockerfile) e lo script che gira dentro (prepara.py)
-lib/collegamenti.mjs le fonti a cui collegarsi e i loro controlli innocui
+lib/collegamenti.mjs le fonti a cui collegarsi, i loro controlli innocui e la guida per collegarle
+lib/terminale.mjs    la finestra di terminale con il login ufficiale di una fonte (Windows e Mac)
 lib/giro.mjs         il giro proattivo
 lib/ordini.mjs       esegue i messaggi della chat e le risposte Sì/No, o li passa al cervello
 lib/cervello.mjs     sapere se il cervello è acceso e l'attesa che lo sveglia
@@ -322,7 +357,8 @@ docs/                CONTRATTO-SBK.md (cosa ci aspettiamo da SBK) e CONTRATTO.md
 prove/               le prove automatiche
 ```
 
-Regole che il codice rispetta: nessuna dipendenza; il pannello non esegue comandi, scrive ordini su file; l'esecutore
+Regole che il codice rispetta: nessuna dipendenza; il pannello scrive ordini su file e lancia solo due cose, prese
+dalla configurazione e solo al clic della persona su una fonte (il controllo innocuo e la finestra del login); l'esecutore
 conosce solo i comandi di SBK; Jarvis non scrive nella cartella dati di SBK (ci scrivono solo i passi di SBK, nel
 container senza rete lanciato da `sbk-prepara`); niente viene inviato a nessuno.
 
@@ -332,8 +368,9 @@ container senza rete lanciato da `sbk-prepara`); niente viene inviato a nessuno.
 node --test "prove/*.test.mjs"
 ```
 
-Usano cartelle temporanee, una porta scelta dal sistema e il sostituto di SBK. Non aprono browser, non avviano
-sessioni di Claude Code, non toccano niente fuori dalla loro cartella temporanea.
+Usano cartelle temporanee, una porta scelta dal sistema e il sostituto di SBK. Non aprono browser né finestre di
+terminale (al posto della finestra del login c'è un finto), non avviano sessioni di Claude Code, non toccano niente
+fuori dalla loro cartella temporanea.
 
 C'è anche una prova nel browser vero (`prove/browser.test.mjs`), che di base si salta. Guida un Chrome o un Edge
 senza finestra, con un profilo temporaneo e vuoto, sulla pagina locale del pannello: clic, testo, tasti. Si accende
@@ -369,4 +406,7 @@ JARVIS_SBK_DOCKER=1 JARVIS_SBK_REPO="<cartella di SBK>" JARVIS_SBK_PYTHON="<pyth
   volta) è provato con il Claude finto. In modalità vero non servono: verso fuori non si scrive proprio.
 - **Il freno non è una gabbia**: in modalità esempio guarda il testo dei comandi, e del codice nascosto in uno script
   non lo vede. Per questo il modo di serie resta quello in cui Claude Code chiede conferma.
+- **Il collegamento guidato su Mac**: su Windows la finestra del login si apre ed è provata; su Mac (Terminal con
+  `osascript`) è scritta ma non ancora provata, perché qui non c'è un Mac. Le chiavi (PostHog, Clarity) si scrivono
+  ancora a mano nel file delle chiavi: la scheda dice dove, il pannello non le riceve.
 - Avvio all'accensione, notifiche, lavoro in parallelo.

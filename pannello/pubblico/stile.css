@@ -545,7 +545,7 @@ body[data-vista="persone"] .contenuto > * {
   flex: none;
   flex-direction: column;
   gap: 1px;
-  padding: 3px 0;
+  padding: 1px 0;
 }
 
 .fonte-riga {
@@ -612,6 +612,142 @@ body[data-vista="persone"] .contenuto > * {
 
 .fonte:not(.fonte-collegata) {
   padding-bottom: 6px;
+}
+
+/* La riga è un collegamento alla scheda guidata della fonte (#fonti/<id>): tutta la riga si clicca. */
+.fonte-link {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0 -6px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  color: inherit;
+  text-decoration: none;
+}
+
+a.fonte-link:hover {
+  background: rgb(255 255 255 / 0.05);
+}
+
+a.fonte-link:focus-visible {
+  outline: 2px solid var(--accento);
+  outline-offset: 1px;
+}
+
+a.fonte-link[aria-current="true"] {
+  background: rgb(255 255 255 / 0.07);
+  box-shadow: inset 2px 0 0 var(--accento);
+}
+
+.fonti-titolo-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.fonti-titolo-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* La pagina Fonti: una scheda per fonte, con i passi e i pulsanti del collegamento guidato. */
+.fonti-schede {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 760px;
+}
+
+.fonti-schede .scheda + .scheda {
+  margin-top: 0;
+}
+
+.fonte-scheda.fonte-aperta {
+  border-color: color-mix(in srgb, var(--accento) 55%, var(--bordo));
+}
+
+.fonte-scheda-testa {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+.fonte-scheda-nome {
+  margin: 0;
+  color: var(--testo);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.fonte-scheda-stato {
+  color: var(--testo-3);
+  font-size: 12.5px;
+}
+
+.fonte-errore .fonte-scheda-stato {
+  color: var(--rosso);
+}
+
+.fonte-da-collegare .fonte-scheda-stato {
+  color: var(--ambra);
+}
+
+.fonte-serve,
+.fonte-scheda-dettaglio {
+  margin: 8px 0 0;
+  color: var(--testo-2);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.fonte-scheda-dettaglio {
+  color: var(--testo-3);
+}
+
+.fonte-passi {
+  margin: 10px 0 0;
+  padding-left: 20px;
+  color: var(--testo);
+  font-size: 13px;
+  line-height: 1.55;
+  list-style: decimal outside;
+  overflow-wrap: anywhere;
+}
+
+.fonte-passi li + li {
+  margin-top: 4px;
+}
+
+.fonte-passi li::marker {
+  color: var(--testo-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.fonte-esito {
+  margin: 10px 0 0;
+  color: var(--testo-2);
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.fonte-verifica {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 12px 0 0;
+  color: var(--testo-3);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.fonte-verifica .icona {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  margin-top: 1px;
 }
 
 .fonti-nota,

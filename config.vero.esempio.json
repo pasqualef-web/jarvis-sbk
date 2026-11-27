@@ -53,7 +53,7 @@
       { "id": "calendario", "nome": "Calendario", "tipo": "cervello", "voce": "calendario", "come": "Nel terminale del cervello: /mcp, poi accedi al calendario." },
       { "id": "posta", "nome": "Posta", "tipo": "cervello", "voce": "posta", "come": "Nel terminale del cervello: /mcp, poi accedi alla posta." },
       { "id": "chat", "nome": "Slack", "tipo": "cervello", "voce": "chat", "come": "Nel terminale del cervello: /mcp, poi accedi a Slack." },
-      { "id": "github", "nome": "GitHub", "tipo": "comando", "comando": ["gh", "auth", "status"], "come": "In un terminale: gh auth login --web" },
+      { "id": "github", "nome": "GitHub", "tipo": "comando", "comando": ["gh", "auth", "status"], "avvia": ["gh", "auth", "login", "--web"], "serve": "Le tue PR, le revisioni e i controlli.", "come": "Premi Avvia il collegamento: si apre gh auth login nel terminale." },
       { "id": "sbk", "nome": "SBK", "tipo": "sbk", "come": "Installa SBK e scrivi il suo comando in «sbk.comando» (vedi README)." }
     ]
   },

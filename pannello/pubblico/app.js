@@ -9,7 +9,7 @@ import * as V from './viste.js';
 const OGNI_VISIBILE = 3000;
 const OGNI_NASCOSTA = 15000;
 const OGNI_OROLOGIO = 30000;
-const NOMI_VISTE = V.VISTE.map((v) => v.id);
+const NOMI_VISTE = V.NOMI_VISTE;
 
 const perId = (id) => document.getElementById(id);
 const token = document.querySelector('meta[name="jarvis-token"]')?.getAttribute('content') || '';
@@ -389,6 +389,9 @@ function cambiaVista(primaVolta = false) {
     // una riunione, oppure una delle ancore dei numeri in cima (urgenze, riunioni)
     stato.bersaglio = V.bersaglioOggi(parametro);
   }
+  // la fonte cliccata nel riquadro in basso a sinistra: la sua scheda guidata
+  stato.ui.fonte = vista === 'fonti' ? parametro : '';
+  if (vista === 'fonti' && parametro) stato.bersaglio = V.idDom('fonte', parametro);
 
   stato.bersaglioFino = Date.now() + 8000;
   if (cambiata && !stato.bersaglio) nodi.contenuto.scrollTop = 0;
@@ -540,6 +543,20 @@ async function inviaMessaggio() {
   disegna();
 }
 
+// Il clic su «Verifica adesso» o «Avvia il collegamento» nella scheda di una fonte. La frase del server (che cosa
+// è successo, o cosa fare adesso) resta sotto i pulsanti finché non si preme di nuovo.
+function azioneFonte(id, cosa) {
+  if (!id) return;
+  const chiave = 'fonte:' + id;
+  if (stato.ui.inCorso[chiave]) return;
+  delete stato.ui.esiti[chiave];
+  // un controllo con un comando può metterci fino a 15 secondi: si aspetta un po' di più
+  esegui(chiave, async () => {
+    const risposta = await api('/api/fonte', { id, azione: cosa }, 30000);
+    if (risposta && typeof risposta.messaggio === 'string') stato.ui.esiti[chiave] = risposta.messaggio;
+  });
+}
+
 function alClic(evento) {
   const bersaglio = evento.target instanceof Element ? evento.target.closest('[data-azione]') : null;
   if (!bersaglio || bersaglio.disabled) return;
@@ -591,6 +608,10 @@ function alClic(evento) {
       break;
     case 'persona-riprova':
       if (id) apriScheda(id, 'capo');
+      break;
+    case 'fonte-verifica':
+    case 'fonte-avvia':
+      azioneFonte(id, azione === 'fonte-avvia' ? 'avvia' : 'verifica');
       break;
     default:
       break;
