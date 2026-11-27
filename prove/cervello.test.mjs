@@ -671,7 +671,7 @@ test('dall\'inizio alla fine con un cervello finto: il messaggio della chat arri
     });
   }
 
-  assert.deepEqual((await chiedi('/api/tutto')).cervello, { acceso: false, dal: null, inCoda: 0, freno: false });
+  assert.deepEqual((await chiedi('/api/tutto')).cervello, { acceso: false, dal: null, inCoda: 0, freno: false, fermo: null });
 
   // la sessione finta: aspetta un ordine con `node ../jarvis.mjs attendi`, lo prende, risponde, lo chiude, esce
   const ambiente = { ...process.env, FINTO_CLAUDE_REGISTRO: registro, FINTO_CLAUDE_COPIONE: 'ordini' };
@@ -692,7 +692,7 @@ test('dall\'inizio alla fine con un cervello finto: il messaggio della chat arri
     'jarvis: Sto leggendo cosa mi hai chiesto.',
     'jarvis: Fatto (cervello finto): ho letto «Prepara una nota per la call con Globex».',
   ]);
-  assert.deepEqual(dopo.cervello, { acceso: false, dal: null, inCoda: 0, freno: false });
+  assert.deepEqual(dopo.cervello, { acceso: false, dal: null, inCoda: 0, freno: false, fermo: null });
   assert.equal(dopo.ordini.aperti, 0);
 });
 

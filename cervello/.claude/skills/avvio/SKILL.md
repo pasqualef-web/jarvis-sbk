@@ -18,6 +18,8 @@ Deve finire in un paio di minuti. Il lavoro lungo non si fa qui.
    `Modalità: esempio` oppure `Modalità: vero`.
 2. **Accendi l'attesa in sottofondo**: lancia `node ../jarvis.mjs attendi` con lo strumento del terminale e
    `run_in_background: true`. Non aspettarla e non controllarla: quando finisce vieni svegliato tu.
+   Claude Code ti risponde con un numero e il percorso di un file d'uscita: **non aprirlo** e non guardarne
+   l'uscita in nessun altro modo (il freno lo nega, e sono chiamate sprecate). Passa subito al punto 3.
    - Se finisce con `ORDINI NUOVI: …` esegui `/comandi`.
    - Se finisce con `nessun ordine` riaccendila.
    - Se dice `già in attesa` va bene così: ce n'è già una di questa sessione (quelle rimaste da una sessione di

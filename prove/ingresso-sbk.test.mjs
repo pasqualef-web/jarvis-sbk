@@ -15,7 +15,7 @@ import { importaMessaggi, importaRiunioni, importaScheda } from '../lib/fonti.mj
 import { giudica, zone } from '../lib/freno.mjs';
 import { creaAdattatore } from '../lib/sbk/adattatore.mjs';
 import { argomentiDocker, preparaSbk, resocontoPreparazione } from '../lib/sbk/contenitore.mjs';
-import { aggiornaIngresso, cartellaIngresso, ricava, righePerSbk } from '../lib/sbk/ingresso.mjs';
+import { aggiornaIngresso, aggiungiStorico, cartellaIngresso, ricava, righePerSbk } from '../lib/sbk/ingresso.mjs';
 import { leggiMemoria } from '../lib/sbk/memoria.mjs';
 import { esegui } from '../jarvis.mjs';
 import { cartellaTemporanea } from './aiuti.mjs';
@@ -106,24 +106,68 @@ test('i due file per SBK: le persone scritte solo con il nome prendono l\'email,
   ]);
 });
 
+test('posta e calendario per SBK: la ricevuta conta per chi l\'ha mandata, chi è solo per nome resta alla porta, niente due volte', () => {
+  const registro = {
+    interazioni: {
+      'messaggio:1': { ts: '2026-03-10T09:00:00.000Z', kind: 'message', title: 'Markup', participants: ['giulia.conti@globex.example', 'marco.ferri@globex.example'], owner_role: 'other', status: 'done', canale: 'email', thread: 't1' },
+      'messaggio:2': { ts: '2026-03-10T10:00:00.000Z', kind: 'message', title: 'Ciao', participants: ['nome:ada nessuno', 'marco.ferri@globex.example'], owner_role: 'other', status: 'done', canale: 'email' },
+      'messaggio:3': { ts: '2026-03-10T11:00:00.000Z', kind: 'message', title: 'Proposta', participants: ['marco.ferri@globex.example', 'nome:ada nessuno'], owner_role: 'author', status: 'done', canale: 'email' },
+      'riunione:1': { ts: '2026-03-11T09:00:00.000Z', kind: 'meeting', title: 'Globex call', participants: ['giulia.conti@globex.example'], owner_role: 'attendee', status: 'done', canale: 'calendario', minuti: 45 },
+      // lo stesso contatto scritto nella scheda preparata dal cervello: non si ripete alla porta
+      'scheda:1': { ts: '2026-03-11T12:00:00.000Z', kind: 'meeting', title: 'Globex call', participants: ['giulia.conti@globex.example'], owner_role: 'other', status: 'done' },
+      'scheda:2': { ts: '2026-03-01T12:00:00.000Z', kind: 'record', title: 'Nota vecchia', participants: ['giulia.conti@globex.example'], owner_role: 'other', status: 'done' },
+    },
+    persone: {
+      'giulia.conti@globex.example': { nome: 'Giulia Conti', email: 'giulia.conti@globex.example', azienda: '', ruolo: '' },
+      'marco.ferri@globex.example': { nome: 'Marco Ferri', email: 'marco.ferri@globex.example', azienda: '', ruolo: '' },
+      'nome:ada nessuno': { nome: 'Ada Nessuno', email: '', azienda: '', ruolo: '' },
+    },
+  };
+  const { posta, calendario, interazioni } = righePerSbk(registro);
+  assert.deepEqual(posta, [
+    // ricevuta: conta solo per chi l'ha mandata, con il thread
+    { ts: '2026-03-10T09:00:00.000Z', verso: 'ricevuto', persone: ['giulia.conti@globex.example'], oggetto: 'Markup', thread: 't1' },
+    // inviata: i destinatari con l'email
+    { ts: '2026-03-10T11:00:00.000Z', verso: 'inviato', persone: ['marco.ferri@globex.example'], oggetto: 'Proposta', thread: '' },
+  ]);
+  assert.deepEqual(calendario, [{ ts: '2026-03-11T09:00:00.000Z', minuti: 45, titolo: 'Globex call', persone: ['giulia.conti@globex.example'] }]);
+  assert.deepEqual(interazioni.map((i) => [i.title, i.participants]), [
+    ['Nota vecchia', ['giulia.conti@globex.example']],
+    // chi era in copia alla ricevuta resta alla porta, lui solo
+    ['Markup', ['marco.ferri@globex.example']],
+    // il mittente è noto solo per nome: l'email intera resta alla porta
+    ['Ciao', ['Ada Nessuno', 'marco.ferri@globex.example']],
+    ['Proposta', ['Ada Nessuno']],
+  ]);
+});
+
 test('il registro si accumula: una riunione che esce dai dati di Jarvis resta per SBK; si scrive solo in sbk-ingresso', (t) => {
   const cartella = cartellaTemporanea(t);
   const config = configConContenitore(cartella);
   const dati = datiDiProva(cartella);
   const prima = fs.readdirSync(dati.cartella).sort();
   const primo = aggiornaIngresso({ config, dati, adesso: ADESSO });
-  assert.deepEqual(primo, { nuove: 6, interazioni: 6, contatti: 6, cartella: path.join(cartella, 'dati', 'sbk-ingresso') });
+  // l'email e le due riunioni vanno nelle sorgenti posta e calendario di SBK; Slack e i contatti della scheda alla porta
+  assert.deepEqual(primo, { nuove: 6, interazioni: 6, contatti: 6, posta: 1, calendario: 2, altre: 3, cartella: path.join(cartella, 'dati', 'sbk-ingresso') });
   assert.equal(cartellaIngresso(config), primo.cartella);
   assert.deepEqual(fs.readdirSync(dati.cartella).sort(), [...prima, 'sbk-ingresso'].sort(), 'nessun altro file nei dati di Jarvis');
-  assert.deepEqual(fs.readdirSync(primo.cartella).filter((n) => !n.endsWith('.lock')).sort(), ['contatti.json', 'interazioni.json', 'registro.json']);
+  assert.deepEqual(fs.readdirSync(primo.cartella).filter((n) => !n.endsWith('.lock')).sort(), ['calendario.json', 'contatti.json', 'interazioni.json', 'posta.json', 'registro.json']);
 
   // il giorno dopo le riunioni di ieri non ci sono più nei dati di Jarvis, ne arriva una nuova
   importaRiunioni(dati, { riunioni: [{ id: 'evento-nuovo', titolo: 'Umbrella intro', inizio: '2026-03-14T09:00:00Z', partecipanti: [{ nome: 'Paolo Riva', email: 'paolo.riva@umbrella.example' }] }] }, ADESSO);
   const secondo = aggiornaIngresso({ config, dati, adesso: new Date('2026-03-14T10:00:00Z') });
-  assert.deepEqual([secondo.nuove, secondo.interazioni, secondo.contatti], [1, 7, 7]);
-  const scritte = JSON.parse(fs.readFileSync(path.join(primo.cartella, 'interazioni.json'), 'utf8'));
-  assert.deepEqual(scritte.righe.map((r) => r.title), ['Initech kickoff', 'Proposta', 'Term sheet markup', '#acme-pilota', 'Globex call', 'Acme pilot review', 'Umbrella intro']);
-  assert.equal(scritte.righe.find((r) => r.title === 'Acme pilot review').status, 'open', 'lo stato resta quello visto quando la riunione era nei dati');
+  assert.deepEqual([secondo.nuove, secondo.interazioni, secondo.contatti, secondo.calendario], [1, 7, 7, 3]);
+  const leggiRighe = (nome) => JSON.parse(fs.readFileSync(path.join(primo.cartella, nome), 'utf8')).righe;
+  assert.deepEqual(leggiRighe('interazioni.json').map((r) => r.title), ['Initech kickoff', 'Proposta', '#acme-pilota']);
+  assert.deepEqual(leggiRighe('posta.json'), [{ ts: '2026-03-11T18:00:00.000Z', verso: 'ricevuto', persone: ['giulia.conti@globex.example'], oggetto: 'Term sheet markup', thread: '' }]);
+  assert.deepEqual(leggiRighe('calendario.json').map((r) => [r.titolo, r.minuti, r.persone]), [
+    ['Globex call', 30, ['giulia.conti@globex.example', 'marco.ferri@globex.example', 'io@esempio.example']],
+    // Mario Rossi è scritto solo con il nome, ma è noto con l'email da Slack: la prende
+    ['Acme pilot review', 45, ['mario.rossi@acme.example', 'tom.baker@acme.example']],
+    ['Umbrella intro', 30, ['paolo.riva@umbrella.example']],
+  ]);
+  const registro = JSON.parse(fs.readFileSync(path.join(primo.cartella, 'registro.json'), 'utf8'));
+  assert.equal(Object.values(registro.interazioni).find((r) => r.title === 'Acme pilot review').status, 'open', 'lo stato resta quello visto quando la riunione era nei dati');
   const tutto = fs.readdirSync(primo.cartella).map((n) => fs.readFileSync(path.join(primo.cartella, n), 'utf8')).join('\n');
   for (const segreto of SEGRETI) assert.equal(tutto.includes(segreto), false, segreto);
 });
@@ -195,7 +239,7 @@ test('un giro di preparazione con Docker finto: riuscito, fallito, Docker spento
   const chiamata = JSON.parse(fs.readFileSync(registro, 'utf8').trim().split('\n')[0]);
   assert.deepEqual(chiamata.argomenti.slice(0, 6), ['run', '--rm', '--name', 'wv197-sbk-prepara', '--network', 'none']);
   assert.equal(resocontoPreparazione(riuscito), [
-    'Dati per SBK: 6 persone e 6 interazioni (6 nuove da questo giro).',
+    'Dati per SBK: 6 persone e 6 interazioni (6 nuove da questo giro): 1 email e 2 riunioni nelle sue sorgenti posta e calendario, 3 dalla porta per le sorgenti nuove.',
     '· unione: fatto in 1.2 s', '· riconoscimento delle persone: fatto in 1.2 s', '· unione con le persone riconosciute: fatto in 1.2 s',
     'SBK conosce 3 persone (3 riconosciute).', 'Dati di SBK pronti.',
   ].join('\n'));
@@ -230,7 +274,7 @@ test('il comando sbk-prepara: lo lancia la persona dal suo terminale, mai il cer
   const lanciaContenitore = async () => ({ codice: 0, stdout: `${JSON.stringify({ ok: true, passi: [], persone: 4, conIdentificativo: 4 })}\n`, stderr: '' });
   const comando = (ambiente, conf = config) => esegui(['sbk-prepara'], { config: conf, ambiente, lanciaContenitore, orologio: () => ADESSO });
 
-  assert.equal(await comando({}), 'Dati per SBK: 6 persone e 6 interazioni (6 nuove da questo giro).\nSBK conosce 4 persone (4 riconosciute).\nDati di SBK pronti.');
+  assert.equal(await comando({}), 'Dati per SBK: 6 persone e 6 interazioni (6 nuove da questo giro): 1 email e 2 riunioni nelle sue sorgenti posta e calendario, 3 dalla porta per le sorgenti nuove.\nSBK conosce 4 persone (4 riconosciute).\nDati di SBK pronti.');
   await assert.rejects(() => comando({ JARVIS_SBK_CONFIG: path.join(cartella, 'config.vero.json') }), (e) => e.codice === 3 && /non si lancia dalla sessione del cervello/.test(e.message));
   const senzaSbk = normalizzaConfig({ modo: 'vero', cartellaDati: 'dati', sbk: { tipo: 'nessuno' }, taskManager: { tipo: 'fonti' } }, cartella);
   await assert.rejects(() => comando({}, senzaSbk), (e) => e.codice === 2 && /servono «sbk\.tipo: comando», «sbk\.contratto: cli» e «sbk\.contenitore»/.test(e.message));
@@ -274,6 +318,9 @@ test('dal vivo: dai dati di Jarvis alla scheda di SBK vero, passando per il cont
     sbk: { tipo: 'comando', contratto: 'cli', finto: false, comando: [process.env.JARVIS_SBK_PYTHON, path.join(process.env.JARVIS_SBK_REPO, 'tools', 'sbk_cli.py')], cartellaDati: datiSbk, config: path.join(datiSbk, 'sbk.config.json'), tempoMassimoSecondi: 120, contenitore: { repo: process.env.JARVIS_SBK_REPO, nome: 'wv197-sbk-prova' } },
   }, cartella);
   const dati = datiDiProva(cartella);
+  // uno che SBK toglierebbe dalla posta per il nome (cerca «gusto»): deve tornare dalla porta, con le sue email
+  const augusto = { nome: 'Augusto Bianchi', email: 'augusto.bianchi@umbrella.example' };
+  aggiungiStorico({ config, adesso: ADESSO, json: { messaggi: [1, 2, 3].map((n) => ({ id: `aug-${n}`, fonte: 'gmail', verso: n % 2 ? 'ricevuto' : 'inviato', quando: `2026-03-0${n}T09:00:00Z`, titolo: 'Umbrella', persone: [augusto] })) } });
 
   const esito = await preparaSbk({ config, dati, adesso: ADESSO });
   assert.equal(esito.ok, true, esito.errore);
@@ -287,7 +334,9 @@ test('dal vivo: dai dati di Jarvis alla scheda di SBK vero, passando per il cont
   await assert.rejects(() => sbk.persona('io@esempio.example'), (e) => e.tipo === 'non-trovato', 'il proprietario non è un contatto');
 
   // la memoria: il riassunto che SBK ha scritto nella sua cartella, letto senza lanciare niente
-  assert.equal(esito.calendarioVuoto, true, 'le interazioni del calendario, vuote, perché decay possa partire');
+  // le interazioni del calendario ci sono (senza, decay si ferma): qui le ha scritte Jarvis con le riunioni, quindi
+  // il file vuoto non serve
+  assert.equal(esito.calendarioVuoto, false);
   const memoria = leggiMemoria(config);
   assert.equal(memoria.errore, undefined);
   assert.ok(memoria.totale >= 4 && memoria.aggiornata, JSON.stringify({ totale: memoria.totale, aggiornata: memoria.aggiornata }));
@@ -297,6 +346,13 @@ test('dal vivo: dai dati di Jarvis alla scheda di SBK vero, passando per il cont
   // il raffreddamento di SBK vero adesso parte (prima si fermava senza il calendario) e si legge
   const freddo = await sbk.raffreddamento();
   assert.ok(Number.isInteger(freddo.totale) && Array.isArray(freddo.righe), JSON.stringify(freddo));
+  // l'email e le riunioni sono arrivate nelle sorgenti posta e calendario di SBK, che le ha contate come sue, una volta
+  // sola: Giulia ha la sua email e la sua riunione, e niente dalla porta per le sorgenti nuove
+  assert.deepEqual([esito.posta?.righe, esito.calendario?.righe, esito.allaPorta], [1, 2, 1]);
+  assert.deepEqual(memoria.persone.find((p) => p.email === augusto.email)?.canali.map((c) => `${c.etichetta} ${c.numero}`), ['Da Jarvis 3'], 'Augusto non resta a zero');
+  const sueVoci = memoria.persone.find((p) => p.email === 'giulia.conti@globex.example');
+  assert.deepEqual(sueVoci.canali.map((c) => `${c.etichetta} ${c.numero}`), ['Email 1', 'Calendario 1'], JSON.stringify(sueVoci));
+  assert.deepEqual((await sbk.persona('Giulia Conti')).conteggi.map((c) => c.etichetta), ['Email', 'Riunioni', 'Sorgenti']);
   // nella cartella dati di SBK non c'è niente dei testi, delle bozze o delle note
   const leggibili = fs.readdirSync(datiSbk, { recursive: true }).filter((n) => /\.(json|jsonl|log)$/.test(n)).map((n) => fs.readFileSync(path.join(datiSbk, n), 'utf8')).join('\n');
   for (const segreto of SEGRETI) assert.equal(leggibili.includes(segreto), false, segreto);

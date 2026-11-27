@@ -79,7 +79,15 @@ test('lo storico si controlla campo per campo: solo chi, quando e su cosa; i tes
     ['message', 'Messaggio diretto', ['nome:chiara fontana'], 'other', 'done'],
     ['meeting', 'Acme review', ['mario.rossi@acme.example'], 'attendee', 'open'],
   ]);
-  assert.deepEqual(Object.keys(righe[0]).sort(), ['kind', 'owner_role', 'participants', 'status', 'title', 'ts']);
+  // in più, solo il canale (per sapere in quale sorgente di SBK va), la durata delle riunioni e il thread della posta
+  assert.deepEqual(Object.keys(righe[0]).sort(), ['canale', 'kind', 'minuti', 'owner_role', 'participants', 'status', 'title', 'ts']);
+  assert.deepEqual(righe.map((r) => r.canale), ['calendario', 'email', 'email', 'slack', 'calendario']);
+  const conThread = normalizzaStorico({ messaggi: [
+    { id: 'm-1', fonte: 'gmail', verso: 'ricevuto', quando: fa(3), thread: '18c2f0a9b1d4e7aa', persone: [{ email: 'a@b.example' }] },
+    { id: 'm-2', fonte: 'gmail', verso: 'ricevuto', quando: fa(3), thread: 'non va bene: ha spazi', persone: [{ email: 'a@b.example' }] },
+    { id: 'm-3', fonte: 'slack', verso: 'ricevuto', quando: fa(3), thread: '1700000000.000100', persone: [{ email: 'a@b.example' }] },
+  ] }, ADESSO);
+  assert.deepEqual(Object.values(conThread.interazioni).map((r) => r.thread ?? null).sort(), ['18c2f0a9b1d4e7aa', null, null], 'il thread si tiene solo per la posta, e solo se è un id');
   assert.deepEqual(esito.persone['chiara.fontana@initech.example'], { nome: 'Chiara Fontana', email: 'chiara.fontana@initech.example', azienda: 'Initech', ruolo: 'CEO' });
   const tutto = JSON.stringify(esito);
   for (const vietato of [SEGRETO, 'https://', '+39', 'evento-1@']) assert.equal(tutto.includes(vietato), false, vietato);
@@ -87,6 +95,17 @@ test('lo storico si controlla campo per campo: solo chi, quando e su cosa; i tes
   assert.throws(() => normalizzaStorico([]), ErroreJarvis);
   assert.throws(() => normalizzaStorico({ riunioni: 'no' }), /«riunioni» deve essere un elenco/);
   assert.deepEqual(normalizzaStorico({}).tenute, { riunioni: 0, messaggi: 0, persone: 0 });
+});
+
+test('il thread letto con lo storico resta anche quando lo stesso messaggio torna dalla lettura per il pannello', (t) => {
+  const { config, dati } = vero(t);
+  const giulia = { nome: 'Giulia Conti', email: 'giulia.conti@globex.example' };
+  aggiungiStorico({ config, adesso: ADESSO, json: { messaggi: [{ id: 'email-77', fonte: 'gmail', verso: 'ricevuto', quando: '2026-03-11T18:00:00Z', titolo: 'Term sheet markup', thread: '18c2f0a9b1d4e7aa', persone: [giulia] }] } });
+  importaMessaggi(dati, { messaggi: [{ id: 'email-77', fonte: 'gmail', persona: giulia, dove: 'Term sheet markup', oggetto: 'Term sheet markup', ricevuto: '2026-03-11T18:00:00Z', bozza: 'ok' }] }, ADESSO);
+  const giro = aggiornaIngresso({ config, dati, adesso: ADESSO });
+  assert.equal(giro.nuove, 0, 'è lo stesso messaggio');
+  const posta = JSON.parse(fs.readFileSync(path.join(giro.cartella, 'posta.json'), 'utf8')).righe;
+  assert.deepEqual(posta.map((r) => [r.oggetto, r.thread]), [['Term sheet markup', '18c2f0a9b1d4e7aa']]);
 });
 
 test('lo storico si somma al registro senza doppioni con le riunioni e i messaggi già letti per il pannello', (t) => {
@@ -106,8 +125,13 @@ test('lo storico si somma al registro senza doppioni con le riunioni e i messagg
   // un secondo pezzo si somma
   const secondo = aggiungiStorico({ config, adesso: ADESSO, json: { messaggi: [{ id: 'm-9', fonte: 'gmail', verso: 'inviato', quando: '2026-03-01T08:00:00Z', titolo: 'Proposta', persone: [{ nome: 'Tom Baker', email: 'tom.baker@acme.example' }] }] } });
   assert.deepEqual([secondo.nuove, secondo.interazioni, secondo.contatti], [1, 4, 3]);
-  const contatti = JSON.parse(fs.readFileSync(path.join(secondo.cartella, 'contatti.json'), 'utf8')).righe;
-  assert.deepEqual(contatti.find((c) => c.email === 'tom.baker@acme.example'), { name: 'Tom Baker', email: 'tom.baker@acme.example', company: '', title: '', first_seen: '2026-02-20T09:00:00.000Z', last_seen: '2026-03-01T08:00:00.000Z', interactions: 2 });
+  const righe = (nome) => JSON.parse(fs.readFileSync(path.join(secondo.cartella, nome), 'utf8')).righe;
+  // Tom resta fra i contatti (nome, azienda, ruolo), ma la sua riunione e la sua email vanno nelle sorgenti posta e
+  // calendario di SBK, non anche alla porta: così non contano due volte
+  assert.deepEqual(righe('contatti.json').find((c) => c.email === 'tom.baker@acme.example'), { name: 'Tom Baker', email: 'tom.baker@acme.example', company: '', title: '', first_seen: '', last_seen: '', interactions: 0 });
+  assert.deepEqual(righe('posta.json'), [{ ts: '2026-03-01T08:00:00.000Z', verso: 'inviato', persone: ['tom.baker@acme.example'], oggetto: 'Proposta', thread: '' }]);
+  assert.deepEqual(righe('calendario.json').map((r) => [r.titolo, r.persone]), [['Kickoff', ['tom.baker@acme.example']], ['Globex term sheet', ['giulia.conti@globex.example']]]);
+  assert.deepEqual(righe('interazioni.json').map((r) => r.title), ['#acme']);
 });
 
 test('il comando «storico»: lo chiede la persona, in modalità vero, con il cervello acceso e frenato; un solo ordine aperto', async (t) => {
@@ -170,9 +194,11 @@ test('dall\'inizio alla fine con il cervello finto: Jarvis chiede lo storico, il
   assert.deepEqual(ordini.map((o) => [o.tipo, o.stato]), [['storico', 'fatto']]);
   assert.ok(dati.chat(10).some((m) => /^Storico per SBK \(cervello finto\)/.test(m.testo)), 'l\'esito arriva in chat');
   const cartellaIngresso = path.join(config.cartellaDati, 'sbk-ingresso');
-  const interazioni = JSON.parse(fs.readFileSync(path.join(cartellaIngresso, 'interazioni.json'), 'utf8')).righe;
-  const contatti = JSON.parse(fs.readFileSync(path.join(cartellaIngresso, 'contatti.json'), 'utf8')).righe;
-  assert.deepEqual([interazioni.length, contatti.length], [5, 4]);
+  const righe = (nome) => JSON.parse(fs.readFileSync(path.join(cartellaIngresso, nome), 'utf8')).righe;
+  const contatti = righe('contatti.json');
+  // le due email e le due riunioni nelle sorgenti posta e calendario di SBK, il messaggio Slack alla porta
+  assert.deepEqual([righe('posta.json').length, righe('calendario.json').length, righe('interazioni.json').length, contatti.length], [2, 2, 1, 4]);
+  assert.deepEqual(righe('posta.json').map((r) => r.verso), ['ricevuto', 'inviato']);
   assert.deepEqual(contatti.map((c) => c.name).sort(), ['Chiara Fontana', 'Giulia Conti', 'Marco Ferri', 'Mario Rossi']);
   assert.equal(contatti.find((c) => c.name === 'Chiara Fontana').company, 'Initech');
   const scritto = fs.readdirSync(cartellaIngresso).map((n) => fs.readFileSync(path.join(cartellaIngresso, n), 'utf8')).join('\n');

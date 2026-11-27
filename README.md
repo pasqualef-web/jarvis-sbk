@@ -82,6 +82,14 @@ darselo da solo.
 Nella barra del pannello si legge se è acceso. Se è spento, le frasi libere della chat tornano a essere domande alla
 memoria di SBK. Si spegne chiudendo la sessione.
 
+Se è acceso ma **non prende gli ordini** (un ordine per lui resta nuovo per più di tre minuti e lui non è in attesa),
+la barra lo dice con un avviso, e dice anche perché quando lo sa: il suo account ha finito il **limite d'uso** (con
+l'ora in cui torna, se Claude Code la scrive), il **login** non vale più, o un errore dell'API. Il motivo glielo dà un
+gancio di Claude Code (`StopFailure`) che scatta quando un turno finisce per un errore; dal terminale non si legge
+niente. Che il cervello stia lavorando il pannello lo sa dal gancio del freno, che a ogni strumento lascia l'ora: un
+cervello che lavora non è mai «fermo», anche con ordini in coda. L'avviso dice anche cosa fare: di solito scrivere
+`/avvio` nel terminale del cervello quando il limite torna.
+
 ## La modalità vero: le tue fonti, in sola lettura
 
 Nella modalità esempio tutto è inventato. Nella modalità **vero** il pannello mostra le tue cose: i task del tuo task
@@ -203,6 +211,18 @@ Perché un container: su Windows i passi di SBK che costruiscono i dati si ferma
 in Linux no. Le letture restano sul PC. Se SBK non ha le interazioni del calendario (Jarvis non gli collega la sua
 sorgente calendario), `prepara.py` gliene scrive un file vuoto, con le colonne giuste: senza, il suo calcolo del
 raffreddamento si ferma. Così il giro può chiedere a SBK chi si sta raffreddando, dall'ultimo contatto e dal punteggio.
+
+### Perché la memoria cresce: posta e calendario nelle sorgenti di SBK
+
+SBK dà i punteggi soprattutto dalla posta (quante email, in tutti e due i versi, in quante conversazioni) e dal
+calendario. Per questo le email e le riunioni che il cervello legge (oggi e con lo storico) non arrivano a SBK come
+interazioni generiche, ma nei file delle sue sorgenti posta e calendario, come se li avesse scaricati lui: chi, quando,
+in che verso, l'oggetto e il thread. Mai il testo. Il resto (Slack, i contatti delle schede) passa dalla porta per le
+sorgenti nuove, e niente passa da tutte e due. Se un giorno colleghi a SBK le sue sorgenti vere, quei file sono loro e
+Jarvis non li tocca.
+
+Più settimane di storico vogliono dire punteggi più alti e più distinti: `node jarvis.mjs storico --settimane 12 --vero`,
+poi `node jarvis.mjs sbk-prepara --vero`. Il limite è 67 punti: la cerchia «stretta» (da 70) vuole altre sorgenti.
 
 ### La memoria di SBK nel pannello
 
@@ -359,6 +379,7 @@ lib/terminale.mjs    la finestra di terminale con il login ufficiale di una font
 lib/giro.mjs         il giro proattivo
 lib/ordini.mjs       esegue i messaggi della chat e le risposte Sì/No, o li passa al cervello
 lib/cervello.mjs     sapere se il cervello è acceso e l'attesa che lo sveglia
+lib/sveglia.mjs      il cervello acceso che non prende gli ordini, e perché (limite d'uso, login, errore dell'API)
 lib/fonti.mjs        quello che il cervello legge dalle fonti vere, controllato prima di entrare
 lib/github.mjs       le PR aperte, con `gh` in sola lettura
 lib/orca.mjs         le cartelle di lavoro e a quale task lavorano
@@ -410,9 +431,9 @@ JARVIS_SBK_DOCKER=1 JARVIS_SBK_REPO="<cartella di SBK>" JARVIS_SBK_PYTHON="<pyth
 - **SBK che si aggiorna da solo**: i dati veri sono entrati il 27/11 (lo storico di due settimane), ma `sbk-prepara`
   si lancia ancora a mano: finché non lo si rifà, la memoria nel pannello resta quella dell'ultima preparazione (lo
   dice «aggiornata …» in cima all'elenco). Ogni quanto rifarlo da solo è da decidere.
-- **Punteggi bassi con i soli dati di Jarvis**: SBK pesa soprattutto email e calendario, che oggi non gli arrivano dalle
-  sue sorgenti; con le sole interazioni passate da Jarvis i punteggi restano fra 15 e 25 (visto dal vivo su persone
-  inventate), quindi quasi tutti in cerchia «attiva».
+- **Punteggi**: con email e riunioni nelle sorgenti di SBK salgono (dal vivo, persone inventate: da 21 a 46 per chi
+  scrive spesso nei due versi). Le email già nel registro prima del 27/11 non dicono se erano email o Slack: contano
+  davvero solo dopo che lo storico le rilegge. Sopra 67 non si va senza altre sorgenti.
 - **Il resto di SBK**: brief scritto, bozze e ricerca chiamano un modello con i tuoi dati e restano spenti. La
   modalità esempio usa ancora il sostituto costruito sulla pagina, che mostra più di quanto SBK dia oggi.
 - **Il cervello con una sessione vera**: tutto il giro (ordini, lettura delle fonti, brief) è provato con un Claude

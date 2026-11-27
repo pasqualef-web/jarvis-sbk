@@ -19,6 +19,7 @@ import { creaGiro } from './lib/giro.mjs';
 import { giornoLocale } from './lib/ore.mjs';
 import { creaEsecutore } from './lib/ordini.mjs';
 import { creaAdattatore } from './lib/sbk/adattatore.mjs';
+import { controllaSveglia } from './lib/sveglia.mjs';
 import { avviaServer } from './pannello/server.mjs';
 
 /** I file di stato di Jarvis dentro `dati/`: sono gli unici che `--da-capo` sposta. */
@@ -133,11 +134,20 @@ export async function avvia({ config, scrivi = (riga) => console.log(riga), orol
   }, 2000);
   controllo.unref?.();
 
+  // ogni mezzo minuto: il cervello prende gli ordini? Se no, la pagina lo dice (e perché, se lo sa). Il primo
+  // controllo subito, così un avviso rimasto da prima che il pannello si spegnesse non resta
+  controllaSveglia({ dati, adesso: orologio() }).catch(() => {});
+  const sveglie = setInterval(() => {
+    controllaSveglia({ dati, adesso: orologio() }).catch(() => {});
+  }, 30000);
+  sveglie.unref?.();
+
   async function ferma() {
     if (fermo) return;
     fermo = true;
     clearTimeout(timer);
     clearInterval(controllo);
+    clearInterval(sveglie);
     await coda.catch(() => {});
     await server.chiudi();
   }

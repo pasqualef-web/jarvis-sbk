@@ -786,6 +786,8 @@ function statoCervello(dati) {
   const c = dati?.cervello;
   if (!c || typeof c !== 'object') return '';
   if (!c.acceso) return senzaSbk(dati) ? 'cervello spento · le fonti non si rileggono' : 'cervello spento · la chat interroga la memoria';
+  // acceso ma fermo (limite d'uso, login, ordini che nessuno prende): lo dice prima di tutto, il perché è nell'avviso
+  if (c.fermo && typeof c.fermo === 'object' && testo(c.fermo.breve)) return testo(c.fermo.breve);
   // il gancio che lo frena deve dimostrare di essere attivo in questa sessione: finché non l'ha fatto, si dice
   if (c.freno === false) {
     return modoDi(dati) === 'vero' ? 'cervello acceso · freno non ancora verificato: le fonti non si leggono' : 'cervello acceso · freno non ancora verificato';
@@ -796,6 +798,9 @@ function statoCervello(dati) {
 
 function avvisiGiro(dati) {
   const righe = [];
+  // il cervello acceso che non prende gli ordini: in cima, con cosa fare
+  const fermo = dati?.cervello?.acceso ? dati.cervello.fermo : null;
+  if (fermo && typeof fermo === 'object' && testo(fermo.testo)) righe.push(testo(fermo.testo));
   if (dati?.sbk && dati.sbk.ok === false) {
     // Senza SBK collegato non si dice che «SBK non risponde»: resta solo l'errore, se il server ne ha scritto uno.
     if (!senzaSbk(dati)) righe.push('SBK non risponde' + (testo(dati.sbk.errore) ? ': ' + dati.sbk.errore : '.'));

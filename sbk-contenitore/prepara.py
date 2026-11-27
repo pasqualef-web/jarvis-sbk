@@ -23,6 +23,7 @@ Il container parte senza rete: niente di quello che succede qui può uscire dal 
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -201,11 +202,299 @@ def calendario_vuoto() -> bool:
     return True
 
 
+# ----- posta e calendario nella forma delle sorgenti di SBK ---------------------------------------------------------
+#
+# Merge (tools/cross-source/xs-l2-merge.py) calcola frequenza, reciprocità e conversazioni solo dai file delle sorgenti
+# posta e calendario: `enriched/contacts.parquet` + `enriched/interactions.parquet` (righe 623-641) e
+# `enriched/contacts-calendar.parquet` (644-655). Qui si scrivono con le colonne che scrivono i passi di SBK
+# (tools/email/em-l1-enrich.py 143-380, tools/calendar/ca-l1-extract.py 165-385), da quello che Jarvis ha letto in sola
+# lettura: chi, quando, verso, oggetto. Mai il testo. Se SBK ha già le sue sorgenti (`<dati>/emails/`,
+# `<dati>/calendars/`), i loro file non si toccano.
+
+
+def indirizzi_propri() -> list[str]:
+    """Gli indirizzi di `own_emails`: il primo sta dall'altra parte di ogni email; nessuno diventa un contatto."""
+    config = json.loads(Path(os.environ.get("SBK_CONFIG", str(DATI / "sbk.config.json"))).read_text(encoding="utf-8"))
+    return [e.lower() for e in config.get("own_emails") or [] if isinstance(e, str) and EMAIL.match(e)]
+
+
+def nome_per(e: str, nomi: dict[str, str]) -> str:
+    """Il nome da dare a SBK: vuoto se è l'indirizzo stesso (SBK toglierebbe la persona, xs-l2-merge.py 431)."""
+    nome = nomi.get(e, "")
+    return "" if not nome or "@" in nome or nome.lower() == e else nome
+
+
+def facoltativo(nome: str) -> list[dict] | None:
+    """Un file d'ingresso che può mancare (le versioni di prima di Jarvis non lo scrivevano)."""
+    if not (INGRESSO / nome).is_file():
+        return None
+    return leggi(nome)
+
+
+def indirizzi(valore, propri: set[str], esclusi: set[str] = frozenset()) -> list[str]:
+    tenuti = []
+    for p in valore if isinstance(valore, list) else []:
+        e = riga(p, 200).lower()
+        if e and EMAIL.match(e) and e not in propri and e not in esclusi and e not in tenuti:
+            tenuti.append(e)
+    return tenuti[:50]
+
+
+def dominio(indirizzo: str) -> str:
+    return indirizzo.split("@", 1)[1]
+
+
+def posta(righe: list[dict], propri: list[str], nomi: dict[str, str], esclusi: set[str] = frozenset()) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, int]:
+    """Le email come le lascerebbe la sorgente posta di SBK: contatti, interazioni dirette con il proprietario, thread."""
+    io = propri[0]
+    coppie: dict[tuple[str, str], dict] = {}
+    persone: dict[str, dict] = {}
+    thread: dict[str, dict] = {}
+    scartate = 0
+    for r in righe:
+        quando = istante(r.get("ts"))
+        verso = r.get("verso")
+        altri = indirizzi(r.get("persone"), set(propri), esclusi)
+        if not quando or verso not in ("inviato", "ricevuto") or not altri:
+            scartate += 1
+            continue
+        t = pd.Timestamp(quando)
+        oggetto = riga(r.get("oggetto"), 200)
+        # il thread: quello di Gmail se il cervello l'ha letto, altrimenti l'oggetto senza «Re:» e «Fwd:»
+        base = re.sub(r"^((re|r|fwd?|i|inoltra)\s*:\s*)+", "", oggetto, flags=re.I).strip().lower()
+        chiave_thread = riga(r.get("thread"), 200) or ("jarvis:" + hashlib.sha1(base.encode("utf-8")).hexdigest()[:16])
+        mittente = altri[0] if verso == "ricevuto" else io
+        th = thread.setdefault(chiave_thread, {"subject": oggetto, "msg_count": 0, "date_start": t, "date_end": t, "senders": []})
+        th["msg_count"] += 1
+        th["date_start"] = min(th["date_start"], t)
+        th["date_end"] = max(th["date_end"], t)
+        if mittente not in th["senders"]:
+            th["senders"].append(mittente)
+        # ricevuta: una riga dal mittente al proprietario; inviata: una dal proprietario a ogni destinatario
+        dirette = [(altri[0], io)] if verso == "ricevuto" else [(io, a) for a in altri]
+        for da, a in dirette:
+            c = coppie.setdefault((da, a), {"msg_count": 0, "thread": set(), "first_date": t, "last_date": t})
+            c["msg_count"] += 1
+            c["thread"].add(chiave_thread)
+            c["first_date"] = min(c["first_date"], t)
+            c["last_date"] = max(c["last_date"], t)
+        for e in altri if verso == "inviato" else altri[:1]:
+            p = persone.setdefault(e, {"from": 0, "to": 0, "first": t, "last": t})
+            p["from" if verso == "ricevuto" else "to"] += 1
+            p["first"] = min(p["first"], t)
+            p["last"] = max(p["last"], t)
+    contatti = pd.DataFrame(
+        [
+            {
+                "email": e, "name": nome_per(e, nomi), "domain": dominio(e), "first_seen": p["first"], "last_seen": p["last"],
+                "msg_count_from": p["from"], "msg_count_to": p["to"], "msg_count_cc": 0, "msg_count_bcc": 0, "total_mentions": p["from"] + p["to"],
+            }
+            for e, p in sorted(persone.items())
+        ],
+        columns=["email", "name", "domain", "first_seen", "last_seen", "msg_count_from", "msg_count_to", "msg_count_cc", "msg_count_bcc", "total_mentions"],
+    )
+    interazioni = pd.DataFrame(
+        [
+            {
+                "from_email": da, "to_email": a, "relation_type": "direct", "msg_count": c["msg_count"], "thread_count": len(c["thread"]),
+                "first_date": c["first_date"], "last_date": c["last_date"], "subjects_sample": "",
+            }
+            for (da, a), c in sorted(coppie.items())
+        ],
+        columns=["from_email", "to_email", "relation_type", "msg_count", "thread_count", "first_date", "last_date", "subjects_sample"],
+    )
+    elenco_thread = pd.DataFrame(
+        [
+            {
+                "thread_id": k, "subject": th["subject"], "msg_count": th["msg_count"], "date_start": th["date_start"], "date_end": th["date_end"],
+                "account": "jarvis", "participants": ",".join(th["senders"]), "labels": "",
+                "duration_h": round((th["date_end"] - th["date_start"]).total_seconds() / 3600, 2),
+            }
+            for k, th in sorted(thread.items())
+        ],
+        columns=["thread_id", "subject", "msg_count", "date_start", "date_end", "account", "participants", "labels", "duration_h"],
+    )
+    for tabella, colonne in ((contatti, ["first_seen", "last_seen"]), (interazioni, ["first_date", "last_date"]), (elenco_thread, ["date_start", "date_end"])):
+        for colonna in colonne:
+            tabella[colonna] = pd.to_datetime(tabella[colonna], utc=True)
+    for tabella, colonne in ((contatti, ["msg_count_from", "msg_count_to", "msg_count_cc", "msg_count_bcc", "total_mentions"]), (interazioni, ["msg_count", "thread_count"]), (elenco_thread, ["msg_count"])):
+        tabella[colonne] = tabella[colonne].astype("int64")
+    return contatti, interazioni, elenco_thread, scartate
+
+
+def calendario(righe: list[dict], propri: list[str], nomi: dict[str, str], esclusi: set[str] = frozenset()) -> tuple[pd.DataFrame, pd.DataFrame, int]:
+    """Le riunioni come le lascerebbe la sorgente calendario di SBK: un contatto per indirizzo, le coppie che si sono viste."""
+    persone: dict[str, dict] = {}
+    coppie: dict[tuple[str, str], dict] = {}
+    scartate = 0
+    for r in righe:
+        quando = istante(r.get("ts"))
+        altri = indirizzi(r.get("persone"), set(propri), esclusi)
+        if not quando or not altri:
+            scartate += 1
+            continue
+        giorno = quando[:10]
+        for e in altri:
+            p = persone.setdefault(e, {"eventi": 0, "first": giorno, "last": giorno})
+            p["eventi"] += 1
+            p["first"] = min(p["first"], giorno)
+            p["last"] = max(p["last"], giorno)
+        # come la sorgente di SBK: le coppie di partecipanti, senza il proprietario (ca-l1-extract.py 343-358)
+        ordinati = sorted(altri)
+        for i, a in enumerate(ordinati):
+            for b in ordinati[i + 1:]:
+                c = coppie.setdefault((a, b), {"event_count": 0, "first": giorno, "last": giorno})
+                c["event_count"] += 1
+                c["first"] = min(c["first"], giorno)
+                c["last"] = max(c["last"], giorno)
+    contatti = pd.DataFrame(
+        [
+            {
+                "email": e, "name": nome_per(e, nomi), "total_events": p["eventi"], "as_organizer": 0, "as_attendee": p["eventi"],
+                "first_seen": p["first"], "last_seen": p["last"], "calendars": '["jarvis"]', "domain": dominio(e), "source": "jarvis",
+            }
+            for e, p in sorted(persone.items())
+        ],
+        columns=["email", "name", "total_events", "as_organizer", "as_attendee", "first_seen", "last_seen", "calendars", "domain", "source"],
+    )
+    interazioni = pd.DataFrame(
+        [
+            {"from_email": a, "to_email": b, "event_count": c["event_count"], "first_date": c["first"], "last_date": c["last"], "calendars": '["jarvis"]', "source": "jarvis"}
+            for (a, b), c in sorted(coppie.items())
+        ],
+        columns=["from_email", "to_email", "event_count", "first_date", "last_date", "calendars", "source"],
+    )
+    contatti[["total_events", "as_organizer", "as_attendee"]] = contatti[["total_events", "as_organizer", "as_attendee"]].astype("int64")
+    interazioni["event_count"] = interazioni["event_count"].astype("int64")
+    return contatti, interazioni, scartate
+
+
+def sorgenti_da_jarvis(nomi: dict[str, str], esclusi: set[str] = frozenset()) -> dict:
+    """Scrive i file di posta e calendario, se Jarvis li ha dati e se SBK non ha già le sue sorgenti. Dice cosa ha fatto.
+
+    `esclusi`: gli indirizzi da non mettere (quelli che SBK toglierebbe: vanno alla porta, vedi `alla_porta`).
+    """
+    esito: dict = {}
+    righe_posta = facoltativo("posta.json")
+    righe_calendario = facoltativo("calendario.json")
+    if not righe_posta and not righe_calendario:
+        return esito
+    propri = indirizzi_propri()
+    if righe_posta:
+        if (DATI / "emails").exists():
+            esito["posta"] = {"nativa": True}
+        else:
+            contatti_posta, interazioni_posta, elenco_thread, scartate = posta(righe_posta, propri, nomi, esclusi)
+            scrivi_parquet(contatti_posta, DATI / "enriched" / "contacts.parquet")
+            scrivi_parquet(interazioni_posta, DATI / "enriched" / "interactions.parquet")
+            scrivi_parquet(elenco_thread, DATI / "enriched" / "threads.parquet")
+            esito["posta"] = {"righe": len(righe_posta) - scartate, "persone": int(len(contatti_posta)), "scartate": scartate}
+    if righe_calendario:
+        if (DATI / "calendars").exists():
+            esito["calendario"] = {"nativa": True}
+        else:
+            contatti_cal, interazioni_cal, scartate = calendario(righe_calendario, propri, nomi, esclusi)
+            scrivi_parquet(contatti_cal, DATI / "enriched" / "contacts-calendar.parquet")
+            scrivi_parquet(interazioni_cal, DATI / "enriched" / "interactions-calendar.parquet")
+            esito["calendario"] = {"righe": len(righe_calendario) - scartate, "persone": int(len(contatti_cal)), "scartate": scartate}
+    return esito
+
+
+def tolti_da_sbk(esito: dict) -> set[str]:
+    """Le persone date a SBK nei file di posta e calendario che lui ha tolto (i suoi filtri sui nomi e sui domini).
+
+    Dalla porta per le sorgenti nuove SBK le teneva (toglieva solo il nome), quindi lì tornano: vedi `alla_porta`.
+    """
+    propri = set(indirizzi_propri())
+    date: set[str] = set()
+    for nome, chiave in (("posta.json", "posta"), ("calendario.json", "calendario")):
+        if esito.get(chiave, {}).get("nativa") or chiave not in esito:
+            continue
+        for r in facoltativo(nome) or []:
+            date.update(indirizzi(r.get("persone"), propri))
+    unite = DATI / "enriched" / "contacts-merged.parquet"
+    if not date or not unite.exists():
+        return set()
+    tabella = pd.read_parquet(unite)
+    # gli indirizzi per cui SBK ha davvero contato email o riunioni (una persona può restare nella memoria anche
+    # senza: come contatto della porta, con zero interazioni)
+    contate: set[str] = set()
+    for _, r in tabella.iterrows():
+        numeri = [r.get("email_total_msgs"), r.get("cal_events")]
+        if not any(isinstance(n, (int, float)) and not pd.isna(n) and n > 0 for n in numeri):
+            continue
+        suoi = [r.get("email")]
+        elenco = r.get("all_emails")
+        try:
+            suoi += json.loads(elenco) if isinstance(elenco, str) else list(elenco) if elenco is not None and not isinstance(elenco, float) else []
+        except (TypeError, ValueError):
+            pass
+        contate.update(str(e).lower() for e in suoi if isinstance(e, str) and e)
+    return date - contate
+
+
+def alla_porta(esclusi: set[str], nomi: dict[str, str], tabella_contatti: pd.DataFrame, tabella_interazioni: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Le email e le riunioni delle persone tolte da SBK, rimesse nei file della porta per le sorgenti nuove."""
+    propri = set(indirizzi_propri())
+    righe = []
+    for r in facoltativo("posta.json") or []:
+        chi = [e for e in indirizzi(r.get("persone"), propri) if e in esclusi]
+        quando = istante(r.get("ts"))
+        if chi and quando and r.get("verso") in ("inviato", "ricevuto"):
+            righe.append({"ts": quando, "kind": "message", "title": riga(r.get("oggetto"), 200) or "Email", "participants": chi, "owner_role": "author" if r.get("verso") == "inviato" else "other"})
+    for r in facoltativo("calendario.json") or []:
+        chi = [e for e in indirizzi(r.get("persone"), propri) if e in esclusi]
+        quando = istante(r.get("ts"))
+        if chi and quando:
+            righe.append({"ts": quando, "kind": "meeting", "title": riga(r.get("titolo"), 200) or "Riunione", "participants": chi, "owner_role": "attendee"})
+    nuove = pd.DataFrame(
+        [
+            {"source": "jarvis", "ts": r["ts"], "kind": r["kind"], "title": r["title"], "text": "", "participants": "|||".join(r["participants"]),
+             "owner_role": r["owner_role"], "due": "", "url": "", "status": "done"}
+            for r in righe
+        ],
+        columns=COLONNE_INTERAZIONI,
+    )
+    contatti_nuovi = tabella_contatti.copy()
+    for e in sorted(esclusi):
+        sue = [r["ts"] for r in righe if e in r["participants"]]
+        if not sue:
+            continue
+        gia = contatti_nuovi["email"] == e
+        if gia.any():
+            i = contatti_nuovi.index[gia][0]
+            contatti_nuovi.loc[i, "interactions"] = int(contatti_nuovi.loc[i, "interactions"]) + len(sue)
+            contatti_nuovi.loc[i, "first_seen"] = min([s for s in [contatti_nuovi.loc[i, "first_seen"], *sue] if s])
+            contatti_nuovi.loc[i, "last_seen"] = max([s for s in [contatti_nuovi.loc[i, "last_seen"], *sue] if s])
+        else:
+            riga_nuova = {"source": "jarvis", "name": nomi.get(e, ""), "email": e, "phone": "", "company": "", "title": "",
+                          "first_seen": min(sue), "last_seen": max(sue), "interactions": len(sue), "url": ""}
+            contatti_nuovi = pd.concat([contatti_nuovi, pd.DataFrame([riga_nuova], columns=COLONNE_CONTATTI)], ignore_index=True)
+    contatti_nuovi["interactions"] = contatti_nuovi["interactions"].astype("int64")
+    return contatti_nuovi, pd.concat([tabella_interazioni, nuove], ignore_index=True)
+
+
+def lancia_passi() -> list[dict]:
+    """I tre passi di SBK, nell'ordine; si ferma al primo che non riesce."""
+    REGISTRO.parent.mkdir(parents=True, exist_ok=True)
+    passi = []
+    with REGISTRO.open("a", encoding="utf-8") as registro:
+        for nome, script in PASSI:
+            passo = lancia(nome, script, registro)
+            passi.append(passo)
+            if passo["codice"] != 0:
+                break
+    return passi
+
+
 def controlla_configurazione() -> None:
     file = Path(os.environ.get("SBK_CONFIG", str(DATI / "sbk.config.json")))
     if not file.is_file():
         raise Fermo("manca sbk.config.json nella cartella dati di SBK")
-    config = json.loads(file.read_text(encoding="utf-8-sig"))
+    # SBK lo legge in UTF-8 senza BOM (sbk_config.py:88): con il BOM lo salterebbe tutto e girerebbe senza proprietario
+    if file.read_bytes()[:3] == b"\xef\xbb\xbf":
+        raise Fermo("sbk.config.json comincia con il BOM: SBK non lo leggerebbe. Salvalo in UTF-8 senza BOM")
+    config = json.loads(file.read_text(encoding="utf-8"))
     if not riga(config.get("owner"), 200) or not [e for e in (config.get("own_emails") or []) if isinstance(e, str) and EMAIL.match(e)]:
         raise Fermo("in sbk.config.json mancano «owner» e «own_emails»: senza, SBK non distingue il proprietario dagli altri")
     abilitate = config.get("enabled_sources") or []
@@ -247,26 +536,34 @@ def main() -> int:
         controlla_configurazione()
         tabella_contatti, contatti_scartati = contatti(leggi("contatti.json"))
         tabella_interazioni, interazioni_scartate = interazioni(leggi("interazioni.json"))
-        if tabella_contatti.empty and tabella_interazioni.empty:
+        if tabella_contatti.empty and tabella_interazioni.empty and not facoltativo("posta.json") and not facoltativo("calendario.json"):
             raise Fermo("i file d'ingresso sono vuoti: non c'è niente da dare a SBK")
         scrivi_parquet(tabella_contatti, CARTELLA_PLUGIN / "plugin-contacts.parquet")
         scrivi_parquet(tabella_interazioni, CARTELLA_PLUGIN / "plugin-interactions.parquet")
+        # i nomi che Jarvis conosce, per i contatti della posta e del calendario (SBK li ricava dalle intestazioni)
+        nomi = {r["email"]: r["name"] for _, r in tabella_contatti.iterrows() if r["email"] and r["name"]}
+        esito.update(sorgenti_da_jarvis(nomi))
         esito.update(
             contatti=int(len(tabella_contatti)),
             contattiScartati=contatti_scartati,
             interazioni=int(len(tabella_interazioni)),
             interazioniScartate=interazioni_scartate,
+            # vuoti solo se mancano ancora (né Jarvis né una sorgente di SBK li hanno scritti)
             threadVuoti=thread_vuoti(),
             calendarioVuoto=calendario_vuoto(),
         )
-        REGISTRO.parent.mkdir(parents=True, exist_ok=True)
-        passi = []
-        with REGISTRO.open("a", encoding="utf-8") as registro:
-            for nome, script in PASSI:
-                passo = lancia(nome, script, registro)
-                passi.append(passo)
-                if passo["codice"] != 0:
-                    break
+        passi = lancia_passi()
+        # Chi SBK ha tolto dalla posta e dal calendario con i suoi filtri sui nomi e sui domini (per esempio un
+        # «Augusto»: SBK cerca «gusto»), dalla porta lo teneva: si rifà il giro con quelle persone alla porta.
+        if len(passi) == len(PASSI) and all(p["codice"] == 0 for p in passi):
+            tolti = tolti_da_sbk(esito)
+            if tolti:
+                esito.update(sorgenti_da_jarvis(nomi, tolti))
+                contatti_porta, interazioni_porta = alla_porta(tolti, nomi, tabella_contatti, tabella_interazioni)
+                scrivi_parquet(contatti_porta, CARTELLA_PLUGIN / "plugin-contacts.parquet")
+                scrivi_parquet(interazioni_porta, CARTELLA_PLUGIN / "plugin-interactions.parquet")
+                esito["allaPorta"] = len(tolti)
+                passi = lancia_passi()
         esito["passi"] = passi
         esito.update(conta_persone())
         esito["ok"] = all(p["codice"] == 0 for p in passi) and len(passi) == len(PASSI)

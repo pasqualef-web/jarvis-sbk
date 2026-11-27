@@ -17,6 +17,7 @@ import { apriDati } from '../../lib/dati.mjs';
 import { ErroreJarvis } from '../../lib/errori.mjs';
 import { aggiungiRiga } from '../../lib/file.mjs';
 import { giudica, riassunto, zone } from '../../lib/freno.mjs';
+import { segnaVita } from '../../lib/sveglia.mjs';
 
 /**
  * Decide su una chiamata e restituisce cosa rispondere a Claude Code.
@@ -71,6 +72,12 @@ async function principale() {
   if (!evento || typeof evento !== 'object' || typeof evento.tool_name !== 'string') throw new Error('ingresso senza il nome dello strumento');
   const { config } = caricaConfig({ file: process.env.JARVIS_SBK_CONFIG });
   const { uscita, giudizio } = decidi(evento, config, { dati: apriDati(config.cartellaDati) });
+  // un segno di vita per il pannello: il cervello sta lavorando (lib/sveglia.mjs). Solo l'ora, niente dello strumento
+  try {
+    segnaVita(apriDati(config.cartellaDati));
+  } catch {
+    // è un di più: la decisione vale lo stesso
+  }
   if (['nega', 'conferma', 'confermato'].includes(giudizio.esito)) {
     // Fra queste righe c'è anche la prova del freno: è da lì che il sistema sa che il gancio è attivo. Se non si
     // riesce a scriverla la decisione vale lo stesso, ma la prova non risulta e le fonti non partono: il lato sicuro.

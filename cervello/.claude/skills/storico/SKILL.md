@@ -32,9 +32,11 @@ La finestra (da… a…) e il numero di settimane li trovi nell'ordine (`node ..
    data. Togli le automatiche (no-reply, notifiche, newsletter, liste, ricevute, inviti di calendario già contati) e
    quelle in cui la persona è solo in copia di una lista. Per ognuna: l'id del messaggio, «ricevuto» o «inviato», la
    data, le persone (per «ricevuto» chi l'ha mandata; per «inviato» i destinatari) con nome ed email, l'oggetto come
-   titolo. Al massimo 1500 messaggi: se sono di più, tieni i più recenti. In `lavori/storico-posta.json`:
+   titolo, e l'id del thread se il connettore lo dà (serve a SBK per contare le conversazioni; se non c'è, ometti il
+   campo). L'email delle persone è importante: SBK conta frequenza e reciprocità solo per chi ha l'email. Al massimo
+   1500 messaggi: se sono di più, tieni i più recenti. In `lavori/storico-posta.json`:
    ```json
-   { "messaggi": [ { "id": "…", "fonte": "gmail", "verso": "ricevuto", "quando": "<ISO>",
+   { "messaggi": [ { "id": "…", "fonte": "gmail", "verso": "ricevuto", "quando": "<ISO>", "thread": "<id del thread>",
        "persone": [ { "nome": "…", "email": "…" } ], "titolo": "<oggetto>" } ] }
    ```
    Poi `node ../jarvis.mjs fonte storico lavori/storico-posta.json`. Se sono tanti, a pezzi da 500: ogni pezzo si

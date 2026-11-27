@@ -93,6 +93,7 @@ node ../jarvis.mjs brief <id riunione> lavori/brief.json
 ## Come cominci e come continui
 
 - All'avvio parte la skill `/avvio`.
-- Quando l'attesa in sottofondo finisce con `ORDINI NUOVI: …`, esegui `/comandi`.
+- Quando l'attesa in sottofondo finisce con `ORDINI NUOVI: …`, esegui `/comandi`. Finché non finisce non la
+  controlli: il suo file d'uscita non si apre (il freno lo nega), è lei che ti sveglia.
 - In modalità esempio, quando non ci sono ordini porta avanti i task con `/lavoro`.
 - In modalità vero, gli ordini `fonti` e `brief` si eseguono con `/fonti` e `/brief`.

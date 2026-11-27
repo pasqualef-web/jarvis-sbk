@@ -74,6 +74,9 @@ poi `rename`); leggi-modifica-scrivi sotto blocco; quello che arriva da SBK e da
 | `decisioni.json` | `{ aggiornato, decisioni: [Decisione] }` |
 | `conferme.json` | `{ conferme: [{ id: 'conf_…', impronta, comando, cartella, strumento, perche, chiesta, approvata, rifiutata, usata }] }`: i comandi delicati fermati dal gancio (al massimo 50, tenuti un giorno) |
 | `freno.jsonl` | una riga per ogni cosa fermata dal gancio: `{ quando, esito: nega\|conferma\|confermato, cosa, motivo, prova?, richiesta? }` |
+| `cervello-errore.json` | `{ quando, errore, dettaglio, messaggio, torna }`: l'ultimo turno del cervello finito per un errore dell'API, scritto dal gancio `StopFailure` (`cervello/ganci/errore.mjs`). `errore` è il tipo che manda Claude Code (`rate_limit`, `authentication_failed`, `billing_error`, `server_error`…); `messaggio` è la riga dell'errore («You've hit your session limit · resets 2pm»), tenuta solo se parla di limiti o errori; `torna` è l'ora letta lì (nell'ora di questo computer: la documentazione non dice il fuso) |
+| `cervello-vivo.json` | `{ quando }`: il segno di vita che il gancio del freno lascia a ogni strumento del cervello. Solo l'ora |
+| `sveglia.json` | `{ controllato, fermo }`: il controllo che il pannello fa all'accensione e poi ogni 30 secondi (`lib/sveglia.mjs`), che vale due minuti. Fermo vuol dire cervello acceso e senza attesa, e poi: un errore in `cervello-errore.json` di questa sessione e senza segni di vita dopo (subito, anche a metà di un ordine); oppure nessun segno di vita da 3 minuti e un ordine «nuovo» che aspetta da almeno 3 (contati dall'accensione della sessione, se è arrivato prima); oppure un ordine «preso» e nessun segno di vita da 20. I segni di vita: `cervello-vivo.json`, quando prende un ordine o scrive un passo avanti, l'accensione della sessione |
 | `raffreddamento.json` | `{ aggiornato, righe, avvisi }` |
 | `persone.json` | `{ aggiornato, persone: { <nome in minuscolo>: Persona } }` (le schede già chieste a SBK) |
 | `stato.json` | `{ aggiornato, giro: { numero, inizio, fine, esito, passi: [{ nome, esito, ms, errore? }] }, sbk: { ok, errore? } }` |
@@ -155,7 +158,9 @@ Errori: codice HTTP e `{ "errore": "<frase in italiano>" }`.
   },
   chat: [Messaggio],                                 // gli ultimi 200, dal più vecchio
   ordini: { aperti: numero },
-  cervello: { acceso: bool, dal: ISO|null, inCoda: numero }   // inCoda: ordini affidati al cervello, nuovi o presi
+  cervello: { acceso: bool, dal: ISO|null, inCoda: numero, freno: bool,   // inCoda: ordini affidati al cervello, nuovi o presi
+              fermo: null | { dal, minuti, ordini, motivo: 'limite'|'login'|'errore'|'senza-attesa'|'a-meta',
+                              torna: ISO|null, testo, breve } }       // il cervello acceso che non prende gli ordini
 }
 ```
 

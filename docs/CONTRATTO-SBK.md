@@ -47,6 +47,44 @@ una riga per avviso (letto): `[1] Nome (cerchia) — Score: 82.4 | Days since co
 Decay: 73.8% | Reason: …`. Senza i dati del calendario esce con codice 1 e `Error: …/interactions-calendar.parquet`
 (visto): per Jarvis vuol dire «non disponibile», non «guasto».
 
+## Posta e calendario nelle sorgenti di SBK (letto nel codice, provato dal vivo su persone inventate il 27/11)
+
+Il punteggio di `xs-l2-merge.py` (`compute_cross_source_score`, righe 3193-3325) pesa soprattutto la posta (frequenza
+fino a 16, reciprocità 9, conversazioni 5), il calendario (14) e quanto è recente l'ultimo contatto (20). La porta per
+le sorgenti nuove vale al massimo 3: con i soli dati dati da lì un contatto arriva a 23. Per questo le email e le
+riunioni che Jarvis ha letto vanno nei file che scriverebbero le sorgenti posta e calendario di SBK, e solo lì:
+
+| File (`<dati>/enriched/`) | Lo scriverebbe | Colonne scritte da `prepara.py` | Lo usa |
+|---|---|---|---|
+| `contacts.parquet` | `email/em-l1-enrich.py` 143-212 | `email`, `name` (da Jarvis), `domain`, `first_seen`, `last_seen` (UTC), `msg_count_from/_to/_cc/_bcc`, `total_mentions` | merge 623-641 |
+| `interactions.parquet` | `email/em-l1-enrich.py` 218-322 | `from_email`, `to_email`, `relation_type="direct"` (sempre con il proprietario da un lato), `msg_count`, `thread_count`, `first_date`, `last_date` (UTC), `subjects_sample=""` | merge 1451-1480, entity-resolve, decay |
+| `threads.parquet` | `email/em-l1-enrich.py` 328-380 | `thread_id` (quello di Gmail, o l'oggetto senza «Re:»), `subject`, `msg_count`, `date_start`, `date_end`, `account="jarvis"`, `participants` (i mittenti), `labels=""`, `duration_h` | `lookup` (ultimo thread) |
+| `contacts-calendar.parquet` | `calendar/ca-l1-extract.py` 165-333 | `email`, `name`, `total_events`, `as_organizer=0`, `as_attendee`, `first_seen`, `last_seen` (`YYYY-MM-DD`), `calendars='["jarvis"]'`, `domain`, `source="jarvis"` | merge 644-655 |
+| `interactions-calendar.parquet` | `calendar/ca-l1-extract.py` 336-385 | le coppie di partecipanti senza il proprietario: `from_email`, `to_email`, `event_count`, `first_date`, `last_date`, `calendars`, `source="jarvis"` | entity-resolve (vincoli), decay |
+
+- Il proprietario è il primo indirizzo di `own_emails`: una email «ricevuta» va dal mittente a lui (solo dal mittente:
+  chi è in copia resta alla porta), una «inviata» da lui a ogni destinatario. Nessun indirizzo di `own_emails` diventa
+  un contatto. Un nome che è l'indirizzo stesso si lascia vuoto (merge toglierebbe la persona, 431-432; vuoto, lo
+  ricava lui dall'indirizzo). Niente testo: `subjects_sample` resta vuoto.
+- **Chi SBK toglie** con i suoi filtri sui nomi e sui domini (per esempio un «Augusto»: `NOISE_NAMES_PATTERNS` contiene
+  «gusto»): dalla porta lo teneva (toglieva solo il nome). Dopo i tre passi `prepara.py` guarda in `contacts-merged`
+  chi ha dato nella posta o nel calendario ed è finito senza email né riunioni contate, toglie queste persone dai file
+  di posta e calendario, le rimette alla porta con le loro email e riunioni, e rifà i tre passi (`allaPorta` nel
+  resoconto). Dal vivo: un Augusto con 6 email passa da 0 a 21 punti.
+- Se SBK ha già le sue sorgenti (`<dati>/emails/`, `<dati>/calendars/`), questi file sono loro e `prepara.py` non li
+  tocca (lo dice nel resoconto).
+- Quello che va in questi file non passa anche dalla porta (`righePerSbk`): niente conta due volte. Alla porta restano
+  Slack, i contatti delle schede, e chi è noto solo per nome.
+- Dal vivo, persone inventate: una persona con 40 email nei due versi in 10 conversazioni e 10 riunioni passa da 21 a 46
+  punti (cerchia «affinità»); `lookup` dà i conteggi Email e Riunioni e l'ultimo thread.
+- Limiti di SBK, non toccati: `NOISE_DOMAINS` toglie anche persone vere (per esempio tutto `@google.com`; quelle
+  tornano dalla porta come sopra, se la porta le tiene); `multi_source_bonus` vale sempre 0; il decay
+  legge `email_a`/`email_b` dal calendario, che nessuna sorgente scrive, quindi il calendario non entra nei suoi intervalli
+  (entra comunque nell'ultimo contatto). Con posta, calendario e porta il massimo è 67: la cerchia «stretta» (da 70)
+  resta fuori portata senza altre sorgenti.
+- `sbk.config.json` con il BOM: SBK lo salterebbe e girerebbe senza proprietario (`sbk_config.py:88`). `prepara.py` si
+  ferma e lo dice.
+
 ## La memoria: il riassunto che SBK scrive a ogni unione (letto nel codice e dal vivo, persone inventate)
 
 `xs-l2-merge.py` (righe 3456-3578) scrive `exports/contacts-summary.json`: `generated`, `total_contacts`,

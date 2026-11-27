@@ -22,6 +22,18 @@
           }
         ]
       }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PROJECT_DIR}/ganci/errore.mjs"],
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }

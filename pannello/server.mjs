@@ -17,6 +17,7 @@ import { ErroreJarvis, ErroreSbk } from '../lib/errori.mjs';
 import { leggiStatoFonti } from '../lib/fonti.mjs';
 import { leggiRegistro, storiaDaRegistro } from '../lib/sbk/ingresso.mjs';
 import { arricchisciScheda, leggiMemoria, voceDellaMemoria } from '../lib/sbk/memoria.mjs';
+import { leggiSveglia } from '../lib/sveglia.mjs';
 import { giornoLocale } from '../lib/ore.mjs';
 
 const PUBBLICO = path.join(path.dirname(fileURLToPath(import.meta.url)), 'pubblico');
@@ -111,7 +112,8 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
     persone,
     chat: dati.chat(200),
     ordini: { aperti: dati.ordiniAperti().length },
-    cervello: { ...statoCervello(dati), inCoda: dati.ordiniPerCervello({ tutti: true }).length, freno: frenoVerificato(dati) },
+    // `fermo`: il cervello acceso che non prende gli ordini (lib/sveglia.mjs), con il motivo se si sa; altrimenti null
+    cervello: { ...statoCervello(dati), inCoda: dati.ordiniPerCervello({ tutti: true }).length, freno: frenoVerificato(dati), fermo: leggiSveglia(dati, statoCervello(dati), adesso) },
     // solo in modalità vero hanno qualcosa dentro
     pr: dati.leggiPr(),
     sessioni: dati.leggiSessioni(),
