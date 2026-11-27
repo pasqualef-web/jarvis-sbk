@@ -19,8 +19,10 @@ l'abbiamo ancora visto uscire.
 3. L'ambiente del processo: `SBK_DATA_ROOT` (la cartella dati), `SBK_CONFIG` (il suo file di configurazione),
    `PYTHONUTF8=1` (senza, su Windows i nomi con gli accenti si rompono), e nessuna variabile `SBK_*`, `ANTHROPIC_*`,
    `OPENAI_*`, `DEEPSEEK_*`, `GEMINI_*`, `GOOGLE_API_KEY` ereditata: né chiavi di modelli né consensi a spendere.
-4. Jarvis non scrive nella cartella dati di SBK. SBK stesso, a ogni comando, crea le sue cartelle vuote e i suoi
-   registri in `l3/logs` (visto).
+4. Jarvis non scrive nella cartella dati di SBK. Ci scrivono solo i passi di SBK, dentro il container lanciato da
+   `sbk-prepara` (vedi «Come Jarvis dà i dati a SBK»). SBK stesso, a ogni comando, crea le sue cartelle vuote e i suoi
+   registri in `l3/logs` (visto). Il processo di SBK sul PC parte con `PYTHONDONTWRITEBYTECODE=1`: niente file
+   compilati scritti accanto al codice di SBK (visto: senza, Python li scrive).
 
 ## I comandi
 
@@ -53,6 +55,32 @@ punteggi), `xs-l2-entity-resolve.py` (dà un id a ogni persona), di nuovo `xs-l2
 anche `enriched/entity-map.json` e `enriched/threads.parquet` (anche vuoto, con le sue colonne).
 Su Windows ogni passo riesce solo la prima volta su una cartella nuova: alla seconda scrittura dello stesso file si
 ferma (`FileExistsError`). L'orchestratore `xs-pipeline-run.py` su Windows non parte (letto).
+
+## Come Jarvis dà i dati a SBK (`node jarvis.mjs sbk-prepara`, visto su persone inventate il 27/11)
+
+1. `lib/sbk/ingresso.mjs` prende dalla cartella dati di Jarvis riunioni, messaggi venuti da Slack o Gmail e schede
+   provvisorie del cervello, e scrive in `<cartella dati di Jarvis>/sbk-ingresso/`:
+   - `registro.json`: `{ aggiornato, interazioni: { <chiave>: Interazione }, persone: { <email o nome:…>: { nome, email, azienda, ruolo } } }`,
+     che si accumula (al massimo le 20.000 interazioni più recenti);
+   - `contatti.json`: `{ aggiornato, righe: [{ name, email, company, title, first_seen, last_seen, interactions }] }`;
+   - `interazioni.json`: `{ aggiornato, righe: [Interazione] }` con
+     `Interazione { ts, kind: 'meeting'|'message'|'record', title, participants: [email o nome], owner_role, status: 'open'|'done' }`.
+   Niente testi, estratti, bozze, note, collegamenti, task.
+2. `lib/sbk/contenitore.mjs` lancia `docker run --rm --name wv197-sbk-prepara --network none --read-only` con
+   `/tmp` in memoria, senza privilegi, il codice di SBK, l'ingresso e lo script in sola lettura, e la cartella dati di
+   SBK come unico posto in cui scrivere.
+3. Dentro, `sbk-contenitore/prepara.py` scrive `<dati>/jarvis/processed/plugin-contacts.parquet` e
+   `plugin-interactions.parquet` (il «generic intake» di SBK, colonne di `tools/cross-source/plugin_intake.py`), un
+   `enriched/threads.parquet` vuoto se manca (senza, `lookup` si ferma), e lancia `xs-l2-merge.py`,
+   `xs-l2-entity-resolve.py`, `xs-l2-merge.py`. Sul terminale stampa una riga JSON con soli numeri; quello che dicono
+   i passi va in `<dati>/l3/logs/jarvis-prepara.log`.
+4. Si rifiuta se in `sbk.config.json` mancano `owner` e `own_emails`, o se `enabled_sources` non è vuoto e non
+   contiene `jarvis`.
+
+Visto: due giri di fila nella stessa cartella riescono (su Windows il secondo si fermava); 6 contatti diventano 5
+persone riconosciute (quella senza email SBK la conta ma non la tiene); il proprietario non compare fra i contatti;
+`lookup --json` sul PC trova le persone per nome e per email. SBK tiene da solo 3 copie di ogni file che riscrive
+(`enriched/.backup`, `exports/.backup`, `enriched/*.bak`).
 
 ## Il sostituto per le prove
 

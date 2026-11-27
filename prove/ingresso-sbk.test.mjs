@@ -1,0 +1,290 @@
+// Prove di quello che Jarvis dà a SBK vero (lib/sbk/ingresso.mjs) e del container che ne prepara i dati
+// (lib/sbk/contenitore.mjs, sbk-contenitore/).
+//
+// Persone, aziende e messaggi sono inventati. Nessuna prova lancia Docker vero, tranne l'ultima, che si salta se
+// non la si accende apposta (vedi in fondo).
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { normalizzaConfig, RADICE } from '../lib/config.mjs';
+import { apriDati } from '../lib/dati.mjs';
+import { ErroreJarvis } from '../lib/errori.mjs';
+import { importaMessaggi, importaRiunioni, importaScheda } from '../lib/fonti.mjs';
+import { giudica, zone } from '../lib/freno.mjs';
+import { creaAdattatore } from '../lib/sbk/adattatore.mjs';
+import { argomentiDocker, preparaSbk, resocontoPreparazione } from '../lib/sbk/contenitore.mjs';
+import { aggiornaIngresso, cartellaIngresso, ricava, righePerSbk } from '../lib/sbk/ingresso.mjs';
+import { esegui } from '../jarvis.mjs';
+import { cartellaTemporanea } from './aiuti.mjs';
+
+const DOCKER_FINTO = path.join(RADICE, 'prove', 'finti', 'docker-finto.mjs');
+const ADESSO = new Date('2026-03-12T10:00:00Z');
+// parole che stanno nei testi dei messaggi, nelle bozze, nelle note e nei collegamenti: non devono mai arrivare a SBK
+const SEGRETI = ['TESTO-DEL-MESSAGGIO', 'BOZZA-DI-RISPOSTA', 'NOTA-DELLA-SCHEDA', 'https://link.esempio.example/segreto'];
+
+/** Una cartella dati di Jarvis con riunioni, messaggi e schede inventati, come li lascia il cervello. */
+function datiDiProva(cartella) {
+  const dati = apriDati(path.join(cartella, 'dati'));
+  importaRiunioni(dati, {
+    riunioni: [
+      { id: 'evento-globex@calendario.example', titolo: 'Globex call', inizio: '2026-03-12T09:00:00Z', minuti: 30, link: SEGRETI[3], partecipanti: [{ nome: 'Giulia Conti', email: 'giulia.conti@globex.example' }, { nome: 'Marco Ferri', email: 'MARCO.FERRI@globex.example' }, { nome: 'Persona Di Prova', email: 'io@esempio.example' }] },
+      { id: 'evento-acme', titolo: 'Acme pilot review', inizio: '2026-03-13T15:00:00Z', minuti: 45, partecipanti: [{ nome: 'Mario Rossi' }, { nome: 'Tom Baker', email: 'tom.baker@acme.example' }] },
+      { id: 'evento-senza-persone', titolo: 'Solo io', inizio: '2026-03-12T12:00:00Z', partecipanti: [] },
+    ],
+  }, ADESSO);
+  importaMessaggi(dati, {
+    messaggi: [
+      { id: 'C1:1700000000.000100', fonte: 'slack', persona: { nome: 'Mario Rossi', email: 'mario.rossi@acme.example' }, dove: '#acme-pilota', ricevuto: '2026-03-12T08:00:00Z', estratto: SEGRETI[0], link: SEGRETI[3], bozza: SEGRETI[1] },
+      { id: 'email-77', fonte: 'gmail', persona: { nome: 'Giulia Conti', email: 'giulia.conti@globex.example' }, dove: 'Term sheet markup', oggetto: 'Term sheet markup', ricevuto: '2026-03-11T18:00:00Z', estratto: SEGRETI[0], bozza: SEGRETI[1] },
+    ],
+  }, ADESSO);
+  // una bozza preparata da SBK stesso (non viene da Slack o Gmail): non torna dentro SBK
+  dati.aggiungiBozza({ motivo: 'riallaccio', persona: { nome: 'Chiara Fontana', email: 'chiara.fontana@initech.example' }, a: 'chiara.fontana@initech.example', oggetto: 'Ciao', testo: SEGRETI[1] });
+  importaScheda(dati, { nome: 'Chiara Fontana', email: 'chiara.fontana@initech.example', azienda: 'Initech', ruolo: 'CEO', note: SEGRETI[2], contatti: [{ quando: '2026-01-10', fonte: 'riunione', titolo: 'Initech kickoff' }, { quando: '2026-02-01', fonte: 'email', titolo: 'Proposta' }] });
+  // una scheda venuta da SBK: non è provvisoria, non torna dentro SBK
+  dati.ricordaPersona({ id: 'p_1', nome: 'Paolo Riva', email: 'paolo.riva@umbrella.example', azienda: 'Umbrella', conteggi: [], alias: [], storia: { contatti: [{ quando: '2026-03-01', fonte: 'email', titolo: 'Ordine' }] } });
+  return dati;
+}
+
+function configConContenitore(cartella, extra = {}) {
+  const repo = path.join(cartella, 'sbk-repo');
+  fs.mkdirSync(path.join(repo, 'tools'), { recursive: true });
+  fs.writeFileSync(path.join(repo, 'tools', 'sbk_cli.py'), '# finto\n');
+  const datiSbk = path.join(cartella, 'sbk-dati');
+  fs.mkdirSync(datiSbk, { recursive: true });
+  return normalizzaConfig({
+    modo: 'vero',
+    pannello: { porta: 0 },
+    cartellaDati: 'dati',
+    taskManager: { tipo: 'fonti' },
+    sbk: { tipo: 'comando', contratto: 'cli', finto: false, comando: ['python', path.join(repo, 'tools', 'sbk_cli.py')], cartellaDati: datiSbk, contenitore: { repo, docker: ['node', DOCKER_FINTO], ...extra } },
+  }, cartella);
+}
+
+test('cosa si ricava dai dati di Jarvis: chi, quando, su cosa; mai i testi, le bozze, le note, i collegamenti', (t) => {
+  const cartella = cartellaTemporanea(t);
+  const dati = datiDiProva(cartella);
+  const { interazioni, persone } = ricava({ riunioni: dati.leggiRiunioni(), bozze: dati.leggiBozze(), persone: dati.leggiPersone(), adesso: ADESSO });
+
+  const righe = Object.values(interazioni).sort((a, b) => (a.ts < b.ts ? -1 : 1));
+  assert.deepEqual(righe.map((r) => [r.ts.slice(0, 10), r.kind, r.title, r.participants, r.owner_role, r.status]), [
+    ['2026-01-10', 'meeting', 'Initech kickoff', ['chiara.fontana@initech.example'], 'other', 'done'],
+    ['2026-02-01', 'message', 'Proposta', ['chiara.fontana@initech.example'], 'other', 'done'],
+    ['2026-03-11', 'message', 'Term sheet markup', ['giulia.conti@globex.example'], 'other', 'open'],
+    ['2026-03-12', 'message', '#acme-pilota', ['mario.rossi@acme.example'], 'other', 'open'],
+    ['2026-03-12', 'meeting', 'Globex call', ['giulia.conti@globex.example', 'marco.ferri@globex.example', 'io@esempio.example'], 'attendee', 'done'],
+    ['2026-03-13', 'meeting', 'Acme pilot review', ['nome:mario rossi', 'tom.baker@acme.example'], 'attendee', 'open'],
+  ]);
+  assert.equal(Object.keys(interazioni).every((k) => /^(riunione|messaggio|scheda):[0-9a-f]{16}$/.test(k)), true, 'le chiavi non portano gli id delle fonti');
+  assert.deepEqual(persone['chiara.fontana@initech.example'], { nome: 'Chiara Fontana', email: 'chiara.fontana@initech.example', azienda: 'Initech', ruolo: 'CEO' });
+  assert.equal(persone['paolo.riva@umbrella.example'], undefined, 'una scheda venuta da SBK non torna dentro SBK');
+  const tutto = JSON.stringify({ interazioni, persone });
+  for (const segreto of SEGRETI) assert.equal(tutto.includes(segreto), false, segreto);
+  assert.equal(tutto.includes('evento-globex'), false);
+});
+
+test('i due file per SBK: le persone scritte solo con il nome prendono l\'email, con conti e date', () => {
+  const registro = {
+    interazioni: {
+      a: { ts: '2026-03-12T08:00:00.000Z', kind: 'message', title: '#acme', participants: ['mario.rossi@acme.example'], owner_role: 'other', status: 'open' },
+      b: { ts: '2026-03-13T15:00:00.000Z', kind: 'meeting', title: 'Acme pilot review', participants: ['nome:mario rossi', 'nome:ada nessuno'], owner_role: 'attendee', status: 'open' },
+    },
+    persone: {
+      'mario.rossi@acme.example': { nome: 'Mario Rossi', email: 'mario.rossi@acme.example', azienda: '', ruolo: '' },
+      'nome:mario rossi': { nome: 'Mario Rossi', email: '', azienda: 'Acme', ruolo: '' },
+      'nome:ada nessuno': { nome: 'Ada Nessuno', email: '', azienda: '', ruolo: '' },
+    },
+  };
+  const { contatti, interazioni } = righePerSbk(registro);
+  assert.deepEqual(interazioni.map((i) => i.participants), [['mario.rossi@acme.example'], ['mario.rossi@acme.example', 'Ada Nessuno']]);
+  assert.deepEqual(contatti, [
+    { name: 'Mario Rossi', email: 'mario.rossi@acme.example', company: 'Acme', title: '', first_seen: '2026-03-12T08:00:00.000Z', last_seen: '2026-03-13T15:00:00.000Z', interactions: 2 },
+    { name: 'Ada Nessuno', email: '', company: '', title: '', first_seen: '2026-03-13T15:00:00.000Z', last_seen: '2026-03-13T15:00:00.000Z', interactions: 1 },
+  ]);
+});
+
+test('il registro si accumula: una riunione che esce dai dati di Jarvis resta per SBK; si scrive solo in sbk-ingresso', (t) => {
+  const cartella = cartellaTemporanea(t);
+  const config = configConContenitore(cartella);
+  const dati = datiDiProva(cartella);
+  const prima = fs.readdirSync(dati.cartella).sort();
+  const primo = aggiornaIngresso({ config, dati, adesso: ADESSO });
+  assert.deepEqual(primo, { nuove: 6, interazioni: 6, contatti: 6, cartella: path.join(cartella, 'dati', 'sbk-ingresso') });
+  assert.equal(cartellaIngresso(config), primo.cartella);
+  assert.deepEqual(fs.readdirSync(dati.cartella).sort(), [...prima, 'sbk-ingresso'].sort(), 'nessun altro file nei dati di Jarvis');
+  assert.deepEqual(fs.readdirSync(primo.cartella).filter((n) => !n.endsWith('.lock')).sort(), ['contatti.json', 'interazioni.json', 'registro.json']);
+
+  // il giorno dopo le riunioni di ieri non ci sono più nei dati di Jarvis, ne arriva una nuova
+  importaRiunioni(dati, { riunioni: [{ id: 'evento-nuovo', titolo: 'Umbrella intro', inizio: '2026-03-14T09:00:00Z', partecipanti: [{ nome: 'Paolo Riva', email: 'paolo.riva@umbrella.example' }] }] }, ADESSO);
+  const secondo = aggiornaIngresso({ config, dati, adesso: new Date('2026-03-14T10:00:00Z') });
+  assert.deepEqual([secondo.nuove, secondo.interazioni, secondo.contatti], [1, 7, 7]);
+  const scritte = JSON.parse(fs.readFileSync(path.join(primo.cartella, 'interazioni.json'), 'utf8'));
+  assert.deepEqual(scritte.righe.map((r) => r.title), ['Initech kickoff', 'Proposta', 'Term sheet markup', '#acme-pilota', 'Globex call', 'Acme pilot review', 'Umbrella intro']);
+  assert.equal(scritte.righe.find((r) => r.title === 'Acme pilot review').status, 'open', 'lo stato resta quello visto quando la riunione era nei dati');
+  const tutto = fs.readdirSync(primo.cartella).map((n) => fs.readFileSync(path.join(primo.cartella, n), 'utf8')).join('\n');
+  for (const segreto of SEGRETI) assert.equal(tutto.includes(segreto), false, segreto);
+});
+
+test('la configurazione del container: nome che comincia per wv197-, un\'immagine, Docker senza opzioni nascoste', (t) => {
+  const cartella = cartellaTemporanea(t);
+  const config = configConContenitore(cartella);
+  assert.deepEqual(Object.keys(config.sbk.contenitore).sort(), ['docker', 'immagine', 'nome', 'repo']);
+  assert.deepEqual([config.sbk.contenitore.immagine, config.sbk.contenitore.nome], ['wv197-sbk:0.1', 'wv197-sbk-prepara']);
+  assert.equal(normalizzaConfig({}, cartella).sbk.contenitore, null);
+  const con = (contenitore) => () => normalizzaConfig({ sbk: { contenitore } }, cartella);
+  assert.throws(con({ repo: 'x', nome: 'sbk-prepara' }), /deve cominciare per «wv197-»/);
+  assert.throws(con({ repo: 'x', nome: 'wv197-X Y' }), /deve cominciare per «wv197-»/);
+  assert.throws(con({ repo: 'x', immagine: 'wv197-sbk:0.1 --privileged' }), /il nome di un'immagine Docker/);
+  assert.throws(con({ repo: 'x', docker: ['docker', '--host=tcp://altrove:2375'] }), /al massimo con «--context=<nome>»/);
+  assert.throws(con({ repo: 'x', docker: [] }), /sbk\.contenitore\.docker/);
+  assert.throws(con({}), /sbk\.contenitore\.repo/);
+  assert.throws(con({ repo: RADICE }), /fuori da questo progetto/);
+  assert.throws(con({ repo: path.join(RADICE, 'sbk-finto') }), /fuori da questo progetto/);
+  assert.equal(con({ repo: 'x', docker: ['docker', '--context=desktop-linux'] })().sbk.contenitore.docker[1], '--context=desktop-linux');
+});
+
+test('come parte il container: senza rete, disco in sola lettura, si cancella da solo, scrive solo nella cartella dati di SBK', (t) => {
+  const cartella = cartellaTemporanea(t);
+  const config = configConContenitore(cartella);
+  const a = argomentiDocker({ ...config, sbk: { ...config.sbk, contenitore: { ...config.sbk.contenitore, docker: ['docker'] } } });
+  assert.deepEqual(a.slice(0, 4), ['run', '--rm', '--name', 'wv197-sbk-prepara']);
+  const dopo = (opzione) => a[a.indexOf(opzione) + 1];
+  assert.equal(dopo('--network'), 'none');
+  assert.ok(a.includes('--read-only'));
+  assert.equal(dopo('--tmpfs'), '/tmp:rw,size=256m');
+  assert.equal(dopo('--cap-drop'), 'ALL');
+  assert.equal(dopo('--security-opt'), 'no-new-privileges');
+  const montaggi = a.map((x, i) => (x === '--mount' ? a[i + 1] : null)).filter(Boolean);
+  assert.deepEqual(montaggi, [
+    `type=bind,source=${config.sbk.contenitore.repo},target=/sbk,readonly`,
+    `type=bind,source=${path.join(cartella, 'dati', 'sbk-ingresso')},target=/ingresso,readonly`,
+    `type=bind,source=${config.sbk.cartellaDati},target=/dati`,
+    `type=bind,source=${path.join(RADICE, 'sbk-contenitore')},target=/jarvis,readonly`,
+  ]);
+  assert.deepEqual(a.map((x, i) => (x === '-e' ? a[i + 1] : null)).filter(Boolean), ['SBK_DATA_ROOT=/dati', 'SBK_CONFIG=/dati/sbk.config.json']);
+  assert.deepEqual(a.slice(-3), ['wv197-sbk:0.1', 'python', '/jarvis/prepara.py']);
+  for (const vietata of ['-p', '--publish', '-P', '--publish-all', '--privileged', '-v', '--volume', '--network=host', '--env-file', '--restart', '-d', '--detach']) {
+    assert.equal(a.includes(vietata), false, vietata);
+  }
+  assert.equal(a.filter((x) => /readonly$/.test(x)).length, 3, 'solo la cartella dati di SBK si scrive');
+});
+
+test('un giro di preparazione con Docker finto: riuscito, fallito, Docker spento, immagine che manca', async (t) => {
+  const cartella = cartellaTemporanea(t);
+  const config = configConContenitore(cartella);
+  const dati = datiDiProva(cartella);
+  const registro = path.join(cartella, 'docker.jsonl');
+  const prima = { ...process.env };
+  t.after(() => {
+    for (const k of ['FINTO_DOCKER_ESITO', 'FINTO_DOCKER_REGISTRO']) if (prima[k] === undefined) delete process.env[k];
+  });
+  process.env.FINTO_DOCKER_REGISTRO = registro;
+
+  // senza la configurazione di SBK (proprietario ed email) non parte niente
+  await assert.rejects(() => preparaSbk({ config, dati, adesso: ADESSO }), (e) => e instanceof ErroreJarvis && /Manca la configurazione di SBK/.test(e.message));
+  assert.equal(fs.existsSync(registro), false, 'Docker non è stato chiamato');
+  fs.writeFileSync(path.join(config.sbk.cartellaDati, 'sbk.config.json'), JSON.stringify({ owner: 'Persona Di Prova', own_emails: ['io@esempio.example'] }));
+
+  process.env.FINTO_DOCKER_ESITO = 'ok';
+  const riuscito = await preparaSbk({ config, dati, adesso: ADESSO });
+  assert.equal(riuscito.ok, true);
+  assert.deepEqual([riuscito.persone, riuscito.ingresso.contatti, riuscito.ingresso.interazioni], [3, 6, 6]);
+  const chiamata = JSON.parse(fs.readFileSync(registro, 'utf8').trim().split('\n')[0]);
+  assert.deepEqual(chiamata.argomenti.slice(0, 6), ['run', '--rm', '--name', 'wv197-sbk-prepara', '--network', 'none']);
+  assert.equal(resocontoPreparazione(riuscito), [
+    'Dati per SBK: 6 persone e 6 interazioni (6 nuove da questo giro).',
+    '· unione: fatto in 1.2 s', '· riconoscimento delle persone: fatto in 1.2 s', '· unione con le persone riconosciute: fatto in 1.2 s',
+    'SBK conosce 3 persone (3 riconosciute).', 'Dati di SBK pronti.',
+  ].join('\n'));
+
+  process.env.FINTO_DOCKER_ESITO = 'fallito';
+  const fallito = await preparaSbk({ config, dati, adesso: ADESSO });
+  assert.deepEqual([fallito.ok, fallito.ingresso.nuove], [false, 0]);
+  assert.match(resocontoPreparazione(fallito), /· unione: errore \(codice 1\)[\s\S]*Non riuscito: il passo «unione» di SBK/);
+
+  process.env.FINTO_DOCKER_ESITO = 'spento';
+  assert.deepEqual(await preparaSbk({ config, dati, adesso: ADESSO }).then((e) => [e.ok, e.errore]), [false, 'Docker non risponde: accendi Docker Desktop e riprova.']);
+  process.env.FINTO_DOCKER_ESITO = 'immagine';
+  assert.match((await preparaSbk({ config, dati, adesso: ADESSO })).errore, /^L'immagine «wv197-sbk:0\.1» non c'è: costruiscila con «docker build -t wv197-sbk:0\.1 sbk-contenitore»/);
+  process.env.FINTO_DOCKER_ESITO = 'muto';
+  assert.match((await preparaSbk({ config, dati, adesso: ADESSO })).errore, /è uscito con codice 1 senza dire com'è andata/);
+
+  // niente da dare a SBK: Docker non parte
+  const vuota = cartellaTemporanea(t);
+  const configVuota = configConContenitore(vuota);
+  fs.writeFileSync(path.join(configVuota.sbk.cartellaDati, 'sbk.config.json'), '{}');
+  const righe = fs.readFileSync(registro, 'utf8').trim().split('\n').length;
+  const nulla = await preparaSbk({ config: configVuota, dati: apriDati(path.join(vuota, 'dati')), adesso: ADESSO });
+  assert.deepEqual([nulla.ok, /non c'è ancora niente da dare a SBK/.test(nulla.errore)], [false, true]);
+  assert.equal(fs.readFileSync(registro, 'utf8').trim().split('\n').length, righe);
+});
+
+test('il comando sbk-prepara: lo lancia la persona dal suo terminale, mai il cervello; senza SBK vero non parte', async (t) => {
+  const cartella = cartellaTemporanea(t);
+  const config = configConContenitore(cartella);
+  datiDiProva(cartella);
+  fs.writeFileSync(path.join(config.sbk.cartellaDati, 'sbk.config.json'), JSON.stringify({ owner: 'Persona Di Prova', own_emails: ['io@esempio.example'] }));
+  const lanciaContenitore = async () => ({ codice: 0, stdout: `${JSON.stringify({ ok: true, passi: [], persone: 4, conIdentificativo: 4 })}\n`, stderr: '' });
+  const comando = (ambiente, conf = config) => esegui(['sbk-prepara'], { config: conf, ambiente, lanciaContenitore, orologio: () => ADESSO });
+
+  assert.equal(await comando({}), 'Dati per SBK: 6 persone e 6 interazioni (6 nuove da questo giro).\nSBK conosce 4 persone (4 riconosciute).\nDati di SBK pronti.');
+  await assert.rejects(() => comando({ JARVIS_SBK_CONFIG: path.join(cartella, 'config.vero.json') }), (e) => e.codice === 3 && /non si lancia dalla sessione del cervello/.test(e.message));
+  const senzaSbk = normalizzaConfig({ modo: 'vero', cartellaDati: 'dati', sbk: { tipo: 'nessuno' }, taskManager: { tipo: 'fonti' } }, cartella);
+  await assert.rejects(() => comando({}, senzaSbk), (e) => e.codice === 2 && /servono «sbk\.tipo: comando», «sbk\.contratto: cli» e «sbk\.contenitore»/.test(e.message));
+
+  // e dal cervello, in modalità vero, il freno lascia passare i comandi di Jarvis: è il comando stesso a rifiutarsi
+  const vero = normalizzaConfig({ modo: 'vero', sbk: { tipo: 'nessuno' }, taskManager: { tipo: 'fonti' } }, cartella);
+  assert.equal(giudica({ strumento: 'Bash', ingresso: { command: 'docker run --rm wv197-sbk:0.1' }, cartella: path.join(cartella, 'cervello') }, zone(vero)).esito, 'nega');
+});
+
+test('con SBK vero il generatore dei dati di esempio non entra mai nella sua cartella, nemmeno con «finto» rimasto acceso', async (t) => {
+  const { preparaEsempio } = await import('../avvia.mjs');
+  const cartella = cartellaTemporanea(t);
+  const datiSbk = path.join(cartella, 'sbk-dati');
+  fs.mkdirSync(datiSbk);
+  fs.writeFileSync(path.join(datiSbk, 'sbk.config.json'), '{}');
+  const config = normalizzaConfig({ sbk: { tipo: 'comando', contratto: 'cli', finto: true, comando: ['python', 'sbk_cli.py'], cartellaDati: datiSbk } }, cartella);
+  assert.equal(config.sbk.finto, true);
+  assert.equal(await preparaEsempio(config, { forza: true }), false);
+  assert.deepEqual(fs.readdirSync(datiSbk), ['sbk.config.json']);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// La prova dal vivo, a richiesta: Docker vero, SBK vero, persone inventate.
+//   JARVIS_SBK_REPO      la cartella del codice di SBK (per esempio la copia in sola lettura)
+//   JARVIS_SBK_PYTHON    il Python dell'ambiente di SBK sul PC, per il `lookup` finale
+//   JARVIS_SBK_DOCKER=1  per accenderla (serve Docker Desktop acceso e l'immagine wv197-sbk:0.1)
+// ---------------------------------------------------------------------------------------------------------------
+
+const dalVivo = process.env.JARVIS_SBK_DOCKER === '1' && process.env.JARVIS_SBK_REPO && process.env.JARVIS_SBK_PYTHON;
+
+test('dal vivo: dai dati di Jarvis alla scheda di SBK vero, passando per il container senza rete', { skip: dalVivo ? false : 'si accende con JARVIS_SBK_DOCKER=1, JARVIS_SBK_REPO e JARVIS_SBK_PYTHON' }, async (t) => {
+  const cartella = cartellaTemporanea(t, 'jarvis-sbk-vivo-');
+  const datiSbk = path.join(cartella, 'sbk-dati');
+  fs.mkdirSync(datiSbk, { recursive: true });
+  fs.writeFileSync(path.join(datiSbk, 'sbk.config.json'), JSON.stringify({ owner: 'Persona Di Prova', own_emails: ['io@esempio.example'], own_names: ['persona di prova'], enabled_sources: [] }));
+  const config = normalizzaConfig({
+    modo: 'vero',
+    pannello: { porta: 0 },
+    cartellaDati: 'dati',
+    taskManager: { tipo: 'fonti' },
+    sbk: { tipo: 'comando', contratto: 'cli', finto: false, comando: [process.env.JARVIS_SBK_PYTHON, path.join(process.env.JARVIS_SBK_REPO, 'tools', 'sbk_cli.py')], cartellaDati: datiSbk, config: path.join(datiSbk, 'sbk.config.json'), tempoMassimoSecondi: 120, contenitore: { repo: process.env.JARVIS_SBK_REPO, nome: 'wv197-sbk-prova' } },
+  }, cartella);
+  const dati = datiDiProva(cartella);
+
+  const esito = await preparaSbk({ config, dati, adesso: ADESSO });
+  assert.equal(esito.ok, true, esito.errore);
+  assert.deepEqual(esito.passi.map((p) => p.codice), [0, 0, 0]);
+  assert.ok(esito.persone >= 4, `persone: ${esito.persone}`);
+
+  const sbk = creaAdattatore(config);
+  const chiara = await sbk.persona('Chiara Fontana');
+  assert.deepEqual([chiara.nome, chiara.azienda, chiara.email, Boolean(chiara.id)], ['Chiara Fontana', 'Initech', 'chiara.fontana@initech.example', true]);
+  assert.equal((await sbk.persona('giulia.conti@globex.example')).nome, 'Giulia Conti');
+  await assert.rejects(() => sbk.persona('io@esempio.example'), (e) => e.tipo === 'non-trovato', 'il proprietario non è un contatto');
+  // nella cartella dati di SBK non c'è niente dei testi, delle bozze o delle note
+  const leggibili = fs.readdirSync(datiSbk, { recursive: true }).filter((n) => /\.(json|jsonl|log)$/.test(n)).map((n) => fs.readFileSync(path.join(datiSbk, n), 'utf8')).join('\n');
+  for (const segreto of SEGRETI) assert.equal(leggibili.includes(segreto), false, segreto);
+});

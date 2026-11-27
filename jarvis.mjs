@@ -42,6 +42,7 @@ import { importaBrief, importaGiorno, importaMessaggi, importaRiunioni, importaS
 import { creaGiro } from './lib/giro.mjs';
 import { giorniFra, giornoLocale, numero, oraLocale } from './lib/ore.mjs';
 import { creaAdattatore } from './lib/sbk/adattatore.mjs';
+import { preparaSbk, resocontoPreparazione } from './lib/sbk/contenitore.mjs';
 import { resoconto } from './lib/task.mjs';
 
 const USO = `Uso: node jarvis.mjs <comando>
@@ -54,7 +55,9 @@ Per il cervello:
   chat "<testo>" | decidi "<domanda>" [--dettaglio "…"] | prossimo | task aspetta <id> "<testo>"
   conferma <numero dato dal freno> "<cosa fa il comando e perché serve>"
 Per le fonti vere (modalità vero):
-  cosa-leggere | fonte task|riunioni|messaggi|scheda|giorno|stato <file.json> | brief <id riunione> <file.json> | freno`;
+  cosa-leggere | fonte task|riunioni|messaggi|scheda|giorno|stato <file.json> | brief <id riunione> <file.json> | freno
+Per SBK vero (dal tuo terminale, non dal cervello):
+  sbk-prepara                dà a SBK quello che il cervello ha letto e ne prepara i dati, nel container senza rete`;
 
 function uso(messaggio) {
   return new ErroreJarvis(`${messaggio}\n${USO}`, { codice: 2 });
@@ -119,7 +122,7 @@ function quantoFa(giorno, oggi) {
  * @param {string[]} argomenti quello che viene dopo `jarvis.mjs`
  * @param {{ config: object, orologio?: () => Date, sbk?: object }} ambiente
  */
-export async function esegui(argomenti, { config, orologio = () => new Date(), sbk }) {
+export async function esegui(argomenti, { config, orologio = () => new Date(), sbk, ambiente = process.env, lanciaContenitore }) {
   const [comando, ...resto] = argomenti;
   const dati = apriDati(config.cartellaDati, { orologio });
   const adattatore = sbk ?? creaAdattatore(config, { orologio });
@@ -472,6 +475,18 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
       dati.aggiungiMessaggio({ da: 'jarvis', testo: `Il brief di «${riunione.titolo}» è pronto in Oggi (provvisorio, senza SBK).`, rif: { tipo: 'riunione', id } });
       creaGiro({ config, dati, sbk: adattatore, orologio }).ricalcolaTask();
       return `Brief salvato: ${esito.partecipanti} partecipanti.`;
+    }
+    case 'sbk-prepara': {
+      // Lo lancia la persona (o chi lavora per lei) dal suo terminale, non il cervello: è un giro pesante che scrive
+      // i dati veri nella cartella di SBK. La sessione del cervello si riconosce dalla configurazione che le passa
+      // chi l'accende.
+      if (ambiente.JARVIS_SBK_CONFIG) {
+        throw new ErroreJarvis('La preparazione dei dati di SBK non si lancia dalla sessione del cervello: la lancia la persona dal suo terminale.', { codice: 3 });
+      }
+      const esito = await preparaSbk({ config, dati, adesso: orologio(), ...(lanciaContenitore ? { lancia: lanciaContenitore } : {}) });
+      const testo = resocontoPreparazione(esito);
+      if (!esito.ok) throw new ErroreJarvis(testo);
+      return testo;
     }
     case 'freno': {
       const righe = leggiRighe(path.join(dati.cartella, 'freno.jsonl')).slice(-20);

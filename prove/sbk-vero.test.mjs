@@ -115,7 +115,7 @@ test('al processo di SBK non arrivano chiavi di modelli né consensi: non potreb
   const sporco = { PATH: 'x', Path: 'y', ANTHROPIC_API_KEY: 'k', anthropic_base_url: 'u', OPENAI_API_KEY: 'k', DEEPSEEK_API_KEY: 'k', GOOGLE_API_KEY: 'k', GEMINI_API_KEY: 'k', SBK_MONITOR_MODEL: '1', SBK_ALLOW_SPEND: '1', SBK_CONTAINERIZED: '1', SBK_DATA_ROOT: 'altrove', CLAUDE_CONFIG_DIR: 'c', ALTRO: 'resta' };
   assert.deepEqual(ambienteSbk(config, sporco), {
     PATH: 'x', Path: 'y', ALTRO: 'resta',
-    SBK_DATA_ROOT: datiSbk, SBK_CHIAVI_ANTHROPIC: 'spente', PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8', NO_COLOR: '1', SBK_CONFIG: path.join(datiSbk, 'sbk.config.json'),
+    SBK_DATA_ROOT: datiSbk, SBK_CHIAVI_ANTHROPIC: 'spente', PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8', PYTHONDONTWRITEBYTECODE: '1', NO_COLOR: '1', SBK_CONFIG: path.join(datiSbk, 'sbk.config.json'),
   });
 });
 

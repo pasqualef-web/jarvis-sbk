@@ -152,17 +152,43 @@ Come si attacca:
    "sbk": {
      "tipo": "comando", "contratto": "cli", "finto": false,
      "comando": ["<python dell'ambiente di SBK>", "<cartella di SBK>/tools/sbk_cli.py"],
-     "cartellaDati": "<la cartella dati di SBK, di base ~/.sbk-data>",
-     "config": "<il suo sbk.config.json>"
+     "cartellaDati": "<la cartella dati di SBK>",
+     "config": "<la cartella dati di SBK>/sbk.config.json",
+     "contenitore": { "repo": "<cartella di SBK>" }
    }
    ```
+4. Nella cartella dati di SBK, `sbk.config.json` con almeno chi sei: `{ "owner": "<nome e cognome>", "own_emails":
+   ["<le tue email>"], "own_names": ["<come ti scrivono, in minuscolo>"], "enabled_sources": [] }`.
 
 Quando SBK non conosce una persona, la scheda resta quella provvisoria che prepara il cervello cercando nelle fonti.
 
-Limiti di oggi, visti provandolo: su Windows i passi di SBK che COSTRUISCONO i dati girano solo su una cartella dati
-nuova (alla seconda scrittura si fermano) e l'orchestratore non parte: per quelli serve Linux, anche in un container.
-Senza la sorgente del calendario SBK non calcola il raffreddamento: Jarvis lo salta, non è un guasto. I dati veri in
-SBK non ci sono ancora: le sue sorgenti vogliono accessi tuoi (per Gmail chiede anche di poter inviare e cancellare).
+### Dare a SBK quello che legge il cervello
+
+SBK impara le persone dalle sue sorgenti, che vogliono accessi tuoi (per Gmail chiede anche di poter inviare e
+cancellare). Jarvis gli dà invece quello che il cervello ha già letto in sola lettura, dalla porta di SBK per le
+sorgenti nuove (due file: contatti e interazioni):
+
+```
+docker build -t wv197-sbk:0.1 sbk-contenitore      una volta sola: Python e i pacchetti di SBK, nessun dato
+node jarvis.mjs sbk-prepara --vero                  ogni volta che vuoi aggiornare SBK (serve Docker acceso)
+```
+
+`sbk-prepara` fa tre cose:
+
+1. prende da `dati-vero` riunioni (quando, titolo, partecipanti), messaggi che aspettavano una risposta (quando, da
+   chi, il canale o l'oggetto) e schede preparate dal cervello (azienda, ruolo, ultimi contatti). **Non** prende il
+   testo dei messaggi, gli estratti, le bozze, le note, i collegamenti, i task. Li accumula in
+   `dati-vero/sbk-ingresso/`, così le riunioni passate restano anche quando escono dai dati di Jarvis;
+2. lancia il container `wv197-sbk-prepara`, **senza rete**, con il disco in sola lettura, che si cancella da solo alla
+   fine: trasforma i due file nella forma di SBK e lancia i suoi passi di unione e di riconoscimento delle persone;
+3. scrive solo numeri: quante persone e interazioni, com'è andato ogni passo.
+
+Lo lanci tu dal tuo terminale: dalla sessione del cervello si rifiuta. Dopo, le schede di chi incontri e di chi ti
+scrive vengono da SBK.
+
+Perché un container: su Windows i passi di SBK che costruiscono i dati si fermano alla seconda scrittura di un file,
+in Linux no. Le letture restano sul PC. Senza la sorgente del calendario SBK non calcola il raffreddamento: Jarvis lo
+salta, non è un guasto.
 
 ## Le fonti a cui collegarsi
 
@@ -262,7 +288,9 @@ Per lanciare SBK vero dentro WSL basta scrivere il comando com'è: `"comando": [
 ```
 avvia.mjs            accende pannello, giro ed esecutore degli ordini (un processo solo)
 jarvis.mjs           i comandi dal terminale
-lib/sbk/             gli adattatori verso SBK: adattatore.mjs (il sostituto) e vero.mjs (il comando vero, solo letture)
+lib/sbk/             gli adattatori verso SBK: adattatore.mjs (il sostituto) e vero.mjs (il comando vero, solo letture);
+                     ingresso.mjs (cosa Jarvis dà a SBK) e contenitore.mjs (il container che ne prepara i dati)
+sbk-contenitore/     l'immagine del container (Dockerfile) e lo script che gira dentro (prepara.py)
 lib/collegamenti.mjs le fonti a cui collegarsi e i loro controlli innocui
 lib/giro.mjs         il giro proattivo
 lib/ordini.mjs       esegue i messaggi della chat e le risposte Sì/No, o li passa al cervello
@@ -282,7 +310,8 @@ prove/               le prove automatiche
 ```
 
 Regole che il codice rispetta: nessuna dipendenza; il pannello non esegue comandi, scrive ordini su file; l'esecutore
-conosce solo i comandi di SBK; Jarvis non scrive mai nella cartella dati di SBK; niente viene inviato a nessuno.
+conosce solo i comandi di SBK; Jarvis non scrive nella cartella dati di SBK (ci scrivono solo i passi di SBK, nel
+container senza rete lanciato da `sbk-prepara`); niente viene inviato a nessuno.
 
 ## Prove
 
@@ -303,11 +332,18 @@ JARVIS_SBK_BROWSER="/percorso/di/chrome" node --test prove/browser.test.mjs
 
 Su Windows con PowerShell: `$env:JARVIS_SBK_BROWSER = '<percorso di msedge.exe o chrome.exe>'` e poi il comando.
 
+E una prova dal vivo con Docker e SBK vero, su persone inventate (`prove/ingresso-sbk.test.mjs`, l'ultima), che di
+base si salta. Serve Docker acceso e l'immagine `wv197-sbk:0.1`:
+
+```
+JARVIS_SBK_DOCKER=1 JARVIS_SBK_REPO="<cartella di SBK>" JARVIS_SBK_PYTHON="<python dell'ambiente di SBK>" node --test prove/ingresso-sbk.test.mjs
+```
+
 ## Cosa manca
 
-- **I dati veri dentro SBK**: l'adattatore sul comando vero c'è ed è provato dal vivo su persone inventate. Manca la
-  preparazione dei dati veri. La strada proposta: dare a SBK, dalla sua porta per le sorgenti nuove (due file con
-  contatti e interazioni), quello che il cervello già legge in sola lettura, e far girare i suoi passi in Linux.
+- **I dati veri dentro SBK**: tutto il giro (dati di Jarvis, container senza rete, scheda letta da SBK vero) è
+  provato dal vivo su persone inventate. Con i dati veri non ancora: entrano dopo il sì di chi ha letto dove finiscono
+  e come si cancellano. `sbk-prepara` oggi si lancia a mano; ogni quanto rifarlo da solo è da decidere.
 - **Il resto di SBK**: brief scritto, bozze e ricerca chiamano un modello con i tuoi dati e restano spenti. La
   modalità esempio usa ancora il sostituto costruito sulla pagina, che mostra più di quanto SBK dia oggi.
 - **Il cervello con una sessione vera**: tutto il giro (ordini, lettura delle fonti, brief) è provato con un Claude

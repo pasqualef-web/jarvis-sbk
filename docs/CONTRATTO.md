@@ -230,6 +230,7 @@ protetti: { cartelle: [..], porte: [..] }   cose di un altro assistente sulla st
 |---|---|
 | `fonti-task.json` | `{ aggiornato, task: [TaskFonte] }` |
 | `fonti-stato.json` | `{ aggiornato, fonti: [{ nome, esito: ok\|manca\|errore, dettaglio? }] }` |
+| `sbk-ingresso/` | quello che Jarvis dà a SBK vero, solo con `sbk-prepara` (vedi «SBK vero in modalità vero») |
 | `pr.json` | `{ aggiornato, pr: [Pr], errore? }` |
 | `sessioni.json` | `{ aggiornato, sessioni: [Sessione] }` |
 
@@ -294,6 +295,19 @@ calcolare, il passo riesce lo stesso e non salva niente). Riassunto del giorno, 
 `GET /api/persona` chiede la scheda a SBK; se SBK non conosce la persona restituisce quella provvisoria del cervello,
 se c'è, altrimenti 404. Per un messaggio «chi è …» l'esecutore chiede prima a SBK e, solo se non la conosce, passa
 l'ordine al cervello. Le forme con cui SBK può essere lanciato sono in `lib/sbk/vero.mjs` (`FORME`, `permessa`).
+
+I dati di SBK vero li prepara `node jarvis.mjs sbk-prepara` (lanciato dalla persona, mai dal cervello: con
+`JARVIS_SBK_CONFIG` nell'ambiente si rifiuta, codice 3). Serve `sbk.contenitore`:
+
+```
+sbk.contenitore: null | { repo,                       la cartella del codice di SBK, fuori da questo progetto
+                          immagine: 'wv197-sbk:0.1', nome: 'wv197-sbk-prepara' (comincia sempre per «wv197-»),
+                          docker: ['docker'] }        al massimo con «--context=<nome>»
+```
+
+Scrive in `dati-vero/sbk-ingresso/` (`registro.json`, `contatti.json`, `interazioni.json`: forme in
+`docs/CONTRATTO-SBK.md`), poi lancia il container senza rete che scrive nella cartella dati di SBK. Il giro non lo
+lancia da solo.
 
 `GET /api/persona` in modalità vero dà la scheda provvisoria se il cervello l'ha già preparata, altrimenti 404 con una
 frase che dice come chiederla (in chat: `chi è <nome>`).

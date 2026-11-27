@@ -40,7 +40,9 @@ function mettiDaParte(cartellaDati) {
  * @returns {Promise<boolean>} vero se li ha generati
  */
 export async function preparaEsempio(config, { forza = false, adesso = new Date() } = {}) {
-  if (!config.sbk.finto) return false;
+  // con SBK vero (contratto `cli`) la cartella dati è sua: il generatore dei dati di esempio non ci entra mai,
+  // nemmeno se nella configurazione è rimasto `finto: true`
+  if (!config.sbk.finto || config.sbk.contratto === 'cli') return false;
   const meta = leggiJson(path.join(config.sbk.cartellaDati, 'l3', 'meta.json'), null);
   if (!forza && meta?.today === giornoLocale(adesso)) return false;
   const { prepara } = await import(new URL('./sbk-finto/prepara.mjs', import.meta.url).href);
