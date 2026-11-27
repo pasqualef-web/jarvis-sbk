@@ -2695,6 +2695,41 @@ a.pr-mini:hover {
   white-space: nowrap;
 }
 
+/* Sotto il nome: azienda, cerchia e ultimo contatto, su una riga sola (per intero si legge nella scheda). */
+.persona-riga-sotto {
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Cerchia e ultimo contatto: è la riga che conta, quindi va a capo invece di tagliarsi. */
+.persona-riga-sotto.persona-riga-come {
+  overflow: visible;
+  white-space: normal;
+}
+
+/* In cima all'elenco: quante persone conosce SBK e da quando è aggiornata la sua memoria. */
+.memoria-conto {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px 2px 8px;
+  border-bottom: 1px solid var(--bordo);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.memoria-conto strong {
+  color: var(--testo);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.memoria-nota {
+  padding-top: 2px;
+}
+
 .punteggio {
   flex: none;
   color: var(--testo-2);

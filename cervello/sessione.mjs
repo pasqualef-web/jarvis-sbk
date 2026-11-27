@@ -11,7 +11,7 @@
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { chiudiAttesaSenzaCervello, statoCervello } from '../lib/cervello.mjs';
+import { chiudiAttesaSenzaCervello, ripulisciSegnoRimasto, statoCervello } from '../lib/cervello.mjs';
 import { caricaConfig } from '../lib/config.mjs';
 import { apriDati } from '../lib/dati.mjs';
 import { ErroreJarvis } from '../lib/errori.mjs';
@@ -91,6 +91,8 @@ export function argomentiSessione(config, fileImpostazioni) {
  */
 export async function sessione({ config, fileConfig, ambiente = process.env, stdio = 'inherit', interrompi }) {
   const dati = apriDati(config.cartellaDati);
+  // il segno rimasto dalla sera prima, con un pid che oggi è di un altro programma, non deve dire «già acceso»
+  ripulisciSegnoRimasto(dati);
   const gia = dati.leggiCervello();
   if (statoCervello(dati).acceso) {
     throw new ErroreJarvis(`Il cervello è già acceso (processo ${gia.pid}): ne basta uno.`, { codice: 3 });

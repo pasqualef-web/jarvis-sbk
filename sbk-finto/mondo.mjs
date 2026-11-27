@@ -404,10 +404,30 @@ export function creaMondo(adesso) {
 
   const relazioni = [];
   const profili = [];
+  // Il riassunto dei contatti nella forma che SBK vero scrive a ogni unione (exports/contacts-summary.json): il
+  // pannello lo legge per l'elenco delle persone in memoria. Persone e numeri inventati, come tutto il resto.
+  const nodi = [];
   for (const scheda of schede) {
     const suoi = passati.filter((r) => r.l1.people.includes(scheda.id)).sort(piuRecentiPrima);
     const contatti = suoi.filter((r) => r.l1.source !== 'attio');
     if (contatti.length === 0) throw new Error(`creaMondo: nessun contatto per ${scheda.nome}`);
+    const fonti = new Set(suoi.map((r) => r.l1.source));
+    nodi.push({
+      email: scheda.email,
+      name: scheda.nome,
+      domain: scheda.email.split('@')[1],
+      score: scheda.punteggio,
+      // SBK vero non la scrive (il pannello la ricava dal punteggio): il sostituto sì, perché le sue cerchie
+      // inventate non seguono le soglie e l'elenco deve dire la stessa cerchia della scheda
+      circle: scheda.cerchia,
+      email_msgs_sent: Math.ceil(scheda.conteggi.email_threads / 2),
+      email_msgs_recv: Math.floor(scheda.conteggi.email_threads / 2),
+      cal_events: scheda.conteggi.meetings,
+      attio_notes_count: scheda.conteggi.attio_notes,
+      source_count: fonti.size,
+      first_contact: contatti.at(-1).quando.toISOString(),
+      last_contact: contatti[0].quando.toISOString(),
+    });
     relazioni.push({
       person_id: scheda.id,
       name: scheda.nome,
@@ -659,11 +679,28 @@ export function creaMondo(adesso) {
     },
   ];
 
+  nodi.sort((a, b) => b.score - a.score);
+  const giorniFa = (iso) => (ancora.getTime() - new Date(iso).getTime()) / 86400000;
+  const riassunto = {
+    generated: isoBreve(ancora),
+    scoring_version: 'stand-in',
+    total_contacts: nodi.length,
+    sources: {},
+    nodes: nodi,
+    summary: {
+      top_10: nodi.slice(0, 10).map((n) => ({ email: n.email, name: n.name, score: n.score, sources: n.source_count })),
+      dormant_30d: nodi.filter((n) => giorniFa(n.last_contact) > 30).length,
+      active_7d: nodi.filter((n) => giorniFa(n.last_contact) <= 7).length,
+      calendar_only_contacts: 0,
+    },
+  };
+
   return {
     ancora: isoBreve(ancora),
     oggi,
     aziende,
     persone,
+    riassunto,
     relazioni,
     profili,
     record: record.map((r) => ({ fonte: r.l1.source, l1: r.l1, grezzo: r.grezzo })),

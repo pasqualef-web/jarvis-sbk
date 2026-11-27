@@ -47,6 +47,21 @@ una riga per avviso (letto): `[1] Nome (cerchia) — Score: 82.4 | Days since co
 Decay: 73.8% | Reason: …`. Senza i dati del calendario esce con codice 1 e `Error: …/interactions-calendar.parquet`
 (visto): per Jarvis vuol dire «non disponibile», non «guasto».
 
+## La memoria: il riassunto che SBK scrive a ogni unione (letto nel codice e dal vivo, persone inventate)
+
+`xs-l2-merge.py` (righe 3456-3578) scrive `exports/contacts-summary.json`: `generated`, `total_contacts`,
+`summary.{active_7d, dormant_30d, top_10}`, `sources`, e in `nodes` le prime 200 persone per punteggio con `email`,
+`name`, `domain`, `score`, i conti per canale (`email_msgs_sent`, `email_msgs_recv`, `cal_events`, `plaud_meetings`,
+`tactiq_meetings`, `slack_messages`, `whatsapp_messages`, `linkedin_messages`, `attio_notes_count`,
+`attio_meetings_count`, `docusign_contracts`, `plugin_interactions`), `source_count`, `first_contact`, `last_contact`,
+più `phone_primary` e `linkedin_url` (che Jarvis non prende). Jarvis lo legge in `lib/sbk/memoria.mjs`. La cerchia
+non c'è: si ricava dal punteggio con `TIERS` di `xs-l3-decay.py` (righe 69-76). Verificato dal vivo il 27/11: con le
+sole interazioni date da Jarvis i punteggi restano bassi (fra 15 e 25), perché pesano soprattutto email e calendario.
+
+`decay --dry-run` con dati dentro (dal vivo, 27/11, persone inventate): stampa su stderr `Eligible contacts: N` e una
+riga `[n] Nome (cerchia) — Score: … | Days since contact: … | Expected gap: …d | Decay: …%` per chi si raffredda; la
+lettura di `raffreddamentoDaSbk` torna con quello che stampa.
+
 ## Come si preparano i dati (visto su Windows, con persone inventate)
 
 SBK accetta una sorgente nuova da due file (`<dati>/<sorgente>/processed/plugin-contacts.parquet` e
@@ -74,7 +89,9 @@ ferma (`FileExistsError`). L'orchestratore `xs-pipeline-run.py` su Windows non p
    SBK come unico posto in cui scrivere.
 3. Dentro, `sbk-contenitore/prepara.py` scrive `<dati>/jarvis/processed/plugin-contacts.parquet` e
    `plugin-interactions.parquet` (il «generic intake» di SBK, colonne di `tools/cross-source/plugin_intake.py`), un
-   `enriched/threads.parquet` vuoto se manca (senza, `lookup` si ferma), e lancia `xs-l2-merge.py`,
+   `enriched/threads.parquet` vuoto se manca (senza, `lookup` si ferma), un `enriched/interactions-calendar.parquet`
+   vuoto se manca (con le colonne di `tools/calendar/ca-l1-extract.py`: senza, `decay` si ferma su
+   `SBKData.calendar_interactions`), e lancia `xs-l2-merge.py`,
    `xs-l2-entity-resolve.py`, `xs-l2-merge.py`. Sul terminale stampa una riga JSON con soli numeri; quello che dicono
    i passi va in `<dati>/l3/logs/jarvis-prepara.log`.
 4. Si rifiuta se in `sbk.config.json` mancano `owner` e `own_emails`, o se `enabled_sources` non è vuoto e non

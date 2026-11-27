@@ -1802,6 +1802,87 @@ test('il riquadro «Fonti» sta fisso in fondo alla barra e, se non c\'è posto,
   assert.match(regola('.pallino-in-attesa'), /border-color:\s*var\(--testo-3\);[^}]*background:\s*transparent;/);
 });
 
+/** La memoria di SBK come la manda il server (persone inventate). */
+function conMemoria(d) {
+  return con(d, (c) => {
+    c.memoria = {
+      aggiornata: '2026-03-12T08:18:00.000Z', totale: 240, attive7: 12, ferme30: 180, scartate: 0,
+      persone: [
+        { nome: 'Giulia Conti', email: 'giulia.conti@globex.example', dominio: 'globex.example', punteggio: 72, cerchia: 'inner', fonti: 3, canali: [{ etichetta: 'Email', unita: 'messaggi', numero: 24 }], primoContatto: '2025-06-01', ultimoContatto: '2026-03-10' },
+        { nome: 'Chiara Fontana', email: 'chiara.fontana@initech.example', dominio: 'initech.example', punteggio: 17.4, cerchia: 'active', fonti: 1, canali: [], primoContatto: '2025-11-20', ultimoContatto: '2026-01-02' },
+        { nome: 'Luca Moretti', email: null, dominio: null, punteggio: 9, cerchia: null, fonti: 1, canali: [], primoContatto: null, ultimoContatto: null },
+      ],
+    };
+  });
+}
+
+test('Persone: l\'elenco è la memoria di SBK, con cerchia e ultimo contatto, più le schede che SBK non ha', () => {
+  const d = conMemoria(vero());
+  // le schede già note (nel finto: preparate dal cervello) che SBK non conosce si aggiungono; quelle che conosce no
+  d.persone = [
+    { nome: 'Giulia Conti', email: 'giulia.conti@globex.example', azienda: 'Globex', punteggio: 72, ultimoContatto: '2026-03-10' },
+    { nome: 'Tom Baker', email: null, azienda: 'Acme', punteggio: null, ultimoContatto: null },
+  ];
+  assert.deepEqual(V.personeInElenco(d).map((p) => [p.nome, Boolean(p.inMemoria)]), [
+    ['Giulia Conti', true], ['Chiara Fontana', true], ['Luca Moretti', true], ['Tom Baker', false]]);
+
+  const html = V.vistaPersone(d, ADESSO);
+  controllaSicuro(html, 'persone con memoria');
+  const conto = /<div class="memoria-conto" data-k="memoria">[\s\S]*?<\/div>/.exec(html)[0];
+  assert.match(leggibile(conto), /^ SBK conosce 240 persone · aggiornata 1 ora fa 12 sentite negli ultimi 7 giorni · 180 ferme da più di 30 Qui le prime 3 per punteggio: le altre cercale per nome\. $/);
+  const righe = [...html.matchAll(/<a class="persona-riga"[\s\S]*?<\/a>/g)].map((m) => leggibile(m[0]).trim());
+  assert.deepEqual(righe, [
+    'GC Giulia Conti globex.example cerchia stretta · 2 giorni fa 72',
+    'CF Chiara Fontana initech.example cerchia attiva · 2 mesi fa 17',
+    'LM Luca Moretti 9',
+    'TB Tom Baker Acme',
+  ]);
+  // la ricerca guarda anche il dominio
+  assert.deepEqual([...V.vistaPersone(d, ADESSO, { cerca: 'initech' }).matchAll(/class="persona-riga-nome">([^<]*)</g)].map((m) => m[1]), ['Chiara Fontana']);
+
+  // la memoria che non si legge lo dice, al posto del conto; senza memoria (server di prima) l'elenco è quello di sempre
+  const rotta = V.vistaPersone(con(d, (c) => { c.memoria = { persone: [], errore: 'SBK non ha ancora preparato la sua memoria: va fatta la sua preparazione (sbk-prepara).' }; }), ADESSO);
+  assert.match(rotta, /<p class="discreto persone-nota memoria-nota" data-k="memoria">SBK non ha ancora preparato la sua memoria/);
+  const diPrima = V.vistaPersone(con(d, (c) => { delete c.memoria; }), ADESSO);
+  assert.doesNotMatch(diPrima, /memoria-conto|memoria-nota/);
+  assert.deepEqual([...diPrima.matchAll(/class="persona-riga-nome">([^<]*)</g)].map((m) => m[1]), ['Giulia Conti', 'Tom Baker']);
+
+  // nomi e domini ostili restano testo
+  const ostile = V.vistaPersone(con(d, (c) => { c.memoria.persone[0].nome = '<img src=x onerror=alert(1)>'; c.memoria.persone[0].dominio = '"><script>x</script>'; c.memoria.persone[0].cerchia = 'constructor'; }), ADESSO);
+  controllaSicuro(ostile, 'memoria ostile');
+  assert.doesNotMatch(ostile, /<img|<script|constructor/);
+});
+
+test('Persone: due omonimi della memoria sono due righe, ognuna con la sua email, e si segna solo quella aperta', () => {
+  const d = con(conMemoria(vero()), (c) => {
+    c.persone = [];
+    c.memoria.persone = [
+      { nome: 'Marco Rossi', email: 'a@esempio.example', dominio: 'esempio.example', punteggio: 40, cerchia: 'affinity', fonti: 1, canali: [], primoContatto: null, ultimoContatto: null },
+      { nome: 'Marco Rossi', email: 'b@esempio.example', dominio: 'esempio.example', punteggio: 20, cerchia: 'active', fonti: 1, canali: [], primoContatto: null, ultimoContatto: null },
+    ];
+  });
+  const scheda = { stato: 'ok', nome: 'b@esempio.example', persona: { nome: 'Marco Rossi', email: 'b@esempio.example', punteggio: 20 }, collegati: null };
+  const html = V.vistaPersone(d, ADESSO, { scheda });
+  const righe = [...html.matchAll(/<li data-k="([^"]*)"><a class="persona-riga" href="([^"]*)"( aria-current="true")?>/g)].map((m) => [m[1], m[2], Boolean(m[3])]);
+  assert.deepEqual(righe, [
+    ['a@esempio.example', '#persone/a%40esempio.example', false],
+    ['b@esempio.example', '#persone/b%40esempio.example', true],
+  ]);
+});
+
+test('Persone: la scheda dice da quando SBK conosce la persona', () => {
+  const persona = { nome: 'Giulia Conti', punteggio: 72, ultimoContatto: '2026-03-10', primoContatto: '2025-06-01', storia: { cerchia: 'inner', ruoli: [], promesse: [], contatti: [], settimane: [] } };
+  const html = V.schedaPersona(persona, null, vero(), ADESSO);
+  assert.match(leggibile(html), /Ultimo contatto: 2 giorni fa \(martedì 10 marzo 2026\) · primo contatto: 1 giu 2025 /);
+  assert.match(leggibile(html), /cerchia stretta/);
+  // lo stesso giorno non si ripete; senza primo contatto la riga è quella di sempre
+  assert.doesNotMatch(V.schedaPersona({ ...persona, primoContatto: '2026-03-10' }, null, vero(), ADESSO), /primo contatto/);
+  assert.doesNotMatch(V.schedaPersona({ ...persona, primoContatto: undefined }, null, vero(), ADESSO), /primo contatto/);
+  // le classi nuove hanno il loro stile
+  const css = leggi('../pannello/pubblico/stile.css');
+  for (const classe of ['memoria-conto', 'memoria-nota', 'persona-riga-sotto']) assert.match(css, new RegExp(`\\.${classe}\\s*\\{`), classe);
+});
+
 /** Lo stato vero con la guida del collegamento su alcune fonti, come la manda il server nuovo. */
 function conGuida() {
   return con(vero(), (c) => {

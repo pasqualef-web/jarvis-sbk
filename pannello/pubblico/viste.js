@@ -1520,17 +1520,61 @@ function ordinaPersone(persone) {
     testo(a.nome).localeCompare(testo(b.nome), 'it'));
 }
 
-function elencoPersone(dati, ui, scelto) {
+/**
+ * Le persone dell'elenco a sinistra nella vista Persone: prima quelle nella memoria di SBK (dal suo riassunto, con
+ * cerchia e ultimo contatto), poi le schede già note che lì non ci sono (per esempio quelle provvisorie preparate dal
+ * cervello). Tutte dal punteggio più alto. Senza memoria restano le sole schede note, come prima.
+ */
+export function personeInElenco(dati) {
+  const chiave = (p) => (testo(p.email) || testo(p.nome)).toLowerCase();
+  const memoria = ordinaPersone(dati?.memoria?.persone).map((p) => ({ ...p, inMemoria: true }));
+  const chiavi = new Set(memoria.map(chiave));
+  const nomi = new Set(memoria.map((p) => testo(p.nome).toLowerCase()));
+  const altre = ordinaPersone(dati?.persone).filter((p) => !chiavi.has(chiave(p)) && !nomi.has(testo(p.nome).toLowerCase()));
+  return ordinaPersone([...memoria, ...altre]);
+}
+
+// In cima all'elenco, quanto conosce SBK: quante persone, da quando è aggiornata la memoria, quante attive e quante
+// ferme. Se la memoria non si legge, perché.
+function contoMemoria(dati, adesso) {
+  const m = dati?.memoria;
+  if (!m || typeof m !== 'object') return '';
+  if (testo(m.errore)) return `<p class="discreto persone-nota memoria-nota" data-k="memoria">${esc(m.errore)}</p>`;
+  const totale = finito(m.totale) ? m.totale : elenco(m.persone).length;
+  const quando = tempoFa(m.aggiornata, adesso);
+  const altri = [];
+  if (finito(m.attive7)) altri.push(`${m.attive7} ${plurale(m.attive7, 'sentita', 'sentite')} negli ultimi 7 giorni`);
+  if (finito(m.ferme30)) altri.push(`${m.ferme30} ferm${m.ferme30 === 1 ? 'a' : 'e'} da più di 30`);
+  const mostrate = elenco(m.persone).length;
+  return '<div class="memoria-conto" data-k="memoria">' +
+    `<p><span class="discreto">SBK conosce</span> <strong class="num">${esc(String(totale))}</strong> ` +
+    `<span class="discreto">${plurale(totale, 'persona', 'persone')}${quando ? ` · aggiornata ${esc(quando)}` : ''}</span></p>` +
+    (altri.length ? `<p class="discreto">${esc(altri.join(' · '))}</p>` : '') +
+    (totale > mostrate ? `<p class="discreto">Qui le prime ${mostrate} per punteggio: le altre cercale per nome.</p>` : '') +
+    '</div>';
+}
+
+function elencoPersone(dati, ui, scelto, adesso) {
   const cerca = testo(ui.cerca).trim().toLowerCase();
-  const tutte = ordinaPersone(dati?.persone);
+  const tutte = personeInElenco(dati);
   const visibili = cerca
-    ? tutte.filter((p) => (testo(p.nome) + ' ' + testo(p.azienda) + ' ' + testo(p.email)).toLowerCase().includes(cerca))
+    ? tutte.filter((p) => (testo(p.nome) + ' ' + testo(p.azienda) + ' ' + testo(p.dominio) + ' ' + testo(p.email)).toLowerCase().includes(cerca))
     : tutte;
   const righe = visibili.map((p) => {
-    const attuale = scelto && testo(p.nome).toLowerCase() === scelto.toLowerCase();
-    return `<li data-k="${esc(p.nome)}"><a class="persona-riga" href="${esc(hrefPersona(p.nome))}"${attuale ? ' aria-current="true"' : ''}>` +
+    // una persona della memoria si riconosce dall'email: due omonimi sono due righe, e la scheda si chiede per email
+    const perEmail = p.inMemoria === true && testo(p.email);
+    const chiave = perEmail ? p.email : p.nome;
+    const s = testo(scelto).toLowerCase();
+    const attuale = Boolean(s) && (testo(p.email) ? s === p.email.toLowerCase() || (!perEmail && s === testo(p.nome).toLowerCase()) : s === testo(p.nome).toLowerCase());
+    const cerchia = testo(p.cerchia) ? CERCHIE[p.cerchia] || '' : '';
+    const ultimo = testo(p.ultimoContatto) ? giorniFa(p.ultimoContatto, adesso) : '';
+    // due righe sotto il nome: dove lavora (o il dominio della sua email), poi cerchia e ultimo contatto
+    const chi = testo(p.azienda) || testo(p.dominio);
+    const come = [cerchia, ultimo].filter(Boolean).join(' · ');
+    return `<li data-k="${esc(chiave)}"><a class="persona-riga" href="${esc(hrefPersona(chiave))}"${attuale ? ' aria-current="true"' : ''}>` +
       `${tondino(p.nome)}<span class="persona-riga-corpo"><span class="persona-riga-nome">${esc(p.nome)}</span>` +
-      (testo(p.azienda) ? `<span class="discreto">${esc(p.azienda)}</span>` : '') + '</span>' +
+      (chi ? `<span class="discreto persona-riga-sotto">${esc(chi)}</span>` : '') +
+      (come ? `<span class="discreto persona-riga-sotto persona-riga-come">${esc(come)}</span>` : '') + '</span>' +
       (finito(p.punteggio) ? `<span class="punteggio num">${esc(numero(p.punteggio, 0))}</span>` : '') + '</a></li>';
   }).join('');
   const senza = senzaSbk(dati);
@@ -1540,7 +1584,7 @@ function elencoPersone(dati, ui, scelto) {
     sotto = '<p class="discreto persone-nota" data-k="nota">Nessuna fra le persone già note. ' +
       (senza ? 'Premi Invio per cercare la sua scheda.' : 'Premi Invio per chiederla a SBK.') + '</p>';
   } else sotto = '<p class="discreto persone-nota" data-k="nota">Ancora nessuna scheda. Cerca una persona per nome.</p>';
-  return '<div class="persone-elenco">' +
+  return '<div class="persone-elenco">' + contoMemoria(dati, adesso) +
     '<div class="cerca" data-k="cerca"><label class="solo-lettori" for="cerca-persona">Cerca una persona</label>' +
     `${icona('cerca')}<input type="search" id="cerca-persona" class="cerca-casella" placeholder="Cerca una persona…" ` +
     `autocomplete="off" spellcheck="false" maxlength="120" data-libero="" value="${esc(ui.cerca)}"></div>` +
@@ -1662,7 +1706,11 @@ export function schedaPersona(persona, collegati, dati, adesso) {
     '</header>' +
     (testo(p.ultimoContatto)
       ? `<p class="persona-ultimo" data-k="ultimo">Ultimo contatto: <strong>${esc(giorniFa(p.ultimoContatto, adesso))}</strong>` +
-        ` <span class="discreto">(${esc(dataLunga(p.ultimoContatto, true))})</span></p>`
+        ` <span class="discreto">(${esc(dataLunga(p.ultimoContatto, true))})</span>` +
+        // da quando SBK la conosce: c'è solo con SBK vero, dal suo riassunto
+        (testo(p.primoContatto) && p.primoContatto !== p.ultimoContatto
+          ? ` <span class="discreto">· primo contatto: ${esc(dataBreve(p.primoContatto))}</span>`
+          : '') + '</p>'
       : '') +
     (conteggi ? `<ul class="conteggi" data-k="conteggi">${conteggi}</ul>` : '') +
     (alias ? `<div class="alias" data-k="alias"><span class="mini-titolo">Alias</span><ul>${alias}</ul></div>` : '') +
@@ -1711,8 +1759,9 @@ export function vistaPersone(dati, adesso, ui = null) {
       `<p class="vuoto-titolo">${senza ? 'Cerco' : 'Chiedo a SBK'} la scheda di ${esc(nome)}…</p></div>`;
   }
   // Nell'elenco si segna la persona della scheda: col nome vero se SBK l'ha trovata (si può cercare anche per email).
-  const scelta = s?.stato === 'ok' && testo(s.persona?.nome) ? s.persona.nome : nome;
-  return testata('Persone') + `<div class="persone" data-k="persone">${elencoPersone(dati, u, scelta)}` +
+  // con l'email, se SBK la dà: fra due omonimi si segna solo quella giusta
+  const scelta = s?.stato === 'ok' && testo(s.persona?.nome) ? testo(s.persona.email) || s.persona.nome : nome;
+  return testata('Persone') + `<div class="persone" data-k="persone">${elencoPersone(dati, u, scelta, adesso)}` +
     `<div class="persona-scheda" data-k="scheda">${destra}</div></div>`;
 }
 

@@ -10,13 +10,14 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { avvia } from '../avvia.mjs';
 import { ambientePulito, argomentiSessione, impostazioniDiModo, sessione } from '../cervello/sessione.mjs';
-import { attendi, attesaRimasta, attesaViva, chiudiAttesaSenzaCervello, nomeSerratura, processoVivo, statoCervello } from '../lib/cervello.mjs';
+import { attendi, attesaRimasta, attesaViva, chiudiAttesaSenzaCervello, nomeSerratura, processoVivo, ripulisciSegnoRimasto, statoCervello } from '../lib/cervello.mjs';
 import { normalizzaConfig, RADICE } from '../lib/config.mjs';
 import { apriDati } from '../lib/dati.mjs';
 import { ErroreJarvis } from '../lib/errori.mjs';
 import { creaGiro } from '../lib/giro.mjs';
 import { creaEsecutore } from '../lib/ordini.mjs';
 import { trovaProgramma } from '../lib/programmi.mjs';
+import { nascitaDiQuestoProcesso, nascitaProcesso, stessoProcesso } from '../lib/sistema.mjs';
 import { esegui } from '../jarvis.mjs';
 import { barra } from '../pannello/pubblico/viste.js';
 import { cartellaTemporanea, configDiProva, orologioFinto, sbkInMemoria } from './aiuti.mjs';
@@ -63,6 +64,83 @@ test('acceso o spento: conta il processo vivo, non il file rimasto', async (t) =
   assert.equal(statoCervello(dati).acceso, false);
   assert.equal(processoVivo(0), false);
   assert.equal(processoVivo(-5), false);
+});
+
+/** Un altro programma vivo, che fa la parte di quello che stamattina ha preso il pid del cervello di ieri. */
+async function unAltroProgramma(t) {
+  const figlio = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });
+  t.after(() => figlio.kill());
+  await new Promise((resolve) => figlio.once('spawn', resolve));
+  return figlio.pid;
+}
+
+test('quando è nato un processo: lo dice il sistema; un processo di sistema o che non c\'è non è dei nostri', () => {
+  // le risposte del sistema, una per una (senza lanciarlo)
+  const windows = (uscita) => nascitaProcesso(1234, { sistema: 'win32', esegui: () => uscita });
+  assert.equal(windows('2026-11-27T11:03:02.0734861Z\r\n'), Date.parse('2026-11-27T11:03:02.073Z'));
+  assert.deepEqual([windows('ASSENTE'), windows('NEGATO'), windows('boh')], ['assente', 'negato', null]);
+  assert.equal(nascitaProcesso(1234, { sistema: 'win32', esegui: () => { throw new Error('tempo scaduto'); } }), null, 'il sistema non ha risposto: non si sa');
+  const mac = (fai) => nascitaProcesso(1234, { sistema: 'darwin', esegui: fai });
+  assert.equal(mac(() => 'Fri Nov 27 11:03:02 2026\n'), Date.parse('Fri Nov 27 11:03:02 2026'));
+  assert.equal(mac(() => { const e = new Error('nessuno'); e.status = 1; throw e; }), 'assente');
+  assert.equal(mac(() => ''), 'assente');
+  assert.equal(nascitaProcesso(0), 'assente');
+
+  const nato = Date.parse('2026-11-27T11:00:00Z');
+  const stesso = (risposta) => stessoProcesso(1234, nato, { nascita: () => risposta });
+  assert.deepEqual([stesso(nato + 60), stesso(nato + 4000), stesso(nato + 86400000), stesso('negato'), stesso('assente'), stesso(null)],
+    [true, true, false, false, false, null]);
+  assert.equal(stessoProcesso(1234, undefined, { nascita: () => nato }), null, 'un segno senza l\'ora di nascita: non si sa');
+
+  // e dal vero, su questo computer: questo processo è nato quando dice Node
+  assert.equal(stessoProcesso(process.pid, nascitaDiQuestoProcesso()), true);
+  assert.equal(stessoProcesso(process.pid, nascitaDiQuestoProcesso() - 86400000), false);
+});
+
+test('dopo lo spegnimento della notte il segno rimasto si toglie, anche se il suo pid oggi è di un altro programma', async (t) => {
+  const { dati } = prepara(t);
+  const altro = await unAltroProgramma(t);
+  // il segno di ieri sera: il processo è nato ieri; oggi quel pid è di un altro programma, vivo
+  dati.scriviCervello(altro, { nato: Date.now() - 20 * 3600000 });
+  assert.equal(statoCervello(dati).acceso, true, 'dal solo pid sembrerebbe acceso');
+  assert.equal(ripulisciSegnoRimasto(dati), true);
+  assert.equal(dati.leggiCervello(), null);
+  assert.deepEqual(statoCervello(dati), { acceso: false, dal: null });
+
+  // il segno del processo giusto resta (qui: quando il sistema dice che è nato proprio allora)
+  dati.scriviCervello(altro, { nato: 1000 });
+  assert.equal(ripulisciSegnoRimasto(dati, { stesso: () => true }), false);
+  assert.equal(dati.leggiCervello().pid, altro);
+  // se il sistema non risponde non si tocca niente; un segno di una versione di prima, senza l'ora di nascita, nemmeno
+  assert.equal(ripulisciSegnoRimasto(dati, { stesso: () => null }), false);
+  fs.writeFileSync(path.join(dati.cartella, 'cervello.json'), JSON.stringify({ pid: altro, dal: '2026-03-12T08:00:00.000Z' }));
+  assert.equal(ripulisciSegnoRimasto(dati), false);
+  assert.equal(statoCervello(dati).acceso, true);
+  // il segno scritto da questo stesso processo non si guarda nemmeno
+  dati.scriviCervello(process.pid, { nato: 1 });
+  assert.equal(ripulisciSegnoRimasto(dati, { stesso: () => { throw new Error('non doveva chiedere'); } }), false);
+  dati.togliCervello(process.pid);
+});
+
+test('il lanciatore parte anche se è rimasto il segno di ieri con un pid ripreso da un altro programma', async (t) => {
+  const { config, file, registro } = configSuFile(t);
+  const dati = apriDati(config.cartellaDati);
+  dati.scriviCervello(await unAltroProgramma(t), { nato: Date.now() - 20 * 3600000 });
+  const ambiente = { ...process.env, FINTO_CLAUDE_REGISTRO: registro, FINTO_CLAUDE_MS: '200', FINTO_CLAUDE_CODICE: '0' };
+  assert.equal(await sessione({ config, fileConfig: file, ambiente, stdio: 'ignore' }), 0, 'non dice «già acceso»');
+  assert.equal(fs.readFileSync(registro, 'utf8').trim().split('\n').length, 1, 'la sessione è partita');
+  assert.equal(dati.leggiCervello(), null, 'e alla fine il segno è tolto');
+});
+
+test('il pannello che si accende toglie il segno rimasto, così gli ordini non vanno a un cervello che non c\'è', async (t) => {
+  const { config } = configSuFile(t);
+  const dati = apriDati(config.cartellaDati);
+  dati.scriviCervello(await unAltroProgramma(t), { nato: Date.now() - 20 * 3600000 });
+  const righe = [];
+  const acceso = await avvia({ config, scrivi: (r) => righe.push(r), sbk: sbkInMemoria(() => new Date()) });
+  t.after(() => acceso.ferma());
+  assert.equal(dati.leggiCervello(), null);
+  assert.ok(righe.some((r) => /Tolto il segno di un cervello che non c'è più/.test(r)), righe.join('\n'));
 });
 
 test('l\'attesa finisce appena arriva un ordine per il cervello, e ne basta una', async (t) => {

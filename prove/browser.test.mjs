@@ -395,8 +395,14 @@ async function passi({ b, acceso, dati, config }) {
   await b.valuta(`(location.hash = ${JSON.stringify('#oggi/' + tardi)}, true)`);
   await b.aspetta(`${b.q('#contenuto .piega-piutardi')}.open === true`, 'l\'indirizzo della riunione apre «Più tardi»');
 
-  // 6. Persone: cerco una persona che non era ancora in elenco
+  // 6. Persone: l'elenco è la memoria di SBK (qui quella del sostituto), con quanto conosce in cima;
+  // poi cerco una persona per nome e apro la sua scheda
   await b.clic('#barra a[href="#persone"]');
+  await b.aspetta(`/SBK conosce/.test(${b.q('#contenuto .memoria-conto')}?.innerText ?? '')`, 'in cima all\'elenco quanto conosce SBK');
+  assert.match(await testo('#contenuto .memoria-conto'), /SBK conosce\s+16\s+persone · aggiornata/);
+  assert.equal(await b.valuta(`document.querySelectorAll('#contenuto .persone-lista li').length`), 16);
+  assert.match(await testo('#contenuto .persone-lista li:first-child'), /^GC\s+Giulia Conti\s+globex\.example\s+cerchia attiva · .+\s+82$/);
+  await b.foto('6a-persone-memoria');
   await b.scrivi('#cerca-persona', 'Lucia Bianchi');
   await b.invio();
   await b.aspetta(`${b.q('#contenuto')}.innerText.includes('lucia.bianchi@mail.example')`, 'compare la scheda di Lucia Bianchi');

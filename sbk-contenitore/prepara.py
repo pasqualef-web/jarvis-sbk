@@ -10,7 +10,8 @@ Cosa fa, nell'ordine:
 1. trasforma i due file di Jarvis nei due file della porta di SBK per le sorgenti nuove
    (/dati/jarvis/processed/plugin-contacts.parquet e plugin-interactions.parquet, vedi docs/PLUGINS.md di SBK);
 2. se SBK non ha l'elenco dei thread di posta (Jarvis non gli dà la posta), ne scrive uno vuoto con le sue colonne:
-   senza, il comando `lookup` di SBK si ferma;
+   senza, il comando `lookup` di SBK si ferma; lo stesso per le interazioni del calendario, senza le quali si ferma
+   il calcolo del raffreddamento (`decay`);
 3. lancia i tre passi di SBK: unione, riconoscimento delle persone, di nuovo unione.
 
 Sul terminale scrive UNA riga JSON con soli numeri ed esiti: mai nomi, email o titoli. Quello che dicono i passi di
@@ -175,6 +176,31 @@ def thread_vuoti() -> bool:
     return True
 
 
+def calendario_vuoto() -> bool:
+    """Le interazioni del calendario che `decay` legge sempre. Si scrive vuoto solo se non c'è.
+
+    Senza questo file il calcolo del raffreddamento di SBK si ferma (xs_l3_common.py, `calendar_interactions`). Le
+    colonne sono quelle che scrive la sorgente calendario di SBK (tools/calendar/ca-l1-extract.py): se un giorno la si
+    collega, il suo passo riscrive il file con i dati veri.
+    """
+    file = DATI / "enriched" / "interactions-calendar.parquet"
+    if file.exists():
+        return False
+    vuoto = pd.DataFrame(
+        {
+            "from_email": pd.Series([], dtype="string"),
+            "to_email": pd.Series([], dtype="string"),
+            "event_count": pd.Series([], dtype="int64"),
+            "first_date": pd.Series([], dtype="string"),
+            "last_date": pd.Series([], dtype="string"),
+            "calendars": pd.Series([], dtype="string"),
+            "source": pd.Series([], dtype="string"),
+        }
+    )
+    scrivi_parquet(vuoto, file)
+    return True
+
+
 def controlla_configurazione() -> None:
     file = Path(os.environ.get("SBK_CONFIG", str(DATI / "sbk.config.json")))
     if not file.is_file():
@@ -231,6 +257,7 @@ def main() -> int:
             interazioni=int(len(tabella_interazioni)),
             interazioniScartate=interazioni_scartate,
             threadVuoti=thread_vuoti(),
+            calendarioVuoto=calendario_vuoto(),
         )
         REGISTRO.parent.mkdir(parents=True, exist_ok=True)
         passi = []

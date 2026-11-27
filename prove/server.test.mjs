@@ -3,7 +3,11 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import http from 'node:http';
+import path from 'node:path';
+import { aggiungiStorico } from '../lib/sbk/ingresso.mjs';
+import { schedaDaSbk } from '../lib/sbk/vero.mjs';
 import { apriDati } from '../lib/dati.mjs';
 import { ErroreJarvis } from '../lib/errori.mjs';
 import { creaGiro } from '../lib/giro.mjs';
@@ -151,8 +155,10 @@ test('/api/tutto ha la forma del contratto', async (t) => {
   const r = await chiedi('/api/tutto');
   assert.equal(r.codice, 200);
   const s = r.json;
-  assert.deepEqual(Object.keys(s).sort(), ['accento', 'adesso', 'bozze', 'cervello', 'chat', 'collegamenti', 'decisioni', 'fonti', 'giorno', 'giro', 'modo', 'nome', 'ordini', 'persona', 'persone', 'pr', 'raffreddamento', 'riunioni', 'sbk', 'sessioni', 'task'].sort());
+  assert.deepEqual(Object.keys(s).sort(), ['accento', 'adesso', 'bozze', 'cervello', 'chat', 'collegamenti', 'decisioni', 'fonti', 'giorno', 'giro', 'memoria', 'modo', 'nome', 'ordini', 'persona', 'persone', 'pr', 'raffreddamento', 'riunioni', 'sbk', 'sessioni', 'task'].sort());
   assert.equal(s.collegamenti, null, 'senza un elenco di fonti nella configurazione il riquadro non c\'è');
+  // qui la cartella dati del sostituto non è stata preparata: la memoria lo dice, senza inventare persone
+  assert.deepEqual([s.memoria.persone, /non sono ancora pronti/.test(s.memoria.errore)], [[], true]);
   assert.deepEqual(s.cervello, { acceso: false, dal: null, inCoda: 0, freno: false });
   assert.equal(s.modo, 'esempio');
   assert.deepEqual([s.pr, s.sessioni, s.fonti], [[], [], null], 'in modalità esempio le fonti vere non ci sono');
@@ -385,6 +391,42 @@ test('«Verifica adesso» su una fonte del cervello, in modalità vero: con il c
   assert.equal((await verifica()).codice, 200, 'premere due volte non fa due letture');
   assert.deepEqual(dati.ordiniPerCervello({ tutti: true }).map((o) => o.tipo), ['fonti']);
   assert.equal(svegliato(), 2);
+});
+
+test('la memoria di SBK vero nel pannello: l\'elenco delle persone, e la scheda completata con cerchia, canali e storia', async (t) => {
+  const { chiedi, config, sbk } = await accendi(t, { conGiro: false, ritocca: (c) => ({ ...c, sbk: { ...c.sbk, contratto: 'cli' } }) });
+  // la scheda come la dà `lookup` di SBK vero: senza cerchia, senza storia oltre all'ultimo thread
+  sbk.persona = async () => schedaDaSbk({ found: true, name: 'Giulia Conti', person_id: 'person_g1', email: 'giulia.conti@globex.example', organization: 'Globex', score: 81.2, last_contact: '2026-03-10 08:00:00+00:00', source_count: 2 });
+  // il riassunto che SBK scrive a ogni unione (persone inventate)
+  const file = path.join(config.sbk.cartellaDati, 'exports', 'contacts-summary.json');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({
+    generated: '2026-03-12T08:30:00+00:00',
+    total_contacts: 2,
+    nodes: [
+      { email: 'giulia.conti@globex.example', name: 'Giulia Conti', domain: 'globex.example', score: 72, cal_events: 5, plugin_interactions: 12, source_count: 2, first_contact: '2025-06-01T08:00:00+00:00', last_contact: '2026-03-10T08:00:00+00:00' },
+      { email: 'marco.ferri@globex.example', name: 'Marco Ferri', domain: 'globex.example', score: 20, plugin_interactions: 2, source_count: 1, first_contact: '2026-02-01T08:00:00+00:00', last_contact: '2026-02-20T08:00:00+00:00' },
+    ],
+    summary: { dormant_30d: 0, active_7d: 1 },
+  }));
+  // e quello che Jarvis gli ha dato
+  aggiungiStorico({ config, adesso: new Date('2026-03-12T09:00:00Z'), json: { riunioni: [{ id: 'r1@cal.example', titolo: 'Globex term sheet', inizio: '2026-03-10T08:00:00Z', minuti: 30, partecipanti: [{ nome: 'Giulia Conti', email: 'giulia.conti@globex.example' }] }], messaggi: [], persone: [] } });
+
+  const tutto = (await chiedi('/api/tutto')).json;
+  assert.deepEqual([tutto.memoria.totale, tutto.memoria.attive7, tutto.memoria.persone.map((p) => `${p.nome} ${p.cerchia}`)], [2, 1, ['Giulia Conti inner', 'Marco Ferri active']]);
+
+  const scheda = (await chiedi('/api/persona?nome=Giulia%20Conti')).json.persona;
+  assert.deepEqual([scheda.nome, scheda.punteggio, scheda.storia.cerchia, scheda.primoContatto], ['Giulia Conti', 81.2, 'inner', '2025-06-01']);
+  assert.deepEqual(scheda.conteggi.map((c) => `${c.etichetta} ${c.numero}`), ['Calendario 5', 'Da Jarvis 12', 'Sorgenti 2']);
+  assert.deepEqual(scheda.storia.contatti.map((c) => [c.quando, c.fonte, c.titolo]), [['2026-03-10', 'riunione', 'Globex term sheet']]);
+  assert.equal(scheda.storia.settimane.length, 18);
+});
+
+test('con il sostituto (modalità esempio) la scheda resta quella del sostituto: niente si mescola', async (t) => {
+  const { chiedi, sbk } = await accendi(t, { conGiro: false });
+  const scheda = (await chiedi('/api/persona?nome=Giulia%20Conti')).json.persona;
+  assert.deepEqual(scheda, JSON.parse(JSON.stringify(await sbk.persona('Giulia Conti'))));
+  assert.equal(scheda.primoContatto, undefined);
 });
 
 test('una seconda copia sulla stessa porta non parte e non tocca il token', async (t) => {

@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { frenoVerificato } from './lib/cervello.mjs';
+import { frenoVerificato, ripulisciSegnoRimasto } from './lib/cervello.mjs';
 import { caricaConfig } from './lib/config.mjs';
 import { apriDati } from './lib/dati.mjs';
 import { ErroreJarvis } from './lib/errori.mjs';
@@ -44,7 +44,9 @@ export async function preparaEsempio(config, { forza = false, adesso = new Date(
   // nemmeno se nella configurazione è rimasto `finto: true`
   if (!config.sbk.finto || config.sbk.contratto === 'cli') return false;
   const meta = leggiJson(path.join(config.sbk.cartellaDati, 'l3', 'meta.json'), null);
-  if (!forza && meta?.today === giornoLocale(adesso)) return false;
+  // generati oggi, ma da una versione di prima senza il riassunto della memoria: si rifanno
+  const conRiassunto = fs.existsSync(path.join(config.sbk.cartellaDati, 'exports', 'contacts-summary.json'));
+  if (!forza && meta?.today === giornoLocale(adesso) && conRiassunto) return false;
   const { prepara } = await import(new URL('./sbk-finto/prepara.mjs', import.meta.url).href);
   await prepara({ dati: config.sbk.cartellaDati, adesso });
   return true;
@@ -67,6 +69,9 @@ function apriNelBrowser(indirizzo) {
  */
 export async function avvia({ config, scrivi = (riga) => console.log(riga), orologio = () => new Date(), sbk }) {
   const dati = apriDati(config.cartellaDati, { orologio });
+  // il segno del cervello rimasto dalla sera prima, con un pid che oggi è di un altro programma: se restasse, gli
+  // ordini andrebbero a una sessione che non c'è
+  if (ripulisciSegnoRimasto(dati)) scrivi('Tolto il segno di un cervello che non c\'è più (rimasto dallo spegnimento).');
   const adattatore = sbk ?? creaAdattatore(config, { orologio });
   const giro = creaGiro({ config, dati, sbk: adattatore, orologio });
   const esecutore = creaEsecutore({ config, dati, sbk: adattatore, giro, orologio });

@@ -15,6 +15,8 @@ import { apriTerminale as apriTerminaleVero } from '../lib/terminale.mjs';
 import { rispondiRichiesta } from '../lib/conferme.mjs';
 import { ErroreJarvis, ErroreSbk } from '../lib/errori.mjs';
 import { leggiStatoFonti } from '../lib/fonti.mjs';
+import { leggiRegistro, storiaDaRegistro } from '../lib/sbk/ingresso.mjs';
+import { arricchisciScheda, leggiMemoria, voceDellaMemoria } from '../lib/sbk/memoria.mjs';
 import { giornoLocale } from '../lib/ore.mjs';
 
 const PUBBLICO = path.join(path.dirname(fileURLToPath(import.meta.url)), 'pubblico');
@@ -116,6 +118,8 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
     fonti: config.modo === 'vero' ? leggiStatoFonti(dati) : null,
     // le fonti a cui la persona si deve collegare, dall'elenco della configurazione; `null` se l'elenco non c'è
     collegamenti: leggiCollegamenti({ config, dati, stato }),
+    // la memoria di SBK: le persone che conosce (dal riassunto che scrive lui); `null` se il pannello non ha SBK
+    memoria: leggiMemoria(config),
   };
 }
 
@@ -238,7 +242,15 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
     schedeInCorso += 1;
     const promessa = sbk
       .persona(nome)
-      .then((persona) => {
+      .then((trovata) => {
+        // con SBK vero la scheda di `lookup` si completa con la sua memoria (cerchia, canali, primo contatto) e con
+        // la storia da quello che Jarvis gli ha dato: tutto letto da file, senza lanciare altro
+        const persona = config.sbk.contratto === 'cli'
+          ? arricchisciScheda(trovata, {
+            voce: voceDellaMemoria(leggiMemoria(config), trovata),
+            storia: storiaDaRegistro(leggiRegistro(config), trovata, orologio()),
+          })
+          : trovata;
         dati.ricordaPersona(persona);
         return persona;
       })

@@ -16,6 +16,7 @@ import { giudica, zone } from '../lib/freno.mjs';
 import { creaAdattatore } from '../lib/sbk/adattatore.mjs';
 import { argomentiDocker, preparaSbk, resocontoPreparazione } from '../lib/sbk/contenitore.mjs';
 import { aggiornaIngresso, cartellaIngresso, ricava, righePerSbk } from '../lib/sbk/ingresso.mjs';
+import { leggiMemoria } from '../lib/sbk/memoria.mjs';
 import { esegui } from '../jarvis.mjs';
 import { cartellaTemporanea } from './aiuti.mjs';
 
@@ -284,6 +285,18 @@ test('dal vivo: dai dati di Jarvis alla scheda di SBK vero, passando per il cont
   assert.deepEqual([chiara.nome, chiara.azienda, chiara.email, Boolean(chiara.id)], ['Chiara Fontana', 'Initech', 'chiara.fontana@initech.example', true]);
   assert.equal((await sbk.persona('giulia.conti@globex.example')).nome, 'Giulia Conti');
   await assert.rejects(() => sbk.persona('io@esempio.example'), (e) => e.tipo === 'non-trovato', 'il proprietario non è un contatto');
+
+  // la memoria: il riassunto che SBK ha scritto nella sua cartella, letto senza lanciare niente
+  assert.equal(esito.calendarioVuoto, true, 'le interazioni del calendario, vuote, perché decay possa partire');
+  const memoria = leggiMemoria(config);
+  assert.equal(memoria.errore, undefined);
+  assert.ok(memoria.totale >= 4 && memoria.aggiornata, JSON.stringify({ totale: memoria.totale, aggiornata: memoria.aggiornata }));
+  const suaVoce = memoria.persone.find((p) => p.email === 'chiara.fontana@initech.example');
+  assert.ok(suaVoce && Number.isFinite(suaVoce.punteggio) && suaVoce.ultimoContatto, JSON.stringify(suaVoce));
+  assert.equal(memoria.persone.some((p) => p.email === 'io@esempio.example'), false, 'il proprietario non è nella memoria');
+  // il raffreddamento di SBK vero adesso parte (prima si fermava senza il calendario) e si legge
+  const freddo = await sbk.raffreddamento();
+  assert.ok(Number.isInteger(freddo.totale) && Array.isArray(freddo.righe), JSON.stringify(freddo));
   // nella cartella dati di SBK non c'è niente dei testi, delle bozze o delle note
   const leggibili = fs.readdirSync(datiSbk, { recursive: true }).filter((n) => /\.(json|jsonl|log)$/.test(n)).map((n) => fs.readFileSync(path.join(datiSbk, n), 'utf8')).join('\n');
   for (const segreto of SEGRETI) assert.equal(leggibili.includes(segreto), false, segreto);

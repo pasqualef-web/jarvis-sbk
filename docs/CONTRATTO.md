@@ -69,7 +69,7 @@ poi `rename`); leggi-modifica-scrivi sotto blocco; quello che arriva da SBK e da
 | `bozze.json` | `{ aggiornato, bozze: [Bozza] }` |
 | `task.json` | `{ aggiornato, task: [Task] }` |
 | `task-stato.json` | `{ fatti: { <id>: { quando } }, punti: { <id>: { testo, quando } }, attese: { <id>: { quando } } }`: il «fatto» lo mette la persona, punto e attesa chi lavora al task |
-| `cervello.json` | `{ pid, dal }`: c'è solo mentre il cervello è acceso |
+| `cervello.json` | `{ pid, dal, nato }`: c'è solo mentre il cervello è acceso. `nato` è quando è nato il processo che l'ha scritto. Quando il pannello o la sessione si accendono (`ripulisciSegnoRimasto`), se il pid è vivo si chiede al sistema quando è nato quel processo: se è un altro (o di sistema), il segno è rimasto dalla sera prima e si toglie. Serve perché di notte il computer si spegne con l'avvio rapido di Windows e la mattina quel pid può essere di chiunque (`lib/sistema.mjs`). Un segno senza `nato` (versione di prima) si giudica solo dal pid |
 | `riunioni.json` | `{ aggiornato, riunioni: [Riunione] }` |
 | `decisioni.json` | `{ aggiornato, decisioni: [Decisione] }` |
 | `conferme.json` | `{ conferme: [{ id: 'conf_…', impronta, comando, cartella, strumento, perche, chiesta, approvata, rifiutata, usata }] }`: i comandi delicati fermati dal gancio (al massimo 50, tenuti un giorno) |
@@ -148,6 +148,11 @@ Errori: codice HTTP e `{ "errore": "<frase in italiano>" }`.
   decisioni: [Decisione],                            // solo le aperte
   raffreddamento: { aggiornato, righe: [riga], avvisi: { fatti, massimo }|null } | null,
   persone: [PersonaBreve],                           // le schede già note, per l'elenco
+  memoria: null | {                                  // la memoria di SBK (lib/sbk/memoria.mjs); null senza SBK
+    aggiornata: ISO|null, totale, attive7: numero|null, ferme30: numero|null, scartate, errore?: string,
+    persone: [{ nome, email|null, dominio|null, punteggio|null, cerchia: 'inner'|'sympathy'|'affinity'|'active'|null,
+                fonti, canali: [{ etichetta, unita, numero }], primoContatto: giorno|null, ultimoContatto: giorno|null }]
+  },
   chat: [Messaggio],                                 // gli ultimi 200, dal più vecchio
   ordini: { aperti: numero },
   cervello: { acceso: bool, dal: ISO|null, inCoda: numero }   // inCoda: ordini affidati al cervello, nuovi o presi
@@ -329,8 +334,9 @@ Le prove non aprono mai una finestra vera: il server prende `collegamento.apriTe
 
 Con SBK vero collegato il giro gli chiede solo «task di SBK» e «raffreddamento» (se SBK dice che non lo può
 calcolare, il passo riesce lo stesso e non salva niente). Riassunto del giorno, risposte e brief restano al cervello.
-`GET /api/persona` chiede la scheda a SBK; se SBK non conosce la persona restituisce quella provvisoria del cervello,
-se c'è, altrimenti 404. Per un messaggio «chi è …» l'esecutore chiede prima a SBK e, solo se non la conosce, passa
+`GET /api/persona` chiede la scheda a SBK e la completa (`arricchisciScheda`) con la sua memoria (cerchia, primo
+contatto, `conteggi` per canale) e con la storia dal registro di `sbk-ingresso` (`storia.contatti`, `storia.settimane`);
+se SBK non conosce la persona restituisce quella provvisoria del cervello, se c'è, altrimenti 404. Per un messaggio «chi è …» l'esecutore chiede prima a SBK e, solo se non la conosce, passa
 l'ordine al cervello. Le forme con cui SBK può essere lanciato sono in `lib/sbk/vero.mjs` (`FORME`, `permessa`).
 
 I dati di SBK vero li prepara `node jarvis.mjs sbk-prepara` (lanciato dalla persona, mai dal cervello: con

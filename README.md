@@ -200,8 +200,20 @@ campo, ignora tutto il resto, lo somma al registro di `sbk-ingresso` senza doppi
 Nel pannello lo storico non entra.
 
 Perché un container: su Windows i passi di SBK che costruiscono i dati si fermano alla seconda scrittura di un file,
-in Linux no. Le letture restano sul PC. Senza la sorgente del calendario SBK non calcola il raffreddamento: Jarvis lo
-salta, non è un guasto.
+in Linux no. Le letture restano sul PC. Se SBK non ha le interazioni del calendario (Jarvis non gli collega la sua
+sorgente calendario), `prepara.py` gliene scrive un file vuoto, con le colonne giuste: senza, il suo calcolo del
+raffreddamento si ferma. Così il giro può chiedere a SBK chi si sta raffreddando, dall'ultimo contatto e dal punteggio.
+
+### La memoria di SBK nel pannello
+
+A ogni preparazione SBK scrive un riassunto delle persone che conosce (`exports/contacts-summary.json` nella sua
+cartella dati: le prime 200 per punteggio, con canali, primo e ultimo contatto). Il pannello lo **legge**, senza
+lanciare niente e senza copiarlo, e ne fa l'elenco della vista **Persone**: in cima quante persone conosce SBK e da
+quando è aggiornata la memoria, poi una riga per persona con cerchia e ultimo contatto. La cerchia la calcola Jarvis dal
+punteggio, con le soglie di SBK (stretta da 70, simpatia da 50, affinità da 30, attiva da 15). Aprendo una persona la
+scheda di `lookup` si completa con la memoria (cerchia, primo contatto, contatti per canale) e con la sua storia da
+quello che Jarvis ha dato a SBK: gli ultimi contatti e le ultime 18 settimane. Telefono e LinkedIn del riassunto non
+entrano nel pannello.
 
 ## Le fonti a cui collegarsi
 
@@ -271,7 +283,9 @@ La regola della pagina: in cima solo quello che ti chiede una mossa, il resto ch
 4. **Task**: un elenco solo, quelli di SBK e quelli del task manager, raggruppati: aspettano te, in corso, in attesa
    di altri, da fare, fatti. In ogni riga lo stato scritto dal task manager e la scadenza in colore; aprendola,
    scopo, metodo e a che punto è.
-5. **Persone**: la scheda con punteggio, ultimo contatto, ruoli nel tempo, promesse aperte.
+5. **Persone**: a sinistra la memoria di SBK, cioè le persone che conosce, con cerchia, ultimo contatto e punteggio;
+   a destra la scheda con punteggio, cerchia, primo e ultimo contatto, contatti per canale, ruoli nel tempo, promesse
+   aperte, ultimi contatti e le ultime 18 settimane.
 6. **Chat**: una domanda in parole tue va alla memoria di SBK («What did we agree with Acme on the pilot?»), oppure
    `chi è Mario Rossi`, `bozza per Lucia Bianchi`, `brief`, `chi si sta raffreddando`, `giro`.
 
@@ -336,7 +350,9 @@ Per lanciare SBK vero dentro WSL basta scrivere il comando com'è: `"comando": [
 avvia.mjs            accende pannello, giro ed esecutore degli ordini (un processo solo)
 jarvis.mjs           i comandi dal terminale
 lib/sbk/             gli adattatori verso SBK: adattatore.mjs (il sostituto) e vero.mjs (il comando vero, solo letture);
-                     ingresso.mjs (cosa Jarvis dà a SBK) e contenitore.mjs (il container che ne prepara i dati)
+                     ingresso.mjs (cosa Jarvis dà a SBK) e contenitore.mjs (il container che ne prepara i dati);
+                     memoria.mjs (le persone che SBK conosce, lette dal riassunto che scrive lui)
+lib/sistema.mjs      quando è nato un processo: un segno del cervello rimasto dalla sera prima si riconosce e si toglie
 sbk-contenitore/     l'immagine del container (Dockerfile) e lo script che gira dentro (prepara.py)
 lib/collegamenti.mjs le fonti a cui collegarsi, i loro controlli innocui e la guida per collegarle
 lib/terminale.mjs    la finestra di terminale con il login ufficiale di una fonte (Windows e Mac)
@@ -391,9 +407,12 @@ JARVIS_SBK_DOCKER=1 JARVIS_SBK_REPO="<cartella di SBK>" JARVIS_SBK_PYTHON="<pyth
 
 ## Cosa manca
 
-- **I dati veri dentro SBK**: tutto il giro (dati di Jarvis, container senza rete, scheda letta da SBK vero) è
-  provato dal vivo su persone inventate. Con i dati veri non ancora: entrano dopo il sì di chi ha letto dove finiscono
-  e come si cancellano. `sbk-prepara` oggi si lancia a mano; ogni quanto rifarlo da solo è da decidere.
+- **SBK che si aggiorna da solo**: i dati veri sono entrati il 27/11 (lo storico di due settimane), ma `sbk-prepara`
+  si lancia ancora a mano: finché non lo si rifà, la memoria nel pannello resta quella dell'ultima preparazione (lo
+  dice «aggiornata …» in cima all'elenco). Ogni quanto rifarlo da solo è da decidere.
+- **Punteggi bassi con i soli dati di Jarvis**: SBK pesa soprattutto email e calendario, che oggi non gli arrivano dalle
+  sue sorgenti; con le sole interazioni passate da Jarvis i punteggi restano fra 15 e 25 (visto dal vivo su persone
+  inventate), quindi quasi tutti in cerchia «attiva».
 - **Il resto di SBK**: brief scritto, bozze e ricerca chiamano un modello con i tuoi dati e restano spenti. La
   modalità esempio usa ancora il sostituto costruito sulla pagina, che mostra più di quanto SBK dia oggi.
 - **Il cervello con una sessione vera**: tutto il giro (ordini, lettura delle fonti, brief) è provato con un Claude
