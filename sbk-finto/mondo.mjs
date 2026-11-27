@@ -724,6 +724,64 @@ export function creaMondo(adesso) {
     },
   ];
 
+  // La rete nella forma che scrive lo stadio del grafo di SBK vero (exports/network-graph.json, letta da
+  // lib/sbk/rete.mjs): il proprietario e le persone inventate; dalle email un legame fra il proprietario e chi gli scrive
+  // (o tutti, se scrive lui), e fra chi era nella stessa email; dalle riunioni (calendario e registrazioni) un legame fra chi c'era, senza il
+  // proprietario, come la sorgente calendario di SBK. I gruppi seguono le aziende; chi fa da ponte è chi tocca più gruppi.
+  const reteNodi = new Map([['p_owner', { person_id: 'p_owner', email: PROPRIETARIO.email, name: PROPRIETARIO.name, domain: PROPRIETARIO.email.split('@')[1], score: 100, source_count: 5, organization: '', is_internal: true, community: -1 }]]);
+  for (const scheda of schede) {
+    const gruppo = scheda.azienda ? AZIENDE.indexOf(scheda.azienda) : AZIENDE.length;
+    reteNodi.set(scheda.id, { person_id: scheda.id, email: scheda.email, name: scheda.nome, domain: scheda.email.split('@')[1], score: scheda.punteggio, source_count: 3, organization: scheda.azienda ?? '', is_internal: false, community: gruppo });
+  }
+  const reteArchi = new Map();
+  const arco = (a, b) => {
+    const [x, y] = a < b ? [a, b] : [b, a];
+    const chiave = `${x}|${y}`;
+    if (!reteArchi.has(chiave)) reteArchi.set(chiave, { source: x, target: y, weight: 0, email_msgs: 0, email_threads: 0, email_co_msgs: 0, email_co_threads: 0, cal_events: 0, tactiq_meetings: 0, slack_msgs: 0 });
+    return reteArchi.get(chiave);
+  };
+  for (const r of passati) {
+    const chi = [...new Set(r.l1.people)].filter((id) => reteNodi.has(id));
+    if (r.l1.source === 'email') {
+      // il proprietario si lega a chi gli scrive, oppure a tutti quelli a cui scrive lui; chi è solo in copia nelle
+      // email degli altri si raggiunge attraverso di loro
+      const mittente = r.l1.who === PROPRIETARIO.name ? null : schede.find((x) => x.nome === r.l1.who)?.id;
+      for (const id of mittente ? [mittente] : chi) if (reteNodi.has(id)) arco('p_owner', id).email_msgs += 1;
+      for (let i = 0; i < chi.length; i += 1) for (const altro of chi.slice(i + 1)) arco(chi[i], altro).email_co_msgs += 1;
+    } else if (r.l1.source === 'calendar' || r.l1.source === 'plaud') {
+      for (let i = 0; i < chi.length; i += 1) for (const altro of chi.slice(i + 1)) arco(chi[i], altro).cal_events += 1;
+    } else if (r.l1.source === 'slack') {
+      for (const id of chi) arco('p_owner', id).slack_msgs += 1;
+    }
+  }
+  // Perché la pagina della rete abbia qualcosa da mostrare anche qui (tutto inventato): qualche riunione fra le persone
+  // più importanti di aziende diverse, così qualcuno fa da ponte; e le tre persone meno importanti che si conoscono
+  // anche con altri restano raggiungibili solo attraverso di loro.
+  const capi = AZIENDE.map((azienda) => schede.filter((x) => x.azienda === azienda).sort((x, y) => y.punteggio - x.punteggio)[0]).filter(Boolean);
+  for (let i = 0; i + 1 < capi.length; i += 1) arco(capi[i].id, capi[i + 1].id).cal_events += 2;
+  const conAltri = (id) => [...reteArchi.values()].some((a) => (a.source === id || a.target === id) && a.source !== 'p_owner' && a.target !== 'p_owner');
+  const lontani = [...schede].sort((x, y) => x.punteggio - y.punteggio).filter((x) => conAltri(x.id)).slice(0, 3);
+  for (const x of lontani) reteArchi.delete(x.id < 'p_owner' ? `${x.id}|p_owner` : `p_owner|${x.id}`);
+  for (const a of reteArchi.values()) a.weight = a.email_msgs + a.email_co_msgs + 3 * a.cal_events + a.slack_msgs;
+  for (const [id, nodo] of reteNodi) {
+    if (id === 'p_owner') continue;
+    const gruppi = new Set([...reteArchi.values()].filter((a) => a.source === id || a.target === id).map((a) => reteNodi.get(a.source === id ? a.target : a.source).community).filter((g) => g >= 0));
+    nodo.centrality = { pagerank: Math.round(nodo.score) / 1000, betweenness: Math.max(0, gruppi.size - 1) / 10 };
+  }
+  const rete = {
+    generated: isoBreve(ancora),
+    graph_version: 'stand-in',
+    total_nodes: reteNodi.size,
+    total_edges: reteArchi.size,
+    communities: new Set([...reteNodi.values()].map((n) => n.community).filter((g) => g >= 0)).size,
+    nodes: [...reteNodi.values()].sort((a, b) => b.score - a.score),
+    edges: [...reteArchi.values()].sort((a, b) => b.weight - a.weight),
+    org_nodes: [],
+    org_edges: [],
+    shadow_nodes: [],
+    shadow_edges: [],
+  };
+
   nodi.sort((a, b) => b.score - a.score);
   const giorniFa = (iso) => (ancora.getTime() - new Date(iso).getTime()) / 86400000;
   const riassunto = {
@@ -749,6 +807,7 @@ export function creaMondo(adesso) {
     relazioni,
     profili,
     conoscenza: { persone: conoscenzaPersone, impegni: conoscenzaImpegni },
+    rete,
     record: record.map((r) => ({ fonte: r.l1.source, l1: r.l1, grezzo: r.grezzo })),
     riunioni,
     emailInAttesa,

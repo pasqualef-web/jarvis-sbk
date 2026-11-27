@@ -106,11 +106,13 @@ test('persona: il cervello legge anche quello che SBK ha estratto (la sua conosc
   const orologio = orologioFinto();
   const comando = (...argomenti) => esegui(argomenti, { config, orologio, sbk: sbkInMemoria(orologio) });
   // prima della preparazione lo dice
-  assert.match(await comando('persona', 'Giulia Conti'), /\n\nConoscenza di SBK: non ancora preparata\.$/);
+  assert.match(await comando('persona', 'Giulia Conti'), /\n\nConoscenza di SBK: non ancora preparata\.\n\nRete di SBK: non ancora pronta \(la fa la preparazione con l'immagine wv197-sbk:0\.2\)\.$/);
   // con la conoscenza (quella del sostituto: persone inventate nella forma di SBK vero)
   preparaSostituto({ dati: config.sbk.cartellaDati, adesso: '2026-03-12T10:00:00Z' });
   const giulia = await comando('persona', 'Giulia Conti');
   assert.match(giulia, /\n\nConoscenza di SBK \(aggiornata il \d{4}-\d{2}-\d{2}\):\nAzienda: Globex \(da Jarvis\)\nRuolo: .+ \(da Jarvis\)\nEmail: giulia\.conti@globex\.example\nPrimo e ultimo contatto per canale:\n- Email: dal \d{4}-\d{2}-\d{2} al \d{4}-\d{2}-\d{2}\n- Riunioni: /);
   // la classe interna di SBK non arriva al cervello
   assert.doesNotMatch(giulia, /classe|persona\n/);
+  // chi può presentartela, dalla rete di SBK: Giulia la conosci già (le strade sono provate in rete.test.mjs)
+  assert.match(giulia, /\n\nChi può presentartela: nessuno serve, vi conoscete già \(/);
 });

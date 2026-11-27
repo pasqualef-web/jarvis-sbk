@@ -27,6 +27,7 @@ export const VISTE = [
   { id: 'rispondere', nome: 'Da rispondere', icona: 'posta' },
   { id: 'task', nome: 'Task', icona: 'task' },
   { id: 'persone', nome: 'Persone', icona: 'persone' },
+  { id: 'rete', nome: 'Rete', icona: 'rete' },
   { id: 'chat', nome: 'Chat', icona: 'chat' },
 ];
 
@@ -461,6 +462,7 @@ const TRATTI = {
   posta: '<rect x="2.5" y="4.5" width="15" height="11" rx="2.5"/><path d="M3.5 6.5l6.5 5 6.5-5"/>',
   task: '<path d="M3 5.5l1.5 1.5L7 4.5M3 10.5l1.5 1.5L7 9.5M3 15.5l1.5 1.5L7 14.5M10 6h7M10 11h7M10 16h7"/>',
   persone: '<circle cx="10" cy="7" r="3.2"/><path d="M3.5 17c.5-3.2 3.1-5 6.5-5s6 1.8 6.5 5"/>',
+  rete: '<circle cx="5" cy="6" r="2.2"/><circle cx="15" cy="5.5" r="2.2"/><circle cx="10.5" cy="15" r="2.2"/><path d="M7.2 5.9l5.6-.3M6.1 8l3.4 5M14.2 7.6l-2.8 5.4"/>',
   chat: '<path d="M3 6a2.5 2.5 0 0 1 2.5-2.5h9A2.5 2.5 0 0 1 17 6v5.5a2.5 2.5 0 0 1-2.5 2.5H9l-4 3v-3.2A2.5 2.5 0 0 1 3 11.5z"/>',
   giro: '<path d="M16 10a6 6 0 1 1-1.9-4.4"/><path d="M16.5 2.8v3.4h-3.4"/>',
   copia: '<rect x="7" y="7" width="10" height="10" rx="2"/><path d="M13 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/>',
@@ -1757,6 +1759,7 @@ export function schedaPersona(persona, collegati, dati, adesso) {
     (note ? bloccoStoria('Note', `<p class="note-testo">${esc(note)}</p>`, 'note') : '') +
     storiaPersona(p.storia, provvisoria || senzaSbk(dati)) +
     conoscenzaPersona(p.conoscenza, adesso) +
+    presentazioniPersona(p.presentazioni, p.nome) +
     (elencoFonti ? bloccoStoria('Fonti', elencoFonti, 'fonti') : '') +
     collegatiPersona(collegati, dati, adesso) + '</article>';
 }
@@ -1898,6 +1901,105 @@ export function vistaChat(dati, adesso) {
       : '') + '</ol>';
 }
 
+// ───────────────────────────── vista Rete ─────────────────────────────
+
+// La rete di SBK (il suo grafo): chi si scrive e chi si vede con chi, i gruppi, chi fa da ponte fra gruppi diversi, chi
+// si raggiunge solo attraverso altri. Arriva dal server già riassunta (`dati.rete`, lib/sbk/rete.mjs). Ogni nome apre
+// la scheda della persona, dove c'è chi può presentartela.
+
+/** Come si sono sentite due persone, in parole: «si sono visti 3 volte e scritti 5 volte». */
+function legameInParole(l) {
+  const pezzi = [];
+  if (finito(l?.riunioni) && l.riunioni > 0) pezzi.push(`visti ${l.riunioni} ${plurale(l.riunioni, 'volta', 'volte')}`);
+  if (finito(l?.email) && l.email > 0) pezzi.push(`scritti ${l.email} ${plurale(l.email, 'volta', 'volte')}`);
+  if (finito(l?.messaggi) && l.messaggi > 0) pezzi.push(`scritti ${l.messaggi} ${plurale(l.messaggi, 'messaggio', 'messaggi')} in chat`);
+  // destinatari della stessa email, senza scriversi fra loro
+  if (finito(l?.inCopia) && l.inCopia > 0) pezzi.push(`trovati nella stessa email ${l.inCopia} ${plurale(l.inCopia, 'volta', 'volte')}`);
+  return pezzi.length ? `si sono ${pezzi.join(' e ')}` : 'sono collegati';
+}
+
+function personaRete(p) {
+  const nome = testo(p?.nome);
+  if (!nome) return '';
+  return `<a class="persona-rete" href="${esc(hrefPersona(testo(p.email) || nome))}">${tondino(nome, 'iniziali-piccole')}` +
+    `<span class="persona-rete-nome">${esc(nome)}</span></a>`;
+}
+
+export function vistaRete(dati, adesso) {
+  const sotto = 'Chi si scrive e chi si vede con chi, dalla rete di SBK. Apri una persona per sapere chi può presentartela.';
+  const r = dati?.rete;
+  if (!r || typeof r !== 'object') {
+    return testata('Rete', sotto) + vuoto('La rete arriva con SBK.', senzaSbk(dati) ? 'In questa modalità SBK non è collegato.' : 'SBK non ha ancora risposto.');
+  }
+  if (r.assente) {
+    return testata('Rete', sotto) +
+      vuoto('SBK non ha ancora la sua rete.', testo(r.errore) || 'La costruisce con la sua preparazione (sbk-prepara), con l\'immagine wv197-sbk:0.2.');
+  }
+  const quando = tempoFa(r.aggiornata, adesso);
+  const n = (x) => (finito(x) ? x : 0);
+  const numeri = '<ul class="numeri" data-k="numeri" aria-label="La rete in numeri">' +
+    numeroGrande({ chiave: 'persone', n: n(r.persone), nome: plurale(n(r.persone), 'persona', 'persone'), sotto: quando ? `aggiornata ${quando}` : '' }) +
+    numeroGrande({ chiave: 'diretti', n: n(r.diretti), nome: plurale(n(r.diretti), 'la conosci direttamente', 'le conosci direttamente') }) +
+    numeroGrande({ chiave: 'gruppi', n: n(r.gruppi), nome: plurale(n(r.gruppi), 'gruppo', 'gruppi') }) +
+    numeroGrande({ chiave: 'legami', n: n(r.legami), nome: plurale(n(r.legami), 'legame', 'legami') }) +
+    '</ul>';
+
+  const gruppi = elenco(r.elencoGruppi).filter((g) => g && elenco(g.persone).length).map((g) => {
+    const altre = n(g.totale) - elenco(g.persone).length;
+    const aziende = elenco(g.aziende).filter((a) => testo(a)).map(esc).join(', ');
+    return `<li class="rete-gruppo" data-k="gruppo-${esc(String(g.id))}">` +
+      `<p class="rete-gruppo-testa"><span class="num">${esc(String(n(g.totale)))}</span> ${plurale(n(g.totale), 'persona', 'persone')}` +
+      (aziende ? ` <span class="discreto">· ${aziende}</span>` : '') + '</p>' +
+      `<div class="rete-gruppo-persone">${elenco(g.persone).map(personaRete).join('')}</div>` +
+      (altre > 0 ? `<p class="discreto">e ${plurale(altre, 'un\'altra', `altre ${altre}`)}</p>` : '') + '</li>';
+  }).join('');
+
+  const ponti = elenco(r.ponti).filter((p) => p && testo(p.nome)).map((p) =>
+    `<li class="riga-rete">${personaRete(p)}<span class="discreto">collega ${esc(String(n(p.gruppi)))} gruppi` +
+    `${testo(p.azienda) ? ` · ${esc(p.azienda)}` : ''}</span></li>`).join('');
+
+  const lontane = elenco(r.soloTramite?.persone).filter((p) => p && testo(p.nome)).map((p) =>
+    `<li class="riga-rete">${personaRete(p)}<span class="discreto">${testo(p.azienda) ? `${esc(p.azienda)} · ` : ''}apri per vedere chi può presentartela</span></li>`).join('');
+
+  const forti = elenco(r.legamiForti).filter((l) => l && testo(l.a?.nome) && testo(l.b?.nome)).map((l) =>
+    `<li class="riga-rete legame-rete">${personaRete(l.a)}<span class="legame-segno" aria-hidden="true">—</span>${personaRete(l.b)}` +
+    `<span class="discreto">${esc(legameInParole(l))}</span></li>`).join('');
+
+  return testata('Rete', sotto) + numeri +
+    (r.conProprietario === false ? '<p class="discreto nota-rete" data-k="senza-te">Nella rete di SBK non ci sei tu (controlla «own_emails» in sbk.config.json): le presentazioni non si possono calcolare.</p>' : '') +
+    (gruppi ? sezione('Gruppi', `<ul class="rete-gruppi">${gruppi}</ul>`, 'gruppi', { conta: elenco(r.elencoGruppi).length }) : '') +
+    (lontane ? sezione('Solo attraverso altri', `<ul class="righe-rete">${lontane}</ul>`, 'lontane', { conta: n(r.soloTramite?.totale) }) : '') +
+    // chi si conosce con altri ma a cui da te non arriva nessuna strada: si conta e basta (non c'è chi presenti)
+    (n(r.staccate) > 0
+      ? `<p class="discreto nota-rete" data-k="staccate">${esc(String(n(r.staccate)))} ${plurale(n(r.staccate), 'persona è fuori', 'persone sono fuori')} dalla tua rete: ` +
+        'si conoscono fra loro, ma da te non arriva nessuna strada. Si avvicinano con la posta (lo storico) o con una riunione insieme.</p>'
+      : '') +
+    (ponti ? sezione('Chi fa da ponte', `<ul class="righe-rete">${ponti}</ul>`, 'ponti') : '') +
+    (forti ? sezione('I legami più forti', `<ul class="righe-rete">${forti}</ul>`, 'forti') : '') +
+    (!gruppi && !lontane && !ponti && !forti ? vuoto('La rete è ancora vuota.', 'Si riempie con le email e le riunioni che SBK riceve.') : '');
+}
+
+// Nella scheda di una persona: chi può presentartela, dalla rete di SBK (`persona.presentazioni`). Se vi conoscete già
+// direttamente non c'è niente da dire; se nella rete non c'è una strada, lo si dice.
+function presentazioniPersona(pr, nome) {
+  if (!pr || typeof pr !== 'object' || pr.diretta) return '';
+  const strade = elenco(pr.strade).filter((s) => s && elenco(s.tramite).some((t) => testo(t?.nome)));
+  if (!strade.length) {
+    return bloccoStoria('Chi può presentartela', '<p class="discreto">Nella rete di SBK non c\'è una strada fino a questa persona.</p>', 'presentazioni');
+  }
+  const righe = strade.map((s, i) => {
+    const tramite = elenco(s.tramite).filter((t) => testo(t?.nome));
+    const catena = ['<span class="strada-tu">Tu</span>',
+      ...tramite.map((t) => `<a class="nome" href="${esc(hrefPersona(testo(t.email) || t.nome))}">${esc(t.nome)}</a>` +
+        (testo(t.azienda) ? ` <span class="discreto">(${esc(t.azienda)})</span>` : '')),
+      `<span>${esc(testo(nome))}</span>`].join('<span class="strada-freccia" aria-hidden="true"> → </span>');
+    const ultimo = elenco(s.legami).at(-1);
+    return `<li class="strada${i === 0 ? ' strada-prima' : ''}"><span class="strada-catena">${catena}</span>` +
+      `<span class="discreto">${esc(`${tramite.at(-1).nome} e ${testo(nome)} ${legameInParole(ultimo)}`)}${i === 0 ? ' · la strada più forte' : ''}</span></li>`;
+  }).join('');
+  return bloccoStoria('Chi può presentartela', `<ol class="strade">${righe}</ol>`, 'presentazioni');
+}
+
 // ───────────────────────────── la vista per nome ─────────────────────────────
 
 /** L'HTML del contenuto centrale per una vista. «chat» non sta qui: ha la sua colonna (vistaChat). */
@@ -1906,6 +2008,7 @@ export function vista(nome, dati, adesso, ui = null) {
     case 'rispondere': return vistaRispondere(dati, adesso, ui);
     case 'task': return vistaTask(dati, adesso, ui);
     case 'persone': return vistaPersone(dati, adesso, ui);
+    case 'rete': return vistaRete(dati, adesso);
     case 'fonti': return vistaFonti(dati, adesso, ui);
     default: return vistaOggi(dati, adesso, ui);
   }

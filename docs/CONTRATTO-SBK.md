@@ -153,6 +153,54 @@ anche `enriched/entity-map.json` e `enriched/threads.parquet` (anche vuoto, con 
 Su Windows ogni passo riesce solo la prima volta su una cartella nuova: alla seconda scrittura dello stesso file si
 ferma (`FileExistsError`). L'orchestratore `xs-pipeline-run.py` su Windows non parte (letto).
 
+## La rete: lo stadio del grafo (letto nel codice, provato dal vivo su persone inventate il 27/11)
+
+`xs-l3-graph.py` (senza argomenti) vuole `networkx` (requisito di SBK, `pyproject.toml` «networkx>=3.6.1») e `scipy`
+(per il pagerank; `uv.lock` 1.17.0): l'immagine `wv197-sbk:0.2` (`sbk-contenitore/Dockerfile.grafo`) è la 0.1 più
+`networkx==3.6.1` e `scipy==1.17.0`, installati con `--no-deps`. Il blocco del passo è `<dati>/.locks/l3-graph.lock`
+(e il `.pid` `l3-graph`). In `prepara.py` è nell'elenco `GRATUITI`; `SERVONO` dice i pacchetti che gli servono, e se
+mancano lo stadio si salta (`saltato`); sul PC si salta sempre (`SOLO_NEL_CONTAINER`), perché lo strato di
+compatibilità non l'ha provato. Importa `xs_l3_common`, che carica il `.env` del codice di SBK (riga 46): per gli
+stadi gratuiti è spento con `PYTHON_DOTENV_DISABLED=1` (python-dotenv 1.2, nel container e nel Python di SBK). Nella
+riga JSON, solo se il grafo è stato fatto in questo giro: `grafo: { persone, legami, gruppi }`, contati come li mostra
+il pannello (senza il proprietario, gruppi da due persone in su). Senza igraph e leidenalg (non ci sono nella 0.2) i
+gruppi vengono dal ripiego di SBK, `greedy_modularity` (`xs-l3-graph.py` righe 1434-1466).
+
+L'immagine di base è la 0.2. Se manca e la configurazione non ne sceglie una (`immagineScelta: false`), la
+preparazione riprova con la 0.1 e lo dice (`immagineDiRiserva`). Il `docker run` ha `--pull never`.
+
+Scrive `exports/network-graph.json` (`export_network_graph`, righe 1713-1914): `{ generated, total_nodes, total_edges,
+communities, nodes, edges, org_nodes, org_edges, shadow_nodes, shadow_edges }`.
+- I nodi persona hanno `person_id`, `email`, `name`, `score`, `organization`, `community` (-1 = nessun gruppo),
+  `centrality` (`pagerank`, `betweenness`, …) e, se SBK li ha da altre sorgenti, `family`, `financial_exposure`,
+  `background`, `interests`… che Jarvis **non** legge.
+- Il proprietario è il nodo `OWNER_GRAPH_ID` (`p_owner` di base, `tools/sbk_config.py` riga 758) con
+  `is_internal: true`; i suoi legami vengono dalle email (`interactions.parquet`, coppie con lui da una parte).
+- I legami hanno `source`, `target`, `weight`, `email_msgs`, `email_co_msgs`, `cal_events`, `tactiq_meetings`,
+  `slack_msgs`. Le riunioni legano i partecipanti fra loro, senza il proprietario. Il grafo non legge la porta per le
+  sorgenti nuove: chi Jarvis passa solo da lì non ha legami.
+
+`lib/sbk/rete.mjs` ne prende solo quei campi.
+- Il proprietario è `p_owner`, l'`own_person_id` di `sbk.config.json` o un nodo con una delle sue `own_emails`;
+  più nodi suoi diventano uno solo, con i loro legami.
+- Si scartano i legami `mentioned_by` e quelli senza email, riunioni o messaggi, cioè nati solo da fatti di
+  relazione (righe 220-447).
+
+Le presentazioni calde rifanno `find_warm_intros` (righe 1553-1663):
+- Dijkstra dal proprietario sulle sole persone. SBK tiene anche le persone ombra, Jarvis no: non le legge;
+- peso di un legame = `1 / max(fiducia, 0,01)`, con fiducia = media dei due punteggi divisi per il più alto ×
+  `(1 + min(weight, 100) / 100)`;
+- SBK dà fino a 5 strade semplici, Jarvis fino a 3, ognuna senza il primo intermediario delle precedenti.
+
+«Solo attraverso altri» sono le persone non dirette a cui arriva una strada dal proprietario; quelle con legami ma
+senza strada sono `staccate`.
+
+Visto dal vivo, con i dati di prova:
+- il grafo si fa in circa un secondo: 5 persone oltre al proprietario, 3 legami, 2 gruppi;
+- la persona che ti scrive è diretta;
+- quella vista in riunione con lei si raggiunge solo attraverso lei;
+- le due viste in un'altra riunione, senza email con te, restano fuori dalla tua rete.
+
 ## SBK sul PC, senza Docker: lo strato di compatibilità (letto nel codice, provato dal vivo su persone inventate il 27/11)
 
 Con `sbk.contenitore.motore: "windows"` e `sbk.contenitore.python`, `lib/sbk/nativo.mjs` lancia lo stesso
@@ -267,9 +315,8 @@ gli stadi che usano `fcntl.fcntl` (`un_run_alla_volta.py`) non sono provati.
    l'orchestratore, non gli script); `xs-l3-index.py` (scarica i modelli di embedding); `xs-l3-birthday-calendar.py`
    (scrive sul calendario Google); `xs-l3-decay.py` (vedi sopra); `xs-pipeline-run.py`. Non servono ancora: i punteggi v4 (`rq_*`, `rq/events.db`)
    contano eventi di posta e calendario che leggono solo da `emails/` e `calendars/` o dalle coppie con il
-   proprietario, quindi con i dati di Jarvis avrebbero solo gli impegni; il grafo (`xs-l3-graph.py`) vuole `networkx`
-   e `scipy`, che nell'immagine `wv197-sbk:0.1` non ci sono; episodi, «chi sa cosa» e indici vogliono i fatti degli
-   stadi a pagamento.
+   proprietario, quindi con i dati di Jarvis avrebbero solo gli impegni; episodi, «chi sa cosa» e indici vogliono i fatti
+   degli stadi a pagamento. Il grafo c'è dalla fetta 14 (vedi «La rete»).
 7. Due cose di SBK viste nel codice e non corrette (il codice di SBK non si tocca): il raffreddamento legge il
    calendario dalle colonne `email_a`/`email_b` con il proprietario da una parte (`xs-l3-decay.py` 618-619), mentre
    le sorgenti calendario scrivono `from_email`/`to_email` senza il proprietario, quindi le riunioni non gli contano;

@@ -1091,7 +1091,7 @@ test('vista() sceglie la vista per nome e parte da Oggi', () => {
   assert.equal(V.vista('oggi', d, ADESSO), V.vistaOggi(d, ADESSO));
   assert.equal(V.vista('chat', d, ADESSO), V.vistaOggi(d, ADESSO));
   assert.equal(V.vista('<script>', d, ADESSO), V.vistaOggi(d, ADESSO));
-  assert.deepEqual(V.VISTE.map((v) => v.id), ['oggi', 'rispondere', 'task', 'persone', 'chat']);
+  assert.deepEqual(V.VISTE.map((v) => v.id), ['oggi', 'rispondere', 'task', 'persone', 'rete', 'chat']);
 });
 
 // ───────────── dati ostili ─────────────
@@ -1289,7 +1289,7 @@ test("nell'HTML generato non ci sono mai style=, gestori on…= né javascript:"
 // Classi che servono solo come appiglio (per le prove o per leggere l'HTML), senza uno stile loro.
 const SOLO_APPIGLIO = new Set(['riunione', 'bozza', 'bozze', 'sez-giorno', 'sez-trapoco', 'sez-decidere', 'sez-urgenze',
   'piega-piutardi', 'piega-pr', 'piega-voci', 'piega-raffreddano', 'tardi-elenco', 'pr-elenco', 'raffreddano',
-  'voce-oggi', 'voce-rispondere', 'voce-task', 'voce-persone',
+  'voce-oggi', 'voce-rispondere', 'voce-task', 'voce-persone', 'voce-rete', 'sez-gruppi', 'sez-lontane', 'sez-ponti', 'sez-forti', 'legame-rete',
   'task-elenco', 'stato-aspetta', 'stato-incorso', 'stato-attesa', 'stato-dafare',
   'gruppo-incorso', 'gruppo-attesa', 'gruppo-dafare', 'gruppo-fatto', 'gruppo-nome',
   'conto-incorso', 'conto-attesa', 'conto-dafare', 'conto-fatto', 'conto-nome',
@@ -2948,5 +2948,65 @@ test('Persone: la scheda mostra quello che SBK ha estratto (la sua conoscenza); 
   const css = leggi('../pannello/pubblico/stile.css');
   for (const classe of ['fatti-sbk', 'fatto-sbk', 'canali-sbk', 'canale-sbk', 'canali-titolo', 'impegni-sbk', 'conoscenza-testa']) {
     assert.match(css, new RegExp(`\\.${classe}[\\s,{]`), classe);
+  }
+});
+
+// la rete di SBK come la manda il server (lib/sbk/rete.mjs, riassuntoRete): persone inventate
+const RETE = {
+  aggiornata: '2026-03-12T07:00:00.000Z', persone: 6, legami: 7, gruppi: 2, diretti: 4, conProprietario: true,
+  elencoGruppi: [
+    { id: 0, totale: 3, persone: [{ nome: 'Giulia Conti', email: 'giulia.conti@globex.example', azienda: 'Globex' }, { nome: 'Marco <b>Ferri</b>', email: 'marco.ferri@globex.example', azienda: 'Globex' }], aziende: ['Globex'] },
+    { id: 1, totale: 2, persone: [{ nome: 'Mario Rossi', email: 'mario.rossi@acme.example', azienda: 'Acme' }, { nome: 'Tom Baker', email: null, azienda: 'Acme' }], aziende: ['Acme'] },
+  ],
+  ponti: [{ nome: 'Giulia Conti', email: 'giulia.conti@globex.example', azienda: 'Globex', gruppi: 2 }],
+  legamiForti: [{ a: { nome: 'Giulia Conti', email: 'giulia.conti@globex.example' }, b: { nome: 'Mario Rossi', email: 'mario.rossi@acme.example' }, email: 2, riunioni: 3, messaggi: 0 }],
+  soloTramite: { totale: 1, persone: [{ nome: 'Emma Clarke', email: 'emma.clarke@globex.example', azienda: 'Globex' }] },
+};
+
+test('Rete: numeri, gruppi, chi si raggiunge solo attraverso altri, ponti, legami forti; ogni nome apre la sua scheda', () => {
+  const html = V.vistaRete({ ...vero(), rete: RETE }, ADESSO);
+  const t = leggibile(html);
+  assert.match(t, /^\s*Rete Chi si scrive e chi si vede con chi, dalla rete di SBK\./);
+  assert.match(t, /6 persone aggiornata \d+ or[ae] fa 4 le conosci direttamente 2 gruppi 7 legami/);
+  assert.match(t, /Gruppi 2 3 persone · Globex GC Giulia Conti /);
+  assert.match(t, /Marco <b>Ferri<\/b> e un'altra 2 persone · Acme MR Mario Rossi TB Tom Baker /);
+  assert.match(t, /Solo attraverso altri 1 EC Emma Clarke Globex · apri per vedere chi può presentartela/);
+  assert.match(t, /Chi fa da ponte GC Giulia Conti collega 2 gruppi · Globex/);
+  assert.match(t, /I legami più forti GC Giulia Conti — MR Mario Rossi si sono visti 3 volte e scritti 2 volte/);
+  assert.match(html, /href="#persone\/giulia\.conti%40globex\.example"/, 'per email, quando c\'è');
+  assert.match(html, /href="#persone\/Tom%20Baker"/, 'per nome, quando l\'email manca');
+  assert.match(html, /Marco &lt;b&gt;Ferri&lt;\/b&gt;/, 'i nomi sono testo, mai HTML');
+  // senza SBK, senza rete, senza te nella rete
+  assert.match(leggibile(V.vistaRete({ ...vero(), rete: null }, ADESSO)), /La rete arriva con SBK\./);
+  assert.match(leggibile(V.vistaRete({ ...vero(), rete: { assente: true } }, ADESSO)), /SBK non ha ancora la sua rete\. La costruisce con la sua preparazione \(sbk-prepara\), con l'immagine wv197-sbk:0\.2\./);
+  assert.match(leggibile(V.vistaRete({ ...vero(), rete: { ...RETE, conProprietario: false } }, ADESSO)), /Nella rete di SBK non ci sei tu/);
+  // chi è fuori dalla tua rete si conta e basta; chi era solo nella stessa email è detto a parte
+  assert.doesNotMatch(t, /fuori dalla tua rete/);
+  const conFuori = leggibile(V.vistaRete({ ...vero(), rete: { ...RETE, staccate: 2, legamiForti: [{ ...RETE.legamiForti[0], email: 0, riunioni: 0, inCopia: 3 }] } }, ADESSO));
+  assert.match(conFuori, /2 persone sono fuori dalla tua rete: si conoscono fra loro, ma da te non arriva nessuna strada\./);
+  assert.match(conFuori, /Giulia Conti — MR Mario Rossi si sono trovati nella stessa email 3 volte/);
+  // nella barra c'è la voce, dopo Persone
+  assert.match(V.barra(vero(), ADESSO, 'rete'), /<li class="voce-rete"><a class="voce" href="#rete" aria-current="page">/);
+  assert.equal(V.vista('rete', { ...vero(), rete: RETE }, ADESSO), html);
+});
+
+test('Persone: nella scheda chi può presentartela, prima la strada più forte; niente se vi conoscete già', () => {
+  const persona = { nome: 'Emma Clarke', email: 'emma.clarke@globex.example', storia: { cerchia: null, ruoli: [], promesse: [], contatti: [], settimane: [] } };
+  const presentazioni = { diretta: false, strade: [
+    { tramite: [{ nome: 'Giulia Conti', email: 'giulia.conti@globex.example', azienda: 'Globex' }], legami: [{ email: 4, riunioni: 0, messaggi: 0 }, { email: 0, riunioni: 3, messaggi: 0 }] },
+    { tramite: [{ nome: 'Marco Ferri', email: null, azienda: null }], legami: [{ email: 1, riunioni: 0, messaggi: 0 }, { email: 1, riunioni: 0, messaggi: 0 }] },
+  ] };
+  const html = V.schedaPersona({ ...persona, presentazioni }, null, vero(), ADESSO);
+  const t = leggibile(html);
+  assert.match(t, /Chi può presentartela Tu → Giulia Conti \(Globex\) → Emma Clarke Giulia Conti e Emma Clarke si sono visti 3 volte · la strada più forte Tu → Marco Ferri → Emma Clarke Marco Ferri e Emma Clarke si sono scritti 1 volta/);
+  assert.match(html, /<li class="strada strada-prima">/);
+  assert.match(html, /href="#persone\/giulia\.conti%40globex\.example">Giulia Conti<\/a>/);
+  assert.match(html, /href="#persone\/Marco%20Ferri">Marco Ferri<\/a>/);
+  assert.doesNotMatch(V.schedaPersona({ ...persona, presentazioni: { diretta: true, legame: { email: 2 } } }, null, vero(), ADESSO), /Chi può presentartela/);
+  assert.doesNotMatch(V.schedaPersona(persona, null, vero(), ADESSO), /Chi può presentartela/);
+  assert.match(leggibile(V.schedaPersona({ ...persona, presentazioni: { diretta: false, strade: [] } }, null, vero(), ADESSO)), /Chi può presentartela Nella rete di SBK non c'è una strada fino a questa persona\./);
+  const css = leggi('../pannello/pubblico/stile.css');
+  for (const classe of ['strade', 'strada', 'strada-prima', 'strada-tu', 'strada-freccia', 'rete-gruppi', 'rete-gruppo', 'rete-gruppo-testa', 'rete-gruppo-persone', 'righe-rete', 'riga-rete', 'persona-rete', 'persona-rete-nome', 'legame-segno', 'iniziali-piccole', 'nota-rete']) {
+    assert.match(css, new RegExp(`\\.${classe}[\\s,{:]`), classe);
   }
 });

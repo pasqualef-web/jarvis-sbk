@@ -135,6 +135,8 @@ export function prepara({ dati, adesso } = {}) {
   scriviJson('exports/people.json', mondo.persone);
   scriviJson('exports/companies.json', mondo.aziende);
   scriviJson('exports/contacts-summary.json', mondo.riassunto);
+  // la rete, nella forma dello stadio del grafo di SBK vero
+  scriviJson('exports/network-graph.json', mondo.rete);
 
   // L3: conoscenza.
   scriviJson('l3/meta.json', { anchor: mondo.ancora, today: mondo.oggi, stand_in: true });

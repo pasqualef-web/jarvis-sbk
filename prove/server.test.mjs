@@ -156,10 +156,12 @@ test('/api/tutto ha la forma del contratto', async (t) => {
   const r = await chiedi('/api/tutto');
   assert.equal(r.codice, 200);
   const s = r.json;
-  assert.deepEqual(Object.keys(s).sort(), ['accento', 'adesso', 'bozze', 'cervello', 'chat', 'collegamenti', 'decisioni', 'fonti', 'giorno', 'giro', 'memoria', 'modo', 'nome', 'ordini', 'persona', 'persone', 'pr', 'raffreddamento', 'riunioni', 'sbk', 'sessioni', 'task'].sort());
+  assert.deepEqual(Object.keys(s).sort(), ['accento', 'adesso', 'bozze', 'cervello', 'chat', 'collegamenti', 'decisioni', 'fonti', 'giorno', 'giro', 'memoria', 'modo', 'nome', 'ordini', 'persona', 'persone', 'pr', 'raffreddamento', 'rete', 'riunioni', 'sbk', 'sessioni', 'task'].sort());
   assert.equal(s.collegamenti, null, 'senza un elenco di fonti nella configurazione il riquadro non c\'è');
   // qui la cartella dati del sostituto non è stata preparata: la memoria lo dice, senza inventare persone
   assert.deepEqual([s.memoria.persone, /non sono ancora pronti/.test(s.memoria.errore)], [[], true]);
+  // e la rete non c'è ancora: la pagina lo dice
+  assert.deepEqual(s.rete, { assente: true });
   assert.deepEqual(s.cervello, { acceso: false, dal: null, inCoda: 0, freno: false, fermo: null });
   assert.equal(s.modo, 'esempio');
   assert.deepEqual([s.pr, s.sessioni, s.fonti], [[], [], null], 'in modalità esempio le fonti vere non ci sono');
@@ -448,4 +450,17 @@ test('la scheda porta quello che SBK ha estratto su di lei (la sua conoscenza), 
   assert.deepEqual(scheda.conoscenza.canali.map((c) => c.chiave), ['email', 'riunioni']);
   assert.ok(scheda.conoscenza.aggiornata);
   assert.equal(JSON.stringify(dati.leggiPersone()).includes('conoscenza'), false, 'nei dati di Jarvis la scheda resta senza');
+});
+
+test('la rete di SBK: il riassunto per la vista «Rete» in /api/tutto e, nella scheda, chi può presentartela', async (t) => {
+  const { chiedi, config, dati } = await accendi(t, { conGiro: false });
+  preparaSostituto({ dati: config.sbk.cartellaDati, adesso: '2026-03-12T10:00:00Z' });
+  const tutto = (await chiedi('/api/tutto')).json;
+  assert.deepEqual([tutto.rete.persone, tutto.rete.conProprietario, tutto.rete.soloTramite.totale], [16, true, 3]);
+  assert.ok(tutto.rete.elencoGruppi.length >= 3 && tutto.rete.ponti.length >= 1);
+  assert.equal(tutto.rete.soloTramite.persone.length, 3);
+  // chi conosci già: nessuna presentazione da proporre (le strade sono provate in rete.test.mjs e nel browser)
+  const giulia = (await chiedi('/api/persona?nome=Giulia%20Conti')).json.persona;
+  assert.equal(giulia.presentazioni.diretta, true);
+  assert.equal(JSON.stringify(dati.leggiPersone()).includes('presentazioni'), false, 'nei dati di Jarvis la scheda resta senza');
 });

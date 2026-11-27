@@ -178,8 +178,14 @@ sorgenti nuove (due file: contatti e interazioni):
 
 ```
 docker build -t wv197-sbk:0.1 sbk-contenitore      una volta sola: Python e i pacchetti di SBK, nessun dato
+docker build -t wv197-sbk:0.2 -f sbk-contenitore/Dockerfile.grafo sbk-contenitore
+                                                    una volta sola, dopo: la 0.1 più networkx e scipy, per la rete
 node jarvis.mjs sbk-prepara --vero                  ogni volta che vuoi aggiornare SBK (serve Docker acceso)
 ```
+
+Di base si usa l'immagine `wv197-sbk:0.2`; se non c'è e la configurazione non ne sceglie una, la preparazione usa la
+0.1, senza la rete, e lo dice nel resoconto. Con `"immagine": "wv197-sbk:0.1"` in `sbk.contenitore` si sceglie quella
+di prima. Docker non scarica mai l'immagine da internet (`--pull never`).
 
 Su Windows si può fare **senza Docker**, con il Python dell'ambiente di SBK che c'è già sul PC (quello delle letture):
 in configurazione `"contenitore": { "repo": "<cartella di SBK>", "motore": "windows", "python": "<python
@@ -198,12 +204,17 @@ dell'ambiente di SBK, col percorso intero>" }`. Allora `sbk-prepara` lancia lo s
 3. scrive solo numeri: quante persone e interazioni, com'è andato ogni passo, quanto sa SBK.
 
 Gli stadi gratuiti stanno in un elenco chiuso (`GRATUITI` in `sbk-contenitore/prepara.py`), senza modelli, senza rete,
-senza chiavi. Oggi è uno:
+senza chiavi. Oggi sono due:
 
 - **conoscenza** (`xs-l2-knowledge-extract.py --incremental`): i profili delle persone (i fatti che SBK ricava da
   posta, calendario e porta) e gli impegni, in `knowledge/` nella cartella dati di SBK. Prima di riscriverla il
   container ne salva una copia in `backups-compaction/` (tiene le ultime 3). I controlli di SBK sui nomi strani sono
-  accesi come li accende lui.
+  accesi come li accende lui;
+- **grafo** (`xs-l3-graph.py`): la rete delle persone, cioè chi si scrive e chi si vede con chi, i gruppi e chi fa da
+  ponte, in `exports/network-graph.json` e `l3/graph/`. Vuole networkx e scipy: ci sono nell'immagine 0.2. Senza
+  (con la 0.1) si salta, e il resoconto lo dice. Sul PC, senza Docker, si salta per scelta: con lo strato di
+  compatibilità non è ancora provato. Il grafo legge il `.env` del codice di SBK, se c'è: per i suoi stadi è spento
+  (`PYTHON_DOTENV_DISABLED`), così chiavi e cartelle scritte lì non tornano nel processo.
 
 Fuori restano, e lo script li rifiuta per nome prima di lanciare qualunque cosa:
 - gli stadi che mandano i tuoi dati a un modello (a pagamento);
@@ -215,8 +226,7 @@ Fuori restano, e lo script li rifiuta per nome prima di lanciare qualunque cosa:
 
 Non ci sono ancora:
 - i punteggi v4, perché contano email e riunioni che dalla porta di Jarvis non arrivano: con i soli impegni sarebbero
-  numeri finti;
-- il grafo, che vuole due pacchetti in più nell'immagine.
+  numeri finti.
 
 Se vuoi che la preparazione la faccia il giro da solo, una volta al giorno in orario di lavoro, aggiungi l'ora in
 configurazione: `"contenitore": { "repo": "…", "ogniGiorno": "14:00" }`, prima della fine dell'orario
@@ -328,6 +338,40 @@ sorgenti di SBK potrebbero scrivere (dati di contratto, bancari, personali). Il 
 più profili con la stessa email diventano una persona sola; per nome solo se manca un'email e il nome è di una
 persona sola. Si rilegge solo il profilo che SBK ha riscritto, e il giorno dopo (un fatto può scadere). In modalità
 esempio la conoscenza la scrive il sostituto, con le sue persone inventate.
+
+### La rete: chi si conosce con chi, e chi può presentarti una persona
+
+Con il grafo, SBK scrive la sua **rete**: le persone, i legami fra loro (email scambiate, riunioni insieme) e i gruppi
+di persone che si frequentano. Jarvis la legge (`exports/network-graph.json`), senza lanciare niente, e la mette in
+tre posti:
+
+- la vista **Rete** nella barra, che mostra:
+  - quante persone, quante conosci direttamente, quanti gruppi e legami;
+  - i gruppi, con le aziende più presenti;
+  - chi si raggiunge **solo attraverso altri**: le persone che non conosci direttamente ma a cui arriva una strada da te;
+    quelle che si conoscono fra loro ma a cui da te non arriva niente sono contate a parte («fuori dalla tua rete»);
+  - chi fa da ponte fra gruppi diversi;
+  - i legami più forti fra le altre persone.
+
+  Ogni nome apre la scheda;
+- nella scheda di una persona, **«Chi può presentartela»**:
+  - fino a tre strade da te fino a lei, ognuna che comincia da una persona diversa;
+  - la prima è la più forte, calcolata come la calcola SBK: passa da persone importanti per lui che si sentono spesso;
+  - sotto ogni strada c'è come si sono sentite l'ultima persona in mezzo e lei;
+  - se vi conoscete già non c'è niente;
+- per il cervello, in `node ../jarvis.mjs persona "<nome o email>"`: le stesse strade in righe di testo. È la
+  risposta a «chi può presentarmi a …».
+
+Dalla rete si prendono solo nomi, email, aziende, punteggi, gruppi, quanto uno fa da ponte e i conti dei legami (email,
+riunioni, messaggi in chat, e a parte quante volte erano nella stessa email): niente di quello che SBK aggiunge alle
+persone da altre sorgenti (famiglia, soldi, interessi), niente persone «ombra», niente legami nati solo da fatti di
+relazione (famiglia, soci, investimenti) senza email, riunioni o messaggi.
+
+Come sono fatti i legami con i dati di Jarvis: le email ti legano a chi ti scrive e a chi scrivi; le riunioni legano fra
+loro le persone che c'erano, senza di te (come la sorgente calendario di SBK). Per questo chi hai visto solo in
+riunione risulta «solo attraverso altri», cioè attraverso chi era lì con te, se a quella persona scrivi; altrimenti
+resta fuori dalla tua rete. In modalità esempio la rete la scrive il
+sostituto, con le sue persone inventate e qualche legame aggiunto apposta perché la pagina abbia qualcosa da mostrare.
 
 ## Le fonti a cui collegarsi
 
@@ -514,7 +558,7 @@ JARVIS_SBK_BROWSER="/percorso/di/chrome" node --test prove/browser.test.mjs
 Su Windows con PowerShell: `$env:JARVIS_SBK_BROWSER = '<percorso di msedge.exe o chrome.exe>'` e poi il comando.
 
 E una prova dal vivo con Docker e SBK vero, su persone inventate (`prove/ingresso-sbk.test.mjs`, l'ultima), che di
-base si salta. Serve Docker acceso e l'immagine `wv197-sbk:0.1`:
+base si salta. Serve Docker acceso e l'immagine `wv197-sbk:0.2`:
 
 ```
 JARVIS_SBK_DOCKER=1 JARVIS_SBK_REPO="<cartella di SBK>" JARVIS_SBK_PYTHON="<python dell'ambiente di SBK>" node --test prove/ingresso-sbk.test.mjs
@@ -543,8 +587,11 @@ Le funzioni di `prepara.py` che lanciano gli stadi gratuiti hanno la loro prova 
   (`"motore": "windows"`) e provata sui dati veri.
 - **Quello che SBK sa, nel pannello**: la scheda e il cervello leggono la conoscenza (chi è, primo e ultimo contatto,
   riunioni). Gli impegni con i dati di Jarvis non arrivano (SBK li crea solo da interazioni assegnate o con una
-  scadenza). Il resto della fetta 5 (brief e riassunto del mattino dalla conoscenza, ricerca, presentazioni, «chi sa
-  cosa») non c'è.
+  scadenza). Le presentazioni ci sono (la rete). Il resto della fetta 5 (brief e riassunto del mattino dalla
+  conoscenza, ricerca, «chi sa cosa») non c'è.
+- **La rete con i dati veri**: il grafo lega a te solo chi ti scrive o a cui scrivi, e fra loro chi si vede in
+  riunione. Con poca posta (oggi lo storico ha 0 email per SBK) quasi tutti risultano fuori dalla tua rete: si riempie
+  con lo storico a 12 settimane.
 - **Punteggi**: con email e riunioni nelle sorgenti di SBK salgono (dal vivo, persone inventate: da 21 a 46 per chi
   scrive spesso nei due versi). Le email già nel registro prima del 27/11 non dicono se erano email o Slack: contano
   davvero solo dopo che lo storico le rilegge. Sopra 67 non si va senza altre sorgenti.

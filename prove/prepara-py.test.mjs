@@ -18,7 +18,8 @@ const CONOSCENZA_FINTA = `import json, os, sys, time
 from pathlib import Path
 dati = Path(os.environ["SBK_DATA_ROOT"])
 nomi = ["SBK_ALLOW_SPEND", "SBK_CONSENTI_SPESA", "SBK_SPESA_STADI", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN",
-        "SBK_REGISTRO", "SBK_IGNOTO", "SBK_RELAZIONE", "SBK_ORGANIZZAZIONE", "SBK_ARCHIVIO", "SBK_CHIAVI_ANTHROPIC", "SBK_DATA_ROOT"]
+        "SBK_REGISTRO", "SBK_IGNOTO", "SBK_RELAZIONE", "SBK_ORGANIZZAZIONE", "SBK_ARCHIVIO", "SBK_CHIAVI_ANTHROPIC", "SBK_DATA_ROOT",
+        "PYTHON_DOTENV_DISABLED"]
 (dati / "ambiente.json").write_text(json.dumps({"argomenti": sys.argv[1:], **{n: os.environ.get(n) for n in nomi}}))
 scenario = (Path(__file__).resolve().parents[2] / "scenario.txt").read_text().strip()
 if scenario == "conio":
@@ -85,6 +86,12 @@ for i, scenario in enumerate(scenari):
     ambiente = m.DATI / "ambiente.json"
     ambiente.unlink(missing_ok=True)
     uscite[f"{i}:{scenario}"] = {"stadi": m.lancia_gratuiti(), "conta": m.conta_gratuiti(), "ambiente": json.loads(ambiente.read_text()) if ambiente.exists() else None}
+# il grafo: sul PC si salta per scelta; nel container, se mancano i pacchetti, si salta per quello
+(sbk / "scenario.txt").write_text("ok")
+uscite["grafoSulPc"] = m.lancia_gratuiti()[1]
+m.sul_pc = lambda: False
+m.SERVONO = {"grafo": ("modulo_che_non_esiste_davvero",)}
+uscite["grafoSenzaPacchetti"] = m.lancia_gratuiti()[1]
 uscite["copie"] = sorted(p.name for p in copie.iterdir())
 ultima = sorted(copie.glob("jarvis-knowledge-*.tar.gz"))[-1]
 with tarfile.open(ultima) as archivio:
@@ -117,19 +124,25 @@ test('gli stadi gratuiti di prepara.py con un SBK finto: ambiente pulito, nome c
   assert.deepEqual([u.accesi, u.accesiDopo], [['xs-l2-merge'], []]);
 
   const ok = u['0:ok'];
-  assert.deepEqual(ok.stadi.map(({ nome, codice }) => [nome, codice]), [['conoscenza', 0]]);
+  // il grafo vuole networkx e scipy: nel Python di SBK sul PC non ci sono, si salta dicendolo
+  // il grafo sul PC si salta per scelta (lo strato non l'ha provato); nel container, se mancano networkx e scipy
+  assert.deepEqual(ok.stadi.map(({ nome, codice, saltato }) => [nome, codice, saltato ?? null]), [['conoscenza', 0, null], ['grafo', 0, 'sul PC non è ancora provato, gira nel container']]);
+  assert.equal(u.grafoSulPc.saltato, 'sul PC non è ancora provato, gira nel container');
+  assert.deepEqual([u.grafoSenzaPacchetti.nome, u.grafoSenzaPacchetti.saltato], ['grafo', 'mancano modulo_che_non_esiste_davvero']);
   assert.deepEqual(ok.conta, { conoscenza: { persone: 2, fatti: 1, impegni: 1 } }, 'solo i fatti validi, un profilo che non è un oggetto non ferma il conto');
   assert.deepEqual(ok.ambiente, {
     argomenti: ['--incremental'],
     SBK_ALLOW_SPEND: null, SBK_CONSENTI_SPESA: null, SBK_SPESA_STADI: null, ANTHROPIC_API_KEY: null, ANTHROPIC_AUTH_TOKEN: null,
     SBK_REGISTRO: 'blocco', SBK_IGNOTO: 'blocco', SBK_RELAZIONE: 'blocco', SBK_ORGANIZZAZIONE: 'blocco', SBK_ARCHIVIO: 'blocco',
     SBK_CHIAVI_ANTHROPIC: 'spente', SBK_DATA_ROOT: path.join(cartella, 'dati'),
+    // il .env del codice di SBK non si legge (lo carica xs_l3_common, che il grafo importa)
+    PYTHON_DOTENV_DISABLED: '1',
   });
 
   // uscita 1 con «COINING GATE RED»: fatta, con un avviso; uscita 1 senza (anche se la riga c'è più su nel registro,
   // dal giro di prima): non riuscita
-  assert.deepEqual(u['1:conio'].stadi.map(({ codice, avviso }) => [codice, avviso]), [[1, 'nome composto']]);
-  assert.deepEqual(u['2:rotto'].stadi.map(({ codice, avviso }) => [codice, avviso ?? null]), [[1, null]]);
+  assert.deepEqual(u['1:conio'].stadi.slice(0, 1).map(({ codice, avviso }) => [codice, avviso]), [[1, 'nome composto']]);
+  assert.deepEqual(u['2:rotto'].stadi.slice(0, 1).map(({ codice, avviso }) => [codice, avviso ?? null]), [[1, null]]);
   // non finita in tempo: un esito, non un errore che fa saltare il resto
   const lento = u['3:lento'].stadi[0];
   assert.deepEqual([lento.codice, /^non è finito entro/.test(lento.errore)], [-1, true]);

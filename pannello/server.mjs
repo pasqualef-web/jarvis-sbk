@@ -17,6 +17,7 @@ import { ErroreJarvis, ErroreSbk } from '../lib/errori.mjs';
 import { leggiStatoFonti } from '../lib/fonti.mjs';
 import { leggiRegistro, storiaDaRegistro } from '../lib/sbk/ingresso.mjs';
 import { conoscenzaDi, leggiConoscenza } from '../lib/sbk/conoscenza.mjs';
+import { leggiRete, presentazioniPer, riassuntoRete } from '../lib/sbk/rete.mjs';
 import { arricchisciScheda, leggiMemoria, voceDellaMemoria } from '../lib/sbk/memoria.mjs';
 import { leggiSveglia } from '../lib/sveglia.mjs';
 import { giornoLocale } from '../lib/ore.mjs';
@@ -62,6 +63,15 @@ function csp(nonce) {
  * @param {() => { prossimo?: string|null, inCorso?: boolean }} [cosa.info] quello che sa chi tiene acceso il giro
  * @param {() => Date} [cosa.orologio]
  */
+/** Il riassunto della rete di SBK per la vista «Rete»: se il file non si legge, la pagina lo dice; mai un errore qui. */
+function reteSicura(config) {
+  try {
+    return riassuntoRete(leggiRete(config));
+  } catch {
+    return { assente: true, errore: 'La rete di SBK non si legge adesso.' };
+  }
+}
+
 export function componiTutto({ config, dati, info = () => ({}), orologio = () => new Date() }) {
   const adesso = orologio();
   const oggi = giornoLocale(adesso);
@@ -123,6 +133,8 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
     collegamenti: leggiCollegamenti({ config, dati, stato }),
     // la memoria di SBK: le persone che conosce (dal riassunto che scrive lui); `null` se il pannello non ha SBK
     memoria: leggiMemoria(config),
+    // la rete di SBK (gruppi, ponti, legami forti, chi si raggiunge solo attraverso altri); `null` senza SBK
+    rete: reteSicura(config),
   };
 }
 
@@ -258,12 +270,19 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
         // quello che SBK ha estratto su di lei (lo stadio «conoscenza»): letto dai suoi file, solo per la scheda, non
         // si copia nei dati di Jarvis. Il campo c'è solo se SBK sa qualcosa di lei.
         let conoscenza = null;
+        let presentazioni = null;
         try {
           conoscenza = conoscenzaDi(leggiConoscenza(config, orologio()), persona);
         } catch {
           conoscenza = null; // la scheda resta quella di sempre
         }
-        return conoscenza ? { ...persona, conoscenza } : persona;
+        // chi può presentartela, dalla rete di SBK (lib/sbk/rete.mjs): letta dai suoi file, solo per la scheda
+        try {
+          presentazioni = presentazioniPer(leggiRete(config), persona);
+        } catch {
+          presentazioni = null;
+        }
+        return { ...persona, ...(conoscenza ? { conoscenza } : {}), ...(presentazioni ? { presentazioni } : {}) };
       })
       .catch((errore) => {
         // SBK vero non conosce la persona (o non ha ancora i dati): se il cervello ne ha già preparata una

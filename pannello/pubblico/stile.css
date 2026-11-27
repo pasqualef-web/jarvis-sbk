@@ -2961,6 +2961,103 @@ a.pr-mini:hover {
   margin-top: 14px;
 }
 
+/* «Rete»: i gruppi, chi fa da ponte, i legami; nella scheda, chi può presentartela */
+.iniziali-piccole {
+  width: 24px;
+  height: 24px;
+  font-size: 10.5px;
+}
+
+.persona-rete {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.persona-rete:hover .persona-rete-nome {
+  text-decoration: underline;
+}
+
+.persona-rete-nome {
+  overflow-wrap: anywhere;
+}
+
+.rete-gruppi {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px;
+}
+
+.rete-gruppo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--raggio-medio);
+  background: rgb(255 255 255 / 0.025);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+}
+
+.rete-gruppo-testa {
+  font-weight: 600;
+}
+
+.rete-gruppo-persone {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+
+.righe-rete,
+.strade {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.riga-rete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.legame-segno {
+  color: var(--testo-3);
+}
+
+.nota-rete {
+  margin-bottom: 12px;
+}
+
+.strada {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 14px;
+  border-left: 2px solid var(--bordo-forte);
+  overflow-wrap: anywhere;
+}
+
+.strada-prima {
+  border-left-color: var(--accento);
+}
+
+.strada-tu {
+  font-weight: 600;
+}
+
+.strada-catena {
+  line-height: 1.55;
+}
+
+.strada-freccia {
+  color: var(--testo-3);
+}
+
 .settimane {
   display: grid;
   grid-template-columns: repeat(18, minmax(0, 1fr));

@@ -32,7 +32,7 @@ node ../jarvis.mjs chat "<una riga per la persona>"
 
 node ../jarvis.mjs persona "<nome>"               la scheda: chi è, ruoli, promesse aperte, ultimi contatti, e quello che
                                                   SBK ha estratto (azienda, primo e ultimo contatto per
-                                                  canale, riunioni, e gli impegni se ne ha)
+                                                  canale, riunioni, e gli impegni se ne ha) e chi può presentartela
 node ../jarvis.mjs cerca "<domanda>"              una domanda alla memoria (le fonti sono in inglese: chiedi in inglese)
 node ../jarvis.mjs giorno | rispondere | raffreddamento | task | resoconto | stato
 

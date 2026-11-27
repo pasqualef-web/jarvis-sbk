@@ -2,7 +2,7 @@
 // I comandi di Jarvis SBK dal terminale: le stesse cose del pannello, senza browser.
 //
 //   node jarvis.mjs giorno                     il brief di oggi (da SBK)
-//   node jarvis.mjs persona "<nome>"           la scheda di una persona, con la storia e quello che SBK sa
+//   node jarvis.mjs persona "<nome>"           la scheda di una persona, con la storia, quello che SBK sa e chi può presentartela
 //   node jarvis.mjs cerca "<domanda>"          una domanda alla memoria di SBK
 //   node jarvis.mjs raffreddamento             chi si sta raffreddando
 //   node jarvis.mjs rispondere                 le email che aspettano una risposta
@@ -45,6 +45,7 @@ import { creaAdattatore } from './lib/sbk/adattatore.mjs';
 import { leggiPreparazione, preparaRicordando, preparazioneInCorso } from './lib/sbk/automatica.mjs';
 import { conoscenzaDi, leggiConoscenza, righeConoscenza } from './lib/sbk/conoscenza.mjs';
 import { preparaSbk, resocontoPreparazione } from './lib/sbk/contenitore.mjs';
+import { leggiRete, presentazioniPer, righePresentazioni } from './lib/sbk/rete.mjs';
 import { aggiungiStorico } from './lib/sbk/ingresso.mjs';
 import { resoconto } from './lib/task.mjs';
 
@@ -189,6 +190,17 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
         }
       } catch {
         righe.push('', 'Conoscenza di SBK: non si legge adesso.');
+      }
+      // chi può presentartela, dalla rete di SBK (lo stadio del grafo), letta dai suoi file
+      try {
+        const rete = leggiRete(config);
+        const presentazioni = presentazioniPer(rete, p);
+        if (presentazioni) righe.push('', ...righePresentazioni(presentazioni, p.nome));
+        else if (rete?.assente) righe.push('', 'Rete di SBK: non ancora pronta (la fa la preparazione con l\'immagine wv197-sbk:0.2).');
+        else if (rete && !rete.proprietario) righe.push('', 'Rete di SBK: tu non ci sei (controlla «own_emails» in sbk.config.json), le presentazioni non si calcolano.');
+        else if (rete) righe.push('', 'Rete di SBK: questa persona non c\'è.');
+      } catch {
+        righe.push('', 'Rete di SBK: non si legge adesso.');
       }
       return righe.join('\n');
     }

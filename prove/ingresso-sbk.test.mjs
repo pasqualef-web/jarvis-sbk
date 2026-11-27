@@ -19,6 +19,7 @@ import { leggiPreparazione } from '../lib/sbk/automatica.mjs';
 import { argomentiDocker, preparaSbk, resocontoPreparazione } from '../lib/sbk/contenitore.mjs';
 import { aggiornaIngresso, aggiungiStorico, cartellaIngresso, ricava, righePerSbk } from '../lib/sbk/ingresso.mjs';
 import { conoscenzaDi, leggiConoscenza } from '../lib/sbk/conoscenza.mjs';
+import { leggiRete, presentazioniPer, riassuntoRete } from '../lib/sbk/rete.mjs';
 import { leggiMemoria } from '../lib/sbk/memoria.mjs';
 import { esegui } from '../jarvis.mjs';
 import { cartellaTemporanea } from './aiuti.mjs';
@@ -178,9 +179,12 @@ test('il registro si accumula: una riunione che esce dai dati di Jarvis resta pe
 test('la configurazione del container: nome che comincia per wv197-, un\'immagine, Docker senza opzioni nascoste', (t) => {
   const cartella = cartellaTemporanea(t);
   const config = configConContenitore(cartella);
-  assert.deepEqual(Object.keys(config.sbk.contenitore).sort(), ['docker', 'immagine', 'motore', 'nome', 'ogniGiorno', 'python', 'repo']);
+  assert.deepEqual(Object.keys(config.sbk.contenitore).sort(), ['docker', 'immagine', 'immagineScelta', 'motore', 'nome', 'ogniGiorno', 'python', 'repo']);
+  // l'immagine: di base non è scelta (si può ripiegare sulla 0.1), scritta sì
+  assert.equal(config.sbk.contenitore.immagineScelta, false);
   assert.equal(config.sbk.contenitore.ogniGiorno, null, 'di base la preparazione resta a mano');
-  assert.deepEqual([config.sbk.contenitore.immagine, config.sbk.contenitore.nome], ['wv197-sbk:0.1', 'wv197-sbk-prepara']);
+  // di base l'immagine 0.2 (la 0.1 più networkx e scipy, per il grafo)
+  assert.deepEqual([config.sbk.contenitore.immagine, config.sbk.contenitore.nome], ['wv197-sbk:0.2', 'wv197-sbk-prepara']);
   assert.equal(normalizzaConfig({}, cartella).sbk.contenitore, null);
   const con = (contenitore) => () => normalizzaConfig({ sbk: { contenitore } }, cartella);
   // di base con Docker; su Windows anche sul PC, con il Python di SBK scritto per intero (mai quello del PATH);
@@ -225,7 +229,7 @@ test('come parte il container: senza rete, disco in sola lettura, si cancella da
     `type=bind,source=${path.join(RADICE, 'sbk-contenitore')},target=/jarvis,readonly`,
   ]);
   assert.deepEqual(a.map((x, i) => (x === '-e' ? a[i + 1] : null)).filter(Boolean), ['SBK_DATA_ROOT=/dati', 'SBK_CONFIG=/dati/sbk.config.json']);
-  assert.deepEqual(a.slice(-3), ['wv197-sbk:0.1', 'python', '/jarvis/prepara.py']);
+  assert.deepEqual(a.slice(-5), ['--pull', 'never', 'wv197-sbk:0.2', 'python', '/jarvis/prepara.py'], 'l\'immagine non si scarica mai da internet');
   for (const vietata of ['-p', '--publish', '-P', '--publish-all', '--privileged', '-v', '--volume', '--network=host', '--env-file', '--restart', '-d', '--detach']) {
     assert.equal(a.includes(vietata), false, vietata);
   }
@@ -268,7 +272,26 @@ test('un giro di preparazione con Docker finto: riuscito, fallito, Docker spento
   process.env.FINTO_DOCKER_ESITO = 'spento';
   assert.deepEqual(await preparaSbk({ config, dati, adesso: ADESSO }).then((e) => [e.ok, e.errore]), [false, 'Docker non risponde: accendi Docker Desktop e riprova.']);
   process.env.FINTO_DOCKER_ESITO = 'immagine';
-  assert.match((await preparaSbk({ config, dati, adesso: ADESSO })).errore, /^L'immagine «wv197-sbk:0\.1» non c'è: costruiscila con «docker build -t wv197-sbk:0\.1 sbk-contenitore»/);
+  // la 0.2 si costruisce dalla 0.1: il messaggio dà tutti e due i comandi; un'altra immagine il suo
+  assert.equal((await preparaSbk({ config, dati, adesso: ADESSO })).errore, "L'immagine «wv197-sbk:0.2» non c'è: dalla cartella del progetto, «docker build -t wv197-sbk:0.1 sbk-contenitore» e poi «docker build -t wv197-sbk:0.2 -f sbk-contenitore/Dockerfile.grafo sbk-contenitore».");
+  const conLa01 = { ...config, sbk: { ...config.sbk, contenitore: { ...config.sbk.contenitore, immagine: 'wv197-sbk:0.1', immagineScelta: true } } };
+  assert.match((await preparaSbk({ config: conLa01, dati, adesso: ADESSO })).errore, /^L'immagine «wv197-sbk:0\.1» non c'è: costruiscila con «docker build -t wv197-sbk:0\.1 sbk-contenitore»/);
+
+  // la 0.2 manca, la 0.1 c'è: senza un'immagine scelta si ripiega sulla 0.1 e lo si dice; con la 0.2 scelta, no
+  const immagini = [];
+  const soloLa01 = async (c) => {
+    immagini.push(c.sbk.contenitore.immagine);
+    return c.sbk.contenitore.immagine === 'wv197-sbk:0.1'
+      ? { codice: 0, stdout: `${JSON.stringify({ ok: true, passi: [], persone: 3 })}\n`, stderr: '' }
+      : { codice: 125, stdout: '', stderr: "docker: Error response from daemon: No such image: wv197-sbk:0.2." };
+  };
+  const ripiego = await preparaSbk({ config, dati, adesso: ADESSO, lancia: soloLa01 });
+  assert.deepEqual([ripiego.ok, ripiego.immagineDiRiserva, immagini], [true, 'wv197-sbk:0.1', ['wv197-sbk:0.2', 'wv197-sbk:0.1']]);
+  assert.match(resocontoPreparazione(ripiego), /· immagine: la wv197-sbk:0\.2 non c'è, ho usato la wv197-sbk:0\.1 \(senza la rete\)\. Per la rete: «docker build -t wv197-sbk:0\.2 -f sbk-contenitore\/Dockerfile\.grafo sbk-contenitore»/);
+  immagini.length = 0;
+  const conLa02 = { ...config, sbk: { ...config.sbk, contenitore: { ...config.sbk.contenitore, immagineScelta: true } } };
+  assert.equal((await preparaSbk({ config: conLa02, dati, adesso: ADESSO, lancia: soloLa01 })).ok, false);
+  assert.deepEqual(immagini, ['wv197-sbk:0.2']);
   const scaduto = await preparaSbk({ config, dati, adesso: ADESSO, lancia: async () => ({ codice: -1, stdout: '', stderr: '', avvio: 'SIGTERM', scaduto: true }) });
   assert.equal(scaduto.errore, 'La preparazione di SBK ha superato i 45 minuti e l\'ho lasciata: il container «wv197-sbk-prepara» potrebbe essere ancora acceso (lo vedi con «docker ps»).');
   process.env.FINTO_DOCKER_ESITO = 'muto';
@@ -288,7 +311,10 @@ test('gli stadi gratuiti di SBK nel container: un elenco chiuso, senza modelli, 
   const codice = fs.readFileSync(path.join(RADICE, 'sbk-contenitore', 'prepara.py'), 'utf8');
   const blocco = /^GRATUITI = \[([\s\S]*?)^\]/m.exec(codice)[1];
   const script = [...blocco.matchAll(/"(tools\/[^"]+\.py)"/g)].map((m) => m[1]);
-  assert.deepEqual(script, ['tools/cross-source/xs-l2-knowledge-extract.py']);
+  assert.deepEqual(script, ['tools/cross-source/xs-l2-knowledge-extract.py', 'tools/cross-source/xs-l3-graph.py']);
+  // il grafo vuole networkx e scipy: se mancano si salta; il suo .pid si toglie come gli altri
+  assert.match(codice, /^SERVONO = \{"grafo": \("networkx", "scipy"\)\}/m);
+  assert.match(/^PID_NOSTRI = \(([^)]*)\)/m.exec(codice)[1], /"l3-graph"/);
   // in tutto lo script non c'è nessuno stadio a pagamento, l'indice che scarica i modelli, il calendario Google, il
   // raffreddamento vero (consumerebbe gli avvisi che il pannello chiede in prova) o l'orchestratore (che ha il suo
   // consenso alla spesa): né fra i passi né altrove
@@ -305,7 +331,7 @@ test('gli stadi gratuiti di SBK nel container: un elenco chiuso, senza modelli, 
   assert.match(codice, /ambiente\["SBK_CHIAVI_ANTHROPIC"\] = "spente"/);
   assert.match(codice, /ambiente\.update\(\{s: "blocco" for s in SENTINELLE\}\)/);
   // i soli argomenti passati: nessun «--allow-spend», nessun «--dry-run» (scriverebbe lo stesso, a metà)
-  assert.deepEqual([...blocco.matchAll(/\[("[^\]]*")?\]\)/g)].map((m) => m[1] ?? ''), ['"--incremental"']);
+  assert.deepEqual([...blocco.matchAll(/\[("[^\]]*")?\]\)/g)].map((m) => m[1] ?? ''), ['"--incremental"', '']);
 });
 
 test('il resoconto con gli stadi gratuiti: fatti, non riusciti, nome composto segnalato; quanto sa SBK', () => {
@@ -315,8 +341,10 @@ test('il resoconto con gli stadi gratuiti: fatti, non riusciti, nome composto se
       { nome: 'conoscenza', codice: 1, secondi: 30.5, avviso: 'nome composto' },
       { nome: 'altro', codice: 2, secondi: 1.1 },
       { nome: 'lento', codice: -1, secondi: 1800, errore: 'non è finito entro 30 minuti' },
+      { nome: 'grafo', codice: 0, secondi: 0, saltato: 'mancano networkx e scipy' },
     ],
     conoscenza: { persone: 5, fatti: 61, impegni: 2 },
+    grafo: { persone: 6, legami: 9, gruppi: 2 },
   };
   assert.equal(resocontoPreparazione(esito), [
     '· unione: fatto in 2 s',
@@ -324,7 +352,9 @@ test('il resoconto con gli stadi gratuiti: fatti, non riusciti, nome composto se
     '· conoscenza: fatto in 30.5 s, con un nome composto segnalato da SBK: il dettaglio è nel registro di SBK (l3/logs/jarvis-prepara.log)',
     '· altro: non riuscito (codice 2) in 1.1 s: il dettaglio è nel registro di SBK (l3/logs/jarvis-prepara.log)',
     '· lento: non riuscito in 1800 s: non è finito entro 30 minuti',
+    '· grafo: saltato, mancano networkx e scipy (ci sono nell\'immagine wv197-sbk:0.2)',
     'Conoscenza di SBK: 5 profili di persone con 61 fatti, 2 impegni.',
+    'Rete di SBK: 6 persone, 9 legami, 2 gruppi.',
     'Dati di SBK pronti.',
   ].join('\n'));
 });
@@ -375,7 +405,7 @@ test('con SBK vero il generatore dei dati di esempio non entra mai nella sua car
 // La prova dal vivo, a richiesta: Docker vero, SBK vero, persone inventate.
 //   JARVIS_SBK_REPO      la cartella del codice di SBK (per esempio la copia in sola lettura)
 //   JARVIS_SBK_PYTHON    il Python dell'ambiente di SBK sul PC, per il `lookup` finale
-//   JARVIS_SBK_DOCKER=1  per accenderla (serve Docker Desktop acceso e l'immagine wv197-sbk:0.1)
+//   JARVIS_SBK_DOCKER=1  per accenderla (serve Docker Desktop acceso e l'immagine wv197-sbk:0.2)
 // ---------------------------------------------------------------------------------------------------------------
 
 const dalVivo = process.env.JARVIS_SBK_DOCKER === '1' && process.env.JARVIS_SBK_REPO && process.env.JARVIS_SBK_PYTHON;
@@ -407,7 +437,9 @@ test('dal vivo: dai dati di Jarvis alla scheda di SBK vero, passando per il cont
   assert.ok(esito.persone >= 4, `persone: ${esito.persone}`);
   assert.equal(esito.pidRimasti, 1);
   // gli stadi gratuiti: la conoscenza fa i profili delle persone
-  assert.deepEqual(esito.gratuiti.map((p) => [p.nome, p.codice === 0 || p.avviso === 'nome composto']), [['conoscenza', true]], JSON.stringify(esito.gratuiti));
+  // con l'immagine 0.2 c'è anche il grafo
+  assert.deepEqual(esito.gratuiti.map((p) => [p.nome, p.codice === 0 || p.avviso === 'nome composto', p.saltato ?? null]), [['conoscenza', true, null], ['grafo', true, null]], JSON.stringify(esito.gratuiti));
+  assert.ok(esito.grafo?.persone >= 4 && esito.grafo.legami >= 1, JSON.stringify(esito.grafo));
   assert.ok(esito.conoscenza.persone >= 4 && esito.conoscenza.fatti > esito.conoscenza.persone, JSON.stringify(esito.conoscenza));
   const profili = fs.readdirSync(path.join(datiSbk, 'knowledge', 'entities', 'person')).map((n) => JSON.parse(fs.readFileSync(path.join(datiSbk, 'knowledge', 'entities', 'person', n), 'utf8')));
   assert.ok(profili.some((p) => p.canonical_name === 'Chiara Fontana'), profili.map((p) => p.canonical_name).join(', '));
@@ -464,8 +496,17 @@ test('dal vivo: dai dati di Jarvis alla scheda di SBK vero, passando per il cont
   aggiungiStorico({ config, adesso: oggi, json: { messaggi: Array.from({ length: 8 }, (_, n) => ({ id: `giulia-${n}`, fonte: 'gmail', verso: n % 2 ? 'ricevuto' : 'inviato', quando: new Date(oggi.getTime() - (n + 1) * 86400000).toISOString(), titolo: `Globex ${n % 4}`, thread: `globex-${n % 4}`, persone: [giulia] })) } });
   const secondo = await preparaSbk({ config, dati, adesso: oggi });
   assert.equal(secondo.ok, true, secondo.errore);
-  assert.deepEqual(secondo.gratuiti.map((p) => p.codice === 0 || p.avviso === 'nome composto'), [true], JSON.stringify(secondo.gratuiti));
+  assert.deepEqual(secondo.gratuiti.map((p) => p.codice === 0 || p.avviso === 'nome composto'), [true, true], JSON.stringify(secondo.gratuiti));
   assert.equal(secondo.pidRimasti, 0, 'il giro di prima non ha lasciato file .pid');
+  // la rete di SBK vero letta come la leggono il pannello e il cervello: il proprietario c'è, Giulia ha i suoi legami
+  const rete = leggiRete(config);
+  assert.ok(rete.proprietario && !rete.assente, JSON.stringify({ proprietario: rete.proprietario }));
+  const sommario = riassuntoRete(rete);
+  const versoGiulia = presentazioniPer(rete, { nome: 'Giulia Conti', email: 'giulia.conti@globex.example' });
+  // Giulia ti scrive: la conosci direttamente; chi si raggiunge solo attraverso altri ha davvero una strada
+  assert.equal(versoGiulia?.diretta, true, JSON.stringify(versoGiulia));
+  for (const p of sommario.soloTramite.persone) assert.ok(presentazioniPer(rete, p).strade.length >= 1, JSON.stringify(p));
+  t.diagnostic(`rete letta: ${sommario.persone} persone, ${sommario.legami} legami, ${sommario.gruppi} gruppi, ${sommario.diretti} dirette, ${sommario.soloTramite.totale} solo attraverso altri, ${sommario.staccate} fuori dalla rete`);
   assert.deepEqual(fs.readdirSync(path.join(datiSbk, 'backups-compaction')).filter((n) => /^jarvis-knowledge-.*\.tar\.gz$/.test(n)).length, 1);
   assert.ok(secondo.conoscenza.persone >= esito.conoscenza.persone && secondo.conoscenza.fatti > esito.conoscenza.fatti, JSON.stringify([esito.conoscenza, secondo.conoscenza]));
   t.diagnostic(resocontoPreparazione(secondo).replaceAll('\n', ' | '));
@@ -505,12 +546,13 @@ test('sul PC, senza Docker: due preparazioni di fila con lo strato di compatibil
   const primo = await preparaSbk({ config, dati, adesso: ADESSO });
   assert.equal(primo.ok, true, primo.errore);
   assert.deepEqual(primo.passi.map((p) => p.codice), [0, 0, 0]);
-  assert.deepEqual(primo.gratuiti.map((p) => p.codice === 0 || p.avviso === 'nome composto'), [true], JSON.stringify(primo.gratuiti));
+  // sul PC il grafo si salta per scelta (lo strato non l'ha provato), dicendolo
+  assert.deepEqual(primo.gratuiti.map((p) => [p.codice === 0 || p.avviso === 'nome composto', p.saltato ?? null]), [[true, null], [true, 'sul PC non è ancora provato, gira nel container']], JSON.stringify(primo.gratuiti));
   // la seconda: su Windows, senza lo strato, ogni passo si fermava alla seconda scrittura dello stesso file
   const secondo = await preparaSbk({ config, dati, adesso: new Date(ADESSO.getTime() + 86400000) });
   assert.equal(secondo.ok, true, secondo.errore);
   assert.deepEqual(secondo.passi.map((p) => p.codice), [0, 0, 0]);
-  assert.deepEqual(secondo.gratuiti.map((p) => p.codice === 0 || p.avviso === 'nome composto'), [true], JSON.stringify(secondo.gratuiti));
+  assert.deepEqual(secondo.gratuiti.map((p) => p.codice === 0 || p.avviso === 'nome composto'), [true, true], JSON.stringify(secondo.gratuiti));
   assert.equal(fs.readdirSync(path.join(datiSbk, 'backups-compaction')).filter((n) => /^jarvis-knowledge-.*\.tar\.gz$/.test(n)).length, 1);
   t.diagnostic(resocontoPreparazione(secondo).replaceAll('\n', ' | '));
 

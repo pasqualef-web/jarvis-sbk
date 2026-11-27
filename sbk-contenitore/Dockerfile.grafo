@@ -1,0 +1,17 @@
+# L'immagine 0.2: la 0.1 (sbk-contenitore/Dockerfile) più i due pacchetti che servono allo stadio del grafo di SBK
+# (tools/cross-source/xs-l3-graph.py): networkx (requisito di SBK, pyproject.toml «networkx>=3.6.1», uv.lock 3.6.1) e
+# scipy (uv.lock 1.17.0, serve al pagerank di networkx). Con --no-deps non si scarica nient'altro: numpy c'è già.
+#
+# Si costruisce dopo la 0.1, dalla cartella del progetto:
+#   docker build -t wv197-sbk:0.1 sbk-contenitore
+#   docker build -t wv197-sbk:0.2 -f sbk-contenitore/Dockerfile.grafo sbk-contenitore
+ARG BASE=wv197-sbk:0.1
+FROM ${BASE}
+
+LABEL wv197="sbk" descrizione="Jarvis SBK: passi di preparazione dei dati di SBK, con il grafo, senza rete"
+
+USER root
+RUN pip install --no-cache-dir --disable-pip-version-check --no-deps networkx==3.6.1 scipy==1.17.0 \
+ && python -c "import networkx, scipy; print('grafo pronto:', networkx.__version__, scipy.__version__)"
+USER sbk
+WORKDIR /sbk

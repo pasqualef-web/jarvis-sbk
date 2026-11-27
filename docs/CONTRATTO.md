@@ -152,6 +152,13 @@ Errori: codice HTTP e `{ "errore": "<frase in italiano>" }`.
   decisioni: [Decisione],                            // solo le aperte
   raffreddamento: { aggiornato, righe: [riga], avvisi: { fatti, massimo }|null } | null,
   persone: [PersonaBreve],                           // le schede già note, per l'elenco
+  rete: null | { assente: true, errore? } | {        // la rete di SBK (lib/sbk/rete.mjs, riassuntoRete); null senza SBK
+    aggiornata: ISO|null, persone, legami, gruppi, diretti, conProprietario: bool,
+    elencoGruppi: [{ id, totale, persone: [Breve], aziende: [testo] }],      // al massimo 12 gruppi, 8 persone l'uno
+    ponti: [Breve & { gruppi }], legamiForti: [{ a: Breve, b: Breve, email, inCopia, riunioni, messaggi }],
+    soloTramite: { totale, persone: [Breve] },       // chi non conosci direttamente ma a cui arriva una strada da te
+    staccate                                         // chi ha legami, ma a cui da te non arriva nessuna strada
+  },                                                 // Breve = { nome, email|null, azienda|null }; gruppi da 2 in su
   memoria: null | {                                  // la memoria di SBK (lib/sbk/memoria.mjs); null senza SBK
     aggiornata: ISO|null, totale, attive7: numero|null, ferme30: numero|null, scartate, errore?: string,
     persone: [{ nome, email|null, dominio|null, punteggio|null, cerchia: 'inner'|'sympathy'|'affinity'|'active'|null,
@@ -175,6 +182,11 @@ Con SBK collegato (anche il sostituto) e solo se SBK sa qualcosa di lei, `person
 primo: giorno|null, ultimo: giorno|null }], impegni: [{ titolo, scadenza: giorno|null }], aggiornata: ISO|null }` con
 `Valore { valore, affidabilita: numero|null, daJarvis: bool }`. Le riunioni sono il canale `riunioni`, sempre in fondo.
 Al massimo 5 nomi e 5 email, 3 aziende e 3 ruoli, 10 impegni. Niente conti: quelli sono della memoria.
+
+Con la rete di SBK e solo se la persona c'è, `persona.presentazioni` dice chi può presentartela (`presentazioniPer`):
+`{ diretta: true, legame: Conti }` se vi conoscete già, altrimenti `{ diretta: false, strade: [{ tramite: [Breve], legami:
+[Conti] }] }`, con `Conti = { email, inCopia, riunioni, messaggi }`: fino a tre strade, la prima la più forte, ognuna con
+un primo intermediario diverso; `strade: []` se nella rete non c'è una strada.
 
 ### POST
 
@@ -357,7 +369,7 @@ I dati di SBK vero li prepara `node jarvis.mjs sbk-prepara` (lanciato dalla pers
 
 ```
 sbk.contenitore: null | { repo,                       la cartella del codice di SBK, fuori da questo progetto
-                          immagine: 'wv197-sbk:0.1', nome: 'wv197-sbk-prepara' (comincia sempre per «wv197-»),
+                          immagine: 'wv197-sbk:0.2', nome: 'wv197-sbk-prepara' (comincia sempre per «wv197-»),
                           docker: ['docker'] }        al massimo con «--context=<nome>»
 ```
 

@@ -16,7 +16,7 @@ Cosa fa, nell'ordine:
    senza, il comando `lookup` di SBK si ferma; lo stesso per le interazioni del calendario, senza le quali si ferma
    il calcolo del raffreddamento (`decay`);
 3. lancia i tre passi di SBK: unione, riconoscimento delle persone, di nuovo unione;
-4. se sono andati bene, gli stadi gratuiti della sua catena (`GRATUITI`, oggi la conoscenza), senza modelli, senza
+4. se sono andati bene, gli stadi gratuiti della sua catena (`GRATUITI`: conoscenza e grafo), senza modelli, senza
    rete, con i controlli della conoscenza accesi e una copia della conoscenza di prima.
 
 Sul terminale scrive UNA riga JSON con soli numeri ed esiti: mai nomi, email o titoli. Quello che dicono i passi di
@@ -30,6 +30,7 @@ computer.
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -66,7 +67,10 @@ PASSI = [
 
 # Gli stadi gratuiti della catena di SBK che girano dopo l'unione: regole e conti, niente modelli, niente rete, scritture
 # solo nella cartella dati (letto nel codice di SBK 123877e, vedi docs/CONTRATTO-SBK.md di Jarvis SBK).
-# - conoscenza: i profili delle persone e gli impegni, dai file di posta, calendario e porta che scrive Jarvis.
+# - conoscenza: i profili delle persone e gli impegni, dai file di posta, calendario e porta che scrive Jarvis;
+# - grafo: la rete delle persone (chi si scrive e chi si vede), i gruppi e chi fa da ponte (exports/network-graph.json,
+#   l3/graph/). Vuole networkx e scipy: c'è nell'immagine wv197-sbk:0.2; senza (la 0.1, il Python di SBK sul PC) si
+#   salta, dicendolo.
 # Il raffreddamento (xs-l3-decay.py) qui NON gira: lanciato davvero segnerebbe gli avvisi di oggi come già dati, e il
 # pannello, che lo chiede a SBK in prova (`decay --dry-run`), non vedrebbe più quelle persone fino a domani.
 # Fuori, e `controlla_elenchi` lo verifica a ogni giro: gli stadi a pagamento (xs-l3-extract*, xs-l3-deep-extract),
@@ -74,7 +78,12 @@ PASSI = [
 # il raffreddamento vero e l'orchestratore.
 GRATUITI = [
     ("conoscenza", "tools/cross-source/xs-l2-knowledge-extract.py", ["--incremental"]),
+    ("grafo", "tools/cross-source/xs-l3-graph.py", []),
 ]
+# i pacchetti che servono a uno stadio oltre a quelli di base: se mancano, lo stadio si salta (e il resoconto lo dice)
+SERVONO = {"grafo": ("networkx", "scipy")}
+# gli stadi che girano solo nel container: sul PC, con lo strato di compatibilità, non sono ancora provati
+SOLO_NEL_CONTAINER = {"grafo"}
 VIETATI = ("xs-l3-extract", "xs-l3-deep-extract", "xs-l3-index", "xs-l3-birthday-calendar", "xs-l3-decay", "xs-pipeline-run")
 # il tempo massimo di ogni passo e di ogni stadio
 TEMPO_PASSO = 1800
@@ -83,7 +92,7 @@ SPESA = ("SBK_ALLOW_SPEND", "SBK_CONSENTI_SPESA", "SBK_SPESA_STADI", "ANTHROPIC_
 # i controlli della conoscenza come li accende l'orchestratore di SBK (xs-pipeline-run.py, «--sentinelle blocco»)
 SENTINELLE = ("SBK_REGISTRO", "SBK_IGNOTO", "SBK_RELAZIONE", "SBK_ORGANIZZAZIONE", "SBK_ARCHIVIO")
 # i file .pid che i passi lanciati da qui lasciano nella cartella dati (sbk_config.py, `acquire_pid_lock`)
-PID_NOSTRI = ("xs-l2-merge", "xs-l2-entity-resolve", "knowledge-extract")
+PID_NOSTRI = ("xs-l2-merge", "xs-l2-entity-resolve", "knowledge-extract", "l3-graph")
 COPIE_DELLA_CONOSCENZA = 3
 
 
@@ -541,12 +550,16 @@ def controlla_configurazione() -> None:
         raise Fermo("in sbk.config.json «enabled_sources» non è vuoto e non contiene «jarvis»: SBK ignorerebbe i dati di Jarvis")
 
 
+def sul_pc() -> bool:
+    """Fuori dal container: su Windows, o con le cartelle date da Jarvis per il PC (lib/sbk/nativo.mjs)."""
+    return os.name == "nt" or "JARVIS_SBK_CODICE" in os.environ
+
+
 def controlla_strato() -> None:
     """Fuori dal container (su Windows, o con le cartelle date da Jarvis per il PC) i passi di SBK girano solo con lo
     strato di compatibilità di Jarvis SBK acceso (sbk-windows/sitecustomize.py): senza, sostituirebbero male i file,
     potrebbero mandare un Ctrl+C a un processo, andare in rete e scrivere fuori dalla cartella dati."""
-    sul_pc = os.name == "nt" or "JARVIS_SBK_CODICE" in os.environ
-    if sul_pc and not getattr(sys.modules.get("sitecustomize"), "ATTIVO", False):
+    if sul_pc() and not getattr(sys.modules.get("sitecustomize"), "ATTIVO", False):
         raise Fermo("sul PC i passi di SBK girano solo con lo strato di compatibilità di Jarvis SBK (sbk-windows), su Windows")
 
 
@@ -645,12 +658,14 @@ def togli_pid_rimasti() -> int:
 def ambiente_gratuiti() -> dict:
     """L'ambiente degli stadi gratuiti: quello del container, senza niente che apra la spesa, con i controlli accesi.
 
-    Un `.env` nel codice di SBK lo carica `xs_l3_common.py` (riga 46), che la conoscenza non importa (controllati gli
-    import diretti); in ogni caso il container è senza rete.
+    Un `.env` nel codice di SBK lo carica `xs_l3_common.py` (riga 46), che il grafo importa: con
+    PYTHON_DOTENV_DISABLED (python-dotenv 1.2, nel container e nel Python di SBK) non si legge, così chiavi, consensi e
+    cartelle scritti lì non tornano nel processo. In ogni caso il container è senza rete.
     """
     ambiente = {k: v for k, v in os.environ.items() if k not in SPESA}
     ambiente.update({s: "blocco" for s in SENTINELLE})
     ambiente["SBK_CHIAVI_ANTHROPIC"] = "spente"
+    ambiente["PYTHON_DOTENV_DISABLED"] = "1"
     return ambiente
 
 
@@ -694,6 +709,13 @@ def lancia_gratuiti() -> list[dict]:
     stadi = []
     with REGISTRO.open("a", encoding="utf-8") as registro:
         for nome, script, argomenti in GRATUITI:
+            if nome in SOLO_NEL_CONTAINER and sul_pc():
+                stadi.append({"nome": nome, "codice": 0, "secondi": 0, "saltato": "sul PC non è ancora provato, gira nel container"})
+                continue
+            mancano = [m for m in SERVONO.get(nome, ()) if importlib.util.find_spec(m) is None]
+            if mancano:
+                stadi.append({"nome": nome, "codice": 0, "secondi": 0, "saltato": f"mancano {' e '.join(mancano)}"})
+                continue
             inizio = time.monotonic()
             secondi = lambda: round(time.monotonic() - inizio, 1)  # noqa: E731
             if nome == "conoscenza":
@@ -719,25 +741,48 @@ def lancia_gratuiti() -> list[dict]:
     return stadi
 
 
-def conta_gratuiti() -> dict:
-    """Quanto sa adesso la conoscenza di SBK: soli numeri. Non dà mai errore."""
+def conta_gratuiti(stadi: list[dict] | None = None) -> dict:
+    """Quanto sanno adesso la conoscenza e il grafo di SBK: soli numeri. Non dà mai errore.
+
+    La rete si conta solo se il grafo è stato fatto in questo giro (altrimenti il file è quello di un giro di prima), e
+    come la mostra il pannello: senza il proprietario, con i soli gruppi di almeno due persone.
+    """
+    uscita: dict = {}
     entita = DATI / "knowledge" / "entities"
     try:
-        if not (entita / "person").is_dir():
-            return {}
-        profili = list((entita / "person").glob("*.json"))
-        fatti = 0
-        for file in profili:
-            try:
-                dato = json.loads(file.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                continue
-            elenco = dato.get("facts") if isinstance(dato, dict) else None
-            fatti += sum(1 for f in elenco if isinstance(f, dict) and not f.get("expired_at") and not f.get("superseded_by")) if isinstance(elenco, list) else 0
-        impegni = len(list((entita / "commitment").glob("*.json"))) if (entita / "commitment").is_dir() else 0
-        return {"conoscenza": {"persone": len(profili), "fatti": fatti, "impegni": impegni}}
+        if (entita / "person").is_dir():
+            profili = list((entita / "person").glob("*.json"))
+            fatti = 0
+            for file in profili:
+                try:
+                    dato = json.loads(file.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    continue
+                elenco = dato.get("facts") if isinstance(dato, dict) else None
+                fatti += sum(1 for f in elenco if isinstance(f, dict) and not f.get("expired_at") and not f.get("superseded_by")) if isinstance(elenco, list) else 0
+            impegni = len(list((entita / "commitment").glob("*.json"))) if (entita / "commitment").is_dir() else 0
+            uscita["conoscenza"] = {"persone": len(profili), "fatti": fatti, "impegni": impegni}
     except OSError:
-        return {}
+        pass
+    fatto = any(p.get("nome") == "grafo" and p.get("codice") == 0 and not p.get("saltato") for p in stadi or [])
+    if not fatto:
+        return uscita
+    try:
+        grafo = json.loads((DATI / "exports" / "network-graph.json").read_text(encoding="utf-8"))
+        propri = set(indirizzi_propri())
+        nodi = [n for n in grafo.get("nodes") or [] if isinstance(n, dict)]
+        miei = {n.get("person_id") for n in nodi if n.get("person_id") == "p_owner" or str(n.get("email") or "").lower() in propri}
+        altri = [n for n in nodi if n.get("person_id") not in miei]
+        conta_gruppi: dict = {}
+        for n in altri:
+            c = n.get("community")
+            if isinstance(c, int) and c >= 0:
+                conta_gruppi[c] = conta_gruppi.get(c, 0) + 1
+        legami = [e for e in grafo.get("edges") or [] if isinstance(e, dict)]
+        uscita["grafo"] = {"persone": len(altri), "legami": len(legami), "gruppi": sum(1 for v in conta_gruppi.values() if v >= 2)}
+    except (OSError, ValueError, AttributeError):
+        pass
+    return uscita
 
 
 def conta_persone() -> dict:
@@ -803,7 +848,7 @@ def main() -> int:
             # le persone sono pronte: gli stadi gratuiti le fanno crescere. Se uno non riesce, la preparazione resta
             # riuscita e il resoconto lo dice (lancia_gratuiti e conta_gratuiti non danno mai errore).
             esito["gratuiti"] = lancia_gratuiti()
-            esito.update(conta_gratuiti())
+            esito.update(conta_gratuiti(esito["gratuiti"]))
     except Fermo as motivo:
         esito["ok"] = False
         esito["errore"] = str(motivo)

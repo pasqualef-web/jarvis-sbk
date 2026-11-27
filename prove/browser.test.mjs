@@ -419,6 +419,22 @@ async function passi({ b, acceso, dati, config }) {
   await b.aspetta(`${b.q('#contenuto')}.innerText.includes('SBK non conosce «Persona Che Non Esiste»')`, 'dice chiaro che SBK non la conosce');
   await b.foto('6-persone');
 
+  // 6c. Rete: la rete di SBK (qui quella del sostituto): numeri, gruppi, chi si raggiunge solo attraverso altri, ponti;
+  // un clic su una persona lontana apre la sua scheda con chi può presentartela
+  await b.clic('#barra a[href="#rete"]');
+  await b.aspetta(`location.hash === '#rete' && Boolean(${b.q('#contenuto .sez-gruppi')})`, 'la pagina della rete');
+  const paginaRete = await testo('#contenuto');
+  assert.match(paginaRete, /16\s+persone/);
+  assert.match(paginaRete, /GRUPPI/i);
+  assert.match(paginaRete, /SOLO ATTRAVERSO ALTRI\s+3/i);
+  assert.match(paginaRete, /CHI FA DA PONTE/i);
+  await b.foto('6c-rete');
+  await b.clic('#contenuto .sez-lontane .persona-rete');
+  await b.aspetta(`location.hash.startsWith('#persone/') && Boolean(${b.q('#contenuto [data-k=presentazioni]')})`, 'la scheda con chi può presentartela');
+  assert.match(await testo('#contenuto [data-k=presentazioni]'), /CHI PUÒ PRESENTARTELA\s+Tu\s*→\s*.+→.+la strada più forte/is);
+  await b.valuta(`${b.q('#contenuto [data-k=presentazioni]')}.scrollIntoView({ block: 'center' })`);
+  await b.foto('6d-presentazione');
+
   // 7. «Fai un giro adesso» dalla barra
   const giri = dati.leggiStato().giro.numero;
   await b.clic('#barra [data-azione="giro"]');

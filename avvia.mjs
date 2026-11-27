@@ -45,9 +45,10 @@ export async function preparaEsempio(config, { forza = false, adesso = new Date(
   // nemmeno se nella configurazione è rimasto `finto: true`
   if (!config.sbk.finto || config.sbk.contratto === 'cli') return false;
   const meta = leggiJson(path.join(config.sbk.cartellaDati, 'l3', 'meta.json'), null);
-  // generati oggi, ma da una versione di prima senza il riassunto della memoria o senza la conoscenza: si rifanno
+  // generati oggi, ma da una versione di prima senza il riassunto della memoria, la conoscenza o la rete: si rifanno
   const conRiassunto = fs.existsSync(path.join(config.sbk.cartellaDati, 'exports', 'contacts-summary.json'))
-    && fs.existsSync(path.join(config.sbk.cartellaDati, 'knowledge', 'entities', 'person'));
+    && fs.existsSync(path.join(config.sbk.cartellaDati, 'knowledge', 'entities', 'person'))
+    && fs.existsSync(path.join(config.sbk.cartellaDati, 'exports', 'network-graph.json'));
   if (!forza && meta?.today === giornoLocale(adesso) && conRiassunto) return false;
   const { prepara } = await import(new URL('./sbk-finto/prepara.mjs', import.meta.url).href);
   await prepara({ dati: config.sbk.cartellaDati, adesso });

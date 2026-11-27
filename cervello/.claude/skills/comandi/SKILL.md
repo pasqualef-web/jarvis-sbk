@@ -32,6 +32,8 @@ description: Esegue gli ordini arrivati dal pannello o scritti da Jarvis. Si usa
        A una domanda rispondi cercando nelle fonti che puoi usare, dicendo da dove lo prendi. Se chiede chi è una persona (`chi è …`): cerca, rispondi in chat e salva
        la scheda provvisoria con `node ../jarvis.mjs fonte scheda lavori/scheda.json`
        (`{ "nome", "azienda", "email", "ruolo", "ultimoContatto", "note", "contatti": [ { "quando", "fonte", "titolo" } ], "promesse": [ { "testo", "scadenza" } ], "fonti": [ { "tipo", "data", "titolo" } ] }`).
+       Se chiede chi può presentargli qualcuno («chi può presentarmi a …»): `node ../jarvis.mjs persona "<nome o
+       email>"` dice le strade dalla rete di SBK (la prima è la più forte); rispondi con quelle, senza inventarne.
        Se chiede una bozza: prima guarda la scheda della persona (`persona "<email>"`), per non dimenticare un
        impegno o l'ultima volta che vi siete sentiti; poi scrivila in chat oppure falla entrare con `fonte messaggi`.
        Non la crei nelle fonti e non la invii.
