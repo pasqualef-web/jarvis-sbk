@@ -29,6 +29,7 @@
 //                                              (solo cervello/lavori/brief….json; un percorso relativo vale da cervello/)
 //   node jarvis.mjs brief <id riunione> <file.json>
 //   node jarvis.mjs mattino                    il mattino secondo SBK: la base del riassunto del giorno
+//   node jarvis.mjs chi-sa "<argomento>"         chi era nelle riunioni e nei messaggi su quell'argomento
 //   node jarvis.mjs freno                      le ultime cose che il freno ha fermato
 
 import fs from 'node:fs';
@@ -50,6 +51,7 @@ import { conoscenzaDi, leggiConoscenza, righeConoscenza } from './lib/sbk/conosc
 import { preparaSbk, resocontoPreparazione } from './lib/sbk/contenitore.mjs';
 import { leggiRete, presentazioniPer, righePresentazioni } from './lib/sbk/rete.mjs';
 import { elencoE, mattinoDaSbk, righeMattino } from './lib/sbk/mattino.mjs';
+import { chiSaCosaDaJarvis, testoChiSa } from './lib/sbk/chisa.mjs';
 import { briefDaSbk, sbkPerRiunioni } from './lib/sbk/riunioni.mjs';
 import { aggiungiStorico } from './lib/sbk/ingresso.mjs';
 import { resoconto } from './lib/task.mjs';
@@ -69,6 +71,7 @@ Per le fonti vere (modalità vero):
                                                        (solo in cervello/lavori/, con un nome come brief.json)
   brief <id riunione> <file.json>
   mattino                    il mattino secondo SBK (riunioni, risposte, impegni, relazioni): la base del riassunto del giorno
+  chi-sa "<argomento>"       chi era nelle riunioni e nei messaggi su quell'argomento (titoli e partecipanti, non i testi)
 Per SBK vero (dal tuo terminale, non dal cervello):
   storico [--settimane N]    chiede al cervello di leggere le ultime N settimane (di base 4) per SBK, in sola lettura
   sbk-prepara                dà a SBK quello che il cervello ha letto e ne prepara i dati, nel container senza rete`;
@@ -585,6 +588,15 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
         righe.push('', `Bozza del brief scritta in lavori/${path.basename(file)}: ` +
           'completa note e punti aperti dalle fonti, correggi quello che le fonti dicono diverso, poi passala a «brief».');
       }
+      return righe.join('\n');
+    }
+    case 'chi-sa': {
+      const argomento = uno('l\'argomento');
+      const adesso = orologio();
+      const esito = chiSaCosaDaJarvis({ config, dati, domanda: argomento, adesso });
+      const righe = [testoChiSa(esito, argomento, adesso)];
+      // per il cervello, anche dove: i titoli (al massimo tre per persona) e i canali
+      for (const p of esito?.persone ?? []) righe.push(`- ${p.nome}${p.email ? ` <${p.email}>` : ''}: ${p.titoli.map((t) => `«${t}»`).join(', ')}${p.canali.length ? ` (${p.canali.join(', ')})` : ''}`);
       return righe.join('\n');
     }
     case 'mattino': {

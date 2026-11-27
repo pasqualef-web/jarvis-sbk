@@ -374,6 +374,25 @@ riunione risulta «solo attraverso altri», cioè attraverso chi era lì con te,
 resta fuori dalla tua rete. In modalità esempio la rete la scrive il
 sostituto, con le sue persone inventate e qualche legame aggiunto apposta perché la pagina abbia qualcosa da mostrare.
 
+### Chi sa cosa
+
+«Chi sa cosa su Acme?» (anche «chi sa qualcosa sulla fatturazione», «who knows about pricing»), in chat o con
+`node jarvis.mjs chi-sa "Acme"`: le persone che erano nelle riunioni e nei messaggi su quell'argomento, quante volte e
+quando, dalla più presente.
+- **Chi risponde**: Jarvis da solo, senza cervello, senza SBK e senza modello. Se non trova nessuno, la frase va dove va
+  una domanda: al cervello se è acceso, altrimenti alla memoria di SBK.
+- **Da dove**: il registro di quello che dà a SBK (titolo, quando e partecipanti, mai il testo), che si scrive a ogni
+  preparazione di SBK e a ogni storico, più quello che ha adesso. È la parte gratuita del «chi sa cosa» di SBK, che lo
+  fa dagli episodi: quelli senza modello sono le riunioni con il loro titolo e chi c'era. Per Slack il titolo è il
+  canale.
+- **Come cerca**: tutte le parole devono stare nel titolo. Una parola corta (fino a 3 lettere) vale solo uguale. Una più
+  lunga vale anche se comincia una parola del titolo, se una parola del titolo la comincia e le manca una lettera sola,
+  o se cambia solo l'ultima lettera: «pilota» trova «pilot», «fatture» trova «Fattura», «report» non trova «Repo».
+- **Conti**: la stessa persona scritta per email e solo per nome conta una volta; la stessa riunione vista due volte
+  (stesso giorno, stesso titolo) anche.
+- **Tu non compari**: con SBK, per le email e i nomi di `sbk.config.json` e le email dei tuoi nodi nella rete; senza
+  SBK, solo per il nome in configurazione (`persona`), scritto uguale.
+
 ### Il mattino secondo SBK
 
 Finché il riassunto di oggi non c'è, «Il giorno» in Oggi mostra **«Il mattino secondo SBK»**, sopra il riassunto di ieri se
@@ -501,7 +520,7 @@ La regola della pagina: in cima solo quello che ti chiede una mossa, il resto ch
    a destra la scheda con punteggio, cerchia, primo e ultimo contatto, contatti per canale, ruoli nel tempo, promesse
    aperte, ultimi contatti e le ultime 18 settimane.
 6. **Chat**: una domanda in parole tue va alla memoria di SBK («What did we agree with Acme on the pilot?»), oppure
-   `chi è Mario Rossi`, `bozza per Lucia Bianchi`, `brief`, `chi si sta raffreddando`, `giro`.
+   `chi è Mario Rossi`, `chi sa cosa su Globex`, `bozza per Lucia Bianchi`, `brief`, `chi si sta raffreddando`, `giro`.
 
 I contenuti che arrivano da SBK sono in inglese, come li scrive SBK. L'interfaccia è in italiano.
 
@@ -644,9 +663,9 @@ Le funzioni di `prepara.py` che lanciano gli stadi gratuiti hanno la loro prova 
 - **Quello che SBK sa, nel pannello**: la scheda e il cervello leggono la conoscenza (chi è, primo e ultimo contatto,
   riunioni). Gli impegni con i dati di Jarvis non arrivano (SBK li crea solo da interazioni assegnate o con una
   scadenza). Le presentazioni ci sono (la rete), nelle riunioni di Oggi c'è chi c'è secondo SBK e il brief del
-  cervello parte da SBK, e c'è il mattino secondo SBK. Il resto della fetta 5 vuole una decisione: le bozze con la
-  voce (il file identità chiama un modello), la ricerca (l'indice bge-m3 è un modello da scaricare), «chi sa cosa» (in
-  SBK nasce dagli episodi, che vengono dall'estrazione con il modello).
+  cervello parte da SBK, c'è il mattino secondo SBK e c'è «chi sa cosa» dalle riunioni e dai messaggi (titoli e
+  partecipanti). Il resto della fetta 5 vuole una decisione: le bozze con la voce (il file identità chiama un modello),
+  la ricerca (l'indice bge-m3 è un modello da scaricare), «chi sa cosa» dai testi (l'estrazione con il modello).
 - **La rete con i dati veri**: il grafo lega a te solo chi ti scrive o a cui scrivi, e fra loro chi si vede in
   riunione. Con poca posta (oggi lo storico ha 0 email per SBK) quasi tutti risultano fuori dalla tua rete: si riempie
   con lo storico a 12 settimane.

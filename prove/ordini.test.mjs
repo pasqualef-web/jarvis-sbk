@@ -36,6 +36,18 @@ test('interpreta: poche forme note, tutto il resto è una domanda alla memoria',
   assert.deepEqual(interpreta('chi si sta raffreddando?'), { cosa: 'raffreddamento' });
   assert.deepEqual(interpreta('chi sto perdendo'), { cosa: 'raffreddamento' });
   assert.deepEqual(interpreta('giro'), { cosa: 'giro' });
+  assert.deepEqual(interpreta('chi sa cosa su Acme pilot?'), { cosa: 'chisa', argomento: 'Acme pilot' });
+  assert.deepEqual(interpreta('Chi ne sa qualcosa del contratto Globex'), { cosa: 'chisa', argomento: 'contratto Globex' });
+  assert.deepEqual(interpreta('who knows about pricing'), { cosa: 'chisa', argomento: 'pricing' });
+  assert.equal(interpreta('chi sa cosa fare domani').cosa, 'domanda', 'senza «su» o «di» resta una domanda');
+  // le preposizioni intere, anche con l'apostrofo; «cosa» o «qualcosa» obbligatorio; «about» in inglese
+  assert.deepEqual(interpreta('chi sa cosa sulla fatturazione?'), { cosa: 'chisa', argomento: 'fatturazione' });
+  assert.deepEqual(interpreta('chi sa qualcosa sull\'onboarding'), { cosa: 'chisa', argomento: 'onboarding' });
+  assert.deepEqual(interpreta('chi sa cosa dell’offerta Acme ?'), { cosa: 'chisa', argomento: 'offerta Acme' });
+  assert.deepEqual(interpreta('chi sa cosa sul Q3'), { cosa: 'chisa', argomento: 'Q3' });
+  for (const domanda of ['chi sa dirmi quando parte il treno?', 'chi sa di cosa parliamo domani', 'chi sa suonare il piano', 'who knows why the build is red?']) {
+    assert.equal(interpreta(domanda).cosa, 'domanda', domanda);
+  }
   assert.deepEqual(interpreta('aiuto'), { cosa: 'aiuto' });
   assert.deepEqual(interpreta('What did we agree with Acme on the pilot?'), { cosa: 'domanda', argomento: 'What did we agree with Acme on the pilot?' });
   // un testo che prova a sembrare un comando resta una domanda: non c'è niente da eseguire
@@ -136,6 +148,7 @@ test('brief, raffreddamento, giro e aiuto', async (t) => {
 
   const aiuto = await chiedi('aiuto');
   assert.match(aiuto.risposta.testo, /chi è <nome>/);
+  assert.match(aiuto.risposta.testo, /chi sa cosa su <argomento>/);
 });
 
 test('se SBK non risponde l\'ordine resta bloccato con il motivo, senza far cadere niente', async (t) => {
@@ -163,4 +176,46 @@ test('gli ordini si eseguono uno alla volta, in ordine di arrivo, e uno solo per
   assert.equal(uno + due, 2);
   const risposte = dati.chat().filter((m) => m.da === 'jarvis').map((m) => m.testo.split(',')[0]);
   assert.deepEqual(risposte, ['Mario Rossi', 'Giulia Conti']);
+});
+
+test('«chi sa cosa su …» risponde Jarvis da solo, dalle riunioni e dai messaggi che ha visto (titoli e partecipanti)', async (t) => {
+  const { chiedi, dati } = prepara(t);
+  dati.salvaRiunioni([{ id: 'cal_1', titolo: 'Acme pilot review', inizio: '2026-03-11T10:00:00.000Z', minuti: 30, partecipanti: [
+    { nome: 'Mario Rossi', email: 'mario.rossi@acme.example' }, { nome: 'Tom Baker', email: 'tom.baker@acme.example' },
+  ] }]);
+  const { risposta, ordine } = await chiedi('chi sa cosa su Acme pilot?');
+  assert.equal(risposta.testo, 'Su «Acme pilot», da 1 riunione o messaggio che Jarvis ha visto: Mario Rossi, 1 volta, l\'ultima ieri («Acme pilot review»); ' +
+    'Tom Baker, 1 volta, l\'ultima ieri («Acme pilot review»). Sono titoli e partecipanti, non i testi.');
+  assert.equal(ordine, undefined, 'l\'ordine è chiuso');
+  // non trova nessuno: la frase torna una domanda alla memoria di SBK, e se nemmeno lei sa, lo dice
+  assert.match((await chiedi('chi sa qualcosa di Initech zzz')).risposta.testo, /^Nelle riunioni e nei messaggi che Jarvis ha visto non c'è niente su «Initech zzz»\.$/);
+  const memoria = (await chiedi('chi sa cosa su Initech')).risposta;
+  assert.deepEqual([memoria.testo, memoria.fonti.length], ['Two points are still open: the price cap and the notice period.', 1], 'la memoria di SBK risponde con le sue fonti');
+});
+
+test('«chi sa cosa su …» con il cervello acceso: se Jarvis trova qualcuno risponde lui, se no la frase va al cervello', async (t) => {
+  const { chiedi, dati } = prepara(t);
+  dati.salvaRiunioni([{ id: 'cal_1', titolo: 'Acme pilot review', inizio: '2026-03-11T10:00:00.000Z', minuti: 30, partecipanti: [{ nome: 'Mario Rossi', email: 'mario.rossi@acme.example' }] }]);
+  dati.scriviCervello(process.pid);
+  const trovato = await chiedi('chi sa cosa su Acme pilot?');
+  assert.match(trovato.risposta.testo, /^Su «Acme pilot», da 1 riunione o messaggio/);
+  const perIlCervello = await chiedi('chi sa cosa su Initech?');
+  assert.equal(perIlCervello.risposta, undefined, 'Jarvis non risponde');
+  assert.deepEqual([perIlCervello.ordine.stato, perIlCervello.ordine.per], ['nuovo', 'cervello']);
+});
+
+test('«chi sa cosa su …» senza SBK e a cervello spento: risponde dai dati di Jarvis, e se non trova dice che serve il cervello', async (t) => {
+  const cartella = cartellaTemporanea(t);
+  const config = configDiProva(cartella, { sbk: { tipo: 'nessuno' } });
+  const orologio = orologioFinto();
+  const dati = apriDati(config.cartellaDati, { orologio });
+  const esecutore = creaEsecutore({ config, dati, sbk: sbkInMemoria(orologio), giro: creaGiro({ config, dati, sbk: sbkInMemoria(orologio), orologio }), orologio });
+  const chiedi = async (testo) => {
+    const ordine = dati.creaOrdine({ tipo: 'testo', testo });
+    await esecutore.esegui();
+    return dati.chat().filter((m) => m.ordine === ordine.id && m.da === 'jarvis').at(-1)?.testo;
+  };
+  dati.salvaRiunioni([{ id: 'cal_1', titolo: 'Globex term sheet', inizio: '2026-03-11T10:00:00.000Z', minuti: 30, partecipanti: [{ nome: 'Giulia Conti', email: 'giulia.conti@globex.example' }] }]);
+  assert.match(await chiedi('chi sa cosa su Globex'), /^Su «Globex», da 1 riunione o messaggio che Jarvis ha visto: Giulia Conti, 1 volta/);
+  assert.equal(await chiedi('chi sa cosa su Initech'), 'Nelle riunioni e nei messaggi che Jarvis ha visto non c\'è niente su «Initech». Per cercarlo nelle fonti serve il cervello acceso.');
 });

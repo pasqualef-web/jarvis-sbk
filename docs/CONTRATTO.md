@@ -29,7 +29,7 @@ SBK (comando esterno) ← lib/sbk/adattatore.mjs ← lib/giro.mjs ──┐
 
 | Ordine | Chi lo esegue |
 |---|---|
-| un comando rapido della chat (`chi è …`, `bozza per …`, `brief`, `chi si sta raffreddando`, `giro`, `aiuto`) | l'esecutore, subito, senza token |
+| un comando rapido della chat (`chi è …`, `chi sa cosa su …`, `bozza per …`, `brief`, `chi si sta raffreddando`, `giro`, `aiuto`) | l'esecutore, subito, senza token. `chi sa cosa su …` senza nessuno trovato fa come una frase libera |
 | una frase libera, con il cervello acceso | il cervello: l'ordine prende `per: 'cervello'` e resta `nuovo` finché lui non lo prende |
 | una frase libera, con il cervello spento | l'esecutore, come domanda alla memoria di SBK |
 | il Sì o il No a una domanda del giro (`tipo: riallaccio`) | l'esecutore |
@@ -426,6 +426,7 @@ fonte giorno <file>             { sintesi, sezioni: [{ chiave, titolo, voci: [{ 
 fonte stato <file>              { "fonti": [{ nome, esito, dettaglio? }] }
 fonte storico <file>            { riunioni?, messaggi?, persone? }: vedi «Lo storico per SBK» (solo per SBK, mai testi)
 mattino                         il mattino secondo SBK, in testo: la base del riassunto del giorno
+chi-sa "<argomento>"            chi era nelle riunioni e nei messaggi su quell'argomento (dal registro per SBK, più i dati di adesso)
 riunione <id> [--bozza <file>]  chi c'è secondo SBK, in testo; con --bozza scrive il brief già compilato, solo come
                                 cervello/lavori/brief….json (un percorso relativo vale da cervello/; niente sottocartelle o collegamenti)
 brief <id riunione> <file>      { conSbk?: true, partecipanti: [{ nome, email?, azienda?, ruolo?, ultimoContatto?, promesse?: [..], note? }], punti: { risposta, fonti } | null }

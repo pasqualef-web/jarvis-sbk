@@ -34,6 +34,10 @@ description: Esegue gli ordini arrivati dal pannello o scritti da Jarvis. Si usa
        (`{ "nome", "azienda", "email", "ruolo", "ultimoContatto", "note", "contatti": [ { "quando", "fonte", "titolo" } ], "promesse": [ { "testo", "scadenza" } ], "fonti": [ { "tipo", "data", "titolo" } ] }`).
        Se chiede chi può presentargli qualcuno («chi può presentarmi a …»): `node ../jarvis.mjs persona "<nome o
        email>"` dice le strade dalla rete di SBK (la prima è la più forte); rispondi con quelle, senza inventarne.
+       Se chiede chi sa qualcosa di un argomento o chi se ne occupa (a «chi sa cosa su …» Jarvis risponde da solo
+       quando trova qualcuno: a te arriva quando non trova niente, o se è detto in un altro modo): parti da
+       `node ../jarvis.mjs chi-sa "<argomento>"` (chi era nelle riunioni e nei messaggi su quello, solo titoli e
+       partecipanti), poi completa dalle fonti.
        Se chiede una bozza: prima guarda la scheda della persona (`persona "<email>"`), per non dimenticare un
        impegno o l'ultima volta che vi siete sentiti; poi scrivila in chat oppure falla entrare con `fonte messaggi`.
        Non la crei nelle fonti e non la invii.

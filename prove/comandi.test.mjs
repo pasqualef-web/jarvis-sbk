@@ -193,3 +193,17 @@ test('mattino: per il riassunto del giorno del cervello, quello che SBK sa per o
   assert.match(mattino, /^Il mattino secondo SBK \(2026-03-12\):\n- Riunioni: 1 riunione oggi, alle \d\d:\d\d \(«Globex call»\)\. Nuova per te: Ada Nuova\.(\n- [^\n]+)*$/);
   assert.doesNotMatch(mattino, /Di SBK non c'è ancora/);
 });
+
+test('chi-sa: per il cervello, chi era nelle riunioni e nei messaggi su un argomento, con dove', async (t) => {
+  const cartella = cartellaTemporanea(t);
+  const config = configDiProva(cartella);
+  const orologio = orologioFinto();
+  const comando = (...argomenti) => esegui(argomenti, { config, orologio, sbk: sbkInMemoria(orologio) });
+  apriDati(config.cartellaDati, { orologio }).salvaRiunioni([{ id: 'cal_1', titolo: 'Globex term sheet', inizio: '2026-03-10T10:00:00.000Z', minuti: 30, partecipanti: [
+    { nome: 'Giulia Conti', email: 'giulia.conti@globex.example' },
+  ] }]);
+  assert.equal(await comando('chi-sa', 'Globex'), 'Su «Globex», da 1 riunione o messaggio che Jarvis ha visto: Giulia Conti, 1 volta, l\'ultima 2 giorni fa («Globex term sheet»). ' +
+    'Sono titoli e partecipanti, non i testi.\n- Giulia Conti <giulia.conti@globex.example>: «Globex term sheet» (riunioni)');
+  assert.equal(await comando('chi-sa', 'Initech'), 'Nelle riunioni e nei messaggi che Jarvis ha visto non c\'è niente su «Initech».');
+  await assert.rejects(() => comando('chi-sa'), (e) => e.codice === 2);
+});

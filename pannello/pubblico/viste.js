@@ -383,9 +383,9 @@ export function senzaSbk(dati) {
  * Con i dati veri non si fanno esempi con nomi inventati: si dice solo come si scrive il comando.
  */
 export function aiutoChat(dati) {
-  if (senzaSbk(dati)) return 'Scrivi un ordine per il cervello, oppure: chi è + nome · giro';
-  if (modoDi(dati) === 'vero') return 'Chiedi alla memoria, oppure: chi è + nome · bozza per + nome · giro';
-  return 'Chiedi alla memoria, oppure: chi è Mario Rossi · bozza per Lucia Bianchi · giro';
+  if (senzaSbk(dati)) return 'Scrivi un ordine per il cervello, oppure: chi è + nome · chi sa cosa su + argomento · giro';
+  if (modoDi(dati) === 'vero') return 'Chiedi alla memoria, oppure: chi è + nome · chi sa cosa su + argomento · bozza per + nome · giro';
+  return 'Chiedi alla memoria, oppure: chi è Mario Rossi · chi sa cosa su Globex · bozza per Lucia Bianchi · giro';
 }
 
 // ───────────────────────────── collegamenti ─────────────────────────────

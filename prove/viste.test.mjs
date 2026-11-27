@@ -2536,8 +2536,8 @@ test('senza SBK collegato nessuna frase della pagina dice che SBK risponde o che
   assert.match(leggibile(pagine.guasta), /le fonti non si leggono pr: gh non risponde/);
   assert.doesNotMatch(leggibile(pagine.guasta), /non risponde: /);
   // Sotto la chat, con i dati veri, non si fanno esempi con nomi inventati: si dice solo come si scrive il comando.
-  assert.equal(V.aiutoChat(d), 'Scrivi un ordine per il cervello, oppure: chi è + nome · giro');
-  assert.equal(V.aiutoChat({ modo: 'vero', sbk: { tipo: 'comando', finto: false, ok: true } }), 'Chiedi alla memoria, oppure: chi è + nome · bozza per + nome · giro');
+  assert.equal(V.aiutoChat(d), 'Scrivi un ordine per il cervello, oppure: chi è + nome · chi sa cosa su + argomento · giro');
+  assert.equal(V.aiutoChat({ modo: 'vero', sbk: { tipo: 'comando', finto: false, ok: true } }), 'Chiedi alla memoria, oppure: chi è + nome · chi sa cosa su + argomento · bozza per + nome · giro');
   for (const veri of [d, { modo: 'vero' }, { modo: 'vero', sbk: { tipo: 'comando' } }, { modo: 'esempio', sbk: { tipo: 'nessuno' } }]) {
     assert.doesNotMatch(V.aiutoChat(veri), /Mario|Rossi|Lucia|Bianchi/, JSON.stringify(veri).slice(0, 60));
   }
@@ -2558,7 +2558,7 @@ test('senza SBK collegato nessuna frase della pagina dice che SBK risponde o che
   assert.match(leggibile(V.vistaPersone(e, ADESSO)), /Invio chiede la scheda a SBK .* La scheda arriva da SBK/);
   assert.match(leggibile(V.vistaChat({ ...e, chat: [] }, ADESSO)), /Jarvis risponde dalla memoria di SBK/);
   assert.match(leggibile(V.barra({ ...e, cervello: { acceso: false, dal: null, inCoda: 0 } }, ADESSO)), /cervello spento · la chat interroga la memoria/);
-  assert.equal(V.aiutoChat(e), 'Chiedi alla memoria, oppure: chi è Mario Rossi · bozza per Lucia Bianchi · giro');
+  assert.equal(V.aiutoChat(e), 'Chiedi alla memoria, oppure: chi è Mario Rossi · chi sa cosa su Globex · bozza per Lucia Bianchi · giro');
   assert.equal(V.aiutoChat(null), V.aiutoChat(e));
 });
 
@@ -2820,7 +2820,7 @@ test('con il server di prima (senza modo, pr, sessioni, fonti, collegamenti, «i
   assert.equal(conta(vecchie.task, 'class="task-riga"'), 11);
   assert.match(leggibile(vecchie.oggi), /^ Oggi giovedì 12 marzo 1 urgenza 2 riunioni tra 12 minuti 4 risposte da dare 9 task aperti 3 aspettano te Da decidere 1 /);
   // Con i dati di esempio gli esempi sotto la chat restano quelli di sempre (i nomi sono inventati come tutto il resto).
-  assert.equal(V.aiutoChat(diPrima), 'Chiedi alla memoria, oppure: chi è Mario Rossi · bozza per Lucia Bianchi · giro');
+  assert.equal(V.aiutoChat(diPrima), 'Chiedi alla memoria, oppure: chi è Mario Rossi · chi sa cosa su Globex · bozza per Lucia Bianchi · giro');
   assert.match(leggibile(vecchie.barra), /Jarvis SBK dati di esempio Oggi/);
   assert.match(leggibile(vecchie.rispondere), /Jarvis non invia mai niente: le bozze le mandi tu\./);
   assert.match(leggibile(vecchie.rispondere), /Torna alla bozza di SBK/);

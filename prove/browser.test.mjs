@@ -307,6 +307,11 @@ async function passi({ b, acceso, dati, config }) {
   await b.clic('#chat-invia');
   await b.aspetta(`${b.q('#chat-messaggi')}.innerText.includes('six-week pilot')`, 'arriva la risposta dalla memoria');
   assert.match(await testo('#chat-messaggi'), /Re: pilot scope/);
+  // chi sa cosa: risponde Jarvis da solo, dalle riunioni che ha visto (titoli e partecipanti)
+  await b.scrivi('#chat-testo', 'chi sa cosa su Globex?');
+  await b.invio();
+  await b.aspetta(`${b.q('#chat-messaggi')}.innerText.includes('Su «Globex», da ')`, 'arriva chi sa cosa');
+  assert.match(await testo('#chat-messaggi'), /Su «Globex», da [^\n]*Giulia Conti, \d+ volt[ae], [^\n]*Sono titoli e partecipanti, non i testi\./);
   await b.foto('2-chat');
 
   // 3. Da decidere: il Sì chiude la domanda e fa arrivare la bozza per riallacciare

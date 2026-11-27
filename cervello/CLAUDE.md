@@ -40,6 +40,7 @@ solo in modalità vero, per far entrare le fonti:
 node ../jarvis.mjs cosa-leggere                   da quando leggere, quali connettori, dove scrivere i file
 node ../jarvis.mjs fonte task|riunioni|messaggi|scheda|giorno|stato|storico lavori/<file>.json
 node ../jarvis.mjs mattino                        quello che SBK sa per oggi: la base del riassunto del giorno
+node ../jarvis.mjs chi-sa "<argomento>"           chi era nelle riunioni e nei messaggi su quell'argomento
 node ../jarvis.mjs riunione <id riunione> --bozza lavori/brief.json   chi c'è secondo SBK, e la bozza del brief
 node ../jarvis.mjs brief <id riunione> lavori/brief.json
 ```
