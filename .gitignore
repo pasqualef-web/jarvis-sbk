@@ -7,6 +7,8 @@ __pycache__/
 # Dati e stato della persona: non si versionano mai
 config.json
 config.vero.json
+# le copie di sicurezza della configurazione vera (per esempio config.vero.json.prima-2711)
+config.vero.json.*
 dati/
 dati-vero/
 # gli appunti del cervello: in modalità vero ci passano i dati veri letti dalle fonti

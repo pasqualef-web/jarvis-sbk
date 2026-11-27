@@ -309,6 +309,23 @@ Scrive in `dati-vero/sbk-ingresso/` (`registro.json`, `contatti.json`, `interazi
 `docs/CONTRATTO-SBK.md`), poi lancia il container senza rete che scrive nella cartella dati di SBK. Il giro non lo
 lancia da solo.
 
+**Lo storico per SBK.** `node jarvis.mjs storico [--settimane N]` (N da 1 a 12, di base 4; solo modalità vero; mai
+dalla sessione del cervello; serve il cervello acceso e la prova del freno) scrive un ordine
+`{ tipo: 'storico', per: 'cervello', settimane, da, a }`: la finestra si fissa quando nasce l'ordine, e ce n'è al
+massimo uno aperto. Il cervello lo esegue con la procedura `storico` e passa i dati con
+`node ../jarvis.mjs fonte storico lavori/storico-<fonte>.json`:
+
+```
+{ riunioni: [{ id, titolo, inizio: ISO, minuti?, partecipanti: [{ nome?, email? }] }],                al massimo 1000
+  messaggi: [{ id, fonte: 'gmail'|'slack', verso: 'ricevuto'|'inviato', quando: ISO,
+               persone: [{ nome?, email? }], titolo? }],                                              al massimo 3000
+  persone:  [{ nome?, email?, azienda?, ruolo? }] }                                                   al massimo 2000
+```
+
+Si tengono solo questi campi (ogni altro si ignora), date fra due anni fa e un mese da adesso. Le chiavi sono le
+stesse di riunioni e messaggi letti per il pannello, quindi niente doppioni. Va solo nel registro di `sbk-ingresso`,
+non nel pannello. Un file `storico*.json` dentro `cervello/lavori/` si toglie dopo l'import.
+
 `GET /api/persona` in modalità vero dà la scheda provvisoria se il cervello l'ha già preparata, altrimenti 404 con una
 frase che dice come chiederla (in chat: `chi è <nome>`).
 
@@ -326,6 +343,7 @@ fonte messaggi <file>           { "messaggi": [{ id, fonte, persona: { nome, ema
 fonte scheda <file>             { nome, azienda?, email?, ruolo?, ultimoContatto?, note, contatti?: [..], promesse?: [..], fonti?: [..] }
 fonte giorno <file>             { sintesi, sezioni: [{ chiave, titolo, voci: [{ titolo, testo, azione? }] }] }
 fonte stato <file>              { "fonti": [{ nome, esito, dettaglio? }] }
+fonte storico <file>            { riunioni?, messaggi?, persone? }: vedi «Lo storico per SBK» (solo per SBK, mai testi)
 brief <id riunione> <file>      { partecipanti: [{ nome, email?, azienda?, ruolo?, ultimoContatto?, promesse?: [..], note? }], punti: { risposta, fonti } | null }
 ```
 

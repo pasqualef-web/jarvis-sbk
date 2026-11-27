@@ -66,6 +66,9 @@ ferma (`FileExistsError`). L'orchestratore `xs-pipeline-run.py` su Windows non p
    - `interazioni.json`: `{ aggiornato, righe: [Interazione] }` con
      `Interazione { ts, kind: 'meeting'|'message'|'record', title, participants: [email o nome], owner_role, status: 'open'|'done' }`.
    Niente testi, estratti, bozze, note, collegamenti, task.
+   In più, nello stesso registro, lo **storico** che il cervello legge apposta per SBK (`jarvis.mjs storico`, poi
+   `fonte storico`): riunioni e messaggi delle settimane passate, con le stesse chiavi (niente doppioni), messaggi
+   inviati con `owner_role: 'author'`, ricevuti con `'other'`.
 2. `lib/sbk/contenitore.mjs` lancia `docker run --rm --name wv197-sbk-prepara --network none --read-only` con
    `/tmp` in memoria, senza privilegi, il codice di SBK, l'ingresso e lo script in sola lettura, e la cartella dati di
    SBK come unico posto in cui scrivere.

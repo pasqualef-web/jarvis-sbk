@@ -36,7 +36,7 @@ node ../jarvis.mjs giorno | rispondere | raffreddamento | task | resoconto | sta
 
 solo in modalità vero, per far entrare le fonti:
 node ../jarvis.mjs cosa-leggere                   da quando leggere, quali connettori, dove scrivere i file
-node ../jarvis.mjs fonte task|riunioni|messaggi|scheda|giorno|stato lavori/<file>.json
+node ../jarvis.mjs fonte task|riunioni|messaggi|scheda|giorno|stato|storico lavori/<file>.json
 node ../jarvis.mjs brief <id riunione> lavori/brief.json
 ```
 

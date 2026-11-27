@@ -186,6 +186,19 @@ node jarvis.mjs sbk-prepara --vero                  ogni volta che vuoi aggiorna
 Lo lanci tu dal tuo terminale: dalla sessione del cervello si rifiuta. Dopo, le schede di chi incontri e di chi ti
 scrive vengono da SBK.
 
+Il cervello, per il pannello, legge solo l'oggi: le riunioni di oggi e domani, i messaggi che aspettano ancora una
+risposta. Per far conoscere a SBK le persone delle settimane passate c'è lo **storico**:
+
+```
+node jarvis.mjs storico --settimane 4 --vero        dal tuo terminale, con il cervello acceso
+node jarvis.mjs sbk-prepara --vero                  quando il cervello dice in chat che ha finito
+```
+
+Il cervello legge in sola lettura calendario, posta e Slack della finestra e passa con `fonte storico` solo chi,
+quando e su cosa (titolo della riunione, oggetto dell'email, nome del canale): mai il testo. Jarvis controlla ogni
+campo, ignora tutto il resto, lo somma al registro di `sbk-ingresso` senza doppioni e toglie il file da `lavori/`.
+Nel pannello lo storico non entra.
+
 Perché un container: su Windows i passi di SBK che costruiscono i dati si fermano alla seconda scrittura di un file,
 in Linux no. Le letture restano sul PC. Senza la sorgente del calendario SBK non calcola il raffreddamento: Jarvis lo
 salta, non è un guasto.

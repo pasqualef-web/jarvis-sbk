@@ -83,6 +83,44 @@ if (ambiente.FINTO_CLAUDE_COPIONE === 'fonti') {
   jarvis('ordine', id, 'fatto', '--esito', 'Fonti lette (cervello finto): 2 task, 1 riunione, 2 messaggi.');
 }
 
+// La parte del cervello che legge lo storico per SBK (procedura /storico): fa la prova del freno, aspetta l'ordine,
+// «legge» calendario e posta (dati inventati, in questo file) e li passa con il comando vero `fonte storico`, a due
+// pezzi. Nei file mette apposta anche dei testi che NON devono arrivare da nessuna parte.
+if (ambiente.FINTO_CLAUDE_COPIONE === 'storico') {
+  const prova = spawnSync(process.execPath, [path.join('ganci', 'freno.mjs')], {
+    input: JSON.stringify({ hook_event_name: 'PreToolUse', cwd: process.cwd(), tool_name: 'Bash', tool_input: { command: 'echo prova-del-freno-di-jarvis-sbk' } }),
+    encoding: 'utf8',
+  });
+  if (JSON.parse(prova.stdout).hookSpecificOutput.permissionDecision !== 'deny') throw new Error('il gancio non ha negato la prova del freno');
+  const sveglia = jarvis('attendi');
+  const id = sveglia.match(/^ORDINI NUOVI: ([a-z0-9]+)/)?.[1];
+  const elenco = jarvis('ordini');
+  if (!id || !/· storico ·/.test(elenco) || !/MAI il testo/.test(elenco)) throw new Error(`il copione si aspettava un ordine «storico», ha visto: ${elenco}`);
+  jarvis('ordine', id, 'preso');
+  const lavori = ambiente.FINTO_CLAUDE_LAVORI;
+  const scrivi = (nome, dato) => {
+    const file = path.join(lavori, nome);
+    fs.writeFileSync(file, JSON.stringify(dato), 'utf8');
+    return file;
+  };
+  const fa = (giorni) => new Date(Date.now() - giorni * 86400000).toISOString();
+  jarvis('fonte', 'storico', scrivi('storico-calendario.json', {
+    riunioni: [
+      { id: 'evento-1@calendario.example', titolo: 'Globex term sheet', inizio: fa(10), minuti: 30, descrizione: 'TESTO-CHE-NON-DEVE-ENTRARE', partecipanti: [{ nome: 'Giulia Conti', email: 'giulia.conti@globex.example' }, { nome: 'Marco Ferri', email: 'marco.ferri@globex.example' }] },
+      { id: 'evento-2@calendario.example', titolo: 'Acme pilot review', inizio: fa(3), minuti: 45, partecipanti: [{ nome: 'Mario Rossi', email: 'mario.rossi@acme.example' }] },
+    ],
+  }));
+  jarvis('fonte', 'storico', scrivi('storico-posta.json', {
+    messaggi: [
+      { id: 'm-1', fonte: 'gmail', verso: 'ricevuto', quando: fa(9), titolo: 'Markup', corpo: 'TESTO-CHE-NON-DEVE-ENTRARE', persone: [{ nome: 'Giulia Conti', email: 'giulia.conti@globex.example' }] },
+      { id: 'm-2', fonte: 'gmail', verso: 'inviato', quando: fa(8), titolo: 'Re: Markup', persone: [{ nome: 'Giulia Conti', email: 'giulia.conti@globex.example' }] },
+      { id: 'C9:1700000000.000200', fonte: 'slack', verso: 'ricevuto', quando: fa(2), titolo: 'Messaggio diretto', testo: 'TESTO-CHE-NON-DEVE-ENTRARE', persone: [{ nome: 'Chiara Fontana', email: 'chiara.fontana@initech.example' }] },
+    ],
+    persone: [{ nome: 'Chiara Fontana', email: 'chiara.fontana@initech.example', azienda: 'Initech', ruolo: 'CEO' }],
+  }));
+  jarvis('ordine', id, 'fatto', '--esito', 'Storico per SBK (cervello finto): 2 riunioni, 3 messaggi, 1 persona.');
+}
+
 // La parte del cervello che incontra un comando delicato: il gancio lo ferma e gli dà un numero, lui chiede il sì
 // con il comando vero `conferma`, aspetta la risposta come ordine e riprova. Il comando delicato NON viene mai
 // lanciato davvero: qui si interroga solo il gancio, con lo stesso ingresso che gli manderebbe Claude Code.

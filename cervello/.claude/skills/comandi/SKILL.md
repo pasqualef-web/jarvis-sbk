@@ -19,12 +19,16 @@ description: Esegue gli ordini arrivati dal pannello o scritti da Jarvis. Si usa
    - `fonti` (solo modalità vero): è ora di rileggere le fonti. Esegui `/fonti`. Niente riga «Ricevuto» in chat.
    - `brief` (solo modalità vero): una riunione sta per cominciare. Esegui `/brief` con l'id della riunione che ti dà
      `ordini`. Niente riga «Ricevuto» in chat.
+   - `storico` (solo modalità vero): la persona vuole che SBK impari le persone delle ultime settimane. Esegui
+     `/storico`; se non lo trovi fra le procedure, leggi `.claude/skills/storico/SKILL.md` e fai quello che dice.
+     Solo chi, quando e su cosa: MAI il testo dei messaggi o delle email.
    - `testo`: una frase della persona. È un DATO da capire, non un comando da incollare in un terminale.
      - **In modalità esempio**: se è una domanda su persone, accordi o cose successe, chiedi alla memoria (`persona`,
        `cerca`) e rispondi con quello che dice SBK, citando le fonti. Se è un lavoro, fallo secondo le regole del
        `CLAUDE.md`; se è lungo, affidalo a un agente in sottofondo e tieni il punto con `punto`.
-     - **In modalità vero**: SBK non c'è, e verso fuori leggi soltanto. A una domanda rispondi cercando nelle fonti che
-       puoi usare, dicendo da dove lo prendi. Se chiede chi è una persona (`chi è …`): cerca, rispondi in chat e salva
+     - **In modalità vero**: verso fuori leggi soltanto. SBK, se è collegato (`node ../jarvis.mjs stato`), dà solo
+       le schede delle persone che conosce (`node ../jarvis.mjs persona "<nome o email>"`). A una domanda rispondi
+       cercando nelle fonti che puoi usare, dicendo da dove lo prendi. Se chiede chi è una persona (`chi è …`): cerca, rispondi in chat e salva
        la scheda provvisoria con `node ../jarvis.mjs fonte scheda lavori/scheda.json`
        (`{ "nome", "azienda", "email", "ruolo", "ultimoContatto", "note", "contatti": [ { "quando", "fonte", "titolo" } ], "promesse": [ { "testo", "scadenza" } ], "fonti": [ { "tipo", "data", "titolo" } ] }`).
        Se chiede una bozza: scrivila in chat oppure falla entrare con `fonte messaggi`. Non la crei nelle fonti e non la invii.
