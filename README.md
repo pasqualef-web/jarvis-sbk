@@ -50,6 +50,30 @@ da un altro terminale con `node ferma.mjs`.
 - `node avvia.mjs --da-capo` mette da parte lo stato di prima (in `dati/vecchi/`) e rigenera i dati di esempio: le due
   riunioni finte tornano a 12 e a 50 minuti da adesso.
 
+### Su un computer nuovo
+
+Per la modalità vero servono anche altri programmi. Uno script per sistema li controlla:
+
+```
+powershell -ExecutionPolicy Bypass -File installa.ps1                              Windows
+sh installa.sh                                                                     Mac (non provato: qui non c'è un Mac)
+```
+
+Se manca Node 22 o più lo dicono e si fermano. Altrimenti passano la parola a `node jarvis.mjs installa`, che:
+- **controlla**:
+  - Node 22 o più, obbligatorio: la versione che sta girando;
+  - Claude Code, obbligatorio: è il cervello;
+  - GitHub CLI, Docker e uv, facoltativi.
+
+  I programmi li cerca nel PATH come fa il cervello per lanciare Claude Code: guarda i file, non li esegue. Per quello
+  che manca dice come installarlo (un comando, o la guida da seguire): lo fai tu, se vuoi;
+- **con `--nome "Nome Cognome" --crea`** prepara `config.vero.json` da `config.vero.esempio.json` con il tuo nome, solo
+  se non c'è. Una configurazione che c'è già non la tocca mai;
+- **dice i passi dopo**: i connettori di Claude Code da collegare, cosa scrivere in configurazione, come accendere.
+
+Non installa niente da solo, non scarica niente e non mette niente all'avvio del computer. Il solo controllo non scrive
+niente su disco. Esce con 0 anche se manca qualcosa: lo dice nel testo.
+
 ### Il cervello (facoltativo)
 
 Fin qui Jarvis fa da solo tutto quello che non richiede di ragionare: il giro, le bozze, i brief, i comandi rapidi
@@ -619,6 +643,7 @@ Per lanciare SBK vero dentro WSL basta scrivere il comando com'è: `"comando": [
 ```
 avvia.mjs            accende pannello, giro ed esecutore degli ordini (un processo solo)
 jarvis.mjs           i comandi dal terminale
+installa.ps1, .sh   l'installazione su un computer nuovo: controllano Node e lanciano «jarvis.mjs installa» (lib/installa.mjs)
 lib/sbk/             gli adattatori verso SBK: adattatore.mjs (il sostituto) e vero.mjs (il comando vero, solo letture);
                      ingresso.mjs (cosa Jarvis dà a SBK) e contenitore.mjs (il container che ne prepara i dati);
                      memoria.mjs (le persone che SBK conosce, lette dal riassunto che scrive lui)
@@ -694,7 +719,14 @@ Le funzioni di `prepara.py` che lanciano gli stadi gratuiti hanno la loro prova 
   base è spento: finché non lo accendi o rilanci `sbk-prepara`, la memoria nel pannello resta quella dell'ultima
   preparazione (lo dice «aggiornata …» in cima all'elenco).
 - **SBK senza Docker su Mac e Linux**: lo strato è per Windows. Sul Mac SBK gira da sé, ma Jarvis non sa ancora
-  lanciarlo lì (fetta 6, l'installatore).
+  lanciarlo lì.
+- **Il resto del kit per chiunque** (fetta 6). C'è l'installazione con i controlli e la configurazione di partenza.
+  Mancano:
+  - il primo avvio guidato nel pannello;
+  - il profilo dell'organizzazione separato (le fonti di un'azienda);
+  - i nomi nostri ancora nel codice: il prefisso `wv197-` di container e immagini, e la porta 4977 riservata.
+    Cambiarli adesso romperebbe la modalità vero di questo PC finché non si ricostruiscono le immagini;
+  - la prova su un Mac.
 - **La preparazione sul PC è di oggi**: provata su persone inventate. Va accesa in `config.vero.json`
   (`"motore": "windows"`) e provata sui dati veri.
 - **Quello che SBK sa, nel pannello**: la scheda e il cervello leggono la conoscenza (chi è, primo e ultimo contatto,

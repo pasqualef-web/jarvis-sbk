@@ -31,6 +31,9 @@
 //   node jarvis.mjs mattino                    il mattino secondo SBK: la base del riassunto del giorno
 //   node jarvis.mjs chi-sa "<argomento>"         chi era nelle riunioni e nei messaggi su quell'argomento
 //   node jarvis.mjs freno                      le ultime cose che il freno ha fermato
+//
+// Su un computer nuovo (lo lanciano installa.ps1 e installa.sh):
+//   node jarvis.mjs installa [--nome "…"] [--crea]   controlla i programmi e prepara config.vero.json, se non c'è
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -56,6 +59,7 @@ import { avvisiDaJarvis, righeAvvisi } from './lib/sbk/avvisi.mjs';
 import { briefDaSbk, sbkPerRiunioni } from './lib/sbk/riunioni.mjs';
 import { aggiungiStorico, leggiRegistro, riassuntoRegistro } from './lib/sbk/ingresso.mjs';
 import { resoconto } from './lib/task.mjs';
+import { installa, nomePulito } from './lib/installa.mjs';
 
 const USO = `Uso: node jarvis.mjs <comando>
   giorno | persona "<nome>" | cerca "<domanda>" | raffreddamento | rispondere | bozza "<nome>"
@@ -76,7 +80,10 @@ Per le fonti vere (modalità vero):
 Per SBK vero (dal tuo terminale, non dal cervello):
   storico [--settimane N] [--salta M]   chiede al cervello di leggere N settimane (di base 4) per SBK, in sola lettura;
                              con --salta M salta le M più recenti (12 settimane in tre pezzi: --salta 0, 4, 8)
-  sbk-prepara                dà a SBK quello che il cervello ha letto e ne prepara i dati, nel container senza rete`;
+  sbk-prepara                dà a SBK quello che il cervello ha letto e ne prepara i dati, nel container senza rete
+Su un computer nuovo:
+  installa [--nome "Nome Cognome"] [--crea]   controlla i programmi che servono (non installa niente) e, con --crea,
+                             prepara config.vero.json dall'esempio (mai sopra una che c'è già)`;
 
 function uso(messaggio) {
   return new ErroreJarvis(`${messaggio}\n${USO}`, { codice: 2 });
@@ -159,6 +166,17 @@ function quantoFa(giorno, oggi) {
   return n === 1 ? 'ieri' : `${n} giorni fa`;
 }
 
+/** `installa`: lo lancia la persona sul suo computer nuovo, non il cervello. Non apre i dati di Jarvis. */
+function comandoInstalla(resto, { config, ambiente }) {
+  if (ambiente.JARVIS_SBK_CONFIG) throw new ErroreJarvis('L\'installazione la lancia la persona dal suo terminale, non il cervello.', { codice: 3 });
+  const { resto: inPiu, valori, bandiere } = leggiOpzioni(resto, ['nome'], ['crea']);
+  if (inPiu.length) throw uso(`Uso: installa [--nome "Nome Cognome"] [--crea]. Non so cosa vuol dire «${inPiu.join(' ')}».`);
+  if (bandiere.has('crea') && !valori.nome) throw uso('Per preparare la configurazione serve il nome: installa --nome "Nome Cognome" --crea.');
+  // il nome si controlla anche senza --crea: «--nome --crea» non è un nome
+  if (valori.nome !== undefined) nomePulito(valori.nome);
+  return installa({ radice: config.radice, crea: bandiere.has('crea'), nome: valori.nome ?? null }).righe.join('\n');
+}
+
 /**
  * Esegue un comando e restituisce il testo da stampare.
  * @param {string[]} argomenti quello che viene dopo `jarvis.mjs`
@@ -166,6 +184,8 @@ function quantoFa(giorno, oggi) {
  */
 export async function esegui(argomenti, { config, orologio = () => new Date(), sbk, ambiente = process.env, lanciaContenitore }) {
   const [comando, ...resto] = argomenti;
+  // su un computer nuovo: prima di aprire i dati, così il solo controllo non crea niente
+  if (comando === 'installa') return comandoInstalla(resto, { config, ambiente });
   const dati = apriDati(config.cartellaDati, { orologio });
   const adattatore = sbk ?? creaAdattatore(config, { orologio });
   const oggi = giornoLocale(orologio());
