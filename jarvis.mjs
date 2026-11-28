@@ -253,7 +253,7 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
         const rete = leggiRete(config);
         const presentazioni = presentazioniPer(rete, p);
         if (presentazioni) righe.push('', ...righePresentazioni(presentazioni, p.nome));
-        else if (rete?.assente) righe.push('', 'Rete di SBK: non ancora pronta (la fa la preparazione con l\'immagine wv197-sbk:0.2).');
+        else if (rete?.assente) righe.push('', 'Rete di SBK: non ancora pronta (la fa la preparazione con l\'immagine jarvis-sbk:0.2).');
         else if (rete && !rete.proprietario) righe.push('', 'Rete di SBK: tu non ci sei (controlla «own_emails» in sbk.config.json), le presentazioni non si calcolano.');
         else if (rete) righe.push('', 'Rete di SBK: questa persona non c\'è.');
       } catch {

@@ -396,7 +396,7 @@ I dati di SBK vero li prepara `node jarvis.mjs sbk-prepara` (lanciato dalla pers
 
 ```
 sbk.contenitore: null | { repo,                       la cartella del codice di SBK, fuori da questo progetto
-                          immagine: 'wv197-sbk:0.2', nome: 'wv197-sbk-prepara' (comincia sempre per «wv197-»),
+                          immagine: 'jarvis-sbk:0.2', nome: 'jarvis-sbk-prepara' (comincia sempre per «jarvis-sbk-»),
                           docker: ['docker'] }        al massimo con «--context=<nome>»
 ```
 

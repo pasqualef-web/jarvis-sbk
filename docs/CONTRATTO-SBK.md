@@ -156,7 +156,7 @@ ferma (`FileExistsError`). L'orchestratore `xs-pipeline-run.py` su Windows non p
 ## La rete: lo stadio del grafo (letto nel codice, provato dal vivo su persone inventate il 27/11)
 
 `xs-l3-graph.py` (senza argomenti) vuole `networkx` (requisito di SBK, `pyproject.toml` «networkx>=3.6.1») e `scipy`
-(per il pagerank; `uv.lock` 1.17.0): l'immagine `wv197-sbk:0.2` (`sbk-contenitore/Dockerfile.grafo`) è la 0.1 più
+(per il pagerank; `uv.lock` 1.17.0): l'immagine `jarvis-sbk:0.2` (`sbk-contenitore/Dockerfile.grafo`) è la 0.1 più
 `networkx==3.6.1` e `scipy==1.17.0`, installati con `--no-deps`. Il blocco del passo è `<dati>/.locks/l3-graph.lock`
 (e il `.pid` `l3-graph`). In `prepara.py` è nell'elenco `GRATUITI`; `SERVONO` dice i pacchetti che gli servono, e se
 mancano lo stadio si salta (`saltato`); sul PC si salta sempre (`SOLO_NEL_CONTAINER`), perché lo strato di
@@ -268,7 +268,7 @@ gli stadi che usano `fcntl.fcntl` (`un_run_alla_volta.py`) non sono provati.
    In più, nello stesso registro, lo **storico** che il cervello legge apposta per SBK (`jarvis.mjs storico`, poi
    `fonte storico`): riunioni e messaggi delle settimane passate, con le stesse chiavi (niente doppioni), messaggi
    inviati con `owner_role: 'author'`, ricevuti con `'other'`.
-2. `lib/sbk/contenitore.mjs` lancia `docker run --rm --name wv197-sbk-prepara --network none --read-only` con
+2. `lib/sbk/contenitore.mjs` lancia `docker run --rm --name jarvis-sbk-prepara --network none --read-only` con
    `/tmp` in memoria, senza privilegi, il codice di SBK, l'ingresso e lo script in sola lettura, e la cartella dati di
    SBK come unico posto in cui scrivere.
 3. Dentro, `sbk-contenitore/prepara.py` scrive `<dati>/jarvis/processed/plugin-contacts.parquet` e

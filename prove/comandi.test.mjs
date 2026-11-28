@@ -108,7 +108,7 @@ test('persona: il cervello legge anche quello che SBK ha estratto (la sua conosc
   const orologio = orologioFinto();
   const comando = (...argomenti) => esegui(argomenti, { config, orologio, sbk: sbkInMemoria(orologio) });
   // prima della preparazione lo dice
-  assert.match(await comando('persona', 'Giulia Conti'), /\n\nConoscenza di SBK: non ancora preparata\.\n\nRete di SBK: non ancora pronta \(la fa la preparazione con l'immagine wv197-sbk:0\.2\)\.$/);
+  assert.match(await comando('persona', 'Giulia Conti'), /\n\nConoscenza di SBK: non ancora preparata\.\n\nRete di SBK: non ancora pronta \(la fa la preparazione con l'immagine jarvis-sbk:0\.2\)\.$/);
   // con la conoscenza (quella del sostituto: persone inventate nella forma di SBK vero)
   preparaSostituto({ dati: config.sbk.cartellaDati, adesso: '2026-03-12T10:00:00Z' });
   const giulia = await comando('persona', 'Giulia Conti');

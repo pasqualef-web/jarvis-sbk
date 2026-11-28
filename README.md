@@ -215,14 +215,14 @@ cancellare). Jarvis gli dà invece quello che il cervello ha già letto in sola 
 sorgenti nuove (due file: contatti e interazioni):
 
 ```
-docker build -t wv197-sbk:0.1 sbk-contenitore      una volta sola: Python e i pacchetti di SBK, nessun dato
-docker build -t wv197-sbk:0.2 -f sbk-contenitore/Dockerfile.grafo sbk-contenitore
+docker build -t jarvis-sbk:0.1 sbk-contenitore      una volta sola: Python e i pacchetti di SBK, nessun dato
+docker build -t jarvis-sbk:0.2 -f sbk-contenitore/Dockerfile.grafo sbk-contenitore
                                                     una volta sola, dopo: la 0.1 più networkx e scipy, per la rete
 node jarvis.mjs sbk-prepara --vero                  ogni volta che vuoi aggiornare SBK (serve Docker acceso)
 ```
 
-Di base si usa l'immagine `wv197-sbk:0.2`; se non c'è e la configurazione non ne sceglie una, la preparazione usa la
-0.1, senza la rete, e lo dice nel resoconto. Con `"immagine": "wv197-sbk:0.1"` in `sbk.contenitore` si sceglie quella
+Di base si usa l'immagine `jarvis-sbk:0.2`; se non c'è e la configurazione non ne sceglie una, la preparazione usa la
+0.1, senza la rete, e lo dice nel resoconto. Con `"immagine": "jarvis-sbk:0.1"` in `sbk.contenitore` si sceglie quella
 di prima. Docker non scarica mai l'immagine da internet (`--pull never`).
 
 Su Windows si può fare **senza Docker**, con il Python dell'ambiente di SBK che c'è già sul PC (quello delle letture):
@@ -236,7 +236,7 @@ dell'ambiente di SBK, col percorso intero>" }`. Allora `sbk-prepara` lancia lo s
    chi, il canale o l'oggetto) e schede preparate dal cervello (azienda, ruolo, ultimi contatti). **Non** prende il
    testo dei messaggi, gli estratti, le bozze, le note, i collegamenti, i task. Li accumula in
    `dati-vero/sbk-ingresso/`, così le riunioni passate restano anche quando escono dai dati di Jarvis;
-2. lancia il container `wv197-sbk-prepara`, **senza rete**, con il disco in sola lettura, che si cancella da solo alla
+2. lancia il container `jarvis-sbk-prepara`, **senza rete**, con il disco in sola lettura, che si cancella da solo alla
    fine: trasforma i due file nella forma di SBK e lancia i suoi passi di unione e di riconoscimento delle persone;
    poi, se sono andati bene, gli **stadi gratuiti** della sua catena (vedi sotto);
 3. scrive solo numeri: quante persone e interazioni, com'è andato ogni passo, quanto sa SBK.
@@ -752,7 +752,7 @@ JARVIS_SBK_BROWSER="/percorso/di/chrome" node --test prove/browser.test.mjs
 Su Windows con PowerShell: `$env:JARVIS_SBK_BROWSER = '<percorso di msedge.exe o chrome.exe>'` e poi il comando.
 
 E una prova dal vivo con Docker e SBK vero, su persone inventate (`prove/ingresso-sbk.test.mjs`, l'ultima), che di
-base si salta. Serve Docker acceso e l'immagine `wv197-sbk:0.2`:
+base si salta. Serve Docker acceso e l'immagine `jarvis-sbk:0.2`:
 
 ```
 JARVIS_SBK_DOCKER=1 JARVIS_SBK_REPO="<cartella di SBK>" JARVIS_SBK_PYTHON="<python dell'ambiente di SBK>" node --test prove/ingresso-sbk.test.mjs
@@ -778,11 +778,8 @@ Le funzioni di `prepara.py` che lanciano gli stadi gratuiti hanno la loro prova 
 - **SBK senza Docker su Mac e Linux**: lo strato è per Windows. Sul Mac SBK gira da sé, ma Jarvis non sa ancora
   lanciarlo lì.
 - **Il resto del kit per chiunque** (fetta 6). Ci sono l'installazione con i controlli e la configurazione di partenza,
-  il primo avvio guidato nel pannello e il profilo dell'organizzazione.
-  Mancano:
-  - un nome nostro ancora nel codice: il prefisso `wv197-` di container e immagini.
-    Cambiarli adesso romperebbe la modalità vero di questo PC finché non si ricostruiscono le immagini;
-  - la prova su un Mac.
+  il primo avvio guidato nel pannello e il profilo dell'organizzazione; nel codice non restano nomi né porte di questa
+  macchina (lo controlla `prove/kit.test.mjs`). Manca la prova su un Mac.
 - **La preparazione sul PC è di oggi**: provata su persone inventate. Va accesa in `config.vero.json`
   (`"motore": "windows"`) e provata sui dati veri.
 - **Quello che SBK sa, nel pannello**: la scheda e il cervello leggono la conoscenza (chi è, primo e ultimo contatto,

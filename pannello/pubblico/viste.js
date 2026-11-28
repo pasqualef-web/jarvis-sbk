@@ -2020,7 +2020,7 @@ export function vistaRete(dati, adesso) {
   }
   if (r.assente) {
     return testata('Rete', sotto) +
-      vuoto('SBK non ha ancora la sua rete.', testo(r.errore) || 'La costruisce con la sua preparazione (sbk-prepara), con l\'immagine wv197-sbk:0.2.');
+      vuoto('SBK non ha ancora la sua rete.', testo(r.errore) || 'La costruisce con la sua preparazione (sbk-prepara), con l\'immagine jarvis-sbk:0.2.');
   }
   const quando = tempoFa(r.aggiornata, adesso);
   const n = (x) => (finito(x) ? x : 0);

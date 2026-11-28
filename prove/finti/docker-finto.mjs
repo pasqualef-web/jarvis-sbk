@@ -27,7 +27,7 @@ if (esito === 'spento') {
   process.exit(1);
 }
 if (esito === 'immagine') {
-  process.stderr.write("Unable to find image 'wv197-sbk:0.1' locally\ndocker: Error response from daemon: pull access denied for wv197-sbk, repository does not exist.\n");
+  process.stderr.write("Unable to find image 'jarvis-sbk:0.1' locally\ndocker: Error response from daemon: pull access denied for jarvis-sbk, repository does not exist.\n");
   process.exit(125);
 }
 process.exit(1);

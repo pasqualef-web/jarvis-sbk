@@ -2978,7 +2978,7 @@ test('Rete: numeri, gruppi, chi si raggiunge solo attraverso altri, ponti, legam
   assert.match(html, /Marco &lt;b&gt;Ferri&lt;\/b&gt;/, 'i nomi sono testo, mai HTML');
   // senza SBK, senza rete, senza te nella rete
   assert.match(leggibile(V.vistaRete({ ...vero(), rete: null }, ADESSO)), /La rete arriva con SBK\./);
-  assert.match(leggibile(V.vistaRete({ ...vero(), rete: { assente: true } }, ADESSO)), /SBK non ha ancora la sua rete\. La costruisce con la sua preparazione \(sbk-prepara\), con l'immagine wv197-sbk:0\.2\./);
+  assert.match(leggibile(V.vistaRete({ ...vero(), rete: { assente: true } }, ADESSO)), /SBK non ha ancora la sua rete\. La costruisce con la sua preparazione \(sbk-prepara\), con l'immagine jarvis-sbk:0\.2\./);
   assert.match(leggibile(V.vistaRete({ ...vero(), rete: { ...RETE, conProprietario: false } }, ADESSO)), /Nella rete di SBK non ci sei tu/);
   // chi è fuori dalla tua rete si conta e basta; chi era solo nella stessa email è detto a parte
   assert.doesNotMatch(t, /fuori dalla tua rete/);

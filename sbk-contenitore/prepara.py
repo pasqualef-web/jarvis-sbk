@@ -1,4 +1,4 @@
-"""Prepara i dati di SBK a partire da quello che gli passa Jarvis. Gira DENTRO il container `wv197-sbk`, oppure su Windows
+"""Prepara i dati di SBK a partire da quello che gli passa Jarvis. Gira DENTRO il container `jarvis-sbk`, oppure su Windows
 sul PC, con il Python di SBK e lo strato di compatibilità di Jarvis SBK (sbk-windows/, vedi lib/sbk/nativo.mjs): lì le
 quattro cartelle le dicono JARVIS_SBK_CODICE, JARVIS_SBK_INGRESSO e SBK_DATA_ROOT, e niente parte se lo strato non è
 acceso (`controlla_strato`).
@@ -69,7 +69,7 @@ PASSI = [
 # solo nella cartella dati (letto nel codice di SBK 123877e, vedi docs/CONTRATTO-SBK.md di Jarvis SBK).
 # - conoscenza: i profili delle persone e gli impegni, dai file di posta, calendario e porta che scrive Jarvis;
 # - grafo: la rete delle persone (chi si scrive e chi si vede), i gruppi e chi fa da ponte (exports/network-graph.json,
-#   l3/graph/). Vuole networkx e scipy: c'è nell'immagine wv197-sbk:0.2; senza (la 0.1, il Python di SBK sul PC) si
+#   l3/graph/). Vuole networkx e scipy: c'è nell'immagine jarvis-sbk:0.2; senza (la 0.1, il Python di SBK sul PC) si
 #   salta, dicendolo.
 # Il raffreddamento (xs-l3-decay.py) qui NON gira: lanciato davvero segnerebbe gli avvisi di oggi come già dati, e il
 # pannello, che lo chiede a SBK in prova (`decay --dry-run`), non vedrebbe più quelle persone fino a domani.

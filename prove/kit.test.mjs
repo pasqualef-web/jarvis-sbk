@@ -38,3 +38,10 @@ test('niente di nostro nel codice: la porta dell\'altro assistente di questa mac
   const dove = file.filter((f) => porta.test(fs.readFileSync(path.join(RADICE, f), 'utf8')));
   assert.deepEqual(dove, [], 'va in «protetti.porte» della configurazione di quella macchina');
 });
+
+test('niente di nostro nel codice: container e immagini si chiamano «jarvis-sbk», non con il codice del nostro task', () => {
+  // il prefisso di prima si scrive per pezzi, così questa prova non trova sé stessa
+  const prefisso = new RegExp(`${'wv'}${197}`, 'i');
+  const dove = fileDelKit().filter((f) => prefisso.test(fs.readFileSync(path.join(RADICE, f), 'utf8')));
+  assert.deepEqual(dove, []);
+});

@@ -176,7 +176,7 @@ test('il registro si accumula: una riunione che esce dai dati di Jarvis resta pe
   for (const segreto of SEGRETI) assert.equal(tutto.includes(segreto), false, segreto);
 });
 
-test('la configurazione del container: nome che comincia per wv197-, un\'immagine, Docker senza opzioni nascoste', (t) => {
+test('la configurazione del container: nome che comincia per jarvis-sbk-, un\'immagine, Docker senza opzioni nascoste', (t) => {
   const cartella = cartellaTemporanea(t);
   const config = configConContenitore(cartella);
   assert.deepEqual(Object.keys(config.sbk.contenitore).sort(), ['docker', 'immagine', 'immagineScelta', 'motore', 'nome', 'ogniGiorno', 'python', 'repo']);
@@ -184,7 +184,7 @@ test('la configurazione del container: nome che comincia per wv197-, un\'immagin
   assert.equal(config.sbk.contenitore.immagineScelta, false);
   assert.equal(config.sbk.contenitore.ogniGiorno, null, 'di base la preparazione resta a mano');
   // di base l'immagine 0.2 (la 0.1 più networkx e scipy, per il grafo)
-  assert.deepEqual([config.sbk.contenitore.immagine, config.sbk.contenitore.nome], ['wv197-sbk:0.2', 'wv197-sbk-prepara']);
+  assert.deepEqual([config.sbk.contenitore.immagine, config.sbk.contenitore.nome], ['jarvis-sbk:0.2', 'jarvis-sbk-prepara']);
   assert.equal(normalizzaConfig({}, cartella).sbk.contenitore, null);
   const con = (contenitore) => () => normalizzaConfig({ sbk: { contenitore } }, cartella);
   // di base con Docker; su Windows anche sul PC, con il Python di SBK scritto per intero (mai quello del PATH);
@@ -199,9 +199,9 @@ test('la configurazione del container: nome che comincia per wv197-, un\'immagin
   assert.deepEqual([sulPc.sbk.contenitore.motore, sulPc.sbk.contenitore.python], ['windows', 'C:\\sbk-ambiente\\Scripts\\python.exe']);
   assert.throws(con({ repo: 'x', motore: 'windows' }), /«sbk\.contenitore\.python» deve essere un testo non vuoto/);
   assert.throws(con({ repo: 'x', motore: 'windows', python: 'python' }), /con il percorso intero/);
-  assert.throws(con({ repo: 'x', nome: 'sbk-prepara' }), /deve cominciare per «wv197-»/);
-  assert.throws(con({ repo: 'x', nome: 'wv197-X Y' }), /deve cominciare per «wv197-»/);
-  assert.throws(con({ repo: 'x', immagine: 'wv197-sbk:0.1 --privileged' }), /il nome di un'immagine Docker/);
+  assert.throws(con({ repo: 'x', nome: 'sbk-prepara' }), /deve cominciare per «jarvis-sbk-»/);
+  assert.throws(con({ repo: 'x', nome: 'jarvis-sbk-X Y' }), /deve cominciare per «jarvis-sbk-»/);
+  assert.throws(con({ repo: 'x', immagine: 'jarvis-sbk:0.1 --privileged' }), /il nome di un'immagine Docker/);
   assert.throws(con({ repo: 'x', docker: ['docker', '--host=tcp://altrove:2375'] }), /al massimo con «--context=<nome>»/);
   assert.throws(con({ repo: 'x', docker: [] }), /sbk\.contenitore\.docker/);
   assert.throws(con({}), /sbk\.contenitore\.repo/);
@@ -214,7 +214,7 @@ test('come parte il container: senza rete, disco in sola lettura, si cancella da
   const cartella = cartellaTemporanea(t);
   const config = configConContenitore(cartella);
   const a = argomentiDocker({ ...config, sbk: { ...config.sbk, contenitore: { ...config.sbk.contenitore, docker: ['docker'] } } });
-  assert.deepEqual(a.slice(0, 4), ['run', '--rm', '--name', 'wv197-sbk-prepara']);
+  assert.deepEqual(a.slice(0, 4), ['run', '--rm', '--name', 'jarvis-sbk-prepara']);
   const dopo = (opzione) => a[a.indexOf(opzione) + 1];
   assert.equal(dopo('--network'), 'none');
   assert.ok(a.includes('--read-only'));
@@ -229,7 +229,7 @@ test('come parte il container: senza rete, disco in sola lettura, si cancella da
     `type=bind,source=${path.join(RADICE, 'sbk-contenitore')},target=/jarvis,readonly`,
   ]);
   assert.deepEqual(a.map((x, i) => (x === '-e' ? a[i + 1] : null)).filter(Boolean), ['SBK_DATA_ROOT=/dati', 'SBK_CONFIG=/dati/sbk.config.json']);
-  assert.deepEqual(a.slice(-5), ['--pull', 'never', 'wv197-sbk:0.2', 'python', '/jarvis/prepara.py'], 'l\'immagine non si scarica mai da internet');
+  assert.deepEqual(a.slice(-5), ['--pull', 'never', 'jarvis-sbk:0.2', 'python', '/jarvis/prepara.py'], 'l\'immagine non si scarica mai da internet');
   for (const vietata of ['-p', '--publish', '-P', '--publish-all', '--privileged', '-v', '--volume', '--network=host', '--env-file', '--restart', '-d', '--detach']) {
     assert.equal(a.includes(vietata), false, vietata);
   }
@@ -257,7 +257,7 @@ test('un giro di preparazione con Docker finto: riuscito, fallito, Docker spento
   assert.equal(riuscito.ok, true);
   assert.deepEqual([riuscito.persone, riuscito.ingresso.contatti, riuscito.ingresso.interazioni], [3, 6, 6]);
   const chiamata = JSON.parse(fs.readFileSync(registro, 'utf8').trim().split('\n')[0]);
-  assert.deepEqual(chiamata.argomenti.slice(0, 6), ['run', '--rm', '--name', 'wv197-sbk-prepara', '--network', 'none']);
+  assert.deepEqual(chiamata.argomenti.slice(0, 6), ['run', '--rm', '--name', 'jarvis-sbk-prepara', '--network', 'none']);
   assert.equal(resocontoPreparazione(riuscito), [
     'Dati per SBK: 6 persone e 6 interazioni (6 nuove da questo giro): 1 email e 2 riunioni nelle sue sorgenti posta e calendario, 3 dalla porta per le sorgenti nuove.',
     '· unione: fatto in 1.2 s', '· riconoscimento delle persone: fatto in 1.2 s', '· unione con le persone riconosciute: fatto in 1.2 s',
@@ -273,27 +273,27 @@ test('un giro di preparazione con Docker finto: riuscito, fallito, Docker spento
   assert.deepEqual(await preparaSbk({ config, dati, adesso: ADESSO }).then((e) => [e.ok, e.errore]), [false, 'Docker non risponde: accendi Docker Desktop e riprova.']);
   process.env.FINTO_DOCKER_ESITO = 'immagine';
   // la 0.2 si costruisce dalla 0.1: il messaggio dà tutti e due i comandi; un'altra immagine il suo
-  assert.equal((await preparaSbk({ config, dati, adesso: ADESSO })).errore, "L'immagine «wv197-sbk:0.2» non c'è: dalla cartella del progetto, «docker build -t wv197-sbk:0.1 sbk-contenitore» e poi «docker build -t wv197-sbk:0.2 -f sbk-contenitore/Dockerfile.grafo sbk-contenitore».");
-  const conLa01 = { ...config, sbk: { ...config.sbk, contenitore: { ...config.sbk.contenitore, immagine: 'wv197-sbk:0.1', immagineScelta: true } } };
-  assert.match((await preparaSbk({ config: conLa01, dati, adesso: ADESSO })).errore, /^L'immagine «wv197-sbk:0\.1» non c'è: costruiscila con «docker build -t wv197-sbk:0\.1 sbk-contenitore»/);
+  assert.equal((await preparaSbk({ config, dati, adesso: ADESSO })).errore, "L'immagine «jarvis-sbk:0.2» non c'è: dalla cartella del progetto, «docker build -t jarvis-sbk:0.1 sbk-contenitore» e poi «docker build -t jarvis-sbk:0.2 -f sbk-contenitore/Dockerfile.grafo sbk-contenitore».");
+  const conLa01 = { ...config, sbk: { ...config.sbk, contenitore: { ...config.sbk.contenitore, immagine: 'jarvis-sbk:0.1', immagineScelta: true } } };
+  assert.match((await preparaSbk({ config: conLa01, dati, adesso: ADESSO })).errore, /^L'immagine «jarvis-sbk:0\.1» non c'è: costruiscila con «docker build -t jarvis-sbk:0\.1 sbk-contenitore»/);
 
   // la 0.2 manca, la 0.1 c'è: senza un'immagine scelta si ripiega sulla 0.1 e lo si dice; con la 0.2 scelta, no
   const immagini = [];
   const soloLa01 = async (c) => {
     immagini.push(c.sbk.contenitore.immagine);
-    return c.sbk.contenitore.immagine === 'wv197-sbk:0.1'
+    return c.sbk.contenitore.immagine === 'jarvis-sbk:0.1'
       ? { codice: 0, stdout: `${JSON.stringify({ ok: true, passi: [], persone: 3 })}\n`, stderr: '' }
-      : { codice: 125, stdout: '', stderr: "docker: Error response from daemon: No such image: wv197-sbk:0.2." };
+      : { codice: 125, stdout: '', stderr: "docker: Error response from daemon: No such image: jarvis-sbk:0.2." };
   };
   const ripiego = await preparaSbk({ config, dati, adesso: ADESSO, lancia: soloLa01 });
-  assert.deepEqual([ripiego.ok, ripiego.immagineDiRiserva, immagini], [true, 'wv197-sbk:0.1', ['wv197-sbk:0.2', 'wv197-sbk:0.1']]);
-  assert.match(resocontoPreparazione(ripiego), /· immagine: la wv197-sbk:0\.2 non c'è, ho usato la wv197-sbk:0\.1 \(senza la rete\)\. Per la rete: «docker build -t wv197-sbk:0\.2 -f sbk-contenitore\/Dockerfile\.grafo sbk-contenitore»/);
+  assert.deepEqual([ripiego.ok, ripiego.immagineDiRiserva, immagini], [true, 'jarvis-sbk:0.1', ['jarvis-sbk:0.2', 'jarvis-sbk:0.1']]);
+  assert.match(resocontoPreparazione(ripiego), /· immagine: la jarvis-sbk:0\.2 non c'è, ho usato la jarvis-sbk:0\.1 \(senza la rete\)\. Per la rete: «docker build -t jarvis-sbk:0\.2 -f sbk-contenitore\/Dockerfile\.grafo sbk-contenitore»/);
   immagini.length = 0;
   const conLa02 = { ...config, sbk: { ...config.sbk, contenitore: { ...config.sbk.contenitore, immagineScelta: true } } };
   assert.equal((await preparaSbk({ config: conLa02, dati, adesso: ADESSO, lancia: soloLa01 })).ok, false);
-  assert.deepEqual(immagini, ['wv197-sbk:0.2']);
+  assert.deepEqual(immagini, ['jarvis-sbk:0.2']);
   const scaduto = await preparaSbk({ config, dati, adesso: ADESSO, lancia: async () => ({ codice: -1, stdout: '', stderr: '', avvio: 'SIGTERM', scaduto: true }) });
-  assert.equal(scaduto.errore, 'La preparazione di SBK ha superato i 45 minuti e l\'ho lasciata: il container «wv197-sbk-prepara» potrebbe essere ancora acceso (lo vedi con «docker ps»).');
+  assert.equal(scaduto.errore, 'La preparazione di SBK ha superato i 45 minuti e l\'ho lasciata: il container «jarvis-sbk-prepara» potrebbe essere ancora acceso (lo vedi con «docker ps»).');
   process.env.FINTO_DOCKER_ESITO = 'muto';
   assert.match((await preparaSbk({ config, dati, adesso: ADESSO })).errore, /è uscito con codice 1 senza dire com'è andata/);
 
@@ -352,7 +352,7 @@ test('il resoconto con gli stadi gratuiti: fatti, non riusciti, nome composto se
     '· conoscenza: fatto in 30.5 s, con un nome composto segnalato da SBK: il dettaglio è nel registro di SBK (l3/logs/jarvis-prepara.log)',
     '· altro: non riuscito (codice 2) in 1.1 s: il dettaglio è nel registro di SBK (l3/logs/jarvis-prepara.log)',
     '· lento: non riuscito in 1800 s: non è finito entro 30 minuti',
-    '· grafo: saltato, mancano networkx e scipy (ci sono nell\'immagine wv197-sbk:0.2)',
+    '· grafo: saltato, mancano networkx e scipy (ci sono nell\'immagine jarvis-sbk:0.2)',
     'Conoscenza di SBK: 5 profili di persone con 61 fatti, 2 impegni.',
     'Rete di SBK: 6 persone, 9 legami, 2 gruppi.',
     'Dati di SBK pronti.',
@@ -386,7 +386,7 @@ test('il comando sbk-prepara: lo lancia la persona dal suo terminale, mai il cer
 
   // e dal cervello, in modalità vero, il freno lascia passare i comandi di Jarvis: è il comando stesso a rifiutarsi
   const vero = normalizzaConfig({ modo: 'vero', sbk: { tipo: 'nessuno' }, taskManager: { tipo: 'fonti' } }, cartella);
-  assert.equal(giudica({ strumento: 'Bash', ingresso: { command: 'docker run --rm wv197-sbk:0.1' }, cartella: path.join(cartella, 'cervello') }, zone(vero)).esito, 'nega');
+  assert.equal(giudica({ strumento: 'Bash', ingresso: { command: 'docker run --rm jarvis-sbk:0.1' }, cartella: path.join(cartella, 'cervello') }, zone(vero)).esito, 'nega');
 });
 
 test('con SBK vero il generatore dei dati di esempio non entra mai nella sua cartella, nemmeno con «finto» rimasto acceso', async (t) => {
@@ -405,7 +405,7 @@ test('con SBK vero il generatore dei dati di esempio non entra mai nella sua car
 // La prova dal vivo, a richiesta: Docker vero, SBK vero, persone inventate.
 //   JARVIS_SBK_REPO      la cartella del codice di SBK (per esempio la copia in sola lettura)
 //   JARVIS_SBK_PYTHON    il Python dell'ambiente di SBK sul PC, per il `lookup` finale
-//   JARVIS_SBK_DOCKER=1  per accenderla (serve Docker Desktop acceso e l'immagine wv197-sbk:0.2)
+//   JARVIS_SBK_DOCKER=1  per accenderla (serve Docker Desktop acceso e l'immagine jarvis-sbk:0.2)
 // ---------------------------------------------------------------------------------------------------------------
 
 const dalVivo = process.env.JARVIS_SBK_DOCKER === '1' && process.env.JARVIS_SBK_REPO && process.env.JARVIS_SBK_PYTHON;
@@ -420,7 +420,7 @@ test('dal vivo: dai dati di Jarvis alla scheda di SBK vero, passando per il cont
     pannello: { porta: 0 },
     cartellaDati: 'dati',
     taskManager: { tipo: 'fonti' },
-    sbk: { tipo: 'comando', contratto: 'cli', finto: false, comando: [process.env.JARVIS_SBK_PYTHON, path.join(process.env.JARVIS_SBK_REPO, 'tools', 'sbk_cli.py')], cartellaDati: datiSbk, config: path.join(datiSbk, 'sbk.config.json'), tempoMassimoSecondi: 120, contenitore: { repo: process.env.JARVIS_SBK_REPO, nome: 'wv197-sbk-prova' } },
+    sbk: { tipo: 'comando', contratto: 'cli', finto: false, comando: [process.env.JARVIS_SBK_PYTHON, path.join(process.env.JARVIS_SBK_REPO, 'tools', 'sbk_cli.py')], cartellaDati: datiSbk, config: path.join(datiSbk, 'sbk.config.json'), tempoMassimoSecondi: 120, contenitore: { repo: process.env.JARVIS_SBK_REPO, nome: 'jarvis-sbk-prova' } },
   }, cartella);
   const dati = datiDiProva(cartella);
   // uno che SBK toglierebbe dalla posta per il nome (cerca «gusto»): deve tornare dalla porta, con le sue email
