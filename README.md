@@ -647,9 +647,52 @@ quello che serve.
 | `fonti.strumentiNegati` | strumenti negati per nome nei permessi della sessione (quelli che inviano o scrivono) |
 | `fonti.github`, `fonti.orca` | le PR lette con `gh`; la cartella dei worktree e come ricavarne il codice del task |
 | `protetti` | cartelle e porte di un altro assistente sulla stessa macchina: mai lette, mai toccate |
+| `organizzazione` | dove sta il profilo dell'organizzazione, se l'azienda ne dà uno (vedi sotto) |
 
 Per lanciare SBK vero dentro WSL basta scrivere il comando com'è: `"comando": ["wsl", "--", "sbk"]` e in
 `sbk.cartellaDati` il percorso della sua cartella visto da Windows (`\\\\wsl$\\<distribuzione>\\home\\<tu>\\.sbk-data`).
+
+### Il profilo dell'organizzazione
+
+Le fonti di un'azienda (il suo task manager, il tunnel del database, i suoi servizi) non stanno nel kit e nemmeno
+nella configurazione di ognuno: stanno in un file a parte, che dà l'azienda. Per usarlo, mettilo nella cartella del
+progetto, per esempio come `organizzazione.json` (git lo ignora, e lì il cervello non lo può cambiare), e scrivi in
+`config.vero.json`:
+
+```
+"organizzazione": "organizzazione.json"
+```
+
+Il percorso si legge rispetto alla cartella del progetto. Tienilo su questo computer: se a sessione accesa non si
+legge più, il freno non fa partire nessuno strumento finché non torna. `organizzazione.esempio.json` è un esempio, con
+un'azienda inventata. Il profilo può avere solo:
+- `nome`: il nome dell'azienda, su una riga;
+- `fonti.elenco`: le fonti dell'azienda, scritte come quelle della persona (vedi «Le fonti a cui collegarsi»);
+- `fonti.connettori`: i connettori dell'azienda che il cervello può leggere, per esempio il suo task manager;
+- `fonti.strumentiNegati`: gli strumenti che scrivono, negati per nome nella sessione e nel freno;
+- `fonti.statiTask`: come si traducono gli stati del suo task manager;
+- `protetti`: cartelle e porte da non toccare.
+
+Si somma alla tua configurazione, e quello che scrivi tu vince:
+- una tua fonte con lo stesso `id` resta la tua;
+- uno stato del task manager scritto da te resta il tuo, comunque sia scritto nel profilo;
+- connettori, strumenti negati, cartelle e porte protette si sommano: il profilo può aggiungere protezioni, non
+  toglierle.
+
+Cosa il profilo **può** fare, quindi va letto prima di usarlo:
+- **aggiungere connettori da leggere**: il cervello li leggerà, solo con gli strumenti di lettura, come i tuoi. Un
+  connettore che hai negato per intero in `fonti.strumentiNegati` resta negato;
+- **aggiungere fonti con un comando di controllo** (`"tipo": "comando"`): il giro lo lancia, con gli stessi controlli
+  delle tue fonti. Il pulsante «Avvia» di una fonte apre il suo login in un terminale, solo quando lo premi tu.
+
+`node jarvis.mjs stato --vero` dice quale profilo è in uso e cosa aggiunge: le fonti, i connettori e i comandi che il
+giro lancia. Le sue fonti compaiono nel riquadro Fonti.
+
+Cosa il profilo **non** può fare: allargare il freno (`fonti.strumentiLettura`) e toccare il resto (cartella dei dati,
+cervello, SBK, porta, orario). Se ci prova, Jarvis non parte e dice cosa spostare nella tua configurazione. I percorsi
+scritti nel profilo (una cartella, il file di una chiave) si leggono rispetto alla sua cartella. Il file di una chiave
+di una fonte del profilo deve stare fuori dalla cartella del progetto, dove il cervello può leggere: se no, Jarvis
+non parte.
 
 ## Com'è fatto
 
@@ -678,6 +721,7 @@ pannello/            il server (solo 127.0.0.1, con token) e la pagina, senza bu
 cervello/            la sessione di Claude Code: lanciatore, regole, procedure e il gancio del freno
 sbk-finto/           SOSTITUTI DI PROVA di SBK: sbk.mjs (modalità esempio) e sbk-cli.mjs (parla come il comando vero)
 esempio/             task di esempio del task manager
+organizzazione.esempio.json  il profilo di un'azienda inventata (vedi «Il profilo dell'organizzazione»)
 docs/                CONTRATTO-SBK.md (cosa ci aspettiamo da SBK) e CONTRATTO.md (come si parlano i pezzi)
 prove/               le prove automatiche
 ```
@@ -733,9 +777,9 @@ Le funzioni di `prepara.py` che lanciano gli stadi gratuiti hanno la loro prova 
   preparazione (lo dice «aggiornata …» in cima all'elenco).
 - **SBK senza Docker su Mac e Linux**: lo strato è per Windows. Sul Mac SBK gira da sé, ma Jarvis non sa ancora
   lanciarlo lì.
-- **Il resto del kit per chiunque** (fetta 6). C'è l'installazione con i controlli e la configurazione di partenza, e il primo avvio guidato nel pannello.
+- **Il resto del kit per chiunque** (fetta 6). Ci sono l'installazione con i controlli e la configurazione di partenza,
+  il primo avvio guidato nel pannello e il profilo dell'organizzazione.
   Mancano:
-  - il profilo dell'organizzazione separato (le fonti di un'azienda);
   - i nomi nostri ancora nel codice: il prefisso `wv197-` di container e immagini, e la porta 4977 riservata.
     Cambiarli adesso romperebbe la modalità vero di questo PC finché non si ricostruiscono le immagini;
   - la prova su un Mac.

@@ -287,7 +287,16 @@ fonti: {
   orca: { cartella, codice: { schema, forma } | null }           come ricavare il codice del task dal nome del worktree
 }
 protetti: { cartelle: [..], porte: [..] }   cose di un altro assistente sulla stessa macchina: mai toccate
+organizzazione: 'percorso' | null           il profilo dell'organizzazione, rispetto alla cartella del progetto
 ```
+
+Il profilo dell'organizzazione (`lib/config.mjs`, `conOrganizzazione`) ha solo `nome`, `fonti` (`elenco`,
+`connettori`, `strumentiNegati`, `statiTask`) e `protetti` (`cartelle`, `porte`). Qualunque altra voce, e
+`fonti.strumentiLettura`, è un errore di configurazione. Si somma a quella della persona, che vince sugli `id` e sugli
+stati; connettori, negati e protezioni si sommano. I percorsi del profilo si leggono rispetto alla sua cartella; il
+file di una chiave di una sua fonte sta fuori dalla cartella del progetto. Nella configurazione caricata:
+`organizzazione: null | { nome, file, fonti: [id], connettori: [aggiunti], comandi: [id delle fonti con un comando] }`.
+`node jarvis.mjs stato` lo dice nella riga «Organizzazione: …», subito dopo «Modalità».
 
 ### File in più in `dati-vero/`
 
@@ -490,6 +499,9 @@ passa al cervello i messaggi della chat. `/api/tutto` lo dice in `cervello.freno
 
 In più, nei permessi della sessione (`--settings`, scritti da `cervello/sessione.mjs`) sono negati per nome gli
 strumenti di `fonti.strumentiNegati`, `WebFetch` e `WebSearch`: una negazione dei permessi vince anche sul gancio.
+Gli stessi `fonti.strumentiNegati` li nega anche il gancio, prima di ogni altra regola (`negatoPerNome` in
+`lib/freno.mjs`: uguale, un connettore intero `mcp__server`, o con `*`), perché i permessi si scrivono solo
+all'accensione mentre il gancio rilegge la configurazione a ogni strumento.
 
 ## La sessione del cervello (`cervello/`)
 

@@ -1,0 +1,42 @@
+{
+  "nome": "Acme",
+  "fonti": {
+    "connettori": [
+      "acme-tasks"
+    ],
+    "strumentiNegati": [
+      "mcp__acme-tasks__create_task",
+      "mcp__acme-tasks__update_task",
+      "mcp__acme-tasks__delete_task",
+      "mcp__acme-tasks__add_comment"
+    ],
+    "statiTask": {
+      "backlog": "da fare",
+      "doing": "in corso",
+      "waiting": "in attesa",
+      "done": "fatto"
+    },
+    "elenco": [
+      {
+        "id": "acme-task",
+        "nome": "Task di Acme",
+        "tipo": "cervello",
+        "voce": "task",
+        "serve": "I tuoi task nel task manager dell'azienda, in sola lettura.",
+        "come": "Nel terminale del cervello: /mcp, poi accedi ad acme-tasks con il token personale che crei nella sua app."
+      },
+      {
+        "id": "acme-database",
+        "nome": "Database di Acme (sola lettura)",
+        "tipo": "porta",
+        "porta": 25432,
+        "serve": "I numeri dal database, con l'utente in sola lettura.",
+        "come": "Apri il tunnel del database come dice la guida dell'azienda, in un terminale che resta aperto."
+      }
+    ]
+  },
+  "protetti": {
+    "cartelle": [],
+    "porte": []
+  }
+}

@@ -9,6 +9,10 @@ config.json
 config.vero.json
 # le copie di sicurezza della configurazione vera (per esempio config.vero.json.prima-2711)
 config.vero.json.*
+# il profilo dell'organizzazione: lo dà l'azienda, non sta nel kit
+organizzazione.json
+# i file delle chiavi, ovunque stiano nel progetto
+*.env
 dati/
 dati-vero/
 # gli appunti del cervello: in modalità vero ci passano i dati veri letti dalle fonti
