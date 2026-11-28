@@ -1129,6 +1129,20 @@ function voceGiorno(v, urgente) {
     '</div></li>';
 }
 
+// Il primo avvio guidato (`dati.primoAvvio`, lib/primoavvio.mjs): in modalità vero, finché manca qualcosa, i passi
+// che mancano e cosa fare per ognuno. Quando sono fatti tutti la sezione non c'è.
+function sezionePrimoAvvio(p) {
+  const passi = elenco(p?.passi).filter((x) => x && testo(x.titolo));
+  const mancano = passi.filter((x) => x.fatto !== true);
+  if (!passi.length || !mancano.length) return '';
+  const fatti = passi.length - mancano.length;
+  const righe = mancano.map((x) => `<li class="passo-avvio" data-k="${esc(testo(x.chiave))}">` +
+    `<span class="passo-avvio-segno" aria-hidden="true"></span><div class="passo-avvio-corpo"><h4>${esc(x.titolo)}</h4>` +
+    (testo(x.come) ? `<p class="passo-avvio-come">${esc(x.come)}</p>` : '') + '</div></li>').join('');
+  return sezione('Per cominciare', `<p class="discreto" data-k="avvio-conto">${fatti} ${plurale(fatti, 'passo fatto', 'passi fatti')} su ${passi.length}. ` +
+    'Quando sono fatti tutti, questa parte sparisce.</p>' + `<ul class="passi-avvio">${righe}</ul>`, 'avvio', { conta: mancano.length, id: 'oggi-avvio' });
+}
+
 // Gli avvisi di SBK (`dati.avvisi`, lib/sbk/avvisi.mjs), al posto dei messaggi che il suo monitor manda in Slack: la
 // preparazione non riuscita, i dati vecchi, gli impegni scaduti o entro domani, il disco. I gravi in rosso come le
 // urgenze, gli altri in ambra. Testi di Jarvis, in italiano.
@@ -1281,6 +1295,7 @@ export function vistaOggi(dati, adesso, ui = null) {
 
   return testata('Oggi', dataLunga(giornoDi(adesso))) +
     numeri +
+    sezionePrimoAvvio(dati?.primoAvvio) +
     (mosse || '<p class="quieto" data-k="quieto">' + icona('spunta') + '<span>Adesso niente chiede una tua mossa.</span></p>') +
     sezione('Il giorno', riassuntoGiorno(dati?.giorno, dati, adesso) + (pieghe ? `<div class="pieghe" data-k="pieghe">${pieghe}</div>` : ''), 'giorno');
 }

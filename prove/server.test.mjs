@@ -156,7 +156,7 @@ test('/api/tutto ha la forma del contratto', async (t) => {
   const r = await chiedi('/api/tutto');
   assert.equal(r.codice, 200);
   const s = r.json;
-  assert.deepEqual(Object.keys(s).sort(), ['accento', 'adesso', 'bozze', 'cervello', 'chat', 'collegamenti', 'decisioni', 'fonti', 'giorno', 'avvisi', 'giro', 'mattino', 'memoria', 'modo', 'nome', 'ordini', 'persona', 'persone', 'pr', 'raffreddamento', 'rete', 'riunioni', 'sbk', 'sessioni', 'task'].sort());
+  assert.deepEqual(Object.keys(s).sort(), ['accento', 'adesso', 'bozze', 'cervello', 'chat', 'collegamenti', 'decisioni', 'fonti', 'giorno', 'avvisi', 'giro', 'mattino', 'memoria', 'modo', 'nome', 'ordini', 'persona', 'persone', 'pr', 'primoAvvio', 'raffreddamento', 'rete', 'riunioni', 'sbk', 'sessioni', 'task'].sort());
   assert.equal(s.collegamenti, null, 'senza un elenco di fonti nella configurazione il riquadro non c\'è');
   // qui la cartella dati del sostituto non è stata preparata: la memoria lo dice, senza inventare persone
   assert.deepEqual([s.memoria.persone, /non sono ancora pronti/.test(s.memoria.errore)], [[], true]);

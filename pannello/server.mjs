@@ -15,7 +15,8 @@ import { apriTerminale as apriTerminaleVero } from '../lib/terminale.mjs';
 import { rispondiRichiesta } from '../lib/conferme.mjs';
 import { ErroreJarvis, ErroreSbk } from '../lib/errori.mjs';
 import { leggiStatoFonti } from '../lib/fonti.mjs';
-import { leggiRegistro, storiaDaRegistro } from '../lib/sbk/ingresso.mjs';
+import { leggiRegistro, riassuntoDalDisco, storiaDaRegistro } from '../lib/sbk/ingresso.mjs';
+import { primoAvvio } from '../lib/primoavvio.mjs';
 import { conoscenzaDi, leggiConoscenza } from '../lib/sbk/conoscenza.mjs';
 import { leggiRete, presentazioniPer, riassuntoRete } from '../lib/sbk/rete.mjs';
 import { riunioniConSbk, sbkPerRiunioni } from '../lib/sbk/riunioni.mjs';
@@ -95,6 +96,16 @@ function mattinoSicuro({ letto, giornoDiOggi, riunioni, bozze, raffreddamento, a
   }
 }
 
+/** I passi del primo avvio (lib/primoavvio.mjs), solo in modalità vero; se qualcosa non si legge, niente. */
+function primoAvvioSicuro({ config, dati, memoria, adesso }) {
+  if (config.modo !== 'vero') return null;
+  try {
+    return primoAvvio({ config, statoFonti: leggiStatoFonti(dati), registro: riassuntoDalDisco(config), memoria, adesso });
+  } catch {
+    return null;
+  }
+}
+
 /** Il riassunto della rete di SBK per la vista «Rete»: se il file non si legge, la pagina lo dice; mai un errore qui. */
 function reteSicura(config) {
   try {
@@ -160,6 +171,8 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
       minutiPrimaRiunione: config.giro.minutiPrimaRiunione,
     },
     giorno: giorno ? { ...giorno.giorno, aggiornato: giorno.aggiornato } : null,
+    // in modalità vero, i passi per cominciare (lib/primoavvio.mjs); null fuori dalla modalità vero
+    primoAvvio: primoAvvioSicuro({ config, dati, memoria, adesso }),
     // gli avvisi di SBK (lib/sbk/avvisi.mjs): preparazione, dati vecchi, impegni, disco; senza SBK nessuno
     avvisi: avvisiDaJarvis({ config, dati, adesso }),
     // con SBK e senza il riassunto di oggi: il mattino secondo SBK (lib/sbk/mattino.mjs)

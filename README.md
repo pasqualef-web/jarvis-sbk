@@ -74,6 +74,19 @@ Se manca Node 22 o più lo dicono e si fermano. Altrimenti passano la parola a `
 Non installa niente da solo, non scarica niente e non mette niente all'avvio del computer. Il solo controllo non scrive
 niente su disco. Esce con 0 anche se manca qualcosa: lo dice nel testo.
 
+Acceso in modalità vero, il pannello guida il resto. Finché manca qualcosa, in cima a Oggi c'è **«Per cominciare»**,
+con i passi che mancano e cosa fare per ognuno:
+1. chi sei (il nome in configurazione);
+2. i connettori da leggere;
+3. la prima lettura delle fonti;
+4. SBK collegato;
+5. lo storico per SBK: riunioni di almeno una settimana fa nel registro;
+6. i dati di SBK preparati.
+
+Quando sono fatti tutti, la parte sparisce. Non scrive e non lancia niente: guarda configurazione, stato delle fonti
+(almeno una letta), registro e memoria di SBK. Il sostituto di prova di SBK non conta come SBK collegato. Senza SBK
+(`"sbk": { "tipo": "nessuno" }`) i tre passi di SBK restano da fare.
+
 ### Il cervello (facoltativo)
 
 Fin qui Jarvis fa da solo tutto quello che non richiede di ragionare: il giro, le bozze, i brief, i comandi rapidi
@@ -720,9 +733,8 @@ Le funzioni di `prepara.py` che lanciano gli stadi gratuiti hanno la loro prova 
   preparazione (lo dice «aggiornata …» in cima all'elenco).
 - **SBK senza Docker su Mac e Linux**: lo strato è per Windows. Sul Mac SBK gira da sé, ma Jarvis non sa ancora
   lanciarlo lì.
-- **Il resto del kit per chiunque** (fetta 6). C'è l'installazione con i controlli e la configurazione di partenza.
+- **Il resto del kit per chiunque** (fetta 6). C'è l'installazione con i controlli e la configurazione di partenza, e il primo avvio guidato nel pannello.
   Mancano:
-  - il primo avvio guidato nel pannello;
   - il profilo dell'organizzazione separato (le fonti di un'azienda);
   - i nomi nostri ancora nel codice: il prefisso `wv197-` di container e immagini, e la porta 4977 riservata.
     Cambiarli adesso romperebbe la modalità vero di questo PC finché non si ricostruiscono le immagini;
