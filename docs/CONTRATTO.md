@@ -392,10 +392,12 @@ Scrive in `dati-vero/sbk-ingresso/` (`registro.json`, `contatti.json`, `interazi
 `docs/CONTRATTO-SBK.md`), poi lancia il container senza rete che scrive nella cartella dati di SBK. Il giro non lo
 lancia da solo.
 
-**Lo storico per SBK.** `node jarvis.mjs storico [--settimane N]` (N da 1 a 12, di base 4; solo modalità vero; mai
-dalla sessione del cervello; serve il cervello acceso e la prova del freno) scrive un ordine
-`{ tipo: 'storico', per: 'cervello', settimane, da, a }`: la finestra si fissa quando nasce l'ordine, e ce n'è al
-massimo uno aperto. Il cervello lo esegue con la procedura `storico` e passa i dati con
+**Lo storico per SBK.** `node jarvis.mjs storico [--settimane N] [--salta M]` (N da 1 a 12, di base 4; M da 0, con
+N + M fino a 12: salta le M settimane più recenti; solo modalità vero; mai dalla sessione del cervello; serve il
+cervello acceso e la prova del freno) scrive un ordine `{ tipo: 'storico', per: 'cervello', settimane, salta?, da, a }`:
+la finestra si fissa quando nasce l'ordine, e ce n'è al massimo uno aperto (un secondo `storico` dà quello e lo dice;
+uno preso da un cervello poi ripartito si chiude come bloccato). `stato` riassume il registro per SBK in numeri e date
+(`riassuntoRegistro` in `lib/sbk/ingresso.mjs`). L'ordine il cervello lo esegue con la procedura `storico` e passa i dati con
 `node ../jarvis.mjs fonte storico lavori/storico-<fonte>.json`:
 
 ```

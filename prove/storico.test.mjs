@@ -14,7 +14,8 @@ import { apriDati } from '../lib/dati.mjs';
 import { ErroreJarvis } from '../lib/errori.mjs';
 import { aggiungiRiga } from '../lib/file.mjs';
 import { importaMessaggi, importaRiunioni } from '../lib/fonti.mjs';
-import { aggiornaIngresso, aggiungiStorico, normalizzaStorico } from '../lib/sbk/ingresso.mjs';
+import { aggiornaIngresso, aggiungiStorico, normalizzaStorico, riassuntoRegistro } from '../lib/sbk/ingresso.mjs';
+import { giornoLocale } from '../lib/ore.mjs';
 import { esegui } from '../jarvis.mjs';
 import { cartellaTemporanea } from './aiuti.mjs';
 
@@ -146,7 +147,7 @@ test('il comando «storico»: lo chiede la persona, in modalità vero, con il ce
     await assert.rejects(() => comando(['storico', ...sbagliate]), /da 1 a 12/, sbagliate.join(' '));
   }
   const detto = await comando(['storico', '--settimane', '6']);
-  assert.match(detto, /^Ordine «storico» per il cervello \([a-z0-9]+\): le ultime 6 settimane, dal \d{4}-\d{2}-\d{2}\. Quando ha finito lo dice in chat; poi lancia «node jarvis\.mjs sbk-prepara --vero»\.$/);
+  assert.match(detto, /^Ordine «storico» per il cervello \([a-z0-9]+\): le ultime 6 settimane, dal \d{4}-\d{2}-\d{2}\. Quando ha finito lo dice in chat\. Dopo l'ultimo pezzo lancia «node jarvis\.mjs sbk-prepara --vero»\.$/);
   const [ordine] = dati.ordiniPerCervello();
   assert.deepEqual([ordine.tipo, ordine.per, ordine.settimane], ['storico', 'cervello', 6]);
   assert.equal(Math.round((new Date(ordine.a) - new Date(ordine.da)) / 86400000), 42);
@@ -205,4 +206,85 @@ test('dall\'inizio alla fine con il cervello finto: Jarvis chiede lo storico, il
   assert.equal(scritto.includes(SEGRETO), false, 'nessun testo nel registro né nei file per SBK');
   // nel pannello lo storico non entra: riunioni e messaggi di oggi restano quelli letti per il pannello
   assert.deepEqual([dati.leggiRiunioni().length, dati.leggiBozze().length], [0, 0]);
+});
+
+test('lo storico lungo a pezzi: --salta sposta la finestra indietro; uno alla volta; i tre pezzi uno dopo l\'altro', async (t) => {
+  const { config, dati } = vero(t);
+  const comando = (argomenti) => esegui(argomenti, { config, ambiente: {} });
+  cervelloAcceso(dati);
+  const giorniFa = (iso) => Math.round((Date.now() - new Date(iso)) / 86400000) || 0;
+  // finestre sbagliate e parole in più: errori, anche con uno storico già aperto
+  const sbagliate = [['--salta', '-1'], ['--salta', '1.5'], ['--salta', 'x'], ['--settimane', '4', '--salta', '9']];
+  for (const a of sbagliate) await assert.rejects(() => comando(['storico', ...a]), /non si va oltre le 12 settimane indietro/, a.join(' '));
+  await assert.rejects(() => comando(['storico', '--settimane', '4', 'salta', '4']), (e) => e.codice === 2 && /Non so cosa vuol dire «salta 4»/.test(e.message));
+  // il primo pezzo: le ultime 4 settimane
+  assert.match(await comando(['storico', '--settimane', '4']), /: le ultime 4 settimane, dal /);
+  const [primo] = dati.ordiniPerCervello();
+  assert.deepEqual([giorniFa(primo.da), giorniFa(primo.a), primo.salta], [28, 0, undefined]);
+  for (const a of [...sbagliate, ['--settimane', '40']]) await assert.rejects(() => comando(['storico', ...a]), /settimane/, `con uno aperto: ${a.join(' ')}`);
+  // uno alla volta: il pezzo dopo, chiesto adesso, è quello aperto, e lo si dice
+  assert.match(await comando(['storico', '--settimane', '4', '--salta', '4']), new RegExp(`\\(${primo.id}\\): le ultime 4 settimane, .*C'era già uno storico aperto: è questo\\.`));
+  dati.prendiOrdine(primo.id);
+  dati.chiudiOrdine(primo.id, { stato: 'fatto', esito: 'Storico per SBK: 1 riunioni, 0 messaggi, 1 persone.' });
+  // il secondo e il terzo, uno dopo l'altro: le finestre si toccano (8 e 4, 12 e 8 settimane fa)
+  assert.match(await comando(['storico', '--settimane', '4', '--salta', '4']), /^Ordine «storico» per il cervello \([a-z0-9]+\): 4 settimane, dal \d{4}-\d{2}-\d{2} al \d{4}-\d{2}-\d{2}\. Quando ha finito/);
+  const [secondo] = dati.ordiniPerCervello();
+  assert.deepEqual([secondo.settimane, secondo.salta, giorniFa(secondo.da), giorniFa(secondo.a)], [4, 4, 56, 28]);
+  assert.match(await comando(['ordini']), /Leggi per SBK lo storico di 4 settimane, da \S+ a \S+, giorni di confine compresi: la finestra finisce 4 settimane fa, da lì a oggi non leggere\. In sola lettura\./);
+  dati.prendiOrdine(secondo.id);
+  dati.chiudiOrdine(secondo.id, { stato: 'fatto', esito: 'ok' });
+  await comando(['storico', '--settimane', '4', '--salta', '8']);
+  const [terzo] = dati.ordiniPerCervello();
+  assert.deepEqual([terzo.salta, giorniFa(terzo.da), giorniFa(terzo.a)], [8, 84, 56]);
+});
+
+test('un pezzo dello storico interrotto: preso da un cervello poi ripartito si chiude, e rifatto non dà doppioni', async (t) => {
+  const { config, dati } = vero(t);
+  const comando = (argomenti) => esegui(argomenti, { config, ambiente: {} });
+  cervelloAcceso(dati);
+  await comando(['storico', '--settimane', '4', '--salta', '4']);
+  const [pezzo] = dati.ordiniPerCervello();
+  // il cervello lo prende e passa un file, poi si ferma
+  assert.ok(dati.prendiOrdine(pezzo.id));
+  const meta = { riunioni: [{ id: 'ev-1', titolo: 'Kickoff', inizio: new Date(Date.now() - 40 * 86400000).toISOString(), partecipanti: [{ nome: 'Tom Baker', email: 'tom.baker@acme.example' }] }] };
+  assert.equal(aggiungiStorico({ config, json: meta }).interazioni, 1);
+  // il cervello è ancora quello di prima: lo stesso pezzo resta suo, e si dice
+  assert.match(await comando(['storico', '--settimane', '4', '--salta', '4']), /C'era già uno storico aperto/);
+  // il cervello riparte (una sessione nuova, più tardi): il pezzo preso prima nessuno lo finirà, si chiude da solo
+  fs.writeFileSync(path.join(dati.cartella, 'cervello.json'), JSON.stringify({ pid: process.pid, dal: new Date(Date.now() + 1000).toISOString() }));
+  // la sessione nuova rifà la prova del freno
+  aggiungiRiga(path.join(dati.cartella, 'freno.jsonl'), { quando: new Date(Date.now() + 2000).toISOString(), esito: 'nega', cosa: 'Bash: echo prova-del-freno-di-jarvis-sbk', motivo: 'Prova del freno riuscita.', prova: true });
+  const detto = await comando(['storico', '--settimane', '4', '--salta', '4']);
+  assert.doesNotMatch(detto, /C'era già/);
+  assert.equal(dati.leggiOrdine(pezzo.id).stato, 'bloccato');
+  assert.match(dati.leggiOrdine(pezzo.id).esito, /Il cervello è ripartito mentre leggeva questo pezzo/);
+  assert.notEqual(dati.ordiniPerCervello()[0].id, pezzo.id);
+  // rifatto: la riunione già letta non entra di nuovo, l'email nuova sì
+  const tutto = aggiungiStorico({ config, json: { ...meta, messaggi: [{ id: 'm-1', fonte: 'gmail', verso: 'ricevuto', quando: new Date(Date.now() - 35 * 86400000).toISOString(), titolo: 'Proposta', persone: [{ email: 'tom.baker@acme.example' }] }] } });
+  assert.deepEqual([tutto.nuove, tutto.interazioni], [1, 2]);
+  // «stato» dice quanto c'è nel registro per SBK, ognuno con il suo periodo: solo numeri e date
+  const stato = await comando(['stato']);
+  assert.match(stato, /\nPer SBK \(registro\): 1 riunioni \(dal \d{4}-\d{2}-\d{2} al \d{4}-\d{2}-\d{2}\), 1 messaggi \(dal \d{4}-\d{2}-\d{2} al \d{4}-\d{2}-\d{2}\), 0 altri contatti; 1 persone/);
+  assert.doesNotMatch(stato, /Tom|Baker|acme|Kickoff|Proposta/);
+});
+
+test('il riassunto del registro: per chiave, con il giorno locale, e le persone come le conta SBK', () => {
+  const r = riassuntoRegistro({
+    persone: { 'tom@acme.example': { nome: 'Tom Baker', email: 'tom@acme.example' }, 'nome:tom baker': { nome: 'Tom Baker', email: '' }, 'nome:ada': { nome: 'Ada', email: '' } },
+    interazioni: {
+      'riunione:1': { ts: '2026-03-10T10:00:00.000Z', kind: 'meeting' },
+      'riunione:2': { ts: '2026-03-12T10:00:00.000Z', kind: 'meeting' },
+      'messaggio:1': { ts: '2026-02-01T10:00:00.000Z', kind: 'message' },
+      'scheda:1': { ts: '2026-03-10T12:00:00.000Z', kind: 'meeting' },
+      'rotta': { ts: 'ieri' },
+    },
+  });
+  const giorno = (iso) => giornoLocale(new Date(iso));
+  assert.deepEqual(r, {
+    riunioni: { n: 2, dal: giorno('2026-03-10T10:00:00.000Z'), al: giorno('2026-03-12T10:00:00.000Z') },
+    messaggi: { n: 1, dal: giorno('2026-02-01T10:00:00.000Z'), al: giorno('2026-02-01T10:00:00.000Z') },
+    altre: 1,
+    persone: 2,
+  });
+  assert.deepEqual(riassuntoRegistro(null), { riunioni: { n: 0, dal: null, al: null }, messaggi: { n: 0, dal: null, al: null }, altre: 0, persone: 0 });
 });

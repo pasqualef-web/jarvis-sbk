@@ -251,6 +251,23 @@ node jarvis.mjs storico --settimane 4 --vero        dal tuo terminale, con il ce
 node jarvis.mjs sbk-prepara --vero                  quando il cervello dice in chat che ha finito
 ```
 
+Lo storico lungo si legge a pezzi, uno alla volta e sempre in quest'ordine, con `--salta` (le settimane più recenti
+da saltare). Per 12 settimane:
+
+```
+node jarvis.mjs storico --settimane 4 --vero
+node jarvis.mjs storico --settimane 4 --salta 4 --vero
+node jarvis.mjs storico --settimane 4 --salta 8 --vero
+```
+
+- **Ogni pezzo è un ordine a sé**: quello che il cervello ha già passato resta nel registro.
+- **Se un pezzo si interrompe**, si rifà prima del successivo, uguale: niente entra due volte.
+  - **Cervello spento**: il pezzo si chiude come bloccato.
+  - **Cervello riavviato**: si chiude al primo `storico` dopo.
+  - **Crediti finiti**: la sessione resta viva e il cervello riprende quando tornano.
+- **Avanzamento**: `node jarvis.mjs stato --vero` dice quante riunioni e quanti messaggi ci sono nel registro per SBK,
+  ognuno con il suo periodo, e quante persone. Solo numeri e date.
+
 Il cervello legge in sola lettura calendario, posta e Slack della finestra e passa con `fonte storico` solo chi,
 quando e su cosa (titolo della riunione, oggetto dell'email, nome del canale): mai il testo. Jarvis controlla ogni
 campo, ignora tutto il resto, lo somma al registro di `sbk-ingresso` senza doppioni e toglie il file da `lavori/`.
@@ -299,7 +316,7 @@ in che verso, l'oggetto e il thread. Mai il testo. Il resto (Slack, i contatti d
 sorgenti nuove, e niente passa da tutte e due. Se un giorno colleghi a SBK le sue sorgenti vere, quei file sono loro e
 Jarvis non li tocca.
 
-Più settimane di storico vogliono dire punteggi più alti e più distinti: `node jarvis.mjs storico --settimane 12 --vero`,
+Più settimane di storico vogliono dire punteggi più alti e più distinti: 12 settimane (in tre pezzi, vedi sopra),
 poi `node jarvis.mjs sbk-prepara --vero`. Il limite è 67 punti: la cerchia «stretta» (da 70) vuole altre sorgenti.
 
 ### La memoria di SBK nel pannello

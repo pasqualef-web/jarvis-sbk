@@ -54,7 +54,7 @@ import { elencoE, mattinoDaSbk, righeMattino } from './lib/sbk/mattino.mjs';
 import { chiSaCosaDaJarvis, testoChiSa } from './lib/sbk/chisa.mjs';
 import { avvisiDaJarvis, righeAvvisi } from './lib/sbk/avvisi.mjs';
 import { briefDaSbk, sbkPerRiunioni } from './lib/sbk/riunioni.mjs';
-import { aggiungiStorico } from './lib/sbk/ingresso.mjs';
+import { aggiungiStorico, leggiRegistro, riassuntoRegistro } from './lib/sbk/ingresso.mjs';
 import { resoconto } from './lib/task.mjs';
 
 const USO = `Uso: node jarvis.mjs <comando>
@@ -74,7 +74,8 @@ Per le fonti vere (modalità vero):
   mattino                    il mattino secondo SBK (riunioni, risposte, impegni, relazioni): la base del riassunto del giorno
   chi-sa "<argomento>"       chi era nelle riunioni e nei messaggi su quell'argomento (titoli e partecipanti, non i testi)
 Per SBK vero (dal tuo terminale, non dal cervello):
-  storico [--settimane N]    chiede al cervello di leggere le ultime N settimane (di base 4) per SBK, in sola lettura
+  storico [--settimane N] [--salta M]   chiede al cervello di leggere N settimane (di base 4) per SBK, in sola lettura;
+                             con --salta M salta le M più recenti (12 settimane in tre pezzi: --salta 0, 4, 8)
   sbk-prepara                dà a SBK quello che il cervello ha letto e ne prepara i dati, nel container senza rete`;
 
 function uso(messaggio) {
@@ -330,7 +331,13 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
     case 'stato': {
       const stato = dati.leggiStato();
       const avvisi = righeAvvisi(avvisiDaJarvis({ config, dati, adesso: orologio() }));
-      if (!stato.giro?.fine) return [`Modalità: ${config.modo}`, 'Nessun giro fatto finora.', ...avvisi].join('\n');
+      // quello che Jarvis ha già pronto per SBK (anche lo storico): si vede qui, prima della preparazione
+      const r = riassuntoRegistro(leggiRegistro(config));
+      const periodo = (p) => (p.dal ? ` (dal ${p.dal} al ${p.al})` : '');
+      const perSbk = r.riunioni.n + r.messaggi.n + r.altre > 0
+        ? [`Per SBK (registro): ${r.riunioni.n} riunioni${periodo(r.riunioni)}, ${r.messaggi.n} messaggi${periodo(r.messaggi)}, ${r.altre} altri contatti; ${r.persone} persone`]
+        : [];
+      if (!stato.giro?.fine) return [`Modalità: ${config.modo}`, 'Nessun giro fatto finora.', ...perSbk, ...avvisi].join('\n');
       const fine = new Date(stato.giro.fine);
       const sbkDice = config.sbk.tipo === 'nessuno' ? 'non collegato (schede e brief provvisori, dal cervello)' : stato.sbk?.ok === false ? `non risponde (${stato.sbk.errore})` : 'risponde';
       const righe = [`Modalità: ${config.modo}`, `Ultimo giro: ${giornoLocale(fine)} alle ${oraLocale(fine)} · ${stato.giro.esito}`, `SBK: ${sbkDice}`];
@@ -343,7 +350,7 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
         `Bozze pronte: ${dati.leggiBozze().filter((b) => b.stato === 'pronta').length}`,
         `Domande aperte: ${dati.leggiDecisioni().filter((d) => d.stato === 'aperta').length}`,
       );
-      righe.push(...avvisi);
+      righe.push(...perSbk, ...avvisi);
       return righe.join('\n');
     }
     // ----- i comandi del cervello ------------------------------------------------------------------------
@@ -395,7 +402,9 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
           if (o.tipo === 'storico') {
             return [
               testa,
-              `  Leggi per SBK lo storico delle ultime ${o.settimane} settimane, da ${o.da} a ${o.a}, in sola lettura.`,
+              o.salta
+                ? `  Leggi per SBK lo storico di ${o.settimane} settimane, da ${o.da} a ${o.a}, giorni di confine compresi: la finestra finisce ${o.salta} settimane fa, da lì a oggi non leggere. In sola lettura.`
+                : `  Leggi per SBK lo storico delle ultime ${o.settimane} settimane, da ${o.da} a ${o.a}, in sola lettura.`,
               '  Segui .claude/skills/storico/SKILL.md (esegui /storico; se non c\'è, leggi quel file e fai quello che dice).',
               '  Solo chi, quando e oggetto o canale: MAI il testo dei messaggi o delle email.',
             ].join('\n');
@@ -642,12 +651,25 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
         throw new ErroreJarvis('Lo storico per SBK lo chiede la persona dal suo terminale, non il cervello.', { codice: 3 });
       }
       if (config.modo !== 'vero') throw new ErroreJarvis('Lo storico si legge solo in modalità vero: in modalità esempio non ci sono fonti vere.', { codice: 2 });
-      const { valori } = leggiOpzioni(resto, ['settimane']);
+      const { resto: inPiu, valori } = leggiOpzioni(resto, ['settimane', 'salta']);
+      if (inPiu.length) throw uso(`Uso: storico [--settimane N] [--salta M]. Non so cosa vuol dire «${inPiu.join(' ')}».`);
       const settimane = valori.settimane === undefined ? 4 : Number(valori.settimane);
+      const salta = valori.salta === undefined ? 0 : Number(valori.salta);
       if (!statoCervello(dati).acceso) throw new ErroreJarvis('Il cervello è spento: lo storico lo legge lui. Accendilo e riprova.');
       if (!frenoVerificato(dati)) throw new ErroreJarvis('Il gancio che frena il cervello non ha ancora dimostrato di essere attivo: finché non lo fa, il cervello non legge niente.');
-      const ordine = dati.creaOrdine({ tipo: 'storico', settimane });
-      return `Ordine «storico» per il cervello (${ordine.id}): le ultime ${ordine.settimane} settimane, dal ${ordine.da.slice(0, 10)}. Quando ha finito lo dice in chat; poi lancia «node jarvis.mjs sbk-prepara --vero».`;
+      // un pezzo preso da un cervello che poi è ripartito (riavviato, PC spento) nessuno lo finirà: si chiude come
+      // bloccato, e se ne può chiedere un altro (anche lo stesso: niente entra due volte)
+      const cervello = statoCervello(dati);
+      for (const o of dati.ordiniAperti().filter((x) => x.tipo === 'storico' && x.stato === 'preso')) {
+        if (cervello.dal && o.preso && o.preso < cervello.dal) {
+          dati.chiudiOrdine(o.id, { stato: 'bloccato', esito: 'Il cervello è ripartito mentre leggeva questo pezzo dello storico: va richiesto.' });
+        }
+      }
+      // uno storico alla volta: se ce n'è già uno aperto, creaOrdine dà quello, e lo si dice
+      const gia = dati.ordiniAperti().some((o) => o.tipo === 'storico') ? ' C\'era già uno storico aperto: è questo. Il prossimo lo chiedi quando ha finito.' : '';
+      const ordine = dati.creaOrdine({ tipo: 'storico', settimane, salta });
+      const finestra = ordine.salta ? `${ordine.settimane} settimane, dal ${ordine.da.slice(0, 10)} al ${ordine.a.slice(0, 10)}` : `le ultime ${ordine.settimane} settimane, dal ${ordine.da.slice(0, 10)}`;
+      return `Ordine «storico» per il cervello (${ordine.id}): ${finestra}.${gia} Quando ha finito lo dice in chat. Dopo l'ultimo pezzo lancia «node jarvis.mjs sbk-prepara --vero».`;
     }
     case 'sbk-prepara': {
       // Lo lancia la persona (o chi lavora per lei) dal suo terminale, non il cervello: è un giro pesante che scrive
