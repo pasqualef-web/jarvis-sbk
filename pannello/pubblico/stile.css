@@ -3102,6 +3102,26 @@ a.pr-mini:hover {
   overflow-wrap: anywhere;
 }
 
+/* «Avvisi di SBK» in Oggi: i gravi come le urgenze, gli altri in ambra */
+.avvisi-sbk .avviso-lieve {
+  padding: 12px 15px;
+  border: 1px solid color-mix(in srgb, var(--ambra) 30%, transparent);
+  border-radius: var(--raggio-medio);
+  background: color-mix(in srgb, var(--ambra) 6%, var(--sup-1));
+}
+
+.avviso-lieve .segno-urgente {
+  color: var(--ambra);
+}
+
+.avviso-testo {
+  margin-top: 3px;
+  color: var(--testo-2);
+  font-size: 13.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
 .strada-freccia {
   color: var(--testo-3);
 }

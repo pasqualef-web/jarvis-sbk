@@ -374,6 +374,26 @@ riunione risulta «solo attraverso altri», cioè attraverso chi era lì con te,
 resta fuori dalla tua rete. In modalità esempio la rete la scrive il
 sostituto, con le sue persone inventate e qualche legame aggiunto apposta perché la pagina abbia qualcosa da mostrare.
 
+### Gli avvisi di SBK
+
+Il monitor di SBK manda i suoi avvisi in Slack, a te stesso. Qui non gira: legge Slack, posta e calendario con le sue
+chiavi e fa il triage con un modello. Gli avvisi che non chiedono niente di tutto questo Jarvis li mette in Oggi, nella
+sezione **«Avvisi di SBK»** sotto le urgenze:
+- **la preparazione** (solo con SBK vero): non riuscita, fermata a metà, o riuscita solo in parte;
+- **i dati vecchi** (solo con SBK vero), con la regola di SBK: critico oltre il doppio della frequenza.
+  - Con la preparazione di ogni giorno accesa vuol dire più di 2 giorni di lavoro senza aggiornamento (il fine
+    settimana non conta); senza, più di 14 giorni.
+  - Non scatta mentre una preparazione gira, né se c'è già l'avviso della preparazione.
+  - Nel monitor di SBK questo avviso oggi non parte mai: `check_freshness` cerca un campo che `collect_sources` non
+    scrive;
+- **gli impegni** della conoscenza: come SBK, solo quando qualcosa scade oggi o domani. Allora ci sono anche gli
+  scaduti (da non più di 30 giorni), in coda. Mai in rosso: SBK oggi non chiude gli impegni;
+- **il disco** dove SBK tiene i dati (solo con SBK vero), come SBK: attenzione dal 90%, grave dal 95%.
+
+I gravi sono in rosso come le urgenze, gli altri in ambra; quando c'è una mossa da fare, l'avviso la dice. Gli impegni
+che sono negli avvisi il mattino non li ripete. `node jarvis.mjs stato` li elenca anche per il cervello. Senza avvisi
+la sezione non c'è.
+
 ### Chi sa cosa
 
 «Chi sa cosa su Acme?» (anche «chi sa qualcosa sulla fatturazione», «who knows about pricing»), in chat o con

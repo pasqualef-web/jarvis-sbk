@@ -3084,3 +3084,43 @@ test('Oggi: con SBK, al posto di «Con …» chi c\'è con quello che SBK ne sa;
     assert.match(css, new RegExp(`\\.${c}[\\s,{:]`), c);
   }
 });
+
+test('Oggi: gli avvisi di SBK sotto le urgenze, i gravi in rosso e gli altri in ambra, con cosa fare; senza avvisi niente', () => {
+  const d = tutto();
+  d.avvisi = [
+    { chiave: 'preparazione', grave: true, titolo: 'La preparazione di SBK non è riuscita', testo: 'L\'ultima, il 2026-03-12: Docker <b>non</b> risponde.', azione: 'rilanciala' },
+    { chiave: 'impegni', grave: false, titolo: '1 impegno entro domani', testo: 'Giulia Conti, «Sign» entro domani.', azione: null },
+    { titolo: 'senza testo' }, null,
+  ];
+  const html = V.vistaOggi(d, ADESSO);
+  const fuori = leggibile(html.replace(/<details class="piega[\s\S]*?<\/details>/g, ''));
+  assert.match(fuori, /Urgenze 1 .* Avvisi di SBK 2 La preparazione di SBK non è riuscita L'ultima, il 2026-03-12: Docker <b>non<\/b> risponde\. Da fare: rilanciala 1 impegno entro domani Giulia Conti, «Sign» entro domani\. Il giorno/);
+  assert.ok(html.includes('Docker &lt;b&gt;non&lt;/b&gt; risponde'), 'il testo si scrive com\'è, non come codice');
+  assert.match(html, /<section[^>]*data-k="avvisi"[^>]*>/);
+  assert.match(html, /<li class="voce-giorno urgente" data-k="preparazione">/);
+  assert.match(html, /<li class="voce-giorno avviso-lieve" data-k="impegni">/);
+  // senza avvisi la sezione non c'è; con soli avvisi non c'è la riga «niente chiede una tua mossa»
+  assert.doesNotMatch(V.vistaOggi(tutto(), ADESSO), /Avvisi di SBK/);
+  const soloAvvisi = { ...tutto(), decisioni: [], riunioni: [], giorno: null, avvisi: d.avvisi };
+  assert.match(leggibile(V.vistaOggi(soloAvvisi, ADESSO)), /Avvisi di SBK 2/);
+  assert.doesNotMatch(V.vistaOggi(soloAvvisi, ADESSO), /data-k="quieto"/);
+  // ogni classe nuova ha la sua regola nel foglio di stile
+  const css = leggi('../pannello/pubblico/stile.css');
+  for (const c of ['avvisi-sbk', 'avviso-lieve', 'avviso-testo']) {
+    assert.ok(html.includes(c), `la classe ${c} non è usata`);
+    assert.match(css, new RegExp(`\\.${c}[\\s,{:.]`), c);
+  }
+});
+
+test('Oggi: gli impegni già negli avvisi di SBK il mattino non li ripete', () => {
+  const mattino = { voci: [
+    { chiave: 'riunioni', titolo: 'Riunioni', testo: '1 riunione oggi, alle 10:30 («Globex call»).' },
+    { chiave: 'impegni', titolo: 'Impegni in scadenza', testo: 'Giulia Conti, «Sign» entro domani.' },
+  ] };
+  const avvisi = [{ chiave: 'impegni', grave: false, titolo: '1 impegno entro domani', testo: 'Giulia Conti, «Sign» entro domani.', azione: null }];
+  const con = leggibile(V.vistaOggi({ ...vero(), giorno: null, mattino, avvisi }, ADESSO));
+  assert.equal(con.split('«Sign» entro domani').length - 1, 1, 'una volta sola, negli avvisi');
+  assert.match(con, /Il mattino secondo SBK Riunioni 1 riunione oggi/);
+  const senza = leggibile(V.vistaOggi({ ...vero(), giorno: null, mattino, avvisi: [] }, ADESSO));
+  assert.match(senza, /Impegni in scadenza Giulia Conti, «Sign» entro domani\./);
+});

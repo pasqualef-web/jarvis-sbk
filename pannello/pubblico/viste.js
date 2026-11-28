@@ -1129,10 +1129,25 @@ function voceGiorno(v, urgente) {
     '</div></li>';
 }
 
+// Gli avvisi di SBK (`dati.avvisi`, lib/sbk/avvisi.mjs), al posto dei messaggi che il suo monitor manda in Slack: la
+// preparazione non riuscita, i dati vecchi, gli impegni scaduti o entro domani, il disco. I gravi in rosso come le
+// urgenze, gli altri in ambra. Testi di Jarvis, in italiano.
+function sezioneAvvisi(avvisi) {
+  const voci = elenco(avvisi).filter((a) => a && testo(a.titolo) && testo(a.testo)).slice(0, 6);
+  if (!voci.length) return '';
+  const righe = voci.map((a) => `<li class="voce-giorno${a.grave === true ? ' urgente' : ' avviso-lieve'}" data-k="${esc(testo(a.chiave))}">` +
+    `<span class="segno-urgente">${icona('avviso', a.grave === true ? 'Grave' : 'Avviso')}</span>` +
+    `<div class="voce-giorno-corpo"><h4>${esc(a.titolo)}</h4><p class="avviso-testo">${esc(a.testo)}</p>` +
+    (testo(a.azione) ? `<p class="da-fare"><span class="da-fare-etichetta">Da fare:</span> ${esc(a.azione)}</p>` : '') + '</div></li>').join('');
+  return sezione('Avvisi di SBK', `<ul class="voci-giorno urgenti avvisi-sbk">${righe}</ul>`, 'avvisi', { conta: voci.length, id: 'oggi-avvisi' });
+}
+
 // Il mattino secondo SBK (`dati.mattino`, lib/sbk/mattino.mjs): riunioni, risposte da dare, impegni, relazioni, in una
 // riga ciascuno. Sta in «Il giorno» solo finché il riassunto di oggi non c'è.
-function mattinoSbk(m) {
-  const voci = elenco(m?.voci).filter((v) => v && testo(v.titolo) && testo(v.testo)).slice(0, 6);
+function mattinoSbk(m, avvisi) {
+  // gli impegni che sono già negli avvisi di SBK, nel mattino non si ripetono
+  const giaAvvisati = elenco(avvisi).some((a) => a && a.chiave === 'impegni');
+  const voci = elenco(m?.voci).filter((v) => v && testo(v.titolo) && testo(v.testo) && !(giaAvvisati && v.chiave === 'impegni')).slice(0, 6);
   if (!voci.length) return '';
   return '<div class="mattino" data-k="mattino"><span class="mini-titolo">Il mattino secondo SBK</span><ul class="mattino-voci">' +
     voci.map((v) => `<li class="mattino-voce"><strong>${esc(v.titolo)}</strong> <span>${esc(v.testo)}</span></li>`).join('') +
@@ -1143,7 +1158,7 @@ function mattinoSbk(m) {
 // perché non c'è ancora.
 function riassuntoGiorno(giorno, dati, adesso) {
   if (!giorno) {
-    const mattino = mattinoSbk(dati?.mattino);
+    const mattino = mattinoSbk(dati?.mattino, dati?.avvisi);
     // in modalità vero il riassunto lo scrive il cervello, con SBK o senza: il giro non lo chiede a nessuno
     if (senzaSbk(dati) || modoDi(dati) === 'vero') {
       return mattino + '<p class="nota-riga" data-k="riassunto">Il riassunto del giorno lo prepara il cervello alla prima lettura delle fonti.</p>';
@@ -1156,7 +1171,7 @@ function riassuntoGiorno(giorno, dati, adesso) {
   }
   const aggiornato = giorno.aggiornato ? tempoFa(giorno.aggiornato, adesso) : '';
   // il server manda il mattino solo quando il riassunto non è di oggi: allora sta sopra quello vecchio
-  return mattinoSbk(dati?.mattino) + '<div class="riassunto" data-k="riassunto">' +
+  return mattinoSbk(dati?.mattino, dati?.avvisi) + '<div class="riassunto" data-k="riassunto">' +
     testoLungo(giorno.sintesi, 'sintesi', { lang: 'en' }) +
     (aggiornato ? `<p class="discreto giorno-agg">aggiornato ${esc(aggiornato)}</p>` : '') + '</div>';
 }
@@ -1251,7 +1266,8 @@ export function vistaOggi(dati, adesso, ui = null) {
     (urgenti.length
       ? sezione('Urgenze', `<ul class="voci-giorno urgenti">${urgenti.flatMap((s) => s.voci).map((v) => voceGiorno(v, true)).join('')}</ul>`,
         'urgenze', { conta: n.urgenze, id: 'oggi-urgenze' })
-      : '');
+      : '') +
+    sezioneAvvisi(dati?.avvisi);
 
   const pieghe =
     (piuTardi.length

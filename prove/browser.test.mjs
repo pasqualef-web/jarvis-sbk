@@ -217,6 +217,9 @@ async function passi({ b, acceso, dati, config }) {
   assert.doesNotMatch(oggi, /Con Giulia Conti, Marco Ferri/, 'la riga «Con …» lascia il posto al blocco di SBK');
   assert.match(oggi, /Globex terms/);
   assert.ok(oggi.search(/DA DECIDERE/i) < oggi.search(/TRA POCO/i) && oggi.search(/TRA POCO/i) < oggi.search(/URGENZE/i));
+  // gli avvisi di SBK sotto le urgenze: qui gli impegni del sostituto che scadono oggi o domani
+  assert.match(oggi, /AVVISI DI SBK\s+1\s+\d+ impegn[oi] entro domani\s+[^\n]*entro (oggi|domani)/i);
+  assert.ok(oggi.search(/URGENZE/i) < oggi.search(/AVVISI DI SBK/i) && oggi.search(/AVVISI DI SBK/i) < oggi.search(/IL GIORNO/i));
   // il resto è chiuso: il brief e le riunioni più tardi si leggono solo dopo averli aperti. Del brief si vede
   // la riga che dice cosa c'è dentro («punti aperti», in minuscolo); il titolo «PUNTI APERTI» sta dentro.
   assert.match(oggi, /Brief\s+2 persone · \d promess[ae] apert[ae] · punti aperti/);

@@ -146,6 +146,8 @@ Errori: codice HTTP e `{ "errore": "<frase in italiano>" }`.
   giro: { ultimo: ISO|null, prossimo: ISO|null, inCorso: bool, esito: 'ok'|'parziale'|'errore'|null,
           errori: [string], ogniMinuti: numero, minutiPrimaRiunione: numero },
   giorno: (Giorno & { aggiornato: ISO }) | null,
+  avvisi: [{ chiave: 'preparazione'|'freschezza'|'impegni'|'disco', grave: bool, titolo, testo, azione: string|null }],
+                                                     // gli avvisi di SBK (lib/sbk/avvisi.mjs), dal più grave; [] senza SBK
   mattino: null | { voci: [{ chiave: 'riunioni'|'rispondere'|'impegni'|'relazioni', titolo, testo }] },
                                                      // il mattino secondo SBK (lib/sbk/mattino.mjs): solo con SBK e
                                                      // solo finché non c'è il `giorno` di oggi

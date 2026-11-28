@@ -156,12 +156,14 @@ test('/api/tutto ha la forma del contratto', async (t) => {
   const r = await chiedi('/api/tutto');
   assert.equal(r.codice, 200);
   const s = r.json;
-  assert.deepEqual(Object.keys(s).sort(), ['accento', 'adesso', 'bozze', 'cervello', 'chat', 'collegamenti', 'decisioni', 'fonti', 'giorno', 'giro', 'mattino', 'memoria', 'modo', 'nome', 'ordini', 'persona', 'persone', 'pr', 'raffreddamento', 'rete', 'riunioni', 'sbk', 'sessioni', 'task'].sort());
+  assert.deepEqual(Object.keys(s).sort(), ['accento', 'adesso', 'bozze', 'cervello', 'chat', 'collegamenti', 'decisioni', 'fonti', 'giorno', 'avvisi', 'giro', 'mattino', 'memoria', 'modo', 'nome', 'ordini', 'persona', 'persone', 'pr', 'raffreddamento', 'rete', 'riunioni', 'sbk', 'sessioni', 'task'].sort());
   assert.equal(s.collegamenti, null, 'senza un elenco di fonti nella configurazione il riquadro non c\'è');
   // qui la cartella dati del sostituto non è stata preparata: la memoria lo dice, senza inventare persone
   assert.deepEqual([s.memoria.persone, /non sono ancora pronti/.test(s.memoria.errore)], [[], true]);
   // e la rete non c'è ancora: la pagina lo dice
   assert.deepEqual(s.rete, { assente: true });
+  // e senza la conoscenza del sostituto nessun avviso (con il sostituto non si guardano preparazione, dati vecchi, disco)
+  assert.deepEqual(s.avvisi, []);
   // il riassunto del giorno c'è (il giro l'ha chiesto al sostituto): il mattino secondo SBK non serve
   assert.ok(s.giorno);
   assert.equal(s.mattino, null);
@@ -477,6 +479,9 @@ test('la rete di SBK: il riassunto per la vista «Rete» in /api/tutto e, nella 
     [['Giulia Conti', 'diretta', null], ['Emma Clarke', 'diretta', null], ['Ada Nuova', 'nuova', null]]);
   // Emma nella rete si raggiunge solo attraverso altri, ma la memoria del sostituto ha i vostri contatti: la conosci
   assert.deepEqual(conRiunione.riunioni[0].sbk.conti, { diretta: 2, tramite: 0, nota: 0, nuova: 1 });
+  // gli avvisi di SBK: l'impegno del sostituto che scade oggi; con il sostituto niente preparazione, dati vecchi, disco
+  assert.deepEqual(conRiunione.avvisi.map((a) => [a.chiave, a.grave]), [['impegni', false]]);
+  assert.match(conRiunione.avvisi[0].testo, /^Giulia Conti, «[^»]+» entro oggi; Mario Rossi, «[^»]+» entro oggi; Mario Rossi, «[^»]+» entro domani\.$/);
   // senza il riassunto del giorno (qui il giro non è partito): il mattino secondo SBK, con chi è nuovo per te
   assert.equal(conRiunione.giorno, null);
   assert.deepEqual(conRiunione.mattino.voci.map((v) => v.chiave).slice(0, 1), ['riunioni']);

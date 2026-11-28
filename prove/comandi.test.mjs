@@ -207,3 +207,15 @@ test('chi-sa: per il cervello, chi era nelle riunioni e nei messaggi su un argom
   assert.equal(await comando('chi-sa', 'Initech'), 'Nelle riunioni e nei messaggi che Jarvis ha visto non c\'è niente su «Initech».');
   await assert.rejects(() => comando('chi-sa'), (e) => e.codice === 2);
 });
+
+test('stato: anche gli avvisi di SBK, prima e dopo il primo giro', async (t) => {
+  const cartella = cartellaTemporanea(t);
+  const config = configDiProva(cartella);
+  const orologio = orologioFinto();
+  const comando = (...argomenti) => esegui(argomenti, { config, orologio, sbk: sbkInMemoria(orologio) });
+  assert.equal(await comando('stato'), 'Modalità: esempio\nNessun giro fatto finora.');
+  preparaSostituto({ dati: config.sbk.cartellaDati, adesso: '2026-03-12T10:00:00Z' });
+  assert.match(await comando('stato'), /^Modalità: esempio\nNessun giro fatto finora\.\nAvvisi di SBK:\n- 3 impegni entro domani: Giulia Conti, «[^»]+» entro oggi; Mario Rossi, «[^»]+» entro oggi; Mario Rossi, «[^»]+» entro domani\.$/);
+  await comando('giro');
+  assert.match(await comando('stato'), /\nDomande aperte: \d+\nAvvisi di SBK:\n- 3 impegni entro domani: /);
+});

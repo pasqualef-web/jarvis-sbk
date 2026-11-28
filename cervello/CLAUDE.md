@@ -78,7 +78,7 @@ node ../jarvis.mjs brief <id riunione> lavori/brief.json
 
 ## Le due modalità
 
-`node ../jarvis.mjs stato` dice in che modalità sei. Cambia quello che puoi fare.
+`node ../jarvis.mjs stato` dice in che modalità sei, e gli avvisi di SBK se ce ne sono. Cambia quello che puoi fare.
 
 - **Esempio**: dati inventati, SBK finto. I connettori sono spenti. Prendi gli ordini e porti avanti i task di esempio.
 - **Vero**: le fonti vere della persona (task, calendario, posta, chat). SBK può essere collegato o no: `riunione` e

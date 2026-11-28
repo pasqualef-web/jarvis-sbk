@@ -11,7 +11,7 @@
 //   node jarvis.mjs punto <id> "<testo>"       scrive a che punto è un task; con --togli lo cancella
 //   node jarvis.mjs resoconto                  scopo, metodo e punto di ogni task, pronto da incollare
 //   node jarvis.mjs giro                       fa un giro adesso
-//   node jarvis.mjs stato                      com'è andato l'ultimo giro
+//   node jarvis.mjs stato                      com'è andato l'ultimo giro, e gli avvisi di SBK
 //
 // I comandi del cervello (la sessione di Claude Code), che li usa per non scrivere mai i file a mano:
 //   node jarvis.mjs attendi [--vivo]           aspetta un ordine per il cervello; finisce appena ne arriva uno
@@ -52,6 +52,7 @@ import { preparaSbk, resocontoPreparazione } from './lib/sbk/contenitore.mjs';
 import { leggiRete, presentazioniPer, righePresentazioni } from './lib/sbk/rete.mjs';
 import { elencoE, mattinoDaSbk, righeMattino } from './lib/sbk/mattino.mjs';
 import { chiSaCosaDaJarvis, testoChiSa } from './lib/sbk/chisa.mjs';
+import { avvisiDaJarvis, righeAvvisi } from './lib/sbk/avvisi.mjs';
 import { briefDaSbk, sbkPerRiunioni } from './lib/sbk/riunioni.mjs';
 import { aggiungiStorico } from './lib/sbk/ingresso.mjs';
 import { resoconto } from './lib/task.mjs';
@@ -328,7 +329,8 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
     }
     case 'stato': {
       const stato = dati.leggiStato();
-      if (!stato.giro?.fine) return `Modalità: ${config.modo}\nNessun giro fatto finora.`;
+      const avvisi = righeAvvisi(avvisiDaJarvis({ config, dati, adesso: orologio() }));
+      if (!stato.giro?.fine) return [`Modalità: ${config.modo}`, 'Nessun giro fatto finora.', ...avvisi].join('\n');
       const fine = new Date(stato.giro.fine);
       const sbkDice = config.sbk.tipo === 'nessuno' ? 'non collegato (schede e brief provvisori, dal cervello)' : stato.sbk?.ok === false ? `non risponde (${stato.sbk.errore})` : 'risponde';
       const righe = [`Modalità: ${config.modo}`, `Ultimo giro: ${giornoLocale(fine)} alle ${oraLocale(fine)} · ${stato.giro.esito}`, `SBK: ${sbkDice}`];
@@ -341,6 +343,7 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
         `Bozze pronte: ${dati.leggiBozze().filter((b) => b.stato === 'pronta').length}`,
         `Domande aperte: ${dati.leggiDecisioni().filter((d) => d.stato === 'aperta').length}`,
       );
+      righe.push(...avvisi);
       return righe.join('\n');
     }
     // ----- i comandi del cervello ------------------------------------------------------------------------

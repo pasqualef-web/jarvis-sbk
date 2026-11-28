@@ -20,6 +20,7 @@ import { conoscenzaDi, leggiConoscenza } from '../lib/sbk/conoscenza.mjs';
 import { leggiRete, presentazioniPer, riassuntoRete } from '../lib/sbk/rete.mjs';
 import { riunioniConSbk, sbkPerRiunioni } from '../lib/sbk/riunioni.mjs';
 import { mattinoDaSbk } from '../lib/sbk/mattino.mjs';
+import { avvisiDaJarvis } from '../lib/sbk/avvisi.mjs';
 import { arricchisciScheda, leggiMemoria, voceDellaMemoria } from '../lib/sbk/memoria.mjs';
 import { leggiSveglia } from '../lib/sveglia.mjs';
 import { giornoLocale } from '../lib/ore.mjs';
@@ -61,13 +62,22 @@ function csp(nonce) {
  * Le riunioni con quello che SBK sa dei partecipanti (tu escluso, anche per il nome in configurazione); senza SBK, o
  * se qualcosa non si legge, come sono.
  */
-function riunioniSicure(riunioni, config, adesso) {
-  if (config.sbk.tipo !== 'comando' || !riunioni.length) return riunioni;
+function riunioniSicure(riunioni, letto) {
+  if (!letto || letto.mancano === null || !riunioni.length) return riunioni;
   try {
-    const { sbkDati, mancano } = sbkPerRiunioni(config, adesso);
-    return mancano === null ? riunioni : riunioniConSbk(riunioni, sbkDati);
+    return riunioniConSbk(riunioni, letto.sbkDati);
   } catch {
     return riunioni;
+  }
+}
+
+/** I file di SBK che servono a riunioni e mattino, letti una volta per richiesta. `null` senza SBK. */
+function sbkSicuro(config, adesso) {
+  if (config.sbk.tipo !== 'comando') return null;
+  try {
+    return sbkPerRiunioni(config, adesso);
+  } catch {
+    return { sbkDati: {}, mancano: null };
   }
 }
 
@@ -76,12 +86,10 @@ function riunioniSicure(riunioni, config, adesso) {
  * ieri resta in `giorno.json` finché il cervello non scrive il nuovo). Le riunioni arrivano già con il loro `sbk`
  * (riunioniSicure, tenuto in memoria): non si ricalcola. `null` se non c'è niente da dire o se qualcosa non si legge.
  */
-function mattinoSicuro({ config, giornoDiOggi, riunioni, bozze, raffreddamento, adesso }) {
-  if (config.sbk.tipo !== 'comando' || giornoDiOggi) return null;
+function mattinoSicuro({ letto, giornoDiOggi, riunioni, bozze, raffreddamento, adesso }) {
+  if (!letto || letto.mancano === null || giornoDiOggi) return null;
   try {
-    const { sbkDati, mancano } = sbkPerRiunioni(config, adesso);
-    if (mancano === null) return null;
-    return mattinoDaSbk({ riunioni, bozze, raffreddamento, sbk: sbkDati, mancano, adesso });
+    return mattinoDaSbk({ riunioni, bozze, raffreddamento, sbk: letto.sbkDati, mancano: letto.mancano, adesso });
   } catch {
     return null;
   }
@@ -120,7 +128,8 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
     .map((r) => ({ ...r, traMinuti: Math.round((new Date(r.inizio).getTime() - adesso.getTime()) / 60000) }));
   const memoria = leggiMemoria(config);
   // con SBK, ogni riunione porta quello che SBK sa di chi c'è (lib/sbk/riunioni.mjs); serve anche al mattino
-  const riunioniSbk = riunioniSicure(riunioni, config, adesso);
+  const letto = sbkSicuro(config, adesso);
+  const riunioniSbk = riunioniSicure(riunioni, letto);
 
   const bozze = dati
     .leggiBozze()
@@ -151,8 +160,10 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
       minutiPrimaRiunione: config.giro.minutiPrimaRiunione,
     },
     giorno: giorno ? { ...giorno.giorno, aggiornato: giorno.aggiornato } : null,
+    // gli avvisi di SBK (lib/sbk/avvisi.mjs): preparazione, dati vecchi, impegni, disco; senza SBK nessuno
+    avvisi: avvisiDaJarvis({ config, dati, adesso }),
     // con SBK e senza il riassunto di oggi: il mattino secondo SBK (lib/sbk/mattino.mjs)
-    mattino: mattinoSicuro({ config, giornoDiOggi, riunioni: riunioniSbk, bozze, raffreddamento, adesso }),
+    mattino: mattinoSicuro({ letto, giornoDiOggi, riunioni: riunioniSbk, bozze, raffreddamento, adesso }),
     riunioni: riunioniSbk,
     bozze,
     task: dati.leggiTask(),
