@@ -71,8 +71,7 @@ test('l\'elenco delle fonti viene dalla configurazione: forma controllata, e sen
 test('le porte di un altro assistente e la nostra non si controllano, e le chiavi non si leggono dalle cartelle protette', (t) => {
   const cartella = cartellaTemporanea(t);
   const con = (fonte, extra = {}) => () => normalizzaConfig({ ...extra, fonti: { elenco: [{ id: 'x', nome: 'x', ...fonte }] } }, cartella);
-  // per guardare se una porta è occupata si prova a occuparla: su quella riservata non si fa mai
-  assert.throws(con({ tipo: 'porta', porta: 4977 }), /non si controlla/);
+  // per guardare se una porta è occupata si prova a occuparla: su quelle protette in configurazione non si fa mai
   assert.throws(con({ tipo: 'porta', porta: 5999 }, { protetti: { porte: [5999] } }), /non si controlla/);
   assert.throws(con({ tipo: 'porta', porta: 4990 }), /non si controlla/, 'nemmeno quella del pannello');
   assert.throws(con({ tipo: 'chiave', file: 'altro-assistente/segreti/chiavi.env', variabile: 'X' }, { protetti: { cartelle: ['altro-assistente'] } }), /cartella protetta/);

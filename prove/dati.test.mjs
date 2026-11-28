@@ -77,7 +77,7 @@ test('configurazione: valori di base, percorsi assoluti, errori in italiano', (t
   assert.equal(vero.sbk.finto, false);
 
   const sbagliata = (grezzo, schema) => assert.throws(() => normalizzaConfig(grezzo, cartella), (e) => e instanceof ErroreJarvis && e.codice === 2 && schema.test(e.message));
-  sbagliata({ pannello: { porta: 4977 } }, /porta 4977 è riservata/);
+  sbagliata({ pannello: { porta: 5999 }, protetti: { porte: [5999] } }, /porta 5999 è riservata/);
   sbagliata({ pannello: { porta: 70000 } }, /pannello\.porta/);
   sbagliata({ accento: 'verde' }, /#rrggbb/);
   sbagliata({ sbk: { comando: 'sbk lookup' } }, /sbk\.comando/);

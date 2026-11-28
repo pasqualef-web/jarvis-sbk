@@ -73,10 +73,10 @@ test('i divieti del profilo valgono nella sessione e nel gancio; i percorsi si l
 test('la persona vince: una sua fonte con lo stesso id resta la sua; le protezioni si sommano', (t) => {
   const mia = { id: 'acme-database', nome: 'Il mio tunnel', tipo: 'porta', porta: 25433 };
   const profilo = { ...PROFILO, protetti: { cartelle: ['riservata'], porte: [5555] } };
-  const c = conProfilo(t, profilo, { fonti: { ...ESEMPIO.fonti, elenco: [...ESEMPIO.fonti.elenco, mia] } }).carica();
+  const c = conProfilo(t, profilo, { fonti: { ...ESEMPIO.fonti, elenco: [...ESEMPIO.fonti.elenco, mia] }, protetti: { cartelle: [], porte: [5998] } }).carica();
   assert.deepEqual(c.fonti.elenco.filter((f) => f.id === 'acme-database').map((f) => [f.nome, f.porta]), [['Il mio tunnel', 25433]]);
   assert.deepEqual(c.organizzazione.fonti, ['acme-task']);
-  assert.ok(c.protetti.porte.includes(5555) && c.protetti.porte.includes(4977));
+  assert.deepEqual([...c.protetti.porte].sort((a, b) => a - b), [5555, 5998]);
   assert.ok(c.protetti.cartelle.some((p) => p.endsWith(path.join('azienda', 'riservata'))));
   // una porta protetta dal profilo non si controlla, nemmeno se la fonte è della persona
   const sulla = { id: 'mia-porta', nome: 'Porta', tipo: 'porta', porta: 5555 };

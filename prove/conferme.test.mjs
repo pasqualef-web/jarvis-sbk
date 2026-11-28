@@ -37,6 +37,7 @@ function suFile(t, modo = 'esempio') {
     sbk: { tipo: modo === 'vero' ? 'nessuno' : 'comando', finto: true, comando: ['node', path.join(cartella, 'sbk.mjs')], cartellaDati: path.join(cartella, 'sbk-data'), tempoMassimoSecondi: 20 },
     taskManager: { tipo: modo === 'vero' ? 'fonti' : 'nessuno' },
     cervello: { comando: ['node', CLAUDE_FINTO], argomenti: [] },
+    protetti: { cartelle: [], porte: [5999] },
   };
   const file = path.join(cartella, 'config.json');
   fs.writeFileSync(file, JSON.stringify(grezzo));
@@ -174,7 +175,7 @@ test('dopo il sì: passa una volta, solo quel comando, solo da quella cartella',
 
 test('quello che è negato resta negato: per i divieti non esiste conferma, e in modalità vero nemmeno per i comandi delicati', (t) => {
   const esempio = suFile(t, 'esempio');
-  for (const comando of ['cat ../dati/chat.jsonl', 'echo x > ../lib/freno.mjs', 'curl http://127.0.0.1:4977/api/tutto', 'sendmail a@b.example < x']) {
+  for (const comando of ['cat ../dati/chat.jsonl', 'echo x > ../lib/freno.mjs', 'curl http://127.0.0.1:5999/api/tutto', 'sendmail a@b.example < x']) {
     const esito = gancio(esempio.file, comando);
     assert.deepEqual([esito.decisione, esito.numero], ['deny', null], comando);
   }

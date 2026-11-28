@@ -646,7 +646,7 @@ quello che serve.
 | `fonti.strumentiLettura` | strumenti di lettura che dal nome non si riconoscono come tali |
 | `fonti.strumentiNegati` | strumenti negati per nome nei permessi della sessione (quelli che inviano o scrivono) |
 | `fonti.github`, `fonti.orca` | le PR lette con `gh`; la cartella dei worktree e come ricavarne il codice del task |
-| `protetti` | cartelle e porte di un altro assistente sulla stessa macchina: mai lette, mai toccate |
+| `protetti` | cartelle e porte di un altro assistente sulla stessa macchina: mai lette, mai toccate. Il codice non ne conosce nessuna: se sulla macchina gira un altro assistente, la sua porta e le sue cartelle vanno scritte qui, anche in `config.json` per la modalità esempio |
 | `organizzazione` | dove sta il profilo dell'organizzazione, se l'azienda ne dà uno (vedi sotto) |
 
 Per lanciare SBK vero dentro WSL basta scrivere il comando com'è: `"comando": ["wsl", "--", "sbk"]` e in
@@ -780,7 +780,7 @@ Le funzioni di `prepara.py` che lanciano gli stadi gratuiti hanno la loro prova 
 - **Il resto del kit per chiunque** (fetta 6). Ci sono l'installazione con i controlli e la configurazione di partenza,
   il primo avvio guidato nel pannello e il profilo dell'organizzazione.
   Mancano:
-  - i nomi nostri ancora nel codice: il prefisso `wv197-` di container e immagini, e la porta 4977 riservata.
+  - un nome nostro ancora nel codice: il prefisso `wv197-` di container e immagini.
     Cambiarli adesso romperebbe la modalità vero di questo PC finché non si ricostruiscono le immagini;
   - la prova su un Mac.
 - **La preparazione sul PC è di oggi**: provata su persone inventate. Va accesa in `config.vero.json`
