@@ -156,8 +156,21 @@ un piccolo avviatore, `AssistenteAI.exe`. Crea il collegamento nel menu Start e,
 - **La disinstallazione** (Impostazioni, App, «Assistente AI») spegne il pannello e toglie tutto: programma,
   configurazione, dati e fonti collegate. Alla fine dice come revocare le credenziali presso Slack, Google e Outlook
   (presso i servizi valgono finché non le togli tu: vedi «Scollegare e revocare»).
-- **Non è firmato**: al primo avvio Windows mostra «Windows ha protetto il PC». Si preme **«Ulteriori informazioni»** e poi
-  **«Esegui comunque»**.
+- **Non è firmato** (la firma vuole un certificato a pagamento: non c'è ancora). Al primo avvio Windows mostra «Windows
+  ha protetto il PC» e chiede **«Ulteriori informazioni»** e poi **«Esegui comunque»**. Prima di premerlo, controlla che
+  il file sia proprio quello costruito da noi, con la sua impronta (vedi sotto).
+
+**Controllare il setup prima di installarlo.** Accanto a ogni setup lo script scrive la sua impronta SHA-256, in
+`Assistente-AI-Setup-<versione>.exe.sha256`. Chi manda il setup manda l'impronta **per un'altra strada** (per esempio
+il setup per email e l'impronta in chat, o letta a voce): se qualcuno ha cambiato il file, l'impronta non torna più. Chi
+lo riceve, in PowerShell, nella cartella dove l'ha salvato:
+
+```
+(Get-FileHash .\Assistente-AI-Setup-<versione>.exe -Algorithm SHA256).Hash
+```
+
+Le 64 lettere e cifre devono essere uguali a quelle ricevute (maiuscole o minuscole non conta). Se sono diverse, non
+installarlo.
 
 Per costruirlo servono Inno Setup 6 (gratuito, dal suo sito ufficiale) e, la prima volta, la rete per scaricare Node e
 WebView2 dai siti ufficiali (poi restano in `windows\cache`):
@@ -166,7 +179,7 @@ WebView2 dai siti ufficiali (poi restano in `windows\cache`):
 powershell -ExecutionPolicy Bypass -File windows\costruisci.ps1
 ```
 
-Esce `windows\build\Assistente-AI-Setup-<versione>.exe`. La costruzione parte **solo da
+Esce `windows\build\Assistente-AI-Setup-<versione>.exe`, con accanto `….exe.sha256`. La costruzione parte **solo da
 un commit**: se nel progetto ci sono modifiche non committate o file nuovi, lo script si ferma; il kit esce da
 `git archive HEAD`, così un appunto o una chiave lasciati nella cartella non finiscono mai nel setup. Nel kit vanno solo
 i file che l'installato usa, elencati in `windows\kit.json` (`avvia.mjs`, `ferma.mjs`, `package.json`, `lib/`,

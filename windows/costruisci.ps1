@@ -1,4 +1,5 @@
-﻿# Costruisce l'installabile per Windows dell'assistente: windows\build\Assistente-AI-Setup-<versione>.exe
+﻿# Costruisce l'installabile per Windows dell'assistente: windows\build\Assistente-AI-Setup-<versione>.exe, con accanto
+# la sua impronta SHA-256 (Assistente-AI-Setup-<versione>.exe.sha256), da controllare prima di installare.
 #   powershell -ExecutionPolicy Bypass -File windows\costruisci.ps1
 # Servono Inno Setup 6 (gratuito, dal suo sito ufficiale) e, la prima volta, la connessione per scaricare Node e
 # WebView2 dai siti ufficiali (poi restano in windows\cache). L'avviatore si compila con il compilatore C# che c'è in
@@ -150,4 +151,9 @@ try {
 }
 $uscita = Join-Path $build "$nomeSetup.exe"
 $mb = [math]::Round((Get-Item $uscita).Length / 1MB, 1)
+
+# 5. l'impronta del setup, in un file accanto: chi lo riceve la confronta prima di installare (README)
+$impronta = (Get-FileHash $uscita -Algorithm SHA256).Hash.ToLowerInvariant()
+[IO.File]::WriteAllText("$uscita.sha256", "$impronta  $nomeSetup.exe`n", (New-Object Text.UTF8Encoding $false))
 Write-Host "Fatto: $uscita ($mb MB), dal commit $commit"
+Write-Host "SHA-256: $impronta"

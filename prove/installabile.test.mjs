@@ -138,6 +138,8 @@ test('la costruzione: Node solo dal sito ufficiale e con la sua impronta, niente
   assert.match(ps, /git -C \$radice archive --format=zip -o \$archivioKit HEAD/);
   assert.match(ps, /Join-Path \$qui 'kit\.json'/);
   assert.doesNotMatch(ps, /ls-files/, 'niente file non versionati nel kit');
+  // l'impronta del setup in un file accanto
+  assert.match(ps, /Get-FileHash \$uscita -Algorithm SHA256[\s\S]*"\$uscita\.sha256"/);
   // la versione dell'avviatore viene dalla costruzione, non scritta a mano
   assert.doesNotMatch(leggi('Avviatore.cs'), /AssemblyVersion\(/);
   assert.match(ps, /AssemblyVersion\(`"\$quattro`"\)/);
