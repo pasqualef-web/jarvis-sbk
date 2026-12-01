@@ -296,3 +296,45 @@ test('Collega sta nella barra, fra Chat e Personalizza, e si apre dall\'indirizz
   d.dirette = {};
   assert.match(leggibile(V.barra(d, ADESSO, 'oggi')), /cervello spento · le fonti non si rileggono/);
 });
+
+test('i riquadri degli strumenti di lavoro: solo se collegati; con il riassunto i numeri, piccoli e grandi; senza dicono perché', () => {
+  const d = collegate();
+  const strumenti = ['sentry', 'posthog', 'clarity', 'cloudwatch'];
+  // non collegati: nel catalogo non ci sono
+  assert.deepEqual(V.riquadriDisponibili(d).filter((r) => strumenti.includes(r.id)), []);
+  d.dirette.sentry = { collegata: true, chi: 'Studio', letta: '2026-03-12T09:00:00.000Z', riassunto: {
+    nonRisolti: 3, piuDi: false, nuovi: 1, problemi: [{ titolo: 'TypeError: <b>prezzo</b>', progetto: 'sito', volte: 42, persone: 7, ultimaVolta: '2026-03-12T08:30:00.000Z', link: 'https://studio.sentry.io/issues/1/' }, { titolo: 'Vecchio', link: 'javascript:alert(1)' }] } };
+  d.dirette.posthog = { collegata: true, chi: 'Sito', riassunto: { progetto: 'Sito', giorni: [{ giorno: '2026-03-11', utenti: 10, pagine: 30, eventi: 90 }, { giorno: '2026-03-12', utenti: 4, pagine: 9, eventi: 20 }], settimana: { utenti: 12, pagine: 39, eventi: 110 } } };
+  d.dirette.clarity = { collegata: true, chi: 'Progetto', riassunto: { sessioni: 250, utenti: 180, segnali: { clicRabbia: { sessioni: 5, percentuale: 2 }, clicMorti: null }, pagine: [{ indirizzo: 'esempio.example/prezzi', visite: 90 }] } };
+  d.dirette.cloudwatch = { collegata: true, chi: 'AWS (eu-west-1)', riassunto: { regione: 'eu-west-1', inAllarme: 1, completo: true, conteggi: { allarme: 1, ok: 8, datiInsufficienti: 0, tutti: 9 }, allarmi: [{ nome: 'cpu-alta', tipo: 'metrica', stato: 'ALARM', dal: '2026-03-12T08:00:00.000Z', motivo: 'Threshold Crossed', metrica: 'AWS/EC2 CPUUtilization' }] } };
+  assert.deepEqual(V.riquadriDisponibili(d).filter((r) => strumenti.includes(r.id)).map((r) => r.id), strumenti);
+  const testoDi = (tipo, misura) => leggibile(V.contenutoRiquadro(tipo, misura, d, ADESSO));
+  // Sentry: il titolo è testo (niente HTML), un link non https non diventa un collegamento
+  const sentry = V.contenutoRiquadro('sentry', 'largo', d, ADESSO);
+  assert.match(leggibile(sentry), /3 problemi aperti, 1 nuovo nelle ultime 24 ore TypeError: <b>prezzo<\/b> sito · 42 volte · 7 persone · 48 min fa Vecchio/);
+  assert.match(sentry, /href="https:\/\/studio\.sentry\.io\/issues\/1\/" target="_blank" rel="noopener noreferrer"/);
+  assert.doesNotMatch(sentry, /javascript:|<b>/);
+  assert.match(testoDi('sentry', 'piccolo'), /^ 3 problemi aperti 1 nuovo nelle ultime 24 ore $/);
+  assert.match(testoDi('posthog', 'alto'), /Sito · ultimi 7 giorni Persone: 12 Pagine viste: 39 Eventi: 110/);
+  assert.match(testoDi('posthog', 'piccolo'), /^ 12 persone in 7 giorni 4 oggi $/);
+  assert.match(testoDi('posthog', 'pieno'), /12 mar 2026 4 persone · 9 pagine viste 11 mar 2026 10 persone · 30 pagine viste/);
+  assert.match(testoDi('clarity', 'alto'), /250 visite, 180 persone nelle ultime 24 ore Clic di rabbia: 5 2% delle visite Le pagine più viste esempio\.example\/prezzi 90 visite/);
+  assert.match(testoDi('clarity', 'piccolo'), /^ 250 visite nelle ultime 24 ore 5 con clic di rabbia $/);
+  assert.match(testoDi('cloudwatch', 'largo'), /1 allarme suona in eu-west-1 cpu-alta AWS\/EC2 CPUUtilization · scattato 1 ora fa/);
+  assert.match(testoDi('cloudwatch', 'piccolo'), /^ 1 allarme suona cpu-alta $/);
+  d.dirette.cloudwatch.riassunto = { ...d.dirette.cloudwatch.riassunto, inAllarme: 0, allarmi: [] };
+  assert.match(testoDi('cloudwatch', 'largo'), /Nessun allarme suona in eu-west-1\. 9 allarmi controllati\./);
+  // collegato ma non ancora letto, o letto male, o scollegato: lo dice
+  d.dirette.sentry = { collegata: true, riassunto: null, lettura: { fatti: 0, totale: 1, fase: 'problemi' } };
+  assert.match(testoDi('sentry', 'largo'), /Sto leggendo Sentry…/);
+  d.dirette.sentry = { collegata: true, riassunto: null, errore: 'Sentry non risponde.' };
+  assert.match(testoDi('sentry', 'largo'), /L'ultima lettura di Sentry non è riuscita\./);
+  d.dirette.sentry = { collegata: false };
+  assert.match(testoDi('sentry', 'largo'), /Sentry non è collegato\. Collegalo/);
+  // nella pagina Collega, la riga di ognuno dice cosa ha letto
+  d.dirette.posthog.letta = '2026-03-12T09:08:00.000Z';
+  assert.match(leggibile(scheda(V.vistaCollega(d, ADESSO, {}), 'posthog')), /Collegata: Sito\. letto 10 min fa · 12 persone e 39 pagine viste in 7 giorni Rileggi adesso Scollega/);
+  // ogni classe dei riquadri ha la sua regola nel foglio di stile
+  const css = leggi('../pannello/pubblico/stile.css');
+  for (const c of ['strumento-elenco', 'strumento-voce', 'strumento-titolo']) assert.match(css, new RegExp(`\\.${c}[\\s,{]`), c);
+});
