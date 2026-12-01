@@ -575,22 +575,51 @@ Esempi per chiunque (i nomi dei profili sono tuoi):
 Se la tua azienda usa le chiavi di accesso invece del login unico, per AWS metti `"avvia": ["aws", "configure",
 "--profile", "il-tuo-profilo"]`: le chiavi le scrivi tu nella finestra.
 
-## Cosa guardare nel pannello
+## Il primo avvio: il benvenuto
 
-La regola della pagina: in cima solo quello che ti chiede una mossa, il resto chiuso e apribile.
+La prima volta che il pannello si apre c'è il **benvenuto**: «Benvenuto, sono il tuo assistente AI». Fa una domanda
+per schermata e ogni passo si può saltare (anche tutto il benvenuto, con «Salta»):
+
+1. **come si chiama l'assistente**: un nome qualunque, «Jarvis» è solo l'esempio scritto in grigio. Il nome compare
+   subito dappertutto: nella barra, nella chat, nel titolo della finestra. Prima della scelta il pannello si chiama
+   semplicemente «Assistente»;
+2. **come ti chiami**: serve a riconoscerti nelle riunioni e nei messaggi;
+3. **i colori**: tema scuro o chiaro e un colore d'accento fra quelli proposti. Ogni colore ha due versioni, una per
+   tema, e il pannello controlla che si legga sempre (contrasto almeno 4,5 su ogni sfondo);
+4. **l'icona**: una forma fra quelle proposte, oppure un'immagine tua (PNG, WebP o JPEG). L'immagine non esce dal
+   computer: la pagina la ritaglia a 128 pixel e la tiene nella cartella dati. L'icona va accanto al nome e nella
+   scheda del browser; con l'installabile anche sul collegamento del Desktop;
+5. **la home**: si compone sulla pagina vera, partendo dal vuoto (vedi sotto);
+6. la fine, che dice dove ritrovare tutto: **Personalizza**, nella barra, ha le stesse scelte, sempre raggiungibili, e
+   «Rivedi il benvenuto».
+
+Le scelte stanno in `aspetto.json`, nella cartella dati di chi usa il pannello: non nel kit e non nella configurazione.
+`node avvia.mjs --da-capo` le toglie insieme al resto dello stato, e il benvenuto riparte. I nomi interni del codice
+(cartelle, comandi, variabili `JARVIS_SBK_…`) restano quelli.
+
+## Cosa guardare nel pannello
 
 1. **Barra a sinistra**: le viste, con accanto il numero delle cose che aspettano te; lo stato del giro e del
    cervello; in fondo il riquadro **Fonti**, con quante sono collegate e, in cima, quelle da sistemare.
-2. **Oggi**: in cima Jarvis dice in una frase cosa tocca a te adesso e cosa viene dopo: «Tra 12 minuti c'è «Globex
-   call»: il brief è pronto. Prima rispondi a una domanda. Poi 1 urgenza, 1 avviso di SBK, 3 risposte da dare e 5
-   task che aspettano te. Più tardi un'altra riunione, alle 10:34.» Ogni pezzo porta dove sta il resto; i numeri
-   hanno i colori di sempre (ambra quello che aspetta te, rosso le urgenze e gli avvisi gravi). Quando la situazione
-   cambia (una risposta data, una bozza nuova dopo il giro, la riunione che si avvicina) il testo nuovo entra in un
-   attimo e dal segno di Jarvis parte un'onda; i minuti che passano non muovono niente, e con «riduci animazioni»
-   resta solo una dissolvenza. Quando non c'è niente, lo dice. Sotto, aperti: «Da decidere» (una persona si sta
-   raffreddando: preparo una bozza?), «Tra poco» con la riunione fra 12 minuti (il brief si apre con un clic),
-   «Urgenze» e «Avvisi di SBK». Con SBK, nella riunione c'è chi c'è e come lo conosci (la conosci, attraverso chi,
-   nuova per te). Chiusi, con il loro numero: le riunioni più tardi, le storie del giorno, chi si raffredda.
+2. **Oggi, la home a riquadri**: la componi tu. Vuota, chiede «Cosa vuoi avere sotto controllo nella home?» e mostra
+   delle zone con il «+»: premi un «+» e scegli dal catalogo (ogni riquadro ha il nome, una riga che dice a cosa serve
+   e un'anteprima). Chi non vuole partire da zero ha «Parti da una proposta»: quattro riquadri, dichiarati come
+   proposta, che si cambiano come tutto il resto. Con **«Modifica la home»** ogni riquadro si sposta (trascinandolo,
+   oppure con «prima» e «dopo», anche da tastiera), cambia misura (quadrato piccolo, rettangolo largo, rettangolo
+   alto, grande) o si toglie. La griglia ha quattro colonne, due quando la finestra è stretta; l'ordine dei riquadri è
+   l'ordine in cui si leggono. Un riquadro piccolo dice il numero e la cosa più importante, senza testi tagliati; uno
+   grande mostra tutto, e «Apri» porta alla sua pagina. I riquadri:
+   - **Cosa tocca a te**: in una frase la cosa di adesso e cosa viene dopo: «Tra 12 minuti c'è «Globex call»: il brief
+     è pronto. Prima rispondi a una domanda. Poi 1 urgenza, 1 avviso di SBK, 3 risposte da dare e 5 task che aspettano
+     te. Più tardi un'altra riunione, alle 10:34.» Conta solo quello che ha un riquadro nella tua home. Quando la
+     situazione cambia il testo nuovo entra in un attimo; con «riduci animazioni» resta solo una dissolvenza;
+   - **Chat con …** (il nome scelto): la chat è un riquadro come gli altri, e ha anche una pagina sua nella barra;
+   - **Riunioni** (tra poco con il brief, più tardi; con SBK chi c'è e come lo conosci), **Da decidere**, **Urgenze**,
+     **Avvisi**, **Risposte da dare**, **Task**, **Il giorno**, **Si raffreddano**, **Persone**, **Rete**,
+     **Le tue fonti**, **Le tue PR** (solo dove le PR si leggono da GitHub);
+   - **Messaggi di Slack**: quelli che aspettano una tua risposta, con ogni quanto si aggiornano. Il tempo reale è
+     «in arrivo».
+   La home è salvata in `aspetto.json`, come le altre scelte.
 3. **Da rispondere**: tre email aspettano. È aperta la prima, con la bozza già pronta e su quanti messaggi è fondata;
    le altre si aprono. La bozza la puoi ritoccare, copiare, aprire nella posta, segnare come inviata o scartare.
 4. **Task**: un elenco solo, quelli di SBK e quelli del task manager, raggruppati: aspettano te, in corso, in attesa
@@ -601,6 +630,7 @@ La regola della pagina: in cima solo quello che ti chiede una mossa, il resto ch
    aperte, ultimi contatti e le ultime 18 settimane.
 6. **Chat**: una domanda in parole tue va alla memoria di SBK («What did we agree with Acme on the pilot?»), oppure
    `chi è Mario Rossi`, `chi sa cosa su Globex`, `bozza per Lucia Bianchi`, `brief`, `chi si sta raffreddando`, `giro`.
+7. **Personalizza**: il nome dell'assistente e il tuo, tema e colore, l'icona, la home e «Rivedi il benvenuto».
 
 I contenuti che arrivano da SBK sono in inglese, come li scrive SBK. L'interfaccia è in italiano.
 
@@ -627,7 +657,8 @@ quello che serve.
 
 | Voce | A cosa serve |
 |---|---|
-| `nome`, `persona`, `accento` | il nome dell'assistente, il tuo, il colore del pannello (`#rrggbb`) |
+| `nome`, `persona`, `accento` | i valori di base del nome dell'assistente (di base «Assistente»), del tuo e del colore (`#rrggbb`). Quelli scelti nel benvenuto o in Personalizza, salvati in `aspetto.json` nella cartella dati, vincono su questi |
+| `icona` | il file `.ico` del collegamento sul Desktop, se c'è (lo mette l'installabile): il pannello lo riscrive quando scegli l'icona. Mai dentro una cartella protetta |
 | `pannello.porta` | la porta del pannello |
 | `cartellaDati` | dove Jarvis tiene il suo stato |
 | `giro.minuti` | ogni quanti minuti fa il giro |

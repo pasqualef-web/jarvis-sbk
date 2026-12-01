@@ -156,7 +156,7 @@ test('/api/tutto ha la forma del contratto', async (t) => {
   const r = await chiedi('/api/tutto');
   assert.equal(r.codice, 200);
   const s = r.json;
-  assert.deepEqual(Object.keys(s).sort(), ['accento', 'adesso', 'bozze', 'cervello', 'chat', 'collegamenti', 'decisioni', 'fonti', 'giorno', 'avvisi', 'giro', 'mattino', 'memoria', 'modo', 'nome', 'ordini', 'persona', 'persone', 'pr', 'primoAvvio', 'raffreddamento', 'rete', 'riunioni', 'sbk', 'sessioni', 'task'].sort());
+  assert.deepEqual(Object.keys(s).sort(), ['accento', 'adesso', 'aggiornamento', 'aspetto', 'bozze', 'cervello', 'chat', 'collegamenti', 'decisioni', 'fonti', 'giorno', 'avvisi', 'giro', 'mattino', 'memoria', 'modo', 'nome', 'ordini', 'persona', 'persone', 'pr', 'primoAvvio', 'raffreddamento', 'rete', 'riunioni', 'sbk', 'sessioni', 'task'].sort());
   assert.equal(s.collegamenti, null, 'senza un elenco di fonti nella configurazione il riquadro non c\'è');
   // qui la cartella dati del sostituto non è stata preparata: la memoria lo dice, senza inventare persone
   assert.deepEqual([s.memoria.persone, /non sono ancora pronti/.test(s.memoria.errore)], [[], true]);
@@ -170,8 +170,15 @@ test('/api/tutto ha la forma del contratto', async (t) => {
   assert.deepEqual(s.cervello, { acceso: false, dal: null, inCoda: 0, freno: false, fermo: null });
   assert.equal(s.modo, 'esempio');
   assert.deepEqual([s.pr, s.sessioni, s.fonti], [[], [], null], 'in modalità esempio le fonti vere non ci sono');
-  assert.equal(s.nome, 'Jarvis SBK');
+  // senza scelte: il nome neutro di base, il tema scuro, la home ancora da comporre e il benvenuto da fare
+  assert.equal(s.nome, 'Assistente');
   assert.equal(s.accento, '#22c55e');
+  assert.deepEqual(s.aspetto, {
+    assistente: 'Assistente', sceltoNome: false, persona: '', tema: 'scuro', accento: 'verde',
+    colori: { accento: '#22c55e', suAccento: '#06130b', tema: 'scuro' },
+    icona: { forma: 'punto', immagine: null }, home: { composta: false, riquadri: [] }, benvenuto: { fatto: false, chiuso: false }, desktop: false,
+  });
+  assert.deepEqual(s.aggiornamento, { fontiMinuti: s.aggiornamento.fontiMinuti });
   assert.deepEqual(s.sbk, { tipo: 'comando', finto: true, ok: true });
   assert.deepEqual(Object.keys(s.giro).sort(), ['errori', 'esito', 'inCorso', 'minutiPrimaRiunione', 'ogniMinuti', 'prossimo', 'ultimo'].sort());
   assert.equal(s.giro.esito, 'ok');
@@ -200,6 +207,99 @@ test('/api/tutto prima del primo giro: tutto vuoto, senza errori', async (t) => 
   assert.equal(s.giro.ultimo, null);
   assert.equal(s.giro.esito, null);
   assert.equal(s.sbk.ok, true);
+});
+
+/** Un PNG quadrato quanto basta per l'icona: la firma e la testa con le misure (il resto non si guarda). */
+function pngFinto(lato) {
+  const testa = Buffer.alloc(33);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(testa, 0);
+  testa.writeUInt32BE(13, 8);
+  testa.write('IHDR', 12, 'latin1');
+  testa.writeUInt32BE(lato, 16);
+  testa.writeUInt32BE(lato, 20);
+  return testa;
+}
+
+test('le scelte della persona: nella cartella dati, il nome cambia dappertutto, un valore sbagliato non salva niente', async (t) => {
+  const { chiedi, config } = await accendi(t);
+  const manda = (corpo) => chiedi('/api/aspetto', { metodo: 'POST', corpo });
+  const file = path.join(config.cartellaDati, 'aspetto.json');
+  const home = { riquadri: [{ tipo: 'frase', misura: 'largo' }, { tipo: 'chat', misura: 'alto' }] };
+  const r = await manda({ assistente: 'Orsa', persona: 'Marta', tema: 'chiaro', accento: 'azzurro', icona: { forma: 'rombo' }, home, benvenuto: { fatto: true } });
+  assert.equal(r.codice, 200);
+  assert.equal(r.json.ok, true);
+  assert.equal(r.json.desktop, false, 'senza installabile nessuna icona sul Desktop');
+  assert.equal(r.json.aspetto.assistente, 'Orsa');
+  assert.deepEqual(r.json.aspetto.colori, { accento: '#0369a1', suAccento: '#ffffff', tema: 'chiaro' });
+  // le scelte stanno in un file loro nella cartella dati, non nella configurazione (che il cervello può leggere)
+  const salvate = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.deepEqual(salvate, { assistente: 'Orsa', persona: 'Marta', tema: 'chiaro', accento: 'azzurro', icona: { forma: 'rombo' }, home: { composta: true, ...home }, benvenuto: { fatto: true } });
+  const s = (await chiedi('/api/tutto')).json;
+  assert.deepEqual([s.nome, s.persona, s.accento, s.aspetto.home.composta], ['Orsa', 'Marta', '#0369a1', true]);
+  assert.deepEqual([config.nome, config.persona, config.base.nome], ['Orsa', 'Marta', 'Assistente'], 'chi usa la configurazione vede il nome scelto');
+
+  // un valore sbagliato: 400 con la frase che dice cosa correggere, e le scelte restano quelle di prima
+  const sbagliati = [
+    [{ tema: 'toString' }, /Il tema può essere «scuro» oppure «chiaro»/],
+    [{ tema: 'constructor', assistente: 'Altro' }, /Il tema può essere/],
+    [{ accento: '#ff0000' }, /Il colore può essere uno di questi: verde, turchese/],
+    [{ assistente: '<b>Orsa</b>' }, /Un nome può avere lettere/],
+    [{ persona: 'x'.repeat(31) }, /al massimo 30 caratteri/],
+    [{ home: { riquadri: [{ tipo: 'frase', misura: 'enorme' }] } }, /La misura di un riquadro/],
+    [{ home: { riquadri: [{ tipo: 'frase', misura: 'largo' }, { tipo: 'frase', misura: 'alto' }] } }, /una volta sola/],
+    [{ home: { riquadri: [{ tipo: '__proto__', misura: 'largo' }] } }, /Uno dei riquadri non lo conosco/],
+    [{ home: { riquadri: Array.from({ length: 17 }, () => ({ tipo: 'frase', misura: 'piccolo' })) } }, /al massimo 16 riquadri/],
+    [{ icona: { forma: 'stella-cadente' } }, /La forma può essere una di queste/],
+    [{ icona: { immagine: 'data:image/svg+xml;base64,PHN2Zz4=' } }, /L'immagine deve essere un PNG, un WebP o un JPEG/],
+    [{ segreto: 1 }, /Non conosco la scelta «segreto»/],
+    [[1, 2], /non è un JSON valido/],
+  ];
+  for (const [corpo, frase] of sbagliati) {
+    const no = await manda(corpo);
+    assert.equal(no.codice, 400, JSON.stringify(corpo).slice(0, 80));
+    assert.match(no.json.errore, frase, JSON.stringify(corpo).slice(0, 80));
+  }
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), salvate);
+  assert.equal(config.nome, 'Orsa');
+
+  // un nome vuoto torna al nome di base; i cambi si sommano a quelli di prima
+  await manda({ assistente: '' });
+  const dopo = (await chiedi('/api/tutto')).json;
+  assert.deepEqual([dopo.nome, dopo.aspetto.sceltoNome, dopo.aspetto.tema], ['Assistente', false, 'chiaro']);
+});
+
+test('l\'icona del Desktop: solo se l\'installabile l\'ha messa, solo un PNG quadrato, controllata prima di salvare', async (t) => {
+  const { chiedi, config } = await accendi(t, { ritocca: (c) => ({ ...c, icona: path.join(path.dirname(c.cartellaDati), 'icona', 'assistente.ico') }) });
+  const manda = (corpo) => chiedi('/api/aspetto', { metodo: 'POST', corpo });
+  assert.equal((await chiedi('/api/tutto')).json.aspetto.desktop, true);
+  const png = pngFinto(64);
+  const r = await manda({ icona: { forma: 'anello' }, ico: `data:image/png;base64,${png.toString('base64')}` });
+  assert.equal(r.codice, 200);
+  assert.equal(r.json.desktop, true);
+  const ico = fs.readFileSync(config.icona);
+  assert.deepEqual([...ico.subarray(0, 8)], [0, 0, 1, 0, 1, 0, 64, 64], 'una testa .ico con un\'immagine 64×64');
+  assert.ok(ico.subarray(22).equals(png), 'dentro c\'è il PNG così com\'è');
+  assert.equal(fs.existsSync(`${config.icona}.nuova`), false);
+
+  // un'icona che non va: 400, e né l'icona né le altre scelte cambiano
+  for (const [cattiva, frase] of [['data:image/png;base64,AAAA', /deve essere un PNG/], ['data:image/jpeg;base64,AAAA', /deve essere un PNG/], [12, /deve essere un PNG/],
+    [`data:image/png;base64,${Buffer.concat([pngFinto(64).subarray(0, 16), Buffer.from([0, 0, 0, 64, 0, 0, 0, 32])]).toString('base64')}`, /quadrata/],
+    [`data:image/png;base64,${pngFinto(512).toString('base64')}`, /da 16 a 256 pixel/]]) {
+    const no = await manda({ tema: 'chiaro', ico: cattiva });
+    assert.equal(no.codice, 400, String(cattiva).slice(0, 40));
+    assert.match(no.json.errore, frase);
+  }
+  assert.equal((await chiedi('/api/tutto')).json.aspetto.tema, 'scuro');
+  assert.ok(fs.readFileSync(config.icona).equals(ico));
+});
+
+test('senza installabile l\'icona mandata dalla pagina non si scrive da nessuna parte', async (t) => {
+  const { chiedi, config } = await accendi(t);
+  const r = await chiedi('/api/aspetto', { metodo: 'POST', corpo: { icona: { forma: 'rombo' }, ico: 'data:image/png;base64,AAAA' } });
+  assert.equal(r.codice, 200);
+  assert.equal(r.json.desktop, false);
+  assert.equal(config.icona, null);
+  assert.deepEqual(fs.readdirSync(config.cartellaDati).filter((f) => f.endsWith('.ico')), []);
 });
 
 test('la scheda di una persona: trovata, non trovata, SBK che non risponde', async (t) => {
@@ -325,7 +425,7 @@ test('il clic su una fonte: «Avvia il collegamento» apre il login della config
   const aperta = await fonte({ id: 'codice', azione: 'avvia', comando: ['calc.exe'], avvia: ['calc.exe'] });
   assert.equal(aperta.codice, 200);
   assert.match(aperta.json.messaggio, /Si è aperta una finestra con «programma-di-prova-che-non-esiste auth login --web»: finisci lì il login/);
-  assert.deepEqual(finto.aperti, [{ comando: ['programma-di-prova-che-non-esiste', 'auth', 'login', '--web'], titolo: 'Jarvis SBK - GitHub' }]);
+  assert.deepEqual(finto.aperti, [{ comando: ['programma-di-prova-che-non-esiste', 'auth', 'login', '--web'], titolo: 'Assistente - GitHub' }], 'il nome dell\'assistente nel titolo della finestra');
 
   // un secondo clic subito dopo non apre una seconda finestra; dopo 15 secondi sì
   assert.equal((await fonte({ id: 'codice', azione: 'avvia' })).codice, 429);
@@ -425,7 +525,7 @@ test('la memoria di SBK vero nel pannello: l\'elenco delle persone, e la scheda 
 
   const scheda = (await chiedi('/api/persona?nome=Giulia%20Conti')).json.persona;
   assert.deepEqual([scheda.nome, scheda.punteggio, scheda.storia.cerchia, scheda.primoContatto], ['Giulia Conti', 81.2, 'inner', '2025-06-01']);
-  assert.deepEqual(scheda.conteggi.map((c) => `${c.etichetta} ${c.numero}`), ['Calendario 5', 'Da Jarvis 12', 'Sorgenti 2']);
+  assert.deepEqual(scheda.conteggi.map((c) => `${c.etichetta} ${c.numero}`), ['Calendario 5', 'Dall\'assistente 12', 'Sorgenti 2']);
   assert.deepEqual(scheda.storia.contatti.map((c) => [c.quando, c.fonte, c.titolo]), [['2026-03-10', 'riunione', 'Globex term sheet']]);
   assert.equal(scheda.storia.settimane.length, 18);
 });

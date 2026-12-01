@@ -613,7 +613,8 @@ test('il nome della sessione è una voce a parte dal nome nel pannello e non com
   const righe = (config) => [pezzi(config).map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(' '), pezzi(config).join(' ')];
 
   const diBase = normalizzaConfig({}, RADICE);
-  assert.equal(diBase.nome, 'Jarvis SBK', 'nel pannello il nome resta questo');
+  // il nome di base è neutro: quello vero lo sceglie chi installa, nel benvenuto
+  assert.equal(diBase.nome, 'Assistente', 'nel pannello il nome di base è questo');
   assert.equal(diBase.cervello.nomeSessione, 'SBK Jarvis');
   // il nome nel pannello si può cambiare come si vuole: quello della sessione non lo segue
   for (const grezzo of [{}, { nome: 'Jarvis' }, { nome: 'Jarvis SBK' }, { modo: 'vero', sbk: { tipo: 'nessuno' }, nome: 'Jarvis di prova' }, { cervello: { nomeSessione: 'Cervello di SBK' } }]) {

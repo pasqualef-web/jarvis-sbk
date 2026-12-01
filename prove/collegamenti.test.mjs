@@ -336,7 +336,7 @@ test('la guida di ogni fonte: i passi di base per tipo, oppure quelli della conf
   assert.equal(per.gh.avvia, 'gh auth login --web');
   assert.equal(per.gh.serve, 'Le tue PR.');
   assert.match(per.gh.passi[0], /Avvia il collegamento.*gh auth login --web/);
-  assert.match(per.gh.passi[1], /Jarvis non li vede/);
+  assert.match(per.gh.passi[1], /il pannello non li vede/);
   assert.match(per.gh.verifica, /gh auth status.*la sua uscita non si legge/);
   assert.deepEqual(per.log.passi, ['In un terminale: aws sso login', 'Torna qui e premi «Verifica adesso».']);
   assert.equal(per.log.avvia, null);

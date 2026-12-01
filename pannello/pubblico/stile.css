@@ -1,4 +1,5 @@
-/* Pannello di Jarvis SBK. Tema scuro, un solo colore d'accento (--accento, messo da app.js).
+/* Pannello dell'assistente. Tema scuro o chiaro (data-tema su <html>), un solo colore d'accento (--accento, messo da
+   app.js dalle scelte della persona, sempre leggibile sul tema: pannello/pubblico/aspetto.js).
    Ambra = aspetta te o va guardato; rosso = errore o scaduto; verde salvia = fatto. Accanto a un colore c'è
    sempre una parola: il colore da solo non dice mai niente. */
 
@@ -13,10 +14,14 @@
   --sup-1: #131516;
   --sup-2: #1b1e20;
   --sup-3: #24282b;
-  --bordo: rgb(255 255 255 / 0.09);
-  --bordo-forte: rgb(255 255 255 / 0.17);
-  --filo: rgb(255 255 255 / 0.06);
-  --velo: rgb(255 255 255 / 0.045);
+  /* l'inchiostro del tema: righe e veli trasparenti sono questo colore con poca opacità */
+  --inchiostro: 255 255 255;
+  --campo: rgb(0 0 0 / 0.3);
+  --ombra: 0 18px 48px rgb(0 0 0 / 0.5);
+  --bordo: rgb(var(--inchiostro) / 0.09);
+  --bordo-forte: rgb(var(--inchiostro) / 0.17);
+  --filo: rgb(var(--inchiostro) / 0.06);
+  --velo: rgb(var(--inchiostro) / 0.045);
 
   --testo: #eceeed;
   --testo-2: #b7bcba;
@@ -33,11 +38,38 @@
   --raggio-medio: 12px;
   --raggio-piccolo: 8px;
   --larg-barra: 212px;
-  --larg-chat: 328px;
+  --riga-home: 196px;
+  --uscita: cubic-bezier(0.23, 1, 0.32, 1);
   --carattere: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
   --mono: "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, "SF Mono", Menlo, monospace;
 
   color-scheme: dark;
+}
+
+/* Il tema chiaro: stessi nomi, valori scelti perché ogni testo passi il contrasto (4,5:1 e oltre) sui suoi sfondi. */
+:root[data-tema="chiaro"] {
+  --su-accento: #ffffff;
+  --sfondo: #f4f5f7;
+  --barra: #eceef1;
+  --sup-1: #ffffff;
+  --sup-2: #f1f3f5;
+  --sup-3: #e4e7eb;
+  --inchiostro: 20 24 28;
+  --campo: #ffffff;
+  --ombra: 0 18px 48px rgb(20 24 28 / 0.16);
+  --bordo: rgb(var(--inchiostro) / 0.12);
+  --bordo-forte: rgb(var(--inchiostro) / 0.22);
+  --filo: rgb(var(--inchiostro) / 0.08);
+  --velo: rgb(var(--inchiostro) / 0.05);
+  --testo: #14181c;
+  --testo-2: #3b434b;
+  --testo-3: #586069;
+  --rosso: #b3261e;
+  --ambra: #8a5300;
+  --verde: #2e6b4f;
+  --vero: #a21caf;
+
+  color-scheme: light;
 }
 
 /* ───────────── base ───────────── */
@@ -50,7 +82,7 @@
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgb(255 255 255 / 0.14) transparent;
+  scrollbar-color: rgb(var(--inchiostro) / 0.14) transparent;
 }
 
 [hidden] {
@@ -169,16 +201,20 @@ summary::-webkit-details-marker {
   margin-top: 12px;
 }
 
-/* ───────────── disposizione: barra, contenuto, chat ───────────── */
+/* ───────────── disposizione: barra e contenuto ───────────── */
 
+/* Due colonne: la barra e il contenuto. La chat non ha più una colonna sua: è un riquadro della home, o una vista. */
 .guscio {
   display: grid;
-  grid-template-columns: var(--larg-barra) minmax(0, 1fr) var(--larg-chat);
+  grid-template-columns: var(--larg-barra) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   height: 100%;
 }
 
 .contenuto {
+  /* posizionato: quello che dentro sta in posizione assoluta (i testi per i lettori di schermo) resta qui dentro e
+     scorre con il contenuto, invece di allungare la pagina intera */
+  position: relative;
   container: contenuto / inline-size;
   min-width: 0;
   min-height: 0;
@@ -197,8 +233,22 @@ summary::-webkit-details-marker {
   margin-inline: auto;
 }
 
-body[data-vista="persone"] .contenuto > * {
-  max-width: 1020px;
+body[data-vista="persone"] .contenuto > *,
+body[data-vista="oggi"] .contenuto > * {
+  max-width: 1180px;
+}
+
+body[data-vista="chat"] .contenuto {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 20px;
+}
+
+body[data-vista="chat"] .contenuto > .posto-pagina {
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: 820px;
+  min-height: 0;
 }
 
 .testata {
@@ -273,23 +323,35 @@ body[data-vista="persone"] .contenuto > * {
   padding: 2px 6px;
 }
 
+/* L'icona scelta dalla persona (aspetto.js): una forma disegnata nel colore d'accento, oppure la sua immagine. */
 .marca-segno {
   position: relative;
+  display: inline-flex;
   flex: none;
+  align-items: center;
+  justify-content: center;
   width: 34px;
   height: 34px;
-  border: 1px solid var(--accento-bordo);
-  border-radius: 11px;
-  background: var(--accento-tenue);
+  color: var(--accento);
 }
 
-.marca-segno::after {
-  content: "";
-  position: absolute;
-  inset: 11px;
-  border-radius: 50%;
-  background: var(--accento);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--accento) 70%, transparent);
+.segno-forma {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.segno-immagine {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 28%;
+  object-fit: cover;
+}
+
+.segno-grande {
+  width: 56px;
+  height: 56px;
 }
 
 .marca-testo {
@@ -402,7 +464,7 @@ body[data-vista="persone"] .contenuto > * {
   height: 20px;
   padding: 0 6px;
   border-radius: 10px;
-  background: rgb(255 255 255 / 0.07);
+  background: rgb(var(--inchiostro) / 0.07);
   color: var(--testo-2);
   font-family: var(--mono);
   font-size: 11px;
@@ -627,7 +689,7 @@ body[data-vista="persone"] .contenuto > * {
 }
 
 a.fonte-link:hover {
-  background: rgb(255 255 255 / 0.05);
+  background: rgb(var(--inchiostro) / 0.05);
 }
 
 a.fonte-link:focus-visible {
@@ -636,7 +698,7 @@ a.fonte-link:focus-visible {
 }
 
 a.fonte-link[aria-current="true"] {
-  background: rgb(255 255 255 / 0.07);
+  background: rgb(var(--inchiostro) / 0.07);
   box-shadow: inset 2px 0 0 var(--accento);
 }
 
@@ -773,8 +835,8 @@ a.fonte-link[aria-current="true"] {
   padding: 0 14px;
   border: 0;
   border-radius: 16px;
-  background: rgb(255 255 255 / 0.06);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+  background: rgb(var(--inchiostro) / 0.06);
+  box-shadow: inset 0 0 0 1px rgb(var(--inchiostro) / 0.1);
   color: var(--testo);
   font-size: 13px;
   font-weight: 500;
@@ -786,7 +848,7 @@ a.fonte-link[aria-current="true"] {
 }
 
 .bottone:hover {
-  background: rgb(255 255 255 / 0.1);
+  background: rgb(var(--inchiostro) / 0.1);
 }
 
 .bottone:active {
@@ -823,7 +885,7 @@ a.fonte-link[aria-current="true"] {
 }
 
 .bottone-quieto:hover {
-  background: rgb(255 255 255 / 0.06);
+  background: rgb(var(--inchiostro) / 0.06);
   color: var(--testo);
 }
 
@@ -914,7 +976,7 @@ a.fonte-link[aria-current="true"] {
   overflow: hidden;
   border-radius: 10px;
   background: var(--velo);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+  box-shadow: inset 0 0 0 1px rgb(var(--inchiostro) / 0.1);
   color: var(--testo-2);
   font-size: 11px;
   font-weight: 500;
@@ -956,8 +1018,8 @@ a.fonte-link[aria-current="true"] {
 /* Lo stato com'è scritto nel task manager (Doing, Waiting, Stage…): bene in vista, sempre uguale. Il colore
    dello stato lo porta il gruppo in cui sta il task, non questa etichetta. */
 .etichetta-stato {
-  background: rgb(255 255 255 / 0.09);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.2);
+  background: rgb(var(--inchiostro) / 0.09);
+  box-shadow: inset 0 0 0 1px rgb(var(--inchiostro) / 0.2);
   color: var(--testo);
   font-weight: 600;
 }
@@ -970,7 +1032,7 @@ a.fonte-link[aria-current="true"] {
   padding: 0 8px;
   border-radius: 10px;
   background: var(--velo);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+  box-shadow: inset 0 0 0 1px rgb(var(--inchiostro) / 0.1);
   color: var(--testo-2);
   font-size: 11px;
   font-weight: 600;
@@ -1334,7 +1396,7 @@ a.fonte-link[aria-current="true"] {
 }
 
 .piega-testa:hover {
-  background: rgb(255 255 255 / 0.03);
+  background: rgb(var(--inchiostro) / 0.03);
 }
 
 .piega-testa:focus-visible {
@@ -1452,21 +1514,11 @@ a.fonte-link[aria-current="true"] {
 
 .adesso-segno {
   position: relative;
+  display: inline-flex;
   width: 36px;
   height: 36px;
   margin-top: -3px;
-  border: 1px solid var(--accento-bordo);
-  border-radius: 12px;
-  background: var(--accento-tenue);
-}
-
-.adesso-segno::after {
-  content: "";
-  position: absolute;
-  inset: 12px;
-  border-radius: 50%;
-  background: var(--accento);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--accento) 70%, transparent);
+  color: var(--accento);
 }
 
 /* L'onda che parte dal segno quando la frase cambia: la muove app.js, da ferma non si vede. */
@@ -1508,7 +1560,7 @@ a.fonte-link[aria-current="true"] {
   border-radius: 4px;
   color: var(--testo);
   text-decoration: underline;
-  text-decoration-color: rgb(255 255 255 / 0.22);
+  text-decoration-color: rgb(var(--inchiostro) / 0.22);
   text-decoration-thickness: 1px;
   text-underline-offset: 4px;
   transition: color 0.15s ease, text-decoration-color 0.15s ease;
@@ -1537,6 +1589,1119 @@ a.fonte-link[aria-current="true"] {
   .adesso-link:hover {
     text-decoration-color: currentColor;
   }
+}
+
+/* ───────────── la home a riquadri ───────────── */
+
+/* Una griglia regolare: 4 colonne sul largo, 2 sullo stretto (lo decide app.js dalla larghezza). Le righe hanno
+   un'altezza fissa, così ogni misura è sempre la stessa. Il posto di ogni riquadro lo calcola aspetto.js (posiziona):
+   le classi dicono colonna, riga, larghezza e altezza. */
+.home {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: var(--riga-home);
+  gap: 14px;
+}
+
+.home.colonne-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.c-1 {
+  grid-column-start: 1;
+}
+
+.c-2 {
+  grid-column-start: 2;
+}
+
+.c-3 {
+  grid-column-start: 3;
+}
+
+.c-4 {
+  grid-column-start: 4;
+}
+
+.l-1 {
+  grid-column-end: span 1;
+}
+
+.l-2 {
+  grid-column-end: span 2;
+}
+
+.r-1 {
+  grid-row-start: 1;
+}
+
+.r-2 {
+  grid-row-start: 2;
+}
+
+.r-3 {
+  grid-row-start: 3;
+}
+
+.r-4 {
+  grid-row-start: 4;
+}
+
+.r-5 {
+  grid-row-start: 5;
+}
+
+.r-6 {
+  grid-row-start: 6;
+}
+
+.r-7 {
+  grid-row-start: 7;
+}
+
+.r-8 {
+  grid-row-start: 8;
+}
+
+.r-9 {
+  grid-row-start: 9;
+}
+
+.r-10 {
+  grid-row-start: 10;
+}
+
+.r-11 {
+  grid-row-start: 11;
+}
+
+.r-12 {
+  grid-row-start: 12;
+}
+
+.r-13 {
+  grid-row-start: 13;
+}
+
+.r-14 {
+  grid-row-start: 14;
+}
+
+.r-15 {
+  grid-row-start: 15;
+}
+
+.r-16 {
+  grid-row-start: 16;
+}
+
+.r-17 {
+  grid-row-start: 17;
+}
+
+.r-18 {
+  grid-row-start: 18;
+}
+
+.r-19 {
+  grid-row-start: 19;
+}
+
+.r-20 {
+  grid-row-start: 20;
+}
+
+.r-21 {
+  grid-row-start: 21;
+}
+
+.r-22 {
+  grid-row-start: 22;
+}
+
+.r-23 {
+  grid-row-start: 23;
+}
+
+.r-24 {
+  grid-row-start: 24;
+}
+
+.r-25 {
+  grid-row-start: 25;
+}
+
+.r-26 {
+  grid-row-start: 26;
+}
+
+.r-27 {
+  grid-row-start: 27;
+}
+
+.r-28 {
+  grid-row-start: 28;
+}
+
+.r-29 {
+  grid-row-start: 29;
+}
+
+.r-30 {
+  grid-row-start: 30;
+}
+
+.r-31 {
+  grid-row-start: 31;
+}
+
+.r-32 {
+  grid-row-start: 32;
+}
+
+.r-33 {
+  grid-row-start: 33;
+}
+
+.r-34 {
+  grid-row-start: 34;
+}
+
+.r-35 {
+  grid-row-start: 35;
+}
+
+.r-36 {
+  grid-row-start: 36;
+}
+
+.r-37 {
+  grid-row-start: 37;
+}
+
+.r-38 {
+  grid-row-start: 38;
+}
+
+.r-39 {
+  grid-row-start: 39;
+}
+
+.r-40 {
+  grid-row-start: 40;
+}
+
+.a-1 {
+  grid-row-end: span 1;
+}
+
+.a-2 {
+  grid-row-end: span 2;
+}
+
+.testata-home {
+  align-items: center;
+}
+
+.testata-azioni {
+  margin-left: auto;
+}
+
+.riquadro {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--bordo);
+  border-radius: var(--raggio);
+  background: color-mix(in srgb, var(--sup-1) 92%, transparent);
+  scroll-margin-top: 16px;
+}
+
+.riquadro-testa {
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  gap: 8px;
+  padding: 12px 16px 4px;
+}
+
+.riquadro-titolo {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--testo-2);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.riquadro-apri {
+  flex: none;
+  margin-left: auto;
+  border-radius: 4px;
+  color: var(--testo-3);
+  font-size: 12px;
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.riquadro-corpo {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 4px 16px 14px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* La frase è la voce della home: senza il titolo sopra (resta per i lettori di schermo), tranne in modifica. */
+.home:not(.home-modifica) .q-frase .riquadro-testa {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.q-frase .riquadro-corpo {
+  padding-top: 16px;
+}
+
+.riquadro .adesso {
+  margin: 0;
+}
+
+.adesso-piccola {
+  grid-template-columns: 26px minmax(0, 1fr);
+  column-gap: 10px;
+}
+
+.adesso-piccola .adesso-segno {
+  width: 26px;
+  height: 26px;
+  margin-top: 0;
+}
+
+.adesso-piccola .adesso-frase {
+  font-size: 16px;
+  line-height: 1.35;
+}
+
+.adesso-elenco .adesso-frase {
+  font-size: 20px;
+}
+
+.adesso-elenco .adesso-poi {
+  font-size: 14px;
+}
+
+/* La chat nel suo riquadro: il riquadro le dà tutto il posto. */
+.q-chat .riquadro-corpo {
+  display: flex;
+  padding: 0;
+  overflow: hidden;
+}
+
+.q-chat .posto-chat {
+  flex: 1 1 auto;
+}
+
+/* Alla misura piccola: un numero, cosa conta, e la cosa più importante. Niente testi tagliati. */
+.q-piccolo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  height: 100%;
+}
+
+.q-cifra {
+  font-size: 34px;
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
+
+.q-ambra .q-cifra {
+  color: var(--ambra);
+}
+
+.q-rosso .q-cifra {
+  color: var(--rosso);
+}
+
+.q-accento .q-cifra {
+  color: var(--accento);
+}
+
+.q-cosa {
+  color: var(--testo-2);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.q-dettaglio {
+  margin-top: auto;
+  color: var(--testo);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.q-dettaglio a,
+.q-azione {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: rgb(var(--inchiostro) / 0.24);
+  text-underline-offset: 3px;
+}
+
+.q-azione {
+  align-self: flex-start;
+  margin-top: 6px;
+  color: var(--accento);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration-color: var(--accento-bordo);
+}
+
+.q-vuoto {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 2px;
+  color: var(--testo-2);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.q-elenco {
+  display: flex;
+  flex-direction: column;
+}
+
+.q-riga {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 0;
+  border-top: 1px solid var(--filo);
+}
+
+.q-riga:first-child {
+  border-top: 0;
+  padding-top: 2px;
+}
+
+.q-riga-corpo {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.q-titolo {
+  color: var(--testo);
+  font-size: 13.5px;
+  font-weight: 500;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.q-ora {
+  flex: none;
+  min-width: 64px;
+  color: var(--testo-2);
+  font-size: 12.5px;
+}
+
+.q-presto .q-ora {
+  color: var(--accento);
+  font-weight: 600;
+}
+
+.q-altre,
+.q-nota-fissa {
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+.q-numeri {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-bottom: 10px;
+  color: var(--testo-2);
+  font-size: 13px;
+}
+
+.q-numeri strong {
+  color: var(--testo);
+  font-size: 18px;
+}
+
+.q-dopo {
+  margin-top: 14px;
+}
+
+.chat-finta {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.chat-finta-casella {
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--campo);
+  box-shadow: inset 0 0 0 1px var(--bordo-forte);
+  color: var(--testo-3);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .riquadro-apri:hover {
+    color: var(--accento);
+  }
+
+  .q-titolo:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+/* ───────────── comporre la home ───────────── */
+
+.componi {
+  margin: 2px 0 18px;
+}
+
+.componi-domanda {
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.componi-sotto {
+  max-width: 62ch;
+  margin: 6px 0 14px;
+  color: var(--testo-2);
+  font-size: 14.5px;
+}
+
+.modifica-barra {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--accento-bordo);
+  border-radius: var(--raggio-medio);
+  background: var(--accento-tenue);
+}
+
+.modifica-barra p {
+  flex: 1 1 auto;
+  color: var(--testo);
+  font-size: 13px;
+}
+
+/* Le zone vuote con il «+»: si premono per aggiungere un riquadro. */
+.zona {
+  display: grid;
+  place-items: center;
+  border: 1.5px dashed var(--bordo-forte);
+  border-radius: var(--raggio);
+  background: transparent;
+  color: var(--testo-3);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease, transform 160ms var(--uscita);
+}
+
+.zona .icona {
+  width: 26px;
+  height: 26px;
+}
+
+.zona:active {
+  transform: scale(0.98);
+}
+
+/* In modifica il contenuto resta visibile ma fermo; sotto, i comandi del riquadro. */
+.home-modifica .riquadro {
+  border-color: var(--bordo-forte);
+}
+
+.home-modifica .riquadro-corpo {
+  opacity: 0.78;
+}
+
+.home-modifica .riquadro[draggable="true"] {
+  cursor: grab;
+}
+
+.riquadro-comandi {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 8px;
+  border-top: 1px solid var(--filo);
+  background: var(--sup-2);
+}
+
+.misure {
+  display: inline-flex;
+  gap: 2px;
+  margin-right: 4px;
+}
+
+.comando {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--testo-2);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, transform 160ms var(--uscita);
+}
+
+.comando .icona {
+  width: 16px;
+  height: 16px;
+}
+
+.comando:active {
+  transform: scale(0.94);
+}
+
+.comando[aria-pressed="true"] {
+  background: var(--accento-tenue);
+  box-shadow: inset 0 0 0 1px var(--accento-bordo);
+  color: var(--accento);
+}
+
+.comando:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.comando-togli {
+  margin-left: auto;
+}
+
+.maniglia {
+  display: inline-flex;
+  color: var(--testo-3);
+  cursor: grab;
+}
+
+.maniglia .icona {
+  width: 16px;
+  height: 16px;
+}
+
+.trascinato {
+  opacity: 0.45;
+}
+
+.bersaglio {
+  outline: 2px dashed var(--accento);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .zona:hover {
+    border-color: var(--accento);
+    background: var(--accento-tenue);
+    color: var(--accento);
+  }
+
+  .comando:hover:not(:disabled) {
+    background: var(--velo);
+    color: var(--testo);
+  }
+
+  .comando-togli:hover:not(:disabled) {
+    color: var(--rosso);
+  }
+}
+
+/* ───────────── il catalogo dei riquadri ───────────── */
+
+.catalogo-velo {
+  position: fixed;
+  inset: 0;
+  z-index: 46;
+  background: rgb(0 0 0 / 0.45);
+}
+
+.catalogo {
+  position: fixed;
+  top: 6vh;
+  left: 50%;
+  z-index: 47;
+  width: min(900px, calc(100vw - 48px));
+  max-height: 88vh;
+  padding: 18px 20px 20px;
+  overflow-y: auto;
+  border: 1px solid var(--bordo-forte);
+  border-radius: 18px;
+  background: var(--sup-1);
+  box-shadow: var(--ombra);
+  translate: -50% 0;
+  transition: opacity 180ms var(--uscita), scale 180ms var(--uscita);
+}
+
+@starting-style {
+  .catalogo {
+    opacity: 0;
+    scale: 0.98;
+  }
+}
+
+.catalogo-testa {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.catalogo-testa h2 {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.catalogo-testa h2:focus {
+  outline: none;
+}
+
+.catalogo-voci {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 12px;
+}
+
+.catalogo-voce {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--bordo);
+  border-radius: var(--raggio-medio);
+  background: var(--sup-2);
+}
+
+/* L'anteprima: il riquadro vero, con i dati di adesso, a metà grandezza. Non si tocca. */
+.anteprima {
+  position: relative;
+  height: 112px;
+  overflow: hidden;
+  border: 1px solid var(--filo);
+  border-radius: 10px;
+  background: var(--sup-1);
+  pointer-events: none;
+}
+
+.anteprima-dentro {
+  width: 200%;
+  padding: 16px 18px;
+  transform: scale(0.5);
+  transform-origin: 0 0;
+}
+
+.catalogo-nome {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.catalogo-serve {
+  color: var(--testo-2);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.catalogo-voce .bottone {
+  align-self: flex-start;
+  margin-top: auto;
+}
+
+.dettaglio {
+  margin-top: 4px;
+}
+
+/* ───────────── Personalizza ───────────── */
+
+.campo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 540px;
+  margin-bottom: 16px;
+}
+
+.campo-etichetta {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.campo-riga {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.casella {
+  flex: 1 1 220px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 10px;
+  outline: none;
+  background: var(--campo);
+  box-shadow: inset 0 0 0 1px var(--bordo-forte);
+  color: var(--testo);
+  font-size: 14.5px;
+  transition: box-shadow 0.15s ease;
+}
+
+.casella::placeholder {
+  color: var(--testo-3);
+}
+
+.casella:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--accento), 0 0 0 3px var(--accento-tenue);
+}
+
+.campo-aiuto {
+  color: var(--testo-3);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.gruppo-scelte {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.scelta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 6px 12px 6px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--sup-2);
+  box-shadow: inset 0 0 0 1px var(--bordo);
+  color: var(--testo-2);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: box-shadow 0.15s ease, background-color 0.15s ease, color 0.15s ease, transform 160ms var(--uscita);
+}
+
+.scelta:active {
+  transform: scale(0.97);
+}
+
+.scelta[aria-pressed="true"] {
+  background: var(--accento-tenue);
+  box-shadow: inset 0 0 0 2px var(--accento);
+  color: var(--testo);
+}
+
+.campione,
+.campione-tema {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--campione, var(--accento));
+}
+
+.campione-tema {
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px rgb(var(--inchiostro) / 0.3);
+}
+
+.tema-scuro .campione-tema {
+  background: #0b0c0d;
+}
+
+.tema-chiaro .campione-tema {
+  background: #f4f5f7;
+}
+
+.campione-verde {
+  --campione: #22c55e;
+}
+
+.campione-turchese {
+  --campione: #2dd4bf;
+}
+
+.campione-azzurro {
+  --campione: #38bdf8;
+}
+
+.campione-blu {
+  --campione: #7ca7fa;
+}
+
+.campione-rosa {
+  --campione: #f472b6;
+}
+
+.campione-grafite {
+  --campione: #c3c8cd;
+}
+
+:root[data-tema="chiaro"] .campione-verde {
+  --campione: #137333;
+}
+
+:root[data-tema="chiaro"] .campione-turchese {
+  --campione: #0f766e;
+}
+
+:root[data-tema="chiaro"] .campione-azzurro {
+  --campione: #0369a1;
+}
+
+:root[data-tema="chiaro"] .campione-blu {
+  --campione: #1d4ed8;
+}
+
+:root[data-tema="chiaro"] .campione-rosa {
+  --campione: #be185d;
+}
+
+:root[data-tema="chiaro"] .campione-grafite {
+  --campione: #3d4650;
+}
+
+.scelta-forma .segno-forma {
+  width: 26px;
+  height: 26px;
+  color: var(--accento);
+}
+
+.icona-anteprima {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.icona-anteprima .marca-nome {
+  font-size: 20px;
+}
+
+.campo-immagine {
+  margin-bottom: 6px;
+}
+
+.campo-immagine label.bottone {
+  cursor: pointer;
+}
+
+.casella-file:focus-visible + label {
+  outline: 2px solid var(--accento);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .scelta:hover {
+    background: var(--sup-3);
+    color: var(--testo);
+  }
+}
+
+/* ───────────── il benvenuto ───────────── */
+
+.benvenuto-velo {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: color-mix(in srgb, var(--sfondo) 74%, transparent);
+  backdrop-filter: blur(6px);
+}
+
+.benvenuto {
+  position: fixed;
+  inset: 0;
+  z-index: 51;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  overflow-y: auto;
+  pointer-events: none;
+}
+
+.benvenuto-dentro {
+  width: min(580px, 100%);
+  padding: 30px 34px 26px;
+  border: 1px solid var(--bordo-forte);
+  border-radius: 22px;
+  background: var(--sup-1);
+  box-shadow: var(--ombra);
+  pointer-events: auto;
+  transition: opacity 240ms var(--uscita), translate 240ms var(--uscita);
+}
+
+@starting-style {
+  .benvenuto-dentro {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+
+.benvenuto-passi {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 24px;
+}
+
+.passo-punto {
+  width: 16px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--bordo-forte);
+  transition: width 240ms var(--uscita), background-color 240ms ease;
+}
+
+.passo-fatto {
+  background: var(--accento-bordo);
+}
+
+.passo-ora {
+  width: 30px;
+  background: var(--accento);
+}
+
+.benvenuto-segno {
+  width: 64px;
+  height: 64px;
+  margin-bottom: 18px;
+  color: var(--accento);
+}
+
+.benvenuto h2,
+.benvenuto-striscia h2 {
+  font-size: 26px;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.benvenuto h2:focus,
+.benvenuto-striscia h2:focus {
+  outline: none;
+}
+
+.benvenuto-sotto {
+  margin-top: 10px;
+  color: var(--testo-2);
+  font-size: 15px;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+/* nel benvenuto la domanda è il titolo del passo: l'etichetta del campo resta per i lettori di schermo */
+.benvenuto .campo-etichetta {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.benvenuto .campo,
+.benvenuto .icona-anteprima {
+  margin-top: 22px;
+}
+
+.benvenuto .gruppo-scelte:first-of-type {
+  margin-top: 20px;
+}
+
+.benvenuto-azioni {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 26px;
+}
+
+.benvenuto-destra {
+  display: flex;
+  gap: 8px;
+}
+
+/* Il passo della home si fa nella home vera: la domanda sta in una striscia in basso, la griglia resta libera. */
+.benvenuto-striscia {
+  position: fixed;
+  right: 24px;
+  bottom: 20px;
+  left: calc(var(--larg-barra) + 24px);
+  z-index: 45;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 20px;
+  max-width: 1100px;
+  margin-inline: auto;
+  padding: 16px 20px;
+  border: 1px solid var(--accento-bordo);
+  border-radius: 18px;
+  background: var(--sup-1);
+  box-shadow: var(--ombra);
+}
+
+.benvenuto-striscia .benvenuto-passi {
+  grid-column: 1 / -1;
+  margin-bottom: 4px;
+}
+
+.benvenuto-striscia h2 {
+  font-size: 19px;
+}
+
+.benvenuto-striscia p {
+  color: var(--testo-2);
+  font-size: 13.5px;
+}
+
+.benvenuto-striscia .benvenuto-azioni {
+  margin-top: 0;
+}
+
+.benvenuto-striscia .errore {
+  grid-column: 1 / -1;
+}
+
+body:has(.benvenuto-striscia) .contenuto {
+  padding-bottom: 170px;
 }
 
 /* ───────────── Oggi ───────────── */
@@ -1613,14 +2778,14 @@ a.fonte-link[aria-current="true"] {
   min-width: 0;
   padding: 12px 14px;
   border-radius: var(--raggio-medio);
-  background: rgb(255 255 255 / 0.025);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  background: rgb(var(--inchiostro) / 0.025);
+  box-shadow: inset 0 0 0 1px rgb(var(--inchiostro) / 0.08);
   text-decoration: none;
   transition: background-color 0.15s;
 }
 
 .partecipante:hover {
-  background: rgb(255 255 255 / 0.05);
+  background: rgb(var(--inchiostro) / 0.05);
 }
 
 .partecipante-corpo {
@@ -1862,7 +3027,7 @@ a.pr-mini:hover {
   padding: 10px 12px;
   border: 1px solid var(--bordo);
   border-radius: var(--raggio-medio);
-  background: rgb(0 0 0 / 0.32);
+  background: var(--campo);
   color: var(--testo);
   font-family: var(--mono);
   font-size: 12.5px;
@@ -2081,7 +3246,7 @@ a.pr-mini:hover {
 }
 
 .bozza-testa:hover {
-  background: rgb(255 255 255 / 0.03);
+  background: rgb(var(--inchiostro) / 0.03);
 }
 
 .bozza-testa:focus-visible {
@@ -2169,7 +3334,7 @@ a.pr-mini:hover {
   padding: 10px 14px;
   border-left: 2px solid var(--bordo-forte);
   border-radius: 0 var(--raggio-medio) var(--raggio-medio) 0;
-  background: rgb(255 255 255 / 0.03);
+  background: rgb(var(--inchiostro) / 0.03);
 }
 
 .estratto .mini-titolo {
@@ -2215,8 +3380,8 @@ a.pr-mini:hover {
   padding: 12px 14px;
   border: 0;
   border-radius: var(--raggio-medio);
-  background: rgb(0 0 0 / 0.3);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+  background: var(--campo);
+  box-shadow: inset 0 0 0 1px rgb(var(--inchiostro) / 0.1);
   font-size: 14px;
   line-height: 1.6;
   resize: vertical;
@@ -2348,7 +3513,7 @@ a.pr-mini:hover {
   border: 0;
   border-radius: 15px;
   background: transparent;
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+  box-shadow: inset 0 0 0 1px rgb(var(--inchiostro) / 0.12);
   color: var(--testo-2);
   font-size: 12.5px;
   font-weight: 500;
@@ -2358,7 +3523,7 @@ a.pr-mini:hover {
 }
 
 .filtro:hover {
-  background: rgb(255 255 255 / 0.05);
+  background: rgb(var(--inchiostro) / 0.05);
   color: var(--testo);
 }
 
@@ -2404,7 +3569,7 @@ a.pr-mini:hover {
 }
 
 .gruppo-testa:hover {
-  background: rgb(255 255 255 / 0.03);
+  background: rgb(var(--inchiostro) / 0.03);
 }
 
 .gruppo-testa:focus-visible {
@@ -2443,7 +3608,7 @@ a.pr-mini:hover {
 
 .task-riga:hover,
 .task.aperto .task-riga {
-  background: rgb(255 255 255 / 0.035);
+  background: rgb(var(--inchiostro) / 0.035);
 }
 
 .task-riga:focus-visible {
@@ -2627,7 +3792,7 @@ a.pr-mini:hover {
 
 .task-corpo {
   padding: 6px 16px 16px;
-  background: rgb(255 255 255 / 0.035);
+  background: rgb(var(--inchiostro) / 0.035);
 }
 
 .task-dettagli {
@@ -2699,7 +3864,7 @@ a.pr-mini:hover {
   border: 0;
   border-radius: var(--raggio-medio);
   background: var(--velo);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+  box-shadow: inset 0 0 0 1px rgb(var(--inchiostro) / 0.1);
   font-size: 13.5px;
   transition: box-shadow 0.15s;
 }
@@ -2956,8 +4121,8 @@ a.pr-mini:hover {
   gap: 2px;
   padding: 10px 14px;
   border-radius: var(--raggio-medio);
-  background: rgb(255 255 255 / 0.03);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  background: rgb(var(--inchiostro) / 0.03);
+  box-shadow: inset 0 0 0 1px rgb(var(--inchiostro) / 0.08);
   overflow-wrap: anywhere;
 }
 
@@ -3067,8 +4232,8 @@ a.pr-mini:hover {
   gap: 8px;
   padding: 12px 14px;
   border-radius: var(--raggio-medio);
-  background: rgb(255 255 255 / 0.025);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  background: rgb(var(--inchiostro) / 0.025);
+  box-shadow: inset 0 0 0 1px rgb(var(--inchiostro) / 0.08);
 }
 
 .rete-gruppo-testa {
@@ -3132,8 +4297,8 @@ a.pr-mini:hover {
   margin: 10px 0 12px;
   padding: 10px 14px;
   border-radius: var(--raggio-medio);
-  background: rgb(255 255 255 / 0.025);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  background: rgb(var(--inchiostro) / 0.025);
+  box-shadow: inset 0 0 0 1px rgb(var(--inchiostro) / 0.08);
 }
 
 .sbk-partecipanti {
@@ -3197,8 +4362,8 @@ a.pr-mini:hover {
   gap: 11px;
   padding: 10px 14px;
   border-radius: var(--raggio-medio);
-  background: rgb(255 255 255 / 0.025);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  background: rgb(var(--inchiostro) / 0.025);
+  box-shadow: inset 0 0 0 1px rgb(var(--inchiostro) / 0.08);
 }
 
 .passo-avvio-segno {
@@ -3298,41 +4463,44 @@ a.pr-mini:hover {
   gap: 4px 10px;
   padding: 9px 14px;
   border-radius: var(--raggio-medio);
-  background: rgb(255 255 255 / 0.03);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  background: rgb(var(--inchiostro) / 0.03);
+  box-shadow: inset 0 0 0 1px rgb(var(--inchiostro) / 0.08);
   text-decoration: none;
   overflow-wrap: anywhere;
   transition: background-color 0.15s;
 }
 
 .collegato:hover {
-  background: rgb(255 255 255 / 0.06);
+  background: rgb(var(--inchiostro) / 0.06);
 }
 
 /* ───────────── Chat ───────────── */
 
+/* La chat è una sola: riempie il posto in cui app.js la mette (il riquadro della home o la sua pagina). */
 .chat {
   display: flex;
   flex-direction: column;
+  width: 100%;
+  height: 100%;
   min-width: 0;
   min-height: 0;
-  border-left: 1px solid var(--bordo);
-  background: color-mix(in srgb, var(--barra) 88%, transparent);
 }
 
-.chat-testa {
-  flex: none;
-  padding: 18px 18px 6px;
+.posto-chat {
+  display: flex;
+  min-height: 0;
 }
 
-.chat-testa .titolo-sezione {
-  margin-bottom: 0;
+.posto-pagina {
+  border: 1px solid var(--bordo);
+  border-radius: var(--raggio);
+  background: color-mix(in srgb, var(--sup-1) 92%, transparent);
 }
 
 .chat-messaggi {
   flex: 1 1 auto;
   min-height: 0;
-  padding: 8px 18px 16px;
+  padding: 8px 14px 12px;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -3384,7 +4552,7 @@ a.pr-mini:hover {
   padding: 9px 13px;
   border-radius: 16px;
   background: var(--sup-2);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07);
+  box-shadow: inset 0 0 0 1px rgb(var(--inchiostro) / 0.07);
 }
 
 .da-jarvis .fumetto {
@@ -3461,7 +4629,21 @@ a.pr-mini:hover {
 
 .chat-scrivi {
   flex: none;
-  padding: 10px 18px 14px;
+  padding: 8px 12px 12px;
+}
+
+/* Nel riquadro piccolo della home c'è posto solo per scrivere: i messaggi si leggono aprendo la chat. */
+.posto-piccola .chat-messaggi,
+.posto-piccola .chat-aiuto {
+  display: none;
+}
+
+.posto-piccola .chat {
+  justify-content: flex-end;
+}
+
+.posto-elenco .chat-tasti {
+  display: none;
 }
 
 .chat-casella {
@@ -3470,8 +4652,8 @@ a.pr-mini:hover {
   gap: 8px;
   padding: 6px 6px 6px 14px;
   border-radius: var(--raggio);
-  background: rgb(0 0 0 / 0.3);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+  background: var(--campo);
+  box-shadow: inset 0 0 0 1px rgb(var(--inchiostro) / 0.12);
   transition: box-shadow 0.15s;
 }
 
@@ -3537,22 +4719,11 @@ a.pr-mini:hover {
   :root {
     --larg-barra: 232px;
   }
-
-  .voce-chat {
-    display: none;
-  }
-}
-
-@media (min-width: 1360px) {
-  :root {
-    --larg-chat: 360px;
-  }
 }
 
 @media (min-width: 1500px) {
   :root {
     --larg-barra: 244px;
-    --larg-chat: 410px;
   }
 
   .contenuto {
@@ -3560,43 +4731,7 @@ a.pr-mini:hover {
   }
 }
 
-/* Sotto i 1100 px la chat è una vista come le altre: prende il posto del contenuto. */
-@media (max-width: 1099.98px) {
-  .guscio {
-    grid-template-columns: var(--larg-barra) minmax(0, 1fr);
-  }
-
-  .chat {
-    display: none;
-    border-left: 0;
-    background: transparent;
-  }
-
-  body[data-vista="chat"] .contenuto {
-    display: none;
-  }
-
-  body[data-vista="chat"] .chat {
-    display: flex;
-  }
-
-  .chat > * {
-    width: 100%;
-    max-width: 780px;
-    margin-inline: auto;
-  }
-
-  .chat-testa {
-    padding-top: 24px;
-  }
-
-  .chat-testa .titolo-sezione {
-    font-size: 22px;
-    letter-spacing: -0.02em;
-  }
-}
-
-/* Quando la colonna centrale è stretta (finestra piccola con la chat accanto) le cose si impilano:
+/* Quando la colonna centrale è stretta (finestra piccola) le cose si impilano:
    prima l'elenco delle persone sopra la scheda, poi, ancora più stretto, le righe degli elenchi. */
 @container contenuto (max-width: 649.98px) {
   .persone {

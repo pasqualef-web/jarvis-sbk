@@ -20,6 +20,10 @@
 // Due modalità (vedi modoDi e senzaSbk): «esempio», quella di sempre, e «vero», con i dati delle fonti
 // della persona e senza SBK. Se il server non dice niente la pagina si comporta come in «esempio».
 
+import {
+  FORME, MISURE, PALETTE, PROPOSTA, RIQUADRI, TEMI, caselleVuote, homePulita, nomeRiquadro, posiziona, svgForma,
+} from './aspetto.js';
+
 export const ACCENTO_BASE = '#22c55e';
 
 export const VISTE = [
@@ -29,11 +33,13 @@ export const VISTE = [
   { id: 'persone', nome: 'Persone', icona: 'persone' },
   { id: 'rete', nome: 'Rete', icona: 'rete' },
   { id: 'chat', nome: 'Chat', icona: 'chat' },
+  { id: 'personalizza', nome: 'Personalizza', icona: 'personalizza' },
 ];
 
 // Le viste che non stanno nella barra: ci si arriva da un collegamento. «fonti» è la pagina del collegamento
-// guidato, aperta dal clic su una fonte del riquadro in basso a sinistra (#fonti/<id>).
-export const NOMI_VISTE = [...VISTE.map((v) => v.id), 'fonti'];
+// guidato, aperta dal clic su una fonte del riquadro in basso a sinistra (#fonti/<id>); «dettaglio» è un riquadro
+// della home aperto per intero (#dettaglio/<riquadro>).
+export const NOMI_VISTE = [...VISTE.map((v) => v.id), 'fonti', 'dettaglio'];
 
 // I filtri della vista Task sono per fonte, e ci sono solo se nell'elenco le fonti sono più di una.
 export const FILTRI_TASK = [
@@ -478,6 +484,12 @@ const TRATTI = {
   salva: '<path d="M4 4.5h9.5l2.5 2.5v8.5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M7 4.5v4h5v-4M7 16.5v-4.5h6v4.5"/>',
   indietro: '<path d="M4 9h8a4 4 0 0 1 0 8H9"/><path d="M7.5 5.5L4 9l3.5 3.5"/>',
   scudo: '<path d="M10 2.8l6 2.2v4.5c0 3.6-2.4 6.3-6 7.7-3.6-1.4-6-4.1-6-7.7V5z"/><path d="M7.3 9.8l2 2 3.5-3.8"/>',
+  personalizza: '<path d="M3 6h8M15 6h2M3 14h2M9 14h8"/><circle cx="13" cy="6" r="2"/><circle cx="7" cy="14" r="2"/>',
+  piu: '<path d="M10 4v12M4 10h12"/>',
+  maniglia: '<circle cx="7.5" cy="5" r=".9"/><circle cx="12.5" cy="5" r=".9"/><circle cx="7.5" cy="10" r=".9"/><circle cx="12.5" cy="10" r=".9"/><circle cx="7.5" cy="15" r=".9"/><circle cx="12.5" cy="15" r=".9"/>',
+  'indietro-freccia': '<path d="M12.5 4.5L7 10l5.5 5.5"/>',
+  scintilla: '<path d="M10 2.5c.7 4 3.5 6.8 7.5 7.5-4 .7-6.8 3.5-7.5 7.5-.7-4-3.5-6.8-7.5-7.5 4-.7 6.8-3.5 7.5-7.5z"/>',
+  immagine: '<rect x="3" y="4" width="14" height="12" rx="2.5"/><circle cx="7.5" cy="8.5" r="1.4"/><path d="M4 14.5l4-3.5 3 2.5 2.5-2 3.5 3"/>',
 };
 
 /** Un'icona SVG in linea. Senza `etichetta` è decorativa (nascosta ai lettori di schermo). */
@@ -889,13 +901,24 @@ function riquadroFonti(dati, adesso, scelta = '') {
 }
 
 /**
+ * L'icona scelta dalla persona, accanto al nome: la sua immagine se l'ha caricata, altrimenti la forma nel colore
+ * d'accento. Senza scelte (o con un server di prima) la forma a punto.
+ */
+export function segnoIcona(dati) {
+  const icona = dati?.aspetto?.icona;
+  const immagine = typeof icona?.immagine === 'string' && /^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/]+=*$/.test(icona.immagine) ? icona.immagine : '';
+  if (immagine) return `<img class="segno-immagine" src="${esc(immagine)}" alt="" width="32" height="32">`;
+  return svgForma(FORME.some((f) => f.id === icona?.forma) ? icona.forma : 'punto', 'segno-forma');
+}
+
+/**
  * La barra: nome e modalità, viste con il numero di cose che aspettano, stato del giro e, in fondo, il riquadro
  * delle fonti. `vista` è l'id della vista attiva.
  */
 export function barra(dati, adesso, vista = 'oggi', ui = null) {
   const u = uiPiena(ui);
   const numeri = contatori(dati, adesso);
-  const nome = testo(dati?.nome) || 'Jarvis';
+  const nome = nomeAssistente(dati);
   const voci = VISTE.map((v) => {
     const n = numeri[v.id] || 0;
     const attiva = v.id === vista;
@@ -906,7 +929,7 @@ export function barra(dati, adesso, vista = 'oggi', ui = null) {
       '</a></li>';
   }).join('');
   const inCorso = Boolean(dati?.giro?.inCorso) || Boolean(u.inCorso.giro);
-  return '<div class="marca"><span class="marca-segno" aria-hidden="true"></span><div class="marca-testo">' +
+  return `<div class="marca"><span class="marca-segno" aria-hidden="true">${segnoIcona(dati)}</span><div class="marca-testo">` +
     `<strong class="marca-nome">${esc(nome)}</strong>` +
     '</div></div>' +
     etichettaModo(dati) +
@@ -1078,16 +1101,6 @@ function rigaPr(pr, dati, adesso) {
     linkEsterno(pr.link, 'Apri su GitHub') + '</div></li>';
 }
 
-// «Le tue PR»: c'è solo se il server ne manda (in modalità «vero» le legge da GitHub a ogni giro). Sta chiusa:
-// nella riga che si vede c'è quante sono e quante hanno i controlli rossi.
-function piegaPr(dati, adesso) {
-  const pr = elenco(dati?.pr).filter((p) => p && typeof p === 'object');
-  if (!pr.length) return '';
-  const rosse = pr.filter((p) => p.controlli === 'rossi').length;
-  return piega('Le tue PR', `<ul class="pr-elenco">${pr.map((p) => rigaPr(p, dati, adesso)).join('')}</ul>`, 'pr',
-    { conta: pr.length, nota: rosse ? `${rosse} con i controlli rossi` : '' });
-}
-
 function schedaDecisione(d, ui) {
   const chiave = 'decisione:' + d.id;
   const fermo = Boolean(ui.inCorso[chiave]);
@@ -1149,14 +1162,11 @@ function avvisiDaMostrare(avvisi) {
   return elenco(avvisi).filter((a) => a && testo(a.titolo) && testo(a.testo)).slice(0, 6);
 }
 
-function sezioneAvvisi(avvisi) {
-  const voci = avvisiDaMostrare(avvisi);
-  if (!voci.length) return '';
-  const righe = voci.map((a) => `<li class="voce-giorno${a.grave === true ? ' urgente' : ' avviso-lieve'}" data-k="${esc(testo(a.chiave))}">` +
+function vociAvvisi(voci) {
+  return voci.map((a) => `<li class="voce-giorno${a.grave === true ? ' urgente' : ' avviso-lieve'}" data-k="${esc(testo(a.chiave))}">` +
     `<span class="segno-urgente">${icona('avviso', a.grave === true ? 'Grave' : 'Avviso')}</span>` +
     `<div class="voce-giorno-corpo"><h4>${esc(a.titolo)}</h4><p class="avviso-testo">${esc(a.testo)}</p>` +
     (testo(a.azione) ? `<p class="da-fare"><span class="da-fare-etichetta">Da fare:</span> ${esc(a.azione)}</p>` : '') + '</div></li>').join('');
-  return sezione('Avvisi di SBK', `<ul class="voci-giorno urgenti avvisi-sbk">${righe}</ul>`, 'avvisi', { conta: voci.length, id: 'oggi-avvisi' });
 }
 
 // Il mattino secondo SBK (`dati.mattino`, lib/sbk/mattino.mjs): riunioni, risposte da dare, impegni, relazioni, in una
@@ -1193,13 +1203,9 @@ function riassuntoGiorno(giorno, dati, adesso) {
     (aggiornato ? `<p class="discreto giorno-agg">aggiornato ${esc(aggiornato)}</p>` : '') + '</div>';
 }
 
-function piegaRaffreddano(raffreddamento) {
-  if (!raffreddamento) return '';
-  const righe = elenco(raffreddamento.righe).filter(Boolean);
-  if (!righe.length) {
-    return piega('Si raffreddano', '<p class="discreto">Nessuna relazione si sta raffreddando.</p>', 'raffreddano', { conta: 0 });
-  }
-  const freddi = righe.filter((r) => r.livello === 'freddo').length;
+// Chi si sta raffreddando: una riga per persona, con quante volte il suo ritmo e il livello in parola.
+function listaRaffreddano(raffreddamento) {
+  const righe = elenco(raffreddamento?.righe).filter(Boolean);
   const voci = righe.map((r) => {
     const livello = LIVELLI[r.livello] ? r.livello : 'tiepido';
     const parola = LIVELLI[r.livello] || testo(r.stato) || 'da seguire';
@@ -1213,12 +1219,11 @@ function piegaRaffreddano(raffreddamento) {
       `<span class="raffredda-testo"><span class="num">${esc(numero(rapporto))}</span> volte il suo ritmo</span></div>` +
       `<span class="pillola pillola-${livello}">${esc(parola)}</span></li>`;
   }).join('');
-  const avvisi = raffreddamento.avvisi;
+  const avvisi = raffreddamento?.avvisi;
   const piede = avvisi && finito(avvisi.fatti) && finito(avvisi.massimo)
     ? `<p class="discreto piede">${avvisi.fatti} ${plurale(avvisi.fatti, 'avviso', 'avvisi')} oggi su ${avvisi.massimo} al massimo</p>`
     : '';
-  return piega('Si raffreddano', `<ul class="raffreddano">${voci}</ul>${piede}`, 'raffreddano',
-    { conta: righe.length, nota: freddi ? `${freddi} ${plurale(freddi, 'freddo', 'freddi')}` : '' });
+  return `<ul class="raffreddano">${voci}</ul>${piede}`;
 }
 
 // Quando comincia una riunione che non è «tra poco»: «alle 11:08», «domani alle 09:00».
@@ -1262,9 +1267,12 @@ function contoFrase(n, uno, molti) {
  * aspettano lei; in fondo la prossima riunione. Ogni pezzo porta dove sta il resto. Usa solo i dati che la pagina ha
  * già, contati come nelle sezioni qui sotto e nei numeri accanto alle viste.
  * `chiave` cambia quando cambia la situazione, non quando passano i minuti: app.js la usa per far vedere il cambio.
+ * `tipi`: i riquadri che la persona ha nella home. La frase conta solo quello che ha il suo riquadro (le riunioni, le
+ * domande, le urgenze…); i passi per cominciare sempre. `null` vuol dire tutto.
  * @returns {{ chiave: string, frase: string, poi: string }} frase e poi sono HTML già protetto
  */
-export function fraseOggi(dati, adesso) {
+export function fraseOggi(dati, adesso, tipi = null) {
+  const conta = (tipo) => !tipi || tipi.has(tipo);
   const n = numeriOggi(dati);
   const { traPoco, piuTardi } = riunioniVicine(dati, adesso);
   const domande = elenco(dati?.decisioni).filter((d) => d && d.stato !== 'si' && d.stato !== 'no').length;
@@ -1278,27 +1286,27 @@ export function fraseOggi(dati, adesso) {
       sola: `Per cominciare ${plurale(avvio, 'manca', 'mancano')} ${linkFrase('#oggi/avvio', contoFrase(avvio, 'passo', 'passi'), 'ambra')}.`,
       inFila: linkFrase('#oggi/avvio', contoFrase(avvio, 'passo per cominciare', 'passi per cominciare'), 'ambra') });
   }
-  if (domande) {
+  if (domande && conta('decidere')) {
     coda.push({ chiave: 'decidere', n: domande,
       sola: domande === 1 ? `C'è ${linkFrase('#oggi/decidere', 'una domanda per te')}.` : `Ci sono ${linkFrase('#oggi/decidere', contoFrase(domande, 'domanda', 'domande') + ' per te', 'ambra')}.`,
       prima: `Prima rispondi a ${linkFrase('#oggi/decidere', domande === 1 ? 'una domanda' : contoFrase(domande, 'domanda', 'domande'), domande === 1 ? '' : 'ambra')}.`,
       inFila: linkFrase('#oggi/decidere', contoFrase(domande, 'domanda per te', 'domande per te'), 'ambra') });
   }
-  if (n.urgenze) {
+  if (n.urgenze && conta('urgenze')) {
     const pezzo = linkFrase('#oggi/urgenze', contoFrase(n.urgenze, 'urgenza', 'urgenze'), 'rosso');
     coda.push({ chiave: 'urgenze', n: n.urgenze, sola: `Ti ${plurale(n.urgenze, 'aspetta', 'aspettano')} ${pezzo}.`, inFila: pezzo });
   }
   const avvisi = avvisiDaMostrare(dati?.avvisi);
-  if (avvisi.length) {
+  if (avvisi.length && conta('avvisi')) {
     // in rosso se ce n'è uno grave, come nella loro sezione
     const pezzo = linkFrase('#oggi/avvisi', contoFrase(avvisi.length, 'avviso di SBK', 'avvisi di SBK'), avvisi.some((a) => a.grave === true) ? 'rosso' : 'ambra');
     coda.push({ chiave: 'avvisi', n: avvisi.length, sola: `${avvisi.length === 1 ? 'C\'è' : 'Ci sono'} ${pezzo}.`, inFila: pezzo });
   }
-  if (n.risposte) {
+  if (n.risposte && conta('risposte')) {
     const pezzo = linkFrase('#rispondere', contoFrase(n.risposte, 'risposta da dare', 'risposte da dare'), 'ambra');
     coda.push({ chiave: 'risposte', n: n.risposte, sola: `Ti ${plurale(n.risposte, 'aspetta', 'aspettano')} ${pezzo}.`, inFila: pezzo });
   }
-  if (n.aspettano) {
+  if (n.aspettano && conta('task')) {
     coda.push({ chiave: 'task', n: n.aspettano,
       sola: `Ti ${plurale(n.aspettano, 'aspetta', 'aspettano')} ${linkFrase('#task', contoFrase(n.aspettano, 'task', 'task'), 'ambra')}.`,
       inFila: linkFrase('#task', `${contoFrase(n.aspettano, 'task', 'task')} che ${plurale(n.aspettano, 'aspetta', 'aspettano')} te`, 'ambra') });
@@ -1307,7 +1315,10 @@ export function fraseOggi(dati, adesso) {
   const chiave = coda.map((c) => `${c.chiave}:${c.n}`);
   const frasi = [];
   let frase;
-  const vicina = traPoco[0];
+  const vicina = conta('riunioni') ? traPoco[0] : undefined;
+  // c'è qualcosa che aspetta, ma non ha un riquadro nella home: la frase non dice «niente» come se non ci fosse
+  const fuori = Boolean(tipi) && ((domande && !conta('decidere')) || (n.urgenze && !conta('urgenze')) || (avvisi.length && !conta('avvisi')) ||
+    (n.risposte && !conta('risposte')) || (n.aspettano && !conta('task')) || (traPoco.length && !conta('riunioni')));
   if (vicina) {
     // La riunione tra poco viene prima di tutto: ha un'ora. Le domande (un Sì o un No) si fanno prima di lei.
     const r = vicina.riunione;
@@ -1334,12 +1345,15 @@ export function fraseOggi(dati, adesso) {
     frase = 'Sto facendo il primo giro.';
     frasi.push('Fra poco qui trovi quello che tocca a te.');
     chiave.push('primo-giro');
+  } else if (fuori) {
+    frase = 'Nei riquadri della tua home niente chiede una mossa.';
+    chiave.push('fuori');
   } else {
     frase = 'Adesso niente chiede una tua mossa.';
   }
 
   // In fondo la prossima riunione che deve ancora cominciare, se non è già quella della frase.
-  const altre = [...traPoco.slice(1), ...piuTardi].filter((x) => Number.isFinite(x.minuti) && x.minuti > 0);
+  const altre = conta('riunioni') ? [...traPoco.slice(1), ...piuTardi].filter((x) => Number.isFinite(x.minuti) && x.minuti > 0) : [];
   if (altre.length) {
     const r = altre[0].riunione;
     // una riunione «tra poco» si dice in minuti, quelle più tarde con l'ora (se l'ora non si legge, in minuti)
@@ -1353,57 +1367,413 @@ export function fraseOggi(dati, adesso) {
   return { chiave: chiave.join('|') || 'niente', frase, poi: frasi.join(' ') };
 }
 
+// ───────────────────────────── la home a riquadri ─────────────────────────────
+//
+// La vista «Oggi» è la home della persona: una griglia regolare di riquadri che ognuno compone da sé, partendo dal
+// vuoto. Ogni riquadro è una cosa che il pannello sa far vedere (la frase, la chat, le riunioni, le domande…) e ha una
+// misura fra quattro (piccolo, largo, alto, grande). Alla misura piccola un riquadro mostra il numero e la cosa più
+// importante; più grande, l'elenco; grande, tutto. Quello che non è nella home resta nelle sue viste. La posizione la
+// calcola `posiziona` (aspetto.js): l'ordine in cui si leggono è l'ordine della tastiera.
+
+// I riquadri che hanno una vista tutta loro: «Apri» porta lì. Gli altri si aprono nella pagina «dettaglio».
+const VISTA_DEL_RIQUADRO = { chat: '#chat', risposte: '#rispondere', task: '#task', persone: '#persone', rete: '#rete', fonti: '#fonti' };
+
+/** Dove porta «Apri» di un riquadro. */
+export function hrefRiquadro(tipo) {
+  return VISTA_DEL_RIQUADRO[tipo] ?? `#dettaglio/${encodeURIComponent(tipo)}`;
+}
+
+/** I riquadri che si possono mettere nella home con questi dati: le PR solo se c'è da dove leggerle. */
+export function riquadriDisponibili(dati) {
+  return RIQUADRI.filter((r) => r.id !== 'pr' || elenco(dati?.pr).length > 0 || modoDi(dati) === 'vero');
+}
+
 /**
- * La vista «Oggi». In cima la frase che dice cosa tocca alla persona (fraseOggi), poi solo quello che chiede una
- * sua mossa: le domande a cui rispondere Sì o No, le riunioni tra poco, le urgenze. Tutto il resto (riunioni più
- * tardi, PR, le altre voci del giorno, chi si raffredda) sta sotto «Il giorno», chiuso, e si apre con un clic.
+ * I riquadri della home. Senza `aspetto` (un server di prima) la proposta, così la pagina non è mai vuota per sbaglio.
+ * Un riquadro scelto che adesso non ha da dove leggere (le PR senza GitHub) non si mostra: niente riquadri a metà.
+ */
+export function homeDi(dati) {
+  const a = dati?.aspetto;
+  if (!a || typeof a !== 'object') return PROPOSTA.map((q) => ({ ...q }));
+  const disponibili = new Set(riquadriDisponibili(dati).map((r) => r.id));
+  return homePulita(a.home?.riquadri).filter((q) => disponibili.has(q.tipo));
+}
+
+/** Il nome dell'assistente, come lo ha scelto la persona (o quello della configurazione). */
+export function nomeAssistente(dati) {
+  return testo(dati?.aspetto?.assistente).trim() || testo(dati?.nome).trim() || 'Assistente';
+}
+
+// La forma di un contenuto per la misura del riquadro: piccola (numero e cosa più importante), elenco, piena.
+function formaDi(misura) {
+  if (misura === 'piccolo') return 'piccola';
+  if (misura === 'grande' || misura === 'pieno') return 'piena';
+  return 'elenco';
+}
+
+// Il contenuto piccolo, uguale per tutti: un numero, cosa conta, e la cosa più importante in una riga corta.
+function piccolo({ cifra, cosa, dettaglio = '', tono = '', href = '', azione = '' }) {
+  return `<div class="q-piccolo${tono ? ' q-' + tono : ''}">` +
+    `<p class="q-cifra num">${esc(String(cifra))}</p><p class="q-cosa">${esc(cosa)}</p>` +
+    (dettaglio ? `<p class="q-dettaglio">${href ? `<a href="${esc(href)}">${esc(dettaglio)}</a>` : esc(dettaglio)}</p>` : '') +
+    azione + '</div>';
+}
+
+function vuotoQ(frase, sotto = '') {
+  return `<div class="q-vuoto"><p>${esc(frase)}</p>${sotto ? `<p class="discreto">${sotto}</p>` : ''}</div>`;
+}
+
+// Un titolo corto, intero se ci sta: quello che va oltre si chiude con i puntini.
+function corto(valore, massimo = 48) {
+  return unaRiga(valore, massimo);
+}
+
+/** Quando comincia una riunione, detto corto per un elenco: «tra 12 min», «in corso», «10:34», «domani 09:00». */
+function quandoCorto({ riunione, minuti }, adesso) {
+  if (minuti > 0 && minuti <= 60) return `tra ${minuti} min`;
+  if (minuti <= 0) return 'in corso';
+  const giorno = giornoDi(riunione.inizio);
+  return (giorno === giornoDi(adesso) ? '' : `${giorniFa(giorno, adesso)} `) + ora(riunione.inizio);
+}
+
+function contenutoFrase(dati, adesso, forma, tipi) {
+  const f = fraseOggi(dati, adesso, tipi);
+  return `<section class="adesso adesso-${forma}" data-k="adesso" data-chiave="${esc(f.chiave)}" aria-label="Cosa tocca a te">` +
+    `<span class="adesso-segno" aria-hidden="true">${segnoIcona(dati)}</span><div class="adesso-testo">` +
+    `<p class="adesso-frase">${f.frase}</p>` + (f.poi && forma !== 'piccola' ? `<p class="adesso-poi">${f.poi}</p>` : '') + '</div></section>';
+}
+
+function contenutoRiunioni(dati, adesso, forma, senza) {
+  const { traPoco, piuTardi, soglia } = riunioniVicine(dati, adesso);
+  const tutte = [...traPoco, ...piuTardi];
+  if (!tutte.length) return vuotoQ('Nessuna riunione oggi né domani.');
+  if (forma === 'piccola') {
+    const prima = tutte[0];
+    return piccolo({
+      cifra: quandoCorto(prima, adesso), cosa: corto(prima.riunione.titolo, 40) || 'Riunione',
+      dettaglio: tutte.length > 1 ? `poi ${tutte.length - 1 === 1 ? 'un\'altra' : `altre ${tutte.length - 1}`}` : (prima.riunione.brief ? 'brief pronto' : ''),
+      tono: traPoco.length ? 'accento' : '', href: tutte.length > 1 ? hrefRiquadro('riunioni') : '',
+    });
+  }
+  if (forma === 'elenco') {
+    return `<ul class="q-elenco q-riunioni">${tutte.slice(0, 6).map((x) => {
+      const r = x.riunione;
+      const nota = r.brief ? 'brief pronto' : x.minuti > soglia ? `il brief arriva ${soglia} min prima` : 'sto preparando il brief';
+      return `<li class="q-riga${x.minuti <= soglia ? ' q-presto' : ''}" id="${esc(idDom('riunione', r.id))}" data-k="${esc(r.id)}">` +
+        `<span class="q-ora num">${esc(quandoCorto(x, adesso))}</span>` +
+        `<span class="q-riga-corpo"><a class="q-titolo" href="${esc(hrefRiquadro('riunioni'))}">${esc(corto(r.titolo, 60))}</a>` +
+        `<span class="discreto">${esc(nota)}</span></span></li>`;
+    }).join('')}</ul>` + (tutte.length > 6 ? `<p class="discreto q-altre">e altre ${tutte.length - 6}</p>` : '');
+  }
+  return (traPoco.length ? `<span class="mini-titolo">Tra poco</span>${traPoco.map((r) => schedaRiunione(r, adesso, senza)).join('')}` : '') +
+    (piuTardi.length
+      ? `<span class="mini-titolo q-dopo">Più tardi</span><ul class="tardi-elenco">${piuTardi.map((r) => rigaPiuTardi(r, adesso, soglia)).join('')}</ul>`
+      : '');
+}
+
+function contenutoDecidere(dati, forma, u) {
+  const decisioni = elenco(dati?.decisioni).filter((d) => d && d.stato !== 'si' && d.stato !== 'no');
+  if (!decisioni.length) return vuotoQ('Nessuna domanda aperta.', 'Quando mi serve un tuo Sì o un tuo No, la domanda arriva qui.');
+  if (forma === 'piccola') {
+    const chi = nomeDi(decisioni[0].persona);
+    return piccolo({
+      cifra: decisioni.length, cosa: plurale(decisioni.length, 'domanda per te', 'domande per te'), tono: 'ambra',
+      dettaglio: chi ? `su ${chi}` : (decisioni[0].tipo === 'conferma' ? 'un comando da confermare' : ''),
+      azione: `<a class="q-azione" href="${esc(hrefRiquadro('decidere'))}">Rispondi</a>`,
+    });
+  }
+  return decisioni.map((d) => schedaDecisione(d, u)).join('');
+}
+
+function contenutoUrgenze(dati, forma) {
+  const voci = sezioniGiorno(dati?.giorno).filter((s) => s.chiave === 'urgente').flatMap((s) => s.voci);
+  if (!voci.length) return vuotoQ('Nessuna urgenza.');
+  if (forma === 'piccola') {
+    return piccolo({ cifra: voci.length, cosa: plurale(voci.length, 'urgenza', 'urgenze'), tono: 'rosso', dettaglio: corto(voci[0]?.titolo, 40), href: hrefRiquadro('urgenze') });
+  }
+  return `<ul class="voci-giorno urgenti">${voci.map((v) => voceGiorno(v, true)).join('')}</ul>`;
+}
+
+function contenutoAvvisi(dati, forma) {
+  const voci = avvisiDaMostrare(dati?.avvisi);
+  if (!voci.length) return vuotoQ('Nessun avviso.');
+  if (forma === 'piccola') {
+    return piccolo({ cifra: voci.length, cosa: plurale(voci.length, 'avviso', 'avvisi'), tono: voci.some((a) => a.grave === true) ? 'rosso' : 'ambra', dettaglio: corto(voci[0].titolo, 40), href: hrefRiquadro('avvisi') });
+  }
+  return `<ul class="voci-giorno urgenti avvisi-sbk">${vociAvvisi(voci)}</ul>`;
+}
+
+// Le bozze pronte, nell'elenco di un riquadro: chi aspetta, su cosa, quando è arrivato.
+function righeBozze(bozze, adesso, massimo) {
+  return `<ul class="q-elenco">${bozze.slice(0, massimo).map((b) => {
+    const chi = nomeDi(b.persona) || 'Qualcuno';
+    // da Slack conta dove è arrivato (il canale); dalla posta l'oggetto
+    const cosa = b.fonte === 'slack' ? testo(b.dove).trim() || testo(b.oggetto).trim() : testo(b.oggettoRicevuto).trim() || testo(b.oggetto).trim() || testo(b.dove).trim();
+    const quando = arrivatoFa(b.ricevuto, adesso);
+    return `<li class="q-riga" data-k="${esc(b.id)}">${tondino(chi)}<span class="q-riga-corpo">` +
+      `<a class="q-titolo" href="${esc(hrefRif({ tipo: 'bozza', id: b.id }))}">${esc(chi)}</a>` +
+      `<span class="discreto">${esc([corto(cosa, 50), quando].filter(Boolean).join(' · '))}</span></span></li>`;
+  }).join('')}</ul>` + (bozze.length > massimo ? `<p class="discreto q-altre">e altre ${bozze.length - massimo}</p>` : '');
+}
+
+function contenutoRisposte(dati, adesso, forma) {
+  const pronte = elenco(dati?.bozze).filter((b) => b?.stato === 'pronta');
+  if (!pronte.length) return vuotoQ('Nessuna risposta in sospeso.');
+  if (forma === 'piccola') {
+    const chi = nomeDi(pronte[0].persona);
+    return piccolo({ cifra: pronte.length, cosa: plurale(pronte.length, 'risposta da dare', 'risposte da dare'), tono: 'ambra',
+      dettaglio: chi ? (pronte.length > 1 ? `${chi} e altri ${pronte.length - 1}` : chi) : '', href: hrefRiquadro('risposte') });
+  }
+  return righeBozze(pronte, adesso, forma === 'piena' ? 10 : 5);
+}
+
+function contenutoSlack(dati, adesso, forma) {
+  const messaggi = elenco(dati?.bozze).filter((b) => b?.stato === 'pronta' && b.fonte === 'slack');
+  const minuti = modoDi(dati) === 'vero' ? dati?.aggiornamento?.fontiMinuti : dati?.giro?.ogniMinuti;
+  const nota = `<p class="discreto q-nota-fissa">${finito(minuti) ? `Si aggiorna ogni ${minuti} ${plurale(minuti, 'minuto', 'minuti')}, a ogni lettura delle fonti.` : 'Si aggiorna a ogni lettura delle fonti.'} In tempo reale: in arrivo.</p>`;
+  const collegato = messaggi.length > 0 || elenco(fontiDaCollegare(dati)?.voci).some((v) => /slack/i.test(`${v.id} ${v.nome}`) && v.stato === 'collegata');
+  if (!messaggi.length) {
+    return vuotoQ(collegato ? 'Nessun messaggio di Slack aspetta una tua risposta.' : 'Slack non è ancora collegato.',
+      collegato ? '' : `<a href="#fonti">Collegalo dalle fonti</a>`) + nota;
+  }
+  if (forma === 'piccola') {
+    return piccolo({ cifra: messaggi.length, cosa: plurale(messaggi.length, 'messaggio aspetta', 'messaggi aspettano'), tono: 'ambra',
+      dettaglio: nomeDi(messaggi[0].persona), href: hrefRiquadro('risposte') });
+  }
+  return righeBozze(messaggi, adesso, forma === 'piena' ? 10 : 5) + nota;
+}
+
+function contenutoTask(dati, adesso, forma) {
+  const aspettano = elenco(dati?.task).filter((t) => t && t.stato === 'aspetta te');
+  if (!aspettano.length) return vuotoQ('Nessun task aspetta te.');
+  if (forma === 'piccola') {
+    const s = testo(aspettano[0].scadenza) ? scadenzaBreve(aspettano[0].scadenza, adesso) : null;
+    return piccolo({ cifra: aspettano.length, cosa: plurale(aspettano.length, 'task aspetta te', 'task aspettano te'), tono: 'ambra',
+      dettaglio: s?.testo ? `il primo: ${s.testo}` : '', href: hrefRiquadro('task') });
+  }
+  const massimo = forma === 'piena' ? 10 : 5;
+  return `<ul class="q-elenco">${aspettano.slice(0, massimo).map((t) => {
+    const s = testo(t.scadenza) ? scadenzaBreve(t.scadenza, adesso) : null;
+    return `<li class="q-riga" data-k="${esc(t.id)}"><span class="q-riga-corpo">` +
+      `<a class="q-titolo" href="${esc(hrefRif({ tipo: 'task', id: t.id }))}">${esc(corto(t.titolo, 70))}</a>` +
+      (nomeDi(t.persona) ? `<span class="discreto">${esc(nomeDi(t.persona))}</span>` : '') + '</span>' +
+      (s?.testo ? `<span class="pillola${s.tono ? ` pillola-${s.tono === 'rossa' ? 'rossa' : 'ambra'}` : ''}">${esc(s.testo)}</span>` : '') + '</li>';
+  }).join('')}</ul>` + (aspettano.length > massimo ? `<p class="discreto q-altre">e altri ${aspettano.length - massimo}</p>` : '');
+}
+
+function contenutoPersone(dati, adesso, forma) {
+  const tutte = personeInElenco(dati);
+  const totale = finito(dati?.memoria?.totale) ? dati.memoria.totale : tutte.length;
+  if (!tutte.length) return vuotoQ('Ancora nessuna persona.', 'Si riempie leggendo le tue fonti.');
+  if (forma === 'piccola') {
+    return piccolo({ cifra: totale, cosa: plurale(totale, 'persona che conosco', 'persone che conosco'), dettaglio: `la più vicina: ${tutte[0].nome}`, href: hrefPersona(tutte[0].email || tutte[0].nome) });
+  }
+  const massimo = forma === 'piena' ? 10 : 5;
+  return `<ul class="q-elenco">${tutte.slice(0, massimo).map((p) => {
+    const chiave = p.inMemoria && testo(p.email) ? p.email : p.nome;
+    const come = [testo(p.cerchia) ? CERCHIE[p.cerchia] || '' : '', testo(p.ultimoContatto) ? giorniFa(p.ultimoContatto, adesso) : ''].filter(Boolean).join(' · ');
+    return `<li class="q-riga" data-k="${esc(chiave)}">${tondino(p.nome)}<span class="q-riga-corpo">` +
+      `<a class="q-titolo" href="${esc(hrefPersona(chiave))}">${esc(p.nome)}</a>` +
+      (come || testo(p.azienda) ? `<span class="discreto">${esc(come || p.azienda)}</span>` : '') + '</span></li>';
+  }).join('')}</ul>`;
+}
+
+function contenutoRete(dati, forma) {
+  const r = dati?.rete;
+  if (!r || typeof r !== 'object' || r.assente) return vuotoQ('La rete non c\'è ancora.');
+  const n = (x) => (finito(x) ? x : 0);
+  if (forma === 'piccola') return piccolo({ cifra: n(r.persone), cosa: plurale(n(r.persone), 'persona nella rete', 'persone nella rete'), dettaglio: `${n(r.gruppi)} ${plurale(n(r.gruppi), 'gruppo', 'gruppi')}`, href: hrefRiquadro('rete') });
+  const ponti = elenco(r.ponti).filter((p) => p && testo(p.nome)).slice(0, forma === 'piena' ? 6 : 3);
+  return `<p class="q-numeri"><span><strong class="num">${n(r.persone)}</strong> persone</span><span><strong class="num">${n(r.diretti)}</strong> conosciute direttamente</span>` +
+    `<span><strong class="num">${n(r.gruppi)}</strong> gruppi</span></p>` +
+    (ponti.length ? `<span class="mini-titolo">Chi fa da ponte</span><ul class="righe-rete">${ponti.map((p) => `<li class="riga-rete">${personaRete(p)}<span class="discreto">collega ${esc(String(n(p.gruppi)))} gruppi</span></li>`).join('')}</ul>` : '');
+}
+
+function contenutoFonti(dati, adesso, forma) {
+  const f = fontiDaCollegare(dati);
+  if (!f || !f.voci.length) return vuotoQ('Nessuna fonte in elenco.', '<a href="#fonti">Vai alle fonti</a>');
+  const voci = [...f.voci].sort((a, b) => ORDINE_FONTI[a.stato] - ORDINE_FONTI[b.stato]);
+  const collegate = voci.filter((v) => v.stato === 'collegata').length;
+  if (forma === 'piccola') {
+    const problema = voci.find((v) => v.stato !== 'collegata');
+    return piccolo({ cifra: `${collegate}/${voci.length}`, cosa: 'fonti collegate', tono: problema ? 'ambra' : '', dettaglio: problema ? `${problema.nome}: ${STATI_FONTE[problema.stato]}` : 'tutte a posto', href: problema?.id ? hrefFonte(problema.id) : hrefRiquadro('fonti') });
+  }
+  return `<ul class="q-elenco">${voci.map((v) => `<li class="q-riga" data-k="${esc(v.id || v.nome)}">` +
+    `<span class="pallino pallino-${v.stato}" aria-hidden="true"></span><span class="q-riga-corpo">` +
+    (v.id ? `<a class="q-titolo" href="${esc(hrefFonte(v.id))}">${esc(v.nome)}</a>` : `<span class="q-titolo">${esc(v.nome)}</span>`) +
+    `<span class="discreto">${esc(STATI_FONTE[v.stato])}${v.letta ? ` · letta ${esc(tempoFa(v.letta, adesso))}` : ''}</span></span></li>`).join('')}</ul>`;
+}
+
+function contenutoGiorno(dati, adesso, forma) {
+  const g = dati?.giorno;
+  const altre = sezioniGiorno(g).filter((s) => s.chiave !== 'urgente');
+  if (forma === 'piccola') {
+    if (!g) return vuotoQ('Il riassunto del giorno non c\'è ancora.');
+    const voci = altre.reduce((n, s) => n + s.voci.length, 0);
+    return piccolo({ cifra: voci, cosa: plurale(voci, 'cosa da sapere oggi', 'cose da sapere oggi'), dettaglio: g.aggiornato ? `aggiornato ${tempoFa(g.aggiornato, adesso)}` : '', href: hrefRiquadro('giorno') });
+  }
+  const pieghe = forma === 'piena'
+    ? altre.map((s) => piega(s.titolo, `<ul class="voci-giorno">${s.voci.map((v) => voceGiorno(v, false)).join('')}</ul>`, 'voci',
+      { conta: s.voci.length, chiave: `giorno:${s.chiave}:${s.titolo}` })).join('')
+    : '';
+  return riassuntoGiorno(g, dati, adesso) + (pieghe ? `<div class="pieghe" data-k="pieghe">${pieghe}</div>` : '');
+}
+
+function contenutoRaffreddano(dati, forma) {
+  const r = dati?.raffreddamento;
+  const righe = elenco(r?.righe).filter(Boolean);
+  if (!righe.length) return vuotoQ('Nessuna relazione si sta raffreddando.');
+  if (forma === 'piccola') {
+    const freddi = righe.filter((x) => x.livello === 'freddo').length;
+    return piccolo({ cifra: righe.length, cosa: plurale(righe.length, 'si raffredda', 'si raffreddano'), tono: freddi ? 'ambra' : '', dettaglio: freddi ? `${freddi} ${plurale(freddi, 'freddo', 'freddi')}: ${righe.find((x) => x.livello === 'freddo')?.nome ?? ''}` : righe[0].nome, href: hrefRiquadro('raffreddano') });
+  }
+  return listaRaffreddano(r);
+}
+
+function contenutoPr(dati, adesso, forma) {
+  const pr = elenco(dati?.pr).filter((p) => p && typeof p === 'object');
+  if (!pr.length) return vuotoQ('Nessuna PR aperta.');
+  if (forma === 'piccola') {
+    const rosse = pr.filter((p) => p.controlli === 'rossi').length;
+    return piccolo({ cifra: pr.length, cosa: plurale(pr.length, 'PR aperta', 'PR aperte'), tono: rosse ? 'rosso' : '', dettaglio: rosse ? `${rosse} con i controlli rossi` : 'controlli a posto', href: hrefRiquadro('pr') });
+  }
+  return `<ul class="pr-elenco">${pr.map((p) => rigaPr(p, dati, adesso)).join('')}</ul>`;
+}
+
+// La chat non si disegna qui: il riquadro ha il posto, e app.js ci sposta la chat vera (casella e messaggi), che è una
+// sola in tutta la pagina. Nell'anteprima del catalogo c'è un disegno finto.
+function contenutoChat(dati, forma, anteprima) {
+  if (anteprima) return `<div class="chat-finta"><p class="discreto">${esc(nomeAssistente(dati))}: ciao, cosa ti serve?</p><span class="chat-finta-casella">Scrivi a ${esc(nomeAssistente(dati))}…</span></div>`;
+  return `<div class="posto-chat posto-${forma}" data-posto="chat" data-esterno="1"></div>`;
+}
+
+/** Il contenuto di un riquadro alla sua misura. `anteprima`: per il catalogo (niente chat vera). */
+export function contenutoRiquadro(tipo, misura, dati, adesso, ui = null, { tipi = null, anteprima = false } = {}) {
+  const u = uiPiena(ui);
+  const forma = formaDi(misura);
+  switch (tipo) {
+    case 'frase': return contenutoFrase(dati, adesso, forma, tipi);
+    case 'chat': return contenutoChat(dati, forma, anteprima);
+    case 'riunioni': return contenutoRiunioni(dati, adesso, forma, senzaSbk(dati));
+    case 'decidere': return contenutoDecidere(dati, forma, u);
+    case 'urgenze': return contenutoUrgenze(dati, forma);
+    case 'avvisi': return contenutoAvvisi(dati, forma);
+    case 'risposte': return contenutoRisposte(dati, adesso, forma);
+    case 'task': return contenutoTask(dati, adesso, forma);
+    case 'slack': return contenutoSlack(dati, adesso, forma);
+    case 'persone': return contenutoPersone(dati, adesso, forma);
+    case 'rete': return contenutoRete(dati, forma);
+    case 'fonti': return contenutoFonti(dati, adesso, forma);
+    case 'giorno': return contenutoGiorno(dati, adesso, forma);
+    case 'raffreddano': return contenutoRaffreddano(dati, forma);
+    case 'pr': return contenutoPr(dati, adesso, forma);
+    default: return '';
+  }
+}
+
+// Le ancore a cui portano la frase e gli indirizzi #oggi/<…>: l'id del riquadro.
+const ANCORA_DEL_RIQUADRO = { decidere: 'oggi-decidere', urgenze: 'oggi-urgenze', avvisi: 'oggi-avvisi', riunioni: 'oggi-riunioni' };
+
+// Il disegno di una misura, per i pulsanti che la scelgono: il rettangolo nella sua forma.
+function disegnoMisura(m) {
+  const w = m.larghezza === 2 ? 16 : 8;
+  const h = m.altezza === 2 ? 16 : 8;
+  return `<svg class="icona icona-misura" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false">` +
+    `<rect x="${(20 - w) / 2}" y="${(20 - h) / 2}" width="${w}" height="${h}" rx="2" fill="currentColor"/></svg>`;
+}
+
+function comandiRiquadro(q, nome, primo, ultimo) {
+  const misure = MISURE.map((m) => `<button type="button" class="comando comando-misura" data-k="misura-${m.id}" data-azione="home-misura" ` +
+    `data-id="${q.tipo}" data-misura="${m.id}" aria-pressed="${m.id === q.misura}" title="${esc(m.nome)}">${disegnoMisura(m)}` +
+    `<span class="solo-lettori">${esc(m.nome)}</span></button>`).join('');
+  return `<div class="riquadro-comandi" role="group" aria-label="${esc(`Riquadro ${nome}: misura, posto, togli`)}" data-k="comandi">` +
+    `<span class="maniglia" aria-hidden="true" title="Trascina per spostare">${icona('maniglia')}</span>` +
+    `<span class="misure" role="group" aria-label="Misura">${misure}</span>` +
+    `<button type="button" class="comando" data-k="prima" data-azione="home-sposta" data-id="${q.tipo}" data-verso="-1"${primo ? ' disabled' : ''} title="Sposta prima">${icona('indietro-freccia')}<span class="solo-lettori">Sposta prima</span></button>` +
+    `<button type="button" class="comando" data-k="dopo" data-azione="home-sposta" data-id="${q.tipo}" data-verso="1"${ultimo ? ' disabled' : ''} title="Sposta dopo">${icona('freccia')}<span class="solo-lettori">Sposta dopo</span></button>` +
+    `<button type="button" class="comando comando-togli" data-k="togli" data-azione="home-togli" data-id="${q.tipo}" title="Togli dalla home">${icona('chiudi')}<span class="solo-lettori">Togli ${esc(nome)} dalla home</span></button></div>`;
+}
+
+function riquadro(q, dati, adesso, u, { modifica, tipi, primo, ultimo }) {
+  const nome = nomeRiquadro(q.tipo, nomeAssistente(dati));
+  const id = ANCORA_DEL_RIQUADRO[q.tipo] ?? `riquadro-${q.tipo}`;
+  const classi = `riquadro q-${q.tipo} m-${q.misura} r-${q.riga} c-${q.colonna} l-${q.larghezza} a-${q.altezza}`;
+  const apri = q.tipo === 'frase' ? '' : `<a class="riquadro-apri" href="${esc(hrefRiquadro(q.tipo))}">Apri<span class="solo-lettori"> ${esc(nome)}</span></a>`;
+  return `<section class="${classi}" id="${id}" data-k="q-${q.tipo}" aria-labelledby="titolo-${q.tipo}"` +
+    `${modifica ? ` draggable="true" data-trascina="${q.tipo}"` : ''}>` +
+    `<header class="riquadro-testa"><h2 class="riquadro-titolo" id="titolo-${q.tipo}">${esc(nome)}</h2>${modifica ? '' : apri}</header>` +
+    `<div class="riquadro-corpo"${modifica ? ' inert' : ''}>${contenutoRiquadro(q.tipo, q.misura, dati, adesso, u, { tipi })}</div>` +
+    (modifica ? comandiRiquadro(q, nome, primo, ultimo) : '') + '</section>';
+}
+
+// Il catalogo dei riquadri da aggiungere: nome, a cosa serve, un'anteprima con i dati veri, e «Aggiungi».
+function catalogo(dati, adesso, u, presenti) {
+  const voci = riquadriDisponibili(dati).filter((r) => !presenti.has(r.id));
+  const nome = nomeAssistente(dati);
+  return '<div class="catalogo-velo" data-k="catalogo" data-azione="home-catalogo-chiudi"></div>' +
+    '<div class="catalogo" role="dialog" aria-modal="true" aria-labelledby="catalogo-titolo" data-k="catalogo-finestra">' +
+    '<header class="catalogo-testa"><h2 id="catalogo-titolo" tabindex="-1">Cosa vuoi aggiungere?</h2>' +
+    `<button type="button" class="bottone bottone-quieto" data-k="chiudi" data-azione="home-catalogo-chiudi">${icona('chiudi')}<span>Chiudi</span></button></header>` +
+    (voci.length
+      ? `<ul class="catalogo-voci">${voci.map((r) => {
+        const misura = r.misura;
+        return `<li class="catalogo-voce" data-k="${r.id}">` +
+          `<div class="anteprima m-${misura}" aria-hidden="true" inert><div class="anteprima-dentro">${contenutoRiquadro(r.id, misura === 'grande' ? 'largo' : misura, dati, adesso, u, { anteprima: true })}</div></div>` +
+          `<div class="catalogo-parole"><h3 class="catalogo-nome">${esc(nomeRiquadro(r.id, nome))}</h3><p class="catalogo-serve">${esc(r.serve)}</p></div>` +
+          `<button type="button" class="bottone" data-k="aggiungi" data-azione="home-scegli" data-id="${r.id}">${icona('piu')}<span>Aggiungi<span class="solo-lettori"> ${esc(nomeRiquadro(r.id, nome))}</span></span></button></li>`;
+      }).join('')}</ul>`
+      : '<p class="discreto">Nella home ci sono già tutti i riquadri.</p>') +
+    '</div>';
+}
+
+/**
+ * La vista «Oggi»: la home a riquadri. Vuota, chiede «Cosa vuoi avere sotto controllo nella home?» e mostra le zone
+ * con il «+». In modifica ogni riquadro ha i suoi comandi (misura, prima, dopo, togli) e si trascina.
+ * `ui.colonne` lo dice app.js dalla larghezza (4 o 2); `ui.modifica` e `ui.catalogo` sono della pagina.
  */
 export function vistaOggi(dati, adesso, ui = null) {
   const u = uiPiena(ui);
-  const senza = senzaSbk(dati);
-  const { traPoco, piuTardi, soglia } = riunioniVicine(dati, adesso);
-  const decisioni = elenco(dati?.decisioni).filter((d) => d && d.stato !== 'si' && d.stato !== 'no');
-  const sezioni = sezioniGiorno(dati?.giorno);
-  const urgenti = sezioni.filter((s) => s.chiave === 'urgente');
-  const altre = sezioni.filter((s) => s.chiave !== 'urgente');
-  const n = numeriOggi(dati);
+  const colonne = u.colonne === 2 ? 2 : 4;
+  const scelti = homeDi(dati);
+  const tipi = new Set(scelti.map((q) => q.tipo));
+  const posti = posiziona(scelti, colonne);
+  const vuota = posti.length === 0;
+  const modifica = Boolean(u.modifica) || vuota;
 
-  // Il segno è quello di Jarvis, accanto al nome nella barra: è lui che parla.
-  const f = fraseOggi(dati, adesso);
-  const frase = `<section class="adesso" data-k="adesso" data-chiave="${esc(f.chiave)}" aria-label="Cosa tocca a te">` +
-    '<span class="adesso-segno" aria-hidden="true"></span><div class="adesso-testo">' +
-    `<p class="adesso-frase">${f.frase}</p>` + (f.poi ? `<p class="adesso-poi">${f.poi}</p>` : '') + '</div></section>';
+  const testa = '<header class="testata testata-home"><h1>Oggi</h1>' +
+    `<p class="testata-sotto">${esc(dataLunga(giornoDi(adesso)))}</p>` +
+    (!vuota
+      ? (u.modifica
+        ? `<span class="testata-azioni"><button type="button" class="bottone bottone-pieno" data-k="fatto" data-azione="home-fatto">${icona('spunta')}<span>Fatto</span></button></span>`
+        : `<span class="testata-azioni"><button type="button" class="bottone" data-k="modifica" data-azione="home-modifica">${icona('personalizza')}<span>Modifica la home</span></button></span>`)
+      : '') + '</header>';
 
-  // L'ancora «riunioni» sta sulla prima cosa che parla di riunioni: quelle tra poco, altrimenti quelle più tardi.
-  const mosse =
-    (decisioni.length
-      ? sezione('Da decidere', decisioni.map((d) => schedaDecisione(d, u)).join(''), 'decidere', { conta: decisioni.length, id: 'oggi-decidere' })
-      : '') +
-    (traPoco.length
-      ? sezione('Tra poco', traPoco.map((r) => schedaRiunione(r, adesso, senza)).join(''), 'trapoco', { id: 'oggi-riunioni' })
-      : '') +
-    (urgenti.length
-      ? sezione('Urgenze', `<ul class="voci-giorno urgenti">${urgenti.flatMap((s) => s.voci).map((v) => voceGiorno(v, true)).join('')}</ul>`,
-        'urgenze', { conta: n.urgenze, id: 'oggi-urgenze' })
-      : '') +
-    sezioneAvvisi(dati?.avvisi);
+  const domanda = vuota
+    ? '<div class="componi" data-k="componi"><h2 class="componi-domanda">Cosa vuoi avere sotto controllo nella home?</h2>' +
+      '<p class="componi-sotto">Premi un «+» e scegli un riquadro. Lo puoi spostare, ingrandire o togliere quando vuoi.</p>' +
+      `<button type="button" class="bottone" data-k="proposta" data-azione="home-proposta">${icona('scintilla')}<span>Parti da una proposta: 4 riquadri</span></button></div>`
+    : u.modifica
+      ? '<div class="modifica-barra" data-k="modifica-barra" role="note"><p>Trascina un riquadro per spostarlo, oppure usa le frecce. Scegli la misura, togli quello che non ti serve, aggiungi con il «+».</p>' +
+        `<button type="button" class="bottone bottone-quieto" data-k="proposta" data-azione="home-proposta">Rimetti la proposta</button></div>`
+      : '';
 
-  const pieghe =
-    (piuTardi.length
-      ? piega('Più tardi', `<ul class="tardi-elenco">${piuTardi.map((r) => rigaPiuTardi(r, adesso, soglia)).join('')}</ul>`, 'piutardi',
-        { conta: piuTardi.length, nota: 'la prima ' + quandoRiunione(piuTardi[0].riunione.inizio, adesso), id: traPoco.length ? '' : 'oggi-riunioni' })
-      : '') +
-    piegaPr(dati, adesso) +
-    altre.map((s) => piega(s.titolo, `<ul class="voci-giorno">${s.voci.map((v) => voceGiorno(v, false)).join('')}</ul>`,
-      'voci', { conta: s.voci.length, chiave: `giorno:${s.chiave}:${s.titolo}` })).join('') +
-    piegaRaffreddano(dati?.raffreddamento);
+  const vuote = modifica ? caselleVuote(posti, colonne, vuota ? 2 : 1).slice(0, colonne * 3) : [];
+  const zone = vuote.map((v) => `<button type="button" class="zona r-${v.riga} c-${v.colonna}" data-k="zona-${v.riga}-${v.colonna}" data-azione="home-aggiungi">` +
+    `${icona('piu')}<span class="solo-lettori">Aggiungi un riquadro</span></button>`).join('');
 
-  // Quando niente chiede una mossa lo dice la frase: sotto non c'è nessun blocco vuoto.
-  return testata('Oggi', dataLunga(giornoDi(adesso))) +
-    frase +
-    sezionePrimoAvvio(dati?.primoAvvio) +
-    mosse +
-    sezione('Il giorno', riassuntoGiorno(dati?.giorno, dati, adesso) + (pieghe ? `<div class="pieghe" data-k="pieghe">${pieghe}</div>` : ''), 'giorno');
+  const griglia = `<div class="home${modifica ? ' home-modifica' : ''}${vuota ? ' home-vuota' : ''} colonne-${colonne}" data-k="home">` +
+    posti.map((q, i) => riquadro(q, dati, adesso, u, { modifica, tipi, primo: i === 0, ultimo: i === posti.length - 1 })).join('') + zone + '</div>';
+
+  return testa + sezionePrimoAvvio(dati?.primoAvvio) + domanda + griglia + (u.catalogo ? catalogo(dati, adesso, u, tipi) : '');
+}
+
+/** La pagina di un riquadro aperto per intero («Apri» di un riquadro che non ha una vista sua). */
+export function vistaDettaglio(tipo, dati, adesso, ui = null) {
+  const voce = RIQUADRI.find((r) => r.id === tipo);
+  if (!voce) return testata('Oggi') + vuoto('Questo riquadro non c\'è.', 'Torna alla home.');
+  const nome = nomeRiquadro(tipo, nomeAssistente(dati));
+  return `<header class="testata"><h1>${esc(nome)}</h1><p class="testata-sotto"><a href="#oggi">Torna alla home</a></p></header>` +
+    `<div class="dettaglio q-${tipo}" data-k="dettaglio-${tipo}" id="${ANCORA_DEL_RIQUADRO[tipo] ?? `riquadro-${tipo}`}">${contenutoRiquadro(tipo, 'pieno', dati, adesso, ui)}</div>`;
 }
 
 // ───────────────────────────── vista Da rispondere ─────────────────────────────
@@ -1540,8 +1910,8 @@ export function vistaRispondere(dati, adesso, ui = null) {
   return testata('Da rispondere', pronte.length ? `${pronte.length} ${plurale(pronte.length, 'bozza pronta', 'bozze pronte')}` : '') +
     `<p class="nota-fissa" data-k="nota">${icona('scudo')}<span>` +
     (vero
-      ? 'Jarvis non invia niente e non crea bozze in Slack o in Gmail: copi il testo e lo mandi tu.'
-      : 'Jarvis non invia mai niente: le bozze le mandi tu.') + '</span></p>' +
+      ? `${esc(nomeAssistente(dati))} non invia niente e non crea bozze in Slack o in Gmail: copi il testo e lo mandi tu.`
+      : `${esc(nomeAssistente(dati))} non invia mai niente: le bozze le mandi tu.`) + '</span></p>' +
     (aperte.length
       ? `<div class="bozze" data-k="bozze">${aperte.map((b) => schedaBozza(b, adesso, u, senza, nasceAperta(b))).join('')}</div>`
       : vuoto('Nessuna risposta in sospeso.', vero
@@ -1565,7 +1935,7 @@ function fonteTask(t) {
 // il titolo, la mossa che tocca alla persona (se il task la aspetta), poi codice, stato scritto dal task manager,
 // fase, tipo, PR e persona; a destra la scadenza, in colore. `conFonte`: nell'elenco ci sono più fonti, e allora
 // ogni riga dice la sua (se la fonte è una sola, ripeterla su ogni riga è rumore).
-function rigaTask(t, adesso, ui, { senza = false, conFonte = false } = {}) {
+function rigaTask(t, adesso, ui, { senza = false, conFonte = false, nome = 'Assistente' } = {}) {
   const aperto = contiene(ui.aperti, t.id);
   const chiave = 'task:' + t.id;
   const fermo = Boolean(ui.inCorso[chiave]);
@@ -1583,7 +1953,7 @@ function rigaTask(t, adesso, ui, { senza = false, conFonte = false } = {}) {
   if (!manager && testo(t.tipoEtichetta)) meta.push(`<span class="etichetta">${esc(t.tipoEtichetta)}</span>`);
   if (conFonte) {
     meta.push(`<span class="etichetta etichetta-fonte fonte-${manager ? 'manager' : 'sbk'}">` +
-      `${manager ? 'Task manager' : senza ? 'Jarvis' : 'SBK'}</span>`);
+      `${manager ? 'Task manager' : senza ? esc(nome) : 'SBK'}</span>`);
   }
   if (testo(t.quadrante) || finito(t.punteggio)) {
     const q = /^Q[1-4]$/.test(testo(t.quadrante)) ? t.quadrante.toLowerCase() : 'qx';
@@ -1672,9 +2042,9 @@ export function vistaTask(dati, adesso, ui = null) {
       : 'I task arrivano da SBK e dal task manager a ogni giro.');
   }
 
-  // Il filtro per fonte c'è solo se le fonti sono più di una. Senza SBK i task non del task manager sono di Jarvis.
+  // Il filtro per fonte c'è solo se le fonti sono più di una. Senza SBK i task non del task manager sono dell'assistente.
   const piuFonti = new Set(tutti.map(fonteTask)).size > 1;
-  const elencoFiltri = piuFonti ? FILTRI_TASK.map((f) => (f.id === 'sbk' && senza ? { ...f, nome: 'Da Jarvis' } : f)) : [];
+  const elencoFiltri = piuFonti ? FILTRI_TASK.map((f) => (f.id === 'sbk' && senza ? { ...f, nome: `Da ${nomeAssistente(dati)}` } : f)) : [];
   const filtro = elencoFiltri.some((f) => f.id === u.filtro) ? u.filtro : 'tutti';
   const filtri = elencoFiltri.length
     ? '<div class="filtri" role="group" aria-label="Filtra i task per fonte" data-k="filtri">' +
@@ -1706,7 +2076,7 @@ export function vistaTask(dati, adesso, ui = null) {
     return `<details class="gruppo gruppo-${g.id}" data-k="${g.id}"${aperto ? ' open' : ''}>` +
       `<summary class="gruppo-testa"><span class="pallino pallino-${g.id}" aria-hidden="true"></span>` +
       `<span class="gruppo-nome">${g.nome}</span><span class="conta num">${g.task.length}</span></summary>` +
-      `<ul class="task-elenco">${g.task.map((t) => rigaTask(t, adesso, u, { senza, conFonte })).join('')}</ul></details>`;
+      `<ul class="task-elenco">${g.task.map((t) => rigaTask(t, adesso, u, { senza, conFonte, nome: nomeAssistente(dati) })).join('')}</ul></details>`;
   }).join('');
 
   return testata('Task', sotto) + conti + filtri + `<div class="gruppi" data-k="gruppi">${blocchi}</div>`;
@@ -1880,11 +2250,11 @@ function collegatiPersona(collegati, dati, adesso) {
 // Quello che SBK ha estratto su una persona (il suo stadio «conoscenza»): chi è, primo e ultimo contatto per canale, le
 // riunioni, gli impegni. Arriva con la scheda (`persona.conoscenza`, lib/sbk/conoscenza.mjs); senza, il blocco non c'è.
 // I conti per canale non stanno qui: sono quelli della memoria, in cima alla scheda.
-function conoscenzaPersona(k, adesso) {
+function conoscenzaPersona(k, adesso, nome = 'Assistente') {
   if (!k || typeof k !== 'object') return '';
   const quando = tempoFa(k.aggiornata, adesso);
-  // «da Jarvis»: SBK l'ha preso da quello che gli ha dato Jarvis; «poco sicuro»: SBK lo tiene con poca sicurezza
-  const nota = (v) => (v?.daJarvis === true ? 'da Jarvis' : finito(v?.affidabilita) && v.affidabilita < 0.5 ? 'poco sicuro' : '');
+  // «da <nome>»: SBK l'ha preso da quello che gli ha dato l'assistente; «poco sicuro»: SBK lo tiene con poca sicurezza
+  const nota = (v) => (v?.daJarvis === true ? `da ${nome}` : finito(v?.affidabilita) && v.affidabilita < 0.5 ? 'poco sicuro' : '');
   const conNote = (x) => elenco(x).filter((v) => v && testo(v.valore))
     .map((v) => esc(v.valore) + (nota(v) ? ` <span class="discreto">${esc(nota(v))}</span>` : '')).join(', ');
   const semplici = (x) => elenco(x).filter((v) => typeof v === 'string' && v).map(esc).join(', ');
@@ -1951,7 +2321,7 @@ export function schedaPersona(persona, collegati, dati, adesso) {
     (alias ? `<div class="alias" data-k="alias"><span class="mini-titolo">Alias</span><ul>${alias}</ul></div>` : '') +
     (note ? bloccoStoria('Note', `<p class="note-testo">${esc(note)}</p>`, 'note') : '') +
     storiaPersona(p.storia, provvisoria || senzaSbk(dati)) +
-    conoscenzaPersona(p.conoscenza, adesso) +
+    conoscenzaPersona(p.conoscenza, adesso, nomeAssistente(dati)) +
     presentazioniPersona(p.presentazioni, p.nome) +
     (elencoFonti ? bloccoStoria('Fonti', elencoFonti, 'fonti') : '') +
     collegatiPersona(collegati, dati, adesso) + '</article>';
@@ -2051,7 +2421,8 @@ function schedaFonte(v, adesso, u, aperta) {
 export function vistaFonti(dati, adesso, ui = null) {
   const u = uiPiena(ui);
   const f = fontiDaCollegare(dati);
-  const sotto = 'Collega le fonti da cui Jarvis legge, in sola lettura. Il login lo fai sempre tu, con il tuo account: Jarvis non vede password né codici.';
+  const nome = nomeAssistente(dati);
+  const sotto = `Collega le fonti da cui ${nome} legge, in sola lettura. Il login lo fai sempre tu, con il tuo account: ${nome} non vede password né codici.`;
   if (!f || !f.voci.length) {
     return testata('Fonti', sotto) + vuoto('Nessuna fonte in elenco.', 'Le fonti si scrivono in «fonti.elenco» della configurazione (vedi README).');
   }
@@ -2063,7 +2434,7 @@ export function vistaFonti(dati, adesso, ui = null) {
 
 // ───────────────────────────── chat ─────────────────────────────
 
-function messaggio(m, adesso) {
+function messaggio(m, adesso, nome = 'Assistente') {
   const chi = m.da === 'tu' ? 'tu' : m.da === 'sistema' ? 'sistema' : 'jarvis';
   const quando = m.quando ? `<time class="messaggio-ora num" datetime="${esc(m.quando)}">${esc(oraMessaggio(m.quando, adesso))}</time>` : '';
   if (chi === 'sistema') {
@@ -2073,7 +2444,7 @@ function messaggio(m, adesso) {
     ? `<a class="rif" href="${esc(hrefRif(m.rif))}">${esc(etichettaRif(m.rif))}${icona('freccia')}</a>`
     : '';
   return `<li class="messaggio da-${chi}" data-k="${esc(m.id)}">` +
-    `<span class="solo-lettori">${chi === 'tu' ? 'Tu' : 'Jarvis'}:</span>` +
+    `<span class="solo-lettori">${chi === 'tu' ? 'Tu' : esc(nome)}:</span>` +
     `<div class="fumetto"><p class="messaggio-testo">${esc(m.testo)}</p>${fonti(m.fonti)}${rif}</div>${quando}</li>`;
 }
 
@@ -2085,12 +2456,13 @@ export function vistaChat(dati, adesso) {
     return '<div class="chat-vuota" data-k="vuota"><p>Scrivi qui sotto.</p>' +
       `<p class="discreto">${senzaSbk(dati)
         ? 'Gli ordini li prende il cervello, che ti dice da dove viene ogni risposta.'
-        : 'Jarvis risponde dalla memoria di SBK e ti dice da dove viene ogni risposta.'}</p></div>`;
+        : `${esc(nomeAssistente(dati))} risponde dalla memoria di SBK e ti dice da dove viene ogni risposta.`}</p></div>`;
   }
-  return `<ol class="messaggi" data-k="messaggi">${messaggi.map((m) => messaggio(m, adesso)).join('')}` +
+  const nome = nomeAssistente(dati);
+  return `<ol class="messaggi" data-k="messaggi">${messaggi.map((m) => messaggio(m, adesso, nome)).join('')}` +
     (lavora
       ? '<li class="messaggio da-jarvis lavora" data-k="lavora"><div class="fumetto">' +
-        '<span class="puntini" aria-hidden="true"><i></i><i></i><i></i></span><span>Jarvis sta lavorando…</span></div></li>'
+        `<span class="puntini" aria-hidden="true"><i></i><i></i><i></i></span><span>${esc(nome)} sta lavorando…</span></div></li>`
       : '') + '</ol>';
 }
 
@@ -2193,9 +2565,163 @@ function presentazioniPersona(pr, nome) {
   return bloccoStoria('Chi può presentartela', `<ol class="strade">${righe}</ol>`, 'presentazioni');
 }
 
+// ───────────────────────────── Personalizza e benvenuto ─────────────────────────────
+//
+// Le stesse scelte in due posti: la pagina «Personalizza», sempre nella barra, e il benvenuto al primo avvio, un passo
+// per schermata. Ogni scelta si salva subito (POST /api/aspetto) e si vede subito. I colori sono solo quelli proposti,
+// e ognuno passa il contrasto nei due temi (aspetto.js, `leggibile`).
+
+// Un pulsante che sceglie una fra più cose: premuto vuol dire scelto.
+function sceltaBottone({ azione, valore, etichetta, dentro = '', premuto, classe = '', chiave }) {
+  return `<button type="button" class="scelta${classe ? ' ' + classe : ''}" data-k="${esc(chiave ?? `${azione}-${valore}`)}" data-azione="${azione}" ` +
+    `data-valore="${esc(valore)}" aria-pressed="${premuto ? 'true' : 'false'}">${dentro}<span class="scelta-nome">${esc(etichetta)}</span></button>`;
+}
+
+function aspettoDi(dati) {
+  const a = dati?.aspetto && typeof dati.aspetto === 'object' ? dati.aspetto : {};
+  return {
+    assistente: nomeAssistente(dati),
+    sceltoNome: a.sceltoNome === true,
+    persona: testo(a.persona),
+    tema: TEMI[a.tema] ? a.tema : 'scuro',
+    accento: testo(a.accento),
+    icona: a.icona && typeof a.icona === 'object' ? a.icona : { forma: 'punto', immagine: null },
+    home: homeDi(dati),
+    desktop: a.desktop === true,
+  };
+}
+
+// I campi dei due nomi. `dove` distingue la pagina dal benvenuto (id diversi nella stessa pagina).
+function campoNome(campo, a, dove, { conPulsante = true } = {}) {
+  const id = `${dove}-${campo}`;
+  const assistente = campo === 'assistente';
+  const valore = assistente ? (a.sceltoNome ? a.assistente : '') : a.persona;
+  return `<div class="campo" data-k="campo-${campo}"><label class="campo-etichetta" for="${id}">${assistente ? 'Come si chiama il tuo assistente' : 'Come ti chiami'}</label>` +
+    `<div class="campo-riga"><input type="text" class="casella" id="${id}" data-campo="${campo}" maxlength="30" autocomplete="${assistente ? 'off' : 'name'}" ` +
+    `placeholder="${assistente ? 'Per esempio Jarvis' : 'Nome e cognome'}" value="${esc(valore)}">` +
+    (conPulsante ? `<button type="button" class="bottone" data-k="salva" data-azione="aspetto-nome" data-id="${campo}" data-casella="${id}">Salva</button>` : '') + '</div>' +
+    `<p class="campo-aiuto">${assistente
+      ? 'Lo vedrai nella barra, nella chat e nel titolo della finestra.'
+      : 'Mi serve per riconoscerti nelle riunioni e nei messaggi, e per non contarti fra le persone con cui lavori.'}</p></div>`;
+}
+
+function sceltaColori(a) {
+  const temi = Object.values(TEMI).map((t) => sceltaBottone({ azione: 'aspetto-tema', valore: t.id, etichetta: t.nome, premuto: a.tema === t.id,
+    classe: `scelta-tema tema-${t.id}`, dentro: `<span class="campione-tema" aria-hidden="true"></span>` })).join('');
+  const colori = PALETTE.map((p) => sceltaBottone({ azione: 'aspetto-accento', valore: p.id, etichetta: p.nome, premuto: a.accento === p.id,
+    classe: 'scelta-colore', dentro: `<span class="campione campione-${p.id}" aria-hidden="true"></span>` })).join('');
+  return `<div class="gruppo-scelte" role="group" aria-label="Tema" data-k="temi">${temi}</div>` +
+    `<div class="gruppo-scelte gruppo-colori" role="group" aria-label="Colore" data-k="colori">${colori}</div>`;
+}
+
+function sceltaIcona(a, dove) {
+  const forme = FORME.map((f) => sceltaBottone({ azione: 'aspetto-forma', valore: f.id, etichetta: f.nome, premuto: !a.icona.immagine && a.icona.forma === f.id,
+    classe: 'scelta-forma', dentro: svgForma(f.id, 'segno-forma') })).join('');
+  const id = `${dove}-immagine`;
+  return `<div class="gruppo-scelte gruppo-forme" role="group" aria-label="Forma" data-k="forme">${forme}</div>` +
+    '<div class="campo-riga campo-immagine" data-k="immagine">' +
+    `<input type="file" class="solo-lettori casella-file" id="${id}" accept="image/png,image/jpeg,image/webp" data-azione-file="aspetto-immagine">` +
+    `<label class="bottone" for="${id}">${icona('immagine')}<span>${a.icona.immagine ? 'Cambia l\'immagine' : 'Usa una tua immagine'}</span></label>` +
+    (a.icona.immagine ? `<button type="button" class="bottone bottone-quieto" data-k="togli-immagine" data-azione="aspetto-togli-immagine">${icona('chiudi')}<span>Togli l'immagine</span></button>` : '') +
+    '</div><p class="campo-aiuto">Un\'immagine tua resta su questo computer: la rimpicciolisco a 128 pixel.' +
+    (a.desktop ? ' La stessa icona va anche sul collegamento del Desktop (Windows può metterci un momento ad aggiornarla).' : '') + '</p>';
+}
+
+/** La pagina «Personalizza»: i nomi, i colori, l'icona, la home, il benvenuto. */
+export function vistaPersonalizza(dati, adesso, ui = null) {
+  const u = uiPiena(ui);
+  const a = aspettoDi(dati);
+  const quanti = a.home.length;
+  return testata('Personalizza', 'Come si chiama, come si vede e cosa c\'è nella home. Le scelte restano su questo computer.') +
+    errore(u, 'aspetto') +
+    sezione('I nomi', campoNome('assistente', a, 'pers') + campoNome('persona', a, 'pers'), 'nomi') +
+    sezione('I colori', sceltaColori(a), 'colori') +
+    sezione('L\'icona', `<div class="icona-anteprima" data-k="anteprima"><span class="marca-segno segno-grande" aria-hidden="true">${segnoIcona(dati)}</span>` +
+      `<strong class="marca-nome">${esc(a.assistente)}</strong></div>` + sceltaIcona(a, 'pers'), 'icona') +
+    sezione('La home', `<p class="discreto">${quanti ? `Nella home ${quanti === 1 ? 'c\'è un riquadro' : `ci sono ${quanti} riquadri`}: li sposti, li ingrandisci o li togli da lì.` : 'La home è vuota: la componi tu, riquadro per riquadro.'}</p>` +
+      `<div class="azioni"><button type="button" class="bottone" data-k="modifica" data-azione="home-modifica">${icona('personalizza')}<span>Modifica la home</span></button></div>`, 'home') +
+    sezione('Il benvenuto', '<p class="discreto">Le stesse domande del primo avvio, una alla volta.</p>' +
+      `<div class="azioni"><button type="button" class="bottone" data-k="riapri" data-azione="benvenuto-apri">${icona('scintilla')}<span>Rivedi il benvenuto</span></button></div>`, 'benvenuto');
+}
+
+/** I passi del benvenuto, in ordine. «home» si fa nella home vera, con la domanda in una striscia in alto. */
+export const PASSI_BENVENUTO = ['ciao', 'nome', 'persona', 'colori', 'icona', 'home', 'fine'];
+
+function passiPuntini(passo) {
+  const i = PASSI_BENVENUTO.indexOf(passo);
+  return `<p class="benvenuto-passi"><span class="solo-lettori">Passo ${i + 1} di ${PASSI_BENVENUTO.length}</span>` +
+    PASSI_BENVENUTO.map((p, j) => `<span class="passo-punto${j < i ? ' passo-fatto' : j === i ? ' passo-ora' : ''}" aria-hidden="true"></span>`).join('') + '</p>';
+}
+
+function azioniBenvenuto({ indietro = true, salta = true, avanti = 'Avanti', azioneAvanti = 'benvenuto-avanti' } = {}) {
+  return '<div class="benvenuto-azioni">' +
+    (indietro ? '<button type="button" class="bottone bottone-quieto" data-k="indietro" data-azione="benvenuto-indietro">Indietro</button>' : '<span></span>') +
+    '<span class="benvenuto-destra">' +
+    (salta ? '<button type="button" class="bottone bottone-quieto" data-k="salta" data-azione="benvenuto-salta">Salta</button>' : '') +
+    `<button type="button" class="bottone bottone-pieno" data-k="avanti" data-azione="${azioneAvanti}">${esc(avanti)}</button></span></div>`;
+}
+
+/**
+ * Il benvenuto, se è aperto (`ui.benvenuto.passo`). Un passo per schermata, con «Indietro», «Salta» e «Avanti»; si
+ * chiude con «Più tardi» e si riprende da Personalizza. Vuoto se è chiuso.
+ */
+export function benvenuto(dati, adesso, ui = null) {
+  const u = uiPiena(ui);
+  const passo = u.benvenuto?.passo;
+  if (!PASSI_BENVENUTO.includes(passo)) return '';
+  const a = aspettoDi(dati);
+  const sbaglio = errore(u, 'aspetto');
+  if (passo === 'home') {
+    return `<div class="benvenuto-striscia" role="region" aria-labelledby="benvenuto-titolo" data-k="striscia">` +
+      passiPuntini(passo) +
+      '<div class="benvenuto-striscia-testo"><h2 id="benvenuto-titolo" tabindex="-1">Componi la tua home</h2>' +
+      '<p>Premi un «+» e scegli un riquadro, poi la sua misura; oppure parti dalla proposta. Quando ti piace, «Avanti».</p></div>' +
+      sbaglio + azioniBenvenuto({ avanti: a.home.length ? 'Avanti' : 'Avanti senza riquadri' }) + '</div>';
+  }
+  let corpo;
+  if (passo === 'ciao') {
+    corpo = `<div class="benvenuto-segno" aria-hidden="true">${segnoIcona(dati)}</div>` +
+      '<h2 id="benvenuto-titolo" tabindex="-1">Benvenuto, sono il tuo assistente AI.</h2>' +
+      '<p class="benvenuto-sotto">Ti aiuto a non perdere di vista niente: riunioni, risposte da dare, cose da decidere, persone. ' +
+      'Prima mettiamoci d\'accordo su come mi chiamo, come mi vedi e cosa vuoi avere sotto controllo. Ci vuole un minuto.</p>' +
+      '<div class="benvenuto-azioni"><span></span><span class="benvenuto-destra">' +
+      '<button type="button" class="bottone bottone-quieto" data-k="dopo" data-azione="benvenuto-chiudi">Più tardi</button>' +
+      '<button type="button" class="bottone bottone-pieno" data-k="via" data-azione="benvenuto-avanti">Cominciamo</button></span></div>';
+  } else if (passo === 'nome') {
+    corpo = '<h2 id="benvenuto-titolo" tabindex="-1">Come vuoi chiamarmi?</h2>' +
+      '<p class="benvenuto-sotto">Scegli tu il nome: non tutti gli assistenti si chiamano uguale.</p>' +
+      campoNome('assistente', a, 'benv', { conPulsante: false }) + sbaglio + azioniBenvenuto();
+  } else if (passo === 'persona') {
+    corpo = '<h2 id="benvenuto-titolo" tabindex="-1">E tu come ti chiami?</h2>' +
+      campoNome('persona', a, 'benv', { conPulsante: false }) + sbaglio + azioniBenvenuto();
+  } else if (passo === 'colori') {
+    corpo = '<h2 id="benvenuto-titolo" tabindex="-1">Che colori preferisci?</h2>' +
+      '<p class="benvenuto-sotto">Si vede subito. Ogni colore è scelto perché il testo resti leggibile.</p>' +
+      sceltaColori(a) + sbaglio + azioniBenvenuto();
+  } else if (passo === 'icona') {
+    corpo = '<h2 id="benvenuto-titolo" tabindex="-1">Che icona mi dai?</h2>' +
+      `<div class="icona-anteprima" data-k="anteprima"><span class="marca-segno segno-grande" aria-hidden="true">${segnoIcona(dati)}</span>` +
+      `<strong class="marca-nome">${esc(a.assistente)}</strong></div>` + sceltaIcona(a, 'benv') + sbaglio + azioniBenvenuto();
+  } else {
+    corpo = `<div class="benvenuto-segno" aria-hidden="true">${segnoIcona(dati)}</div>` +
+      `<h2 id="benvenuto-titolo" tabindex="-1">Fatto: ${esc(a.assistente)} è pronto.</h2>` +
+      '<p class="benvenuto-sotto">Cambi tutto quando vuoi da «Personalizza», nella barra a sinistra.</p>' +
+      sbaglio + azioniBenvenuto({ salta: false, avanti: 'Vai alla home', azioneAvanti: 'benvenuto-fine' });
+  }
+  return '<div class="benvenuto-velo" data-k="velo"></div>' +
+    `<div class="benvenuto" role="dialog" aria-modal="true" aria-labelledby="benvenuto-titolo" data-k="benvenuto">` +
+    `<div class="benvenuto-dentro" data-k="passo-${passo}">${passiPuntini(passo)}${corpo}</div></div>`;
+}
+
+/** La pagina della chat: la chat vera (una sola nella pagina) ci arriva da app.js, nel posto. */
+export function vistaPaginaChat(dati) {
+  return `<header class="testata"><h1>Chat con ${esc(nomeAssistente(dati))}</h1></header>` +
+    '<div class="posto-chat posto-pagina" data-posto="chat" data-esterno="1" data-k="posto-chat"></div>';
+}
+
 // ───────────────────────────── la vista per nome ─────────────────────────────
 
-/** L'HTML del contenuto centrale per una vista. «chat» non sta qui: ha la sua colonna (vistaChat). */
+/** L'HTML del contenuto centrale per una vista. «dettaglio» vuole il riquadro in `ui.dettaglio`. */
 export function vista(nome, dati, adesso, ui = null) {
   switch (nome) {
     case 'rispondere': return vistaRispondere(dati, adesso, ui);
@@ -2203,6 +2729,9 @@ export function vista(nome, dati, adesso, ui = null) {
     case 'persone': return vistaPersone(dati, adesso, ui);
     case 'rete': return vistaRete(dati, adesso);
     case 'fonti': return vistaFonti(dati, adesso, ui);
+    case 'chat': return vistaPaginaChat(dati);
+    case 'personalizza': return vistaPersonalizza(dati, adesso, ui);
+    case 'dettaglio': return vistaDettaglio(testo(ui?.dettaglio), dati, adesso, ui);
     default: return vistaOggi(dati, adesso, ui);
   }
 }

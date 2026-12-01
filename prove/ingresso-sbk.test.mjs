@@ -481,7 +481,7 @@ test('dal vivo: dai dati di Jarvis alla scheda di SBK vero, passando per il cont
   // l'email e le riunioni sono arrivate nelle sorgenti posta e calendario di SBK, che le ha contate come sue, una volta
   // sola: Giulia ha la sua email e la sua riunione, e niente dalla porta per le sorgenti nuove
   assert.deepEqual([esito.posta?.righe, esito.calendario?.righe, esito.allaPorta], [1, 2, 1]);
-  assert.deepEqual(memoria.persone.find((p) => p.email === augusto.email)?.canali.map((c) => `${c.etichetta} ${c.numero}`), ['Da Jarvis 3'], 'Augusto non resta a zero');
+  assert.deepEqual(memoria.persone.find((p) => p.email === augusto.email)?.canali.map((c) => `${c.etichetta} ${c.numero}`), ['Dall\'assistente 3'], 'Augusto non resta a zero');
   const sueVoci = memoria.persone.find((p) => p.email === 'giulia.conti@globex.example');
   assert.deepEqual(sueVoci.canali.map((c) => `${c.etichetta} ${c.numero}`), ['Email 1', 'Calendario 1'], JSON.stringify(sueVoci));
   assert.deepEqual((await sbk.persona('Giulia Conti')).conteggi.map((c) => c.etichetta), ['Email', 'Riunioni', 'Sorgenti']);

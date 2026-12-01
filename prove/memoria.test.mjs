@@ -58,7 +58,7 @@ test('il riassunto di SBK diventa la memoria del pannello: punteggio, cerchia, c
       { etichetta: 'Email', unita: 'messaggi', numero: 24 },
       { etichetta: 'Calendario', unita: 'riunioni', numero: 5 },
       { etichetta: 'Registrazioni', unita: 'riunioni', numero: 3 },
-      { etichetta: 'Da Jarvis', unita: 'interazioni', numero: 12 },
+      { etichetta: 'Dall\'assistente', unita: 'interazioni', numero: 12 },
     ],
     primoContatto: '2025-06-01', ultimoContatto: '2026-03-10',
   });
@@ -217,7 +217,7 @@ test('la scheda di SBK vero si completa con la memoria e la storia, senza invent
   const piena = arricchisciScheda(scheda, { voce, storia });
   assert.equal(piena.storia.cerchia, 'inner');
   assert.equal(piena.primoContatto, '2025-06-01');
-  assert.deepEqual(piena.conteggi.map((c) => `${c.etichetta} ${c.numero}`), ['Email 24', 'Calendario 5', 'Registrazioni 3', 'Da Jarvis 12', 'Sorgenti 3']);
+  assert.deepEqual(piena.conteggi.map((c) => `${c.etichetta} ${c.numero}`), ['Email 24', 'Calendario 5', 'Registrazioni 3', 'Dall\'assistente 12', 'Sorgenti 3']);
   // l'ultimo thread di posta (da lookup) resta in cima; lo stesso contatto nel registro non si ripete
   assert.deepEqual(piena.storia.contatti.map((c) => [c.quando, c.fonte, c.titolo]), [
     ['2026-03-09', 'email', 'Term sheet markup'],

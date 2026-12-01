@@ -125,17 +125,17 @@ test('la fonte: il registro più quello che Jarvis ha adesso; un nome del regist
 test('la risposta in una riga: singolari, plurali, «la prossima» (la più vicina), niente trovato, nessun argomento', () => {
   const e = chiSaCosa(registro(), 'Acme pilot', TU);
   assert.equal(testoChiSa(e, 'Acme pilot ?', ADESSO),
-    'Su «Acme pilot», da 4 fra riunioni e messaggi che Jarvis ha visto: Mario Rossi, 3 volte, l\'ultima ieri («Acme pilot review»); ' +
+    'Su «Acme pilot», da 4 fra riunioni e messaggi che ho visto: Mario Rossi, 3 volte, l\'ultima ieri («Acme pilot review»); ' +
     'Tom Baker, 2 volte, l\'ultima ieri («Acme pilot review»); Léa, 1 volta, l\'ultima 5 giorni fa («Pilota Acme: kick-off»). Sono titoli e partecipanti, non i testi.');
   const future = fonteChiSa({}, { riunioni: [
     { id: 'x', titolo: 'Budget 2027', inizio: '2026-12-07T10:00:00Z', partecipanti: [{ nome: 'Ada', email: 'ada@x.example' }] },
     { id: 'y', titolo: 'Budget 2027 review', inizio: '2026-11-28T10:00:00Z', partecipanti: [{ nome: 'Ada', email: 'ada@x.example' }] },
   ] }, ADESSO);
   assert.equal(testoChiSa(chiSaCosa(future, 'budget', TU), 'budget', ADESSO),
-    'Su «budget», da 2 fra riunioni e messaggi che Jarvis ha visto: Ada, 2 volte, la prossima domani («Budget 2027»). Sono titoli e partecipanti, non i testi.');
+    'Su «budget», da 2 fra riunioni e messaggi che ho visto: Ada, 2 volte, la prossima domani («Budget 2027»). Sono titoli e partecipanti, non i testi.');
   assert.match(testoChiSa(chiSaCosa(registro(), 'Acme', { ...TU, massimo: 1 }), 'Acme', ADESSO), /; e altre 2 persone\. Sono titoli/);
   assert.match(testoChiSa(chiSaCosa(registro(), 'Acme', { ...TU, massimo: 2 }), 'Acme', ADESSO), /; e un'altra persona\. Sono titoli/);
-  assert.equal(testoChiSa(chiSaCosa(registro(), 'Initech', TU), 'Initech?', ADESSO), 'Nelle riunioni e nei messaggi che Jarvis ha visto non c\'è niente su «Initech».');
+  assert.equal(testoChiSa(chiSaCosa(registro(), 'Initech', TU), 'Initech?', ADESSO), 'Nelle riunioni e nei messaggi che ho visto non c\'è niente su «Initech».');
   assert.equal(testoChiSa(null, '', ADESSO), 'Dimmi su cosa: «chi sa cosa su» e l\'argomento.');
 });
 

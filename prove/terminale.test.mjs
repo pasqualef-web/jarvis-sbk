@@ -36,7 +36,7 @@ test('su Windows: una console nuova con il comando, poi la frase finale e «prem
   assert.equal(riga.programma, 'cmd.exe');
   assert.equal(riga.verbatim, true);
   assert.deepEqual(riga.argomenti, [
-    '/d /s /c "start "Jarvis SBK - GitHub prova altro" cmd.exe /d /s /c ""C:\\Program Files\\GitHub CLI\\gh.exe" auth login --web & echo. & echo Fatto? Torna nel pannello di Jarvis SBK e premi Verifica adesso. & pause""',
+    '/d /s /c "start "Jarvis SBK - GitHub prova altro" cmd.exe /d /s /c ""C:\\Program Files\\GitHub CLI\\gh.exe" auth login --web & echo. & echo Fatto? Torna nel pannello e premi Verifica adesso. & pause""',
   ]);
 });
 
@@ -47,7 +47,7 @@ test('su Mac: Terminal con osascript, ogni pezzo fra apici', () => {
   assert.deepEqual(riga.argomenti, [
     '-e', 'tell application "Terminal"',
     '-e', 'activate',
-    '-e', 'do script "\'/opt/homebrew/bin/gh\' \'auth\' \'login\' \'--web\'; echo; echo \'Fatto? Torna nel pannello di Jarvis SBK e premi Verifica adesso.\'"',
+    '-e', 'do script "\'/opt/homebrew/bin/gh\' \'auth\' \'login\' \'--web\'; echo; echo \'Fatto? Torna nel pannello e premi Verifica adesso.\'"',
     '-e', 'end tell',
   ]);
   // altrove non si sa aprire una finestra

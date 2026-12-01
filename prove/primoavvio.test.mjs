@@ -97,23 +97,26 @@ test('/api/tutto: i passi da quello che c\'è su disco (stato delle fonti, regis
 });
 
 test('Oggi: «Per cominciare» in cima, solo i passi che mancano, con cosa fare; tutti fatti, non c\'è', () => {
-  const dati = JSON.parse(fs.readFileSync(path.join(RADICE, 'prove', 'finti', 'tutto-vero.json'), 'utf8'));
+  // una home con tutti i riquadri che la frase in cima può contare
+  const home = { riquadri: ['frase', 'decidere', 'riunioni', 'urgenze', 'avvisi', 'giorno', 'risposte', 'task'].map((tipo) => ({ tipo, misura: 'grande' })) };
+  const dati = { ...JSON.parse(fs.readFileSync(path.join(RADICE, 'prove', 'finti', 'tutto-vero.json'), 'utf8')), aspetto: { home } };
   const leggibile = (html) => html.replace(/<[^>]*>/g, ' ').replace(/&(amp|lt|gt|quot|#39);/g, (e) => ({ '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': '\'' })[e]).replace(/\s+/g, ' ');
   const p = primoAvvio({ config: config({ persona: 'Ada <b>Nuova</b>' }), statoFonti: LETTA, adesso: ADESSO });
   const html = V.vistaOggi({ ...dati, primoAvvio: p }, ADESSO.toISOString());
   const t = leggibile(html);
-  assert.match(t, /^ Oggi .* Per cominciare 4 2 passi fatti su 6\. Quando sono fatti tutti, questa parte sparisce\. I connettori da leggere scrivi in config\.vero\.json/);
+  // «Per cominciare» sta sopra la griglia dei riquadri, subito sotto il titolo
+  assert.match(t, /^ Oggi \S+ \d+ \S+ Modifica la home Per cominciare 4 2 passi fatti su 6\. Quando sono fatti tutti, questa parte sparisce\. I connettori da leggere scrivi in config\.vero\.json/);
   assert.ok(t.indexOf('Per cominciare 4') < t.indexOf('Da decidere'), 'prima di tutto il resto');
   assert.doesNotMatch(t, /Chi sei|La prima lettura delle fonti/, 'i passi fatti non si ripetono');
   assert.match(html, /<li class="passo-avvio" data-k="storico">/);
   // la frase in cima li conta e porta lì; quando non c'è altro, comincia da loro
-  assert.match(t, /^ Oggi \S+ \d+ \S+ .* Poi 4 passi per cominciare , (1 domanda per te , )?3 risposte da dare e /);
+  assert.match(t, / Cosa tocca a te .* Poi 4 passi per cominciare , (1 domanda per te , )?3 risposte da dare e /);
   assert.match(html, /<a class="adesso-link adesso-ambra" href="#oggi\/avvio"><span class="num">4<\/span> passi per cominciare<\/a>/);
   assert.equal(V.bersaglioOggi('avvio'), 'oggi-avvio');
   assert.match(html, /id="oggi-avvio"/);
   const quieto = { ...dati, decisioni: [], riunioni: [], giorno: null, task: [], pr: [], avvisi: [], bozze: [], primoAvvio: p };
   const tq = leggibile(V.vistaOggi(quieto, ADESSO.toISOString()));
-  assert.match(tq, /^ Oggi \S+ \d+ \S+ Per cominciare mancano 4 passi \. Per cominciare 4 2 passi fatti su 6\./, tq.slice(0, 300));
+  assert.match(tq, /^ Oggi \S+ \d+ \S+ Modifica la home Per cominciare 4 2 passi fatti su 6\..* Cosa tocca a te Per cominciare mancano 4 passi \./, tq.slice(0, 300));
   assert.doesNotMatch(tq, /niente chiede una tua mossa/);
   // tutti fatti, o fuori dalla modalità vero: la sezione non c'è
   const fatti = { ...p, passi: p.passi.map((x) => ({ ...x, fatto: true })) };

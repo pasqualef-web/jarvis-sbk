@@ -113,7 +113,7 @@ test('la vista di un profilo: chi è, primo e ultimo contatto per canale, riunio
   // il primo contatto più vecchio, l'ultimo più nuovo; dal più recente; le riunioni in fondo; un canale con solo un
   // conto (Slack) non c'è
   assert.deepEqual(v.canali, [
-    { chiave: 'jarvis', etichetta: 'Da Jarvis', primo: null, ultimo: '2026-11-24' },
+    { chiave: 'jarvis', etichetta: 'Dall\'assistente', primo: null, ultimo: '2026-11-24' },
     { chiave: 'email', etichetta: 'Email', primo: '2026-02-10', ultimo: '2026-11-20' },
     { chiave: 'my_app', etichetta: 'My app', primo: null, ultimo: '2026-09-09' },
     { chiave: 'riunioni', etichetta: 'Riunioni', primo: '2026-05-05', ultimo: '2026-10-01' },

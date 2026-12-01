@@ -203,12 +203,71 @@ async function passi({ b, acceso, dati, config }) {
   const aperto = (selettore) => b.valuta(`${b.q(selettore)}?.open === true`);
   const pausa = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-  // 1. la pagina si carica, prende i dati con il suo token e disegna Oggi
+  // 0. al primo avvio si apre il benvenuto, un passo per schermata, sopra la pagina (che intanto non si tocca)
   await b.vai(`${acceso.indirizzo}/#oggi`);
-  await b.aspetta(`${b.q('#contenuto')}?.innerText.includes('Globex call')`, 'compare la riunione in Oggi');
+  await b.aspetta(`Boolean(${b.q('.benvenuto')})`, 'il benvenuto al primo avvio');
+  assert.match(await testo('.benvenuto'), /Benvenuto, sono il tuo assistente AI/);
+  assert.equal(await b.valuta(`${b.q('#guscio')}.inert`), true, 'sotto il benvenuto la pagina non si tocca');
+  assert.equal(await b.valuta('document.title'), 'Assistente', 'prima della scelta, il nome neutro');
+  await b.foto('0a-benvenuto');
+  await b.clic('[data-azione="benvenuto-avanti"]');
+  await b.aspetta(`document.activeElement?.id === 'benv-assistente'`, 'il passo del nome, con il fuoco nella casella');
+  assert.equal(await b.valuta(`${b.q('#benv-assistente')}.value`), '', 'il nome non è già scritto: «Jarvis» è solo un esempio');
+  await b.scrivi('#benv-assistente', 'Orsa');
+  await b.invio();
+  await b.aspetta(`Boolean(${b.q('#benv-persona')})`, 'con Invio, il passo del tuo nome');
+  assert.equal(await b.valuta('document.title'), 'Orsa', 'il nome scelto arriva subito nel titolo');
+  await b.scrivi('#benv-persona', 'Marta');
+  await b.clic('[data-azione="benvenuto-avanti"]');
+  await b.aspetta(`Boolean(${b.q('[data-azione="aspetto-tema"]')})`, 'il passo dei colori');
+  await b.clic('[data-azione="benvenuto-avanti"]');
+  await b.aspetta(`Boolean(${b.q('[data-azione="aspetto-forma"]')})`, 'il passo dell\'icona');
+  await b.clic('[data-azione="aspetto-forma"][data-valore="rombo"]');
+  await b.aspetta(`Boolean(${b.q('[data-azione="aspetto-forma"][data-valore="rombo"][aria-pressed="true"]')})`, 'il rombo scelto');
+  await b.clic('[data-azione="benvenuto-avanti"]');
+  // la home si compone sulla pagina vera, partendo dal vuoto: la domanda e le zone con il «+»
+  await b.aspetta(`Boolean(${b.q('.benvenuto-striscia')}) && Boolean(${b.q('.home-vuota .zona')})`, 'il passo della home: la griglia vuota con i «+»');
+  assert.match(await testo('#contenuto'), /Cosa vuoi avere sotto controllo nella home\?/);
+  await b.foto('0b-home-vuota');
+  await b.clic('.zona');
+  await b.aspetta(`Boolean(${b.q('.catalogo')})`, 'il catalogo dei riquadri');
+  await b.clic('[data-azione="home-scegli"][data-id="frase"]');
+  await b.aspetta(`Boolean(${b.q('.home [data-k="q-frase"]')}) && !${b.q('.catalogo')}`, 'la frase nella home');
+  await b.clic('[data-azione="benvenuto-avanti"]');
+  await b.aspetta(`/Orsa/.test(${b.q('#benvenuto-titolo')}?.innerText ?? '')`, 'l\'ultimo passo');
+  await b.clic('[data-azione="benvenuto-fine"]');
+  await b.aspetta(`!${b.q('.benvenuto')} && !${b.q('.benvenuto-striscia')} && !${b.q('#guscio')}.inert`, 'il benvenuto si chiude');
+  // le scelte stanno nella cartella dati; il nome è dappertutto al posto di quello di base
+  const scelte = JSON.parse(fs.readFileSync(path.join(config.cartellaDati, 'aspetto.json'), 'utf8'));
+  assert.deepEqual([scelte.assistente, scelte.persona, scelte.icona.forma, scelte.benvenuto.fatto, scelte.home.riquadri.map((x) => x.tipo)],
+    ['Orsa', 'Marta', 'rombo', true, ['frase']]);
+  assert.match(await testo('#barra'), /^Orsa/);
+
+  // 1. «Modifica la home»: aggiungo dal catalogo, cambio una misura con il mouse e ne sposto uno con la tastiera
+  await b.clic('[data-azione="home-modifica"]');
+  await b.aspetta(`Boolean(${b.q('.home-modifica')})`, 'la home in modifica');
+  for (const tipo of ['riunioni', 'decidere', 'urgenze', 'avvisi', 'giorno', 'raffreddano', 'risposte', 'task', 'chat']) {
+    await b.clic('.zona');
+    await b.aspetta(`Boolean(${b.q('.catalogo')})`, 'il catalogo');
+    await b.clic(`[data-azione="home-scegli"][data-id="${tipo}"]`);
+    await b.aspetta(`Boolean(${b.q(`.home [data-k="q-${tipo}"]`)}) && !${b.q('.catalogo')}`, `«${tipo}» nella home`);
+  }
+  await b.clic('[data-k="q-riunioni"] [data-misura="grande"]');
+  await b.aspetta(`${b.q('[data-k="q-riunioni"]')}.classList.contains('m-grande')`, 'le riunioni in grande');
+  // «Sposta prima» con Invio: le riunioni passano davanti a «Da decidere»… e poi tornano dopo, con la tastiera
+  await b.valuta(`${b.q('[data-k="q-decidere"] [data-k="prima"]')}.focus()`);
+  await b.invio();
+  const ordineHome = () => b.valuta(`[...document.querySelectorAll('#contenuto .home .riquadro')].map((x) => x.dataset.k.slice(2))`);
+  await b.aspetta(`[...document.querySelectorAll('#contenuto .home .riquadro')].map((x) => x.dataset.k).indexOf('q-decidere') === 1`, 'Da decidere spostato prima');
+  assert.deepEqual(await ordineHome(), ['frase', 'decidere', 'riunioni', 'urgenze', 'avvisi', 'giorno', 'raffreddano', 'risposte', 'task', 'chat']);
+  await b.foto('1a-home-in-modifica');
+  await b.clic('[data-azione="home-fatto"]');
+  await b.aspetta(`!${b.q('.home-modifica')} && ${b.q('#contenuto')}?.innerText.includes('Globex call')`, 'la home composta, con la riunione');
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(config.cartellaDati, 'aspetto.json'), 'utf8')).home.riquadri.map((x) => x.tipo), await ordineHome());
+
   const oggi = await testo('#contenuto');
-  // in cima la frase di quello che tocca a te, poi solo quello che chiede una mossa: la domanda, la riunione tra poco, l'urgenza
-  assert.match(oggi, /^Oggi\s[\s\S]*?\nTra \d+ minuti c'è «Globex call»: il brief è pronto\.\s+Prima rispondi a una domanda\. Poi 1 urgenza, 1 avviso di SBK, 3 risposte da dare e \d+ task che aspetta(no)? te\. Più tardi un'altra riunione, (alle \d\d:\d\d|tra \d+ minuti)\./);
+  // nel primo riquadro la frase di quello che tocca a te; poi i riquadri, nell'ordine scelto
+  assert.match(oggi, /^Oggi\s[\s\S]*?Tra \d+ minuti c'è «Globex call»: il brief è pronto\.\s+Prima rispondi a una domanda\. Poi 1 urgenza, 1 avviso di SBK, 3 risposte da dare e \d+ task che aspetta(no)? te\. Più tardi un'altra riunione, (alle \d\d:\d\d|tra \d+ minuti)\./);
   assert.match(oggi, /DA DECIDERE/i);
   assert.match(oggi, /Chiara Fontana si sta raffreddando/);
   assert.match(oggi, /TRA POCO/i);
@@ -216,16 +275,17 @@ async function passi({ b, acceso, dati, config }) {
   assert.match(oggi, /CHI C'È, SECONDO SBK\s+GC\s+Giulia Conti\s+la conosci\s+cerchia [^\n]+ · Globex\s+MF\s+Marco Ferri\s+la conosci\s+cerchia [^\n]+\s+Fra loro: Giulia Conti e Marco Ferri si sono visti \d+ volte/i);
   assert.doesNotMatch(oggi, /Con Giulia Conti, Marco Ferri/, 'la riga «Con …» lascia il posto al blocco di SBK');
   assert.match(oggi, /Globex terms/);
-  assert.ok(oggi.search(/DA DECIDERE/i) < oggi.search(/TRA POCO/i) && oggi.search(/TRA POCO/i) < oggi.search(/URGENZE/i));
-  // gli avvisi di SBK sotto le urgenze: qui gli impegni del sostituto che scadono oggi o domani
-  assert.match(oggi, /AVVISI DI SBK\s+1\s+\d+ impegn[oi] entro domani\s+[^\n]*entro (oggi|domani)/i);
-  assert.ok(oggi.search(/URGENZE/i) < oggi.search(/AVVISI DI SBK/i) && oggi.search(/AVVISI DI SBK/i) < oggi.search(/IL GIORNO/i));
-  // il resto è chiuso: il brief e le riunioni più tardi si leggono solo dopo averli aperti. Del brief si vede
-  // la riga che dice cosa c'è dentro («punti aperti», in minuscolo); il titolo «Punti aperti» sta dentro.
+  // gli avvisi di SBK: qui gli impegni del sostituto che scadono oggi o domani
+  assert.match(await testo('#oggi-avvisi'), /\d+ impegn[oi] entro domani\s+[^\n]*entro (oggi|domani)/i);
+  // del brief si vede la riga che dice cosa c'è dentro («punti aperti», in minuscolo); il titolo «Punti aperti» sta dentro.
+  // La riunione più tardi, nel riquadro grande, si vede subito.
   assert.match(oggi, /Brief\s+2 persone · \d promess[ae] apert[ae] · punti aperti/);
-  assert.doesNotMatch(oggi, /Punti aperti|Acme pilot review/);
+  assert.doesNotMatch(oggi, /Punti aperti/);
+  assert.match(await testo('#contenuto [data-k="q-riunioni"]'), /Più tardi[\s\S]*Acme pilot review/i);
   assert.equal(await b.valuta(`document.querySelectorAll('#contenuto details[open]').length`), 0, 'in Oggi niente nasce aperto');
   assert.match(await testo('#barra'), /dati di esempio/i);
+  // la chat è un riquadro della home
+  assert.equal(await b.valuta(`${b.q('#chat')}.closest('[data-k="q-chat"]') !== null`), true, 'la chat sta nel suo riquadro');
   assert.match(await testo('#chat-messaggi'), /Il brief di oggi è pronto/);
   assert.match(await testo('#chat-aiuto'), /chi è Mario Rossi/, 'con i dati di esempio la riga d\'aiuto fa i suoi esempi');
   // il colore d'accento arriva dalla configurazione senza stili in linea nell'HTML
@@ -236,11 +296,8 @@ async function passi({ b, acceso, dati, config }) {
   await b.clic('#contenuto .piega-brief > summary');
   await b.aspetta(`${b.q('#contenuto .piega-brief')}.open && /Punti aperti/.test(${b.q('#contenuto')}.innerText)`, 'il brief si apre');
   assert.match(await testo('#contenuto .piega-brief'), /Giulia Conti[\s\S]*Punti aperti/);
-  await b.clic('#contenuto .piega-piutardi > summary');
-  await b.aspetta(`${b.q('#contenuto')}.innerText.includes('Acme pilot review')`, 'le riunioni più tardi si aprono');
   await pausa(3500); // un giro della pagina (3 secondi)
   assert.equal(await aperto('#contenuto .piega-brief'), true, 'il brief resta aperto dopo un ridisegno');
-  assert.equal(await aperto('#contenuto .piega-piutardi'), true);
   await b.foto('1b-oggi-aperto');
   // un pezzo della frase in cima porta alla sua ancora
   await b.clic('#contenuto a.adesso-link[href="#oggi/urgenze"]');
@@ -317,6 +374,8 @@ async function passi({ b, acceso, dati, config }) {
   await b.invio();
   await b.aspetta(`${b.q('#chat-messaggi')}.innerText.includes('Su «Globex», da ')`, 'arriva chi sa cosa');
   assert.match(await testo('#chat-messaggi'), /Su «Globex», da [^\n]*Giulia Conti, \d+ volt[ae], [^\n]*Sono titoli e partecipanti, non i testi\./);
+  // anche con la chat in fondo alla home la pagina intera resta ferma: scorre solo il contenuto, la barra resta in vista
+  assert.deepEqual(await b.valuta(`(() => { const d = document.scrollingElement; return [d.scrollTop, d.scrollHeight - d.clientHeight, Math.round(${b.q('#barra')}.getBoundingClientRect().top)]; })()`), [0, 0, 0]);
   await b.foto('2-chat');
 
   // 3. Da decidere: il Sì chiude la domanda e fa arrivare la bozza per riallacciare
@@ -325,7 +384,8 @@ async function passi({ b, acceso, dati, config }) {
     Element.prototype.animate = function (...a) { if (this.classList.contains('adesso-testo')) window.mossaFrase += 1; return anima.apply(this, a); }; })()`);
   const decisione = dati.leggiDecisioni()[0];
   await b.clic(`[data-azione="decisione-si"][data-id="${decisione.id}"]`);
-  await b.aspetta(`!${b.q('#contenuto')}.innerText.includes('Chiara Fontana si sta raffreddando. Preparo')`, 'la domanda sparisce');
+  // (nel riquadro «Da decidere»: la chat, che sta anche lei nella home, scrive a cosa hai risposto)
+  await b.aspetta(`!${b.q('#oggi-decidere')}.innerText.includes('Chiara Fontana si sta raffreddando. Preparo')`, 'la domanda sparisce');
   await b.aspetta(`${b.q('#chat-messaggi')}.innerText.includes('Bozza per riallacciare con Chiara Fontana pronta')`, 'Jarvis dice che la bozza è pronta');
   assert.equal(dati.leggiDecisioni()[0].stato, 'si');
   assert.ok(dati.leggiBozze().some((x) => x.motivo === 'riallaccio' && x.persona.nome === 'Chiara Fontana'));
@@ -333,7 +393,7 @@ async function passi({ b, acceso, dati, config }) {
 
   // 4. Da rispondere: la prima bozza è aperta, le altre chiuse; ritocco una bozza, salvo, e dico che l'ho inviata
   await b.clic('#barra a[href="#rispondere"]');
-  await b.aspetta(`${b.q('#contenuto')}.innerText.includes('Jarvis non invia mai niente')`, 'compare Da rispondere');
+  await b.aspetta(`${b.q('#contenuto')}.innerText.includes('Orsa non invia mai niente')`, 'compare Da rispondere, con il nome scelto');
   const [giulia, mario] = dati.leggiBozze();
   const scheda = (id) => `article.bozza[data-k="${id}"]`;
   assert.equal(await aperto(`${scheda(giulia.id)} > details`), true, 'la prima bozza nasce aperta');
@@ -403,13 +463,26 @@ async function passi({ b, acceso, dati, config }) {
   await b.aspetta(`!${b.q('#contenuto .gruppo-fatto')}.open`, 'chiudo «Fatti»');
   await b.valuta(`(location.hash = '#task/man_ES-18', true)`);
   await b.aspetta(`${b.q('#contenuto .gruppo-fatto')}?.open === true && Boolean(${b.q('[data-azione="task-riapri"][data-id="man_ES-18"]')})`, 'l\'indirizzo del task apre il gruppo «Fatti»');
-  // lo stesso per una riunione più tardi, in Oggi: il suo indirizzo apre il blocco chiuso che la contiene
+  // lo stesso per una riunione più tardi, in Oggi: il suo indirizzo la porta in vista, nel suo riquadro
   await b.valuta(`(location.hash = '#oggi', true)`);
-  await b.aspetta(`${b.q('#contenuto .piega-piutardi')} && !${b.q('#contenuto .piega-piutardi')}.open`, 'torno a Oggi, con «Più tardi» chiuso');
-  const tardi = await b.valuta(`${b.q('#contenuto .piega-piutardi .tardi')}.id.replace(/^riunione-/, '')`);
+  await b.aspetta(`Boolean(${b.q('#contenuto [data-k="q-riunioni"] .tardi')})`, 'torno a Oggi, con la riunione più tardi nel suo riquadro');
+  const tardi = await b.valuta(`${b.q('#contenuto [data-k="q-riunioni"] .tardi')}.id.replace(/^riunione-/, '')`);
   assert.match(tardi, /^[A-Za-z0-9_-]+$/);
   await b.valuta(`(location.hash = ${JSON.stringify('#oggi/' + tardi)}, true)`);
-  await b.aspetta(`${b.q('#contenuto .piega-piutardi')}.open === true`, 'l\'indirizzo della riunione apre «Più tardi»');
+  await b.aspetta(`${b.q('#riunione-' + tardi)}?.classList.contains('evidenza') === true`, 'l\'indirizzo della riunione la mette in evidenza');
+
+  // 5b. Personalizza: sempre raggiungibile dalla barra, con le scelte del benvenuto; un colore cambia subito la pagina
+  await b.clic('#barra a[href="#personalizza"]');
+  await b.aspetta(`${b.q('#pers-assistente')}?.value === 'Orsa'`, 'Personalizza con il nome scelto');
+  await b.clic('[data-azione="aspetto-accento"][data-valore="azzurro"]');
+  await b.aspetta(`getComputedStyle(document.documentElement).getPropertyValue('--accento').trim() === '#38bdf8'`, 'l\'azzurro sul tema scuro');
+  await b.clic('[data-azione="aspetto-tema"][data-valore="chiaro"]');
+  await b.aspetta(`document.documentElement.dataset.tema === 'chiaro' && getComputedStyle(document.documentElement).getPropertyValue('--accento').trim() === '#0369a1'`,
+    'sul tema chiaro l\'azzurro più scuro, che si legge');
+  await b.foto('5b-personalizza-chiaro');
+  await b.clic('[data-azione="aspetto-tema"][data-valore="scuro"]');
+  await b.clic('[data-azione="aspetto-accento"][data-valore="verde"]');
+  await b.aspetta(`document.documentElement.dataset.tema === 'scuro' && getComputedStyle(document.documentElement).getPropertyValue('--accento').trim() === '#22c55e'`, 'si torna come prima');
 
   // 6. Persone: l'elenco è la memoria di SBK (qui quella del sostituto), con quanto conosce in cima;
   // poi cerco una persona per nome e apro la sua scheda
@@ -458,15 +531,17 @@ async function passi({ b, acceso, dati, config }) {
   while (dati.leggiStato().giro?.numero === giri && Date.now() < fine) await pausa(200);
   assert.equal(dati.leggiStato().giro.numero, giri + 1);
 
-  // 8. a finestra stretta la chat diventa una vista, e la barra con le fonti resta al suo posto
+  // 8. a finestra stretta la home passa a due colonne e niente scorre di lato; la chat ha anche una pagina sua,
+  // e la barra con le fonti resta al suo posto
+  await b.valuta(`(location.hash = '#oggi', true)`);
   await b.misura(900, 1000);
-  await pausa(300);
-  assert.equal(await b.valuta(`getComputedStyle(${b.q('#chat')}).display`), 'none');
+  await b.aspetta(`Boolean(${b.q('#contenuto .home.colonne-2')})`, 'la home a due colonne');
   assert.equal(await b.valuta(`document.documentElement.scrollWidth <= innerWidth`), true, 'a 900 px la pagina non scorre di lato');
-  await b.clic('#barra a[href="#chat"]');
-  await b.aspetta(`getComputedStyle(${b.q('#chat')}).display === 'flex'`, 'la chat prende il posto del contenuto');
-  assert.ok(await b.valuta(`${b.q('#barra .fonti-riquadro')}.getBoundingClientRect().height > 80`));
   await b.foto('8-stretta');
+  await b.clic('#barra a[href="#chat"]');
+  await b.aspetta(`location.hash === '#chat' && ${b.q('#chat')}?.closest('.posto-pagina') !== null`, 'la chat nella sua pagina');
+  assert.ok(await b.valuta(`${b.q('#barra .fonti-riquadro')}.getBoundingClientRect().height > 80`));
+  await b.foto('8b-chat');
 
   // per tutta la prova: nessun errore di script e nessuna violazione della CSP. L'unica riga attesa nel registro
   // del browser è il 404 della persona che non esiste, cercata apposta al passo 6.

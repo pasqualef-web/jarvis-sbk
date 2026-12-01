@@ -5,24 +5,32 @@
 // fuoco resta dov'è e una casella in cui la persona sta scrivendo non viene mai toccata.
 
 import * as V from './viste.js';
+import * as A from './aspetto.js';
 
 const OGNI_VISIBILE = 3000;
 const OGNI_NASCOSTA = 15000;
 const OGNI_OROLOGIO = 30000;
 const NOMI_VISTE = V.NOMI_VISTE;
+// sotto questa larghezza del contenuto la home ha 2 colonne invece di 4
+const LARGHEZZA_QUATTRO_COLONNE = 860;
 
 const perId = (id) => document.getElementById(id);
 const token = document.querySelector('meta[name="jarvis-token"]')?.getAttribute('content') || '';
-const largo = window.matchMedia('(min-width: 1100px)');
 
 const nodi = {
+  guscio: perId('guscio'),
   barra: perId('barra'),
   contenuto: perId('contenuto'),
+  riserva: perId('riserva'),
+  chatSezione: perId('chat'),
   chat: perId('chat-messaggi'),
   chatTesto: perId('chat-testo'),
+  chatEtichetta: perId('chat-etichetta'),
   chatInvia: perId('chat-invia'),
   chatErrore: perId('chat-errore'),
   chatAiuto: perId('chat-aiuto'),
+  sopra: perId('sopra'),
+  favicon: perId('favicon'),
   striscia: perId('striscia'),
 };
 
@@ -32,8 +40,13 @@ const stato = {
   scarto: 0,           // orologio del server meno orologio della pagina
   vista: 'oggi',
   parametro: '',       // quello che segue la vista nell'indirizzo: #persone/<nome>, #task/<id>…
-  ui: { ...V.uiVuota(), aperti: new Set() },
-  html: { barra: null, contenuto: null, chat: null },
+  // della pagina, oltre a quelli di viste.js: la home in modifica, il catalogo aperto, quante colonne ha la griglia,
+  // il riquadro aperto per intero, il passo del benvenuto (null = chiuso)
+  ui: { ...V.uiVuota(), aperti: new Set(), modifica: false, catalogo: false, colonne: 4, dettaglio: '', benvenuto: null },
+  html: { barra: null, contenuto: null, chat: null, sopra: null },
+  benvenutoGuardato: false, // il benvenuto si apre da solo una volta sola per pagina
+  ultimaScelta: 0,          // quando è finita l'ultima scelta di aspetto salvata dalla pagina
+  aspetto: '',              // l'impronta dell'aspetto applicato alla pagina (colori, nome, icona)
   bersaglio: null,     // id dell'elemento da portare in vista al prossimo disegno
   bersaglioFino: 0,    // fino a quando cercarlo, se non c'è ancora
   chatInFondo: true,   // al prossimo disegno la chat va in fondo comunque
@@ -101,7 +114,11 @@ function programma() {
 
 async function unGiro() {
   try {
-    accogli(await api('/api/tutto', undefined, 10000));
+    const partito = Date.now();
+    const dati = await api('/api/tutto', undefined, 10000);
+    // un aggiornamento partito prima di una tua scelta di aspetto (la home, un colore) non la riporta indietro
+    if (dati && (partito <= stato.ultimaScelta || scelteInCoda > 0) && stato.dati?.aspetto) dati.aspetto = stato.dati.aspetto;
+    accogli(dati);
     segnala(null);
   } catch (e) {
     segnala(e);
@@ -148,14 +165,153 @@ function accogli(dati) {
   stato.dati = dati;
   stato.impronta = impronta;
   riordinaUi();
-  document.documentElement.style.setProperty('--accento', V.coloreSicuro(dati.accento));
-  document.documentElement.style.setProperty('--su-accento', V.testoSu(dati.accento));
-  if (typeof dati.nome === 'string' && dati.nome) document.title = dati.nome;
+  applicaAspetto(dati);
   // La modalità sul <body> (per la riga colorata in cima) e la riga d'aiuto della chat, che cambia senza SBK.
   document.body.dataset.modo = V.modoDi(dati);
   const aiuto = V.aiutoChat(dati);
   if (nodi.chatAiuto && nodi.chatAiuto.textContent !== aiuto) nodi.chatAiuto.textContent = aiuto;
+  // il benvenuto si apre da solo al primo avvio, finché non è fatto o non l'hai rimandato
+  if (!stato.benvenutoGuardato && dati.aspetto && typeof dati.aspetto === 'object') {
+    stato.benvenutoGuardato = true;
+    if (dati.aspetto.benvenuto?.fatto !== true && dati.aspetto.benvenuto?.chiuso !== true) apriBenvenuto('ciao');
+  }
   disegna();
+}
+
+// ───────────────────────────── l'aspetto scelto ─────────────────────────────
+
+// L'icona come immagine per la scheda del browser e per il collegamento sul Desktop: la forma nel colore d'accento,
+// oppure l'immagine propria.
+function svgIcona(forma, colore) {
+  const disegno = (A.FORME.find((f) => f.id === forma) ?? A.FORME[0]).disegno;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="256" height="256" color="${colore}">${disegno}</svg>`;
+}
+
+function datiIcona(aspetto) {
+  if (aspetto?.icona?.immagine) return aspetto.icona.immagine;
+  return 'data:image/svg+xml,' + encodeURIComponent(svgIcona(aspetto?.icona?.forma, aspetto?.colori?.accento ?? V.ACCENTO_BASE));
+}
+
+/** Tema, colori, nome nel titolo e nella chat, icona della scheda: quello che sta fuori dalle viste. */
+function applicaAspetto(dati) {
+  const a = dati.aspetto && typeof dati.aspetto === 'object' ? dati.aspetto : null;
+  const colori = a?.colori ?? { accento: V.coloreSicuro(dati.accento), suAccento: V.testoSu(dati.accento), tema: 'scuro' };
+  const nome = V.nomeAssistente(dati);
+  const impronta = JSON.stringify([colori, nome, a?.icona ?? null]);
+  if (impronta === stato.aspetto) return;
+  stato.aspetto = impronta;
+  document.documentElement.dataset.tema = colori.tema === 'chiaro' ? 'chiaro' : 'scuro';
+  document.documentElement.style.setProperty('--accento', V.coloreSicuro(colori.accento));
+  document.documentElement.style.setProperty('--su-accento', V.coloreSicuro(colori.suAccento, '#06130b'));
+  document.title = nome;
+  nodi.chatSezione.setAttribute('aria-label', `Chat con ${nome}`);
+  nodi.chatEtichetta.textContent = `Scrivi a ${nome}`;
+  nodi.chatTesto.placeholder = `Scrivi a ${nome}…`;
+  if (nodi.favicon) nodi.favicon.href = datiIcona(a);
+}
+
+/**
+ * Disegna l'icona scelta in un PNG quadrato (per il collegamento sul Desktop): la forma o l'immagine su una tela.
+ * @returns {Promise<string>} il PNG come indirizzo data:
+ */
+function iconaPng(aspetto, lato = 128) {
+  return new Promise((resolve, reject) => {
+    const immagine = new Image();
+    immagine.onload = () => {
+      const tela = document.createElement('canvas');
+      tela.width = lato;
+      tela.height = lato;
+      tela.getContext('2d').drawImage(immagine, 0, 0, lato, lato);
+      resolve(tela.toDataURL('image/png'));
+    };
+    immagine.onerror = () => reject(new Error('icona non disegnata'));
+    immagine.src = datiIcona(aspetto);
+  });
+}
+
+// Le scelte si salvano una alla volta, nell'ordine in cui le fai: due scelte fatte in fretta (aggiungi un riquadro,
+// poi cambiagli misura) non possono arrivare al server al contrario e lasciare salvata quella vecchia.
+let codaAspetto = Promise.resolve();
+let scelteInCoda = 0;
+
+/**
+ * Salva delle scelte di aspetto e mette nella pagina quelle che il server ha tenuto. Se c'è un collegamento sul
+ * Desktop e la scelta cambia l'icona, gli manda anche l'icona disegnata.
+ */
+function salvaAspetto(cambi, opzioni = {}) {
+  delete stato.ui.errori.aspetto;
+  stato.ultimaScelta = Date.now();
+  scelteInCoda += 1;
+  const fatto = codaAspetto.then(() => mandaAspetto(cambi, opzioni)).finally(() => { scelteInCoda -= 1; });
+  codaAspetto = fatto.catch(() => false);
+  return fatto;
+}
+
+async function mandaAspetto(cambi, { cambiaIcona = false } = {}) {
+  try {
+    const risposta = await api('/api/aspetto', cambi);
+    // gli aggiornamenti partiti fino a qui possono avere ancora le scelte di prima
+    stato.ultimaScelta = Date.now();
+    // se dopo questa ci sono altre scelte in fila, la pagina tiene quella che vedi già (la più nuova)
+    if (risposta?.aspetto && stato.dati && scelteInCoda === 1) {
+      stato.dati = { ...stato.dati, aspetto: risposta.aspetto, nome: risposta.aspetto.assistente };
+      applicaAspetto(stato.dati);
+      if (cambiaIcona && risposta.aspetto.desktop) {
+        try {
+          await api('/api/aspetto', { ico: await iconaPng(risposta.aspetto) });
+        } catch {
+          // il collegamento sul Desktop resta con l'icona di prima: nella pagina la scelta c'è
+        }
+      }
+    }
+    disegna();
+    aggiorna();
+    return true;
+  } catch (e) {
+    stato.ui.errori.aspetto = e?.message || 'La scelta non si è salvata.';
+    disegna();
+    return false;
+  }
+}
+
+/**
+ * Un'immagine scelta dalla persona, rimpicciolita a 128×128 (ritagliata al centro) prima di mandarla: resta su questo
+ * computer, ed è piccola apposta. Prova il WebP, poi il JPEG; se è ancora troppo grande, lo dice.
+ */
+function immaginePiccola(file) {
+  return new Promise((resolve, reject) => {
+    if (!file || !/^image\/(png|jpeg|webp)$/.test(file.type)) {
+      reject(new Error('Scegli un\'immagine PNG, JPEG o WebP.'));
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      reject(new Error('L\'immagine è troppo grande: sceglila sotto i 15 MB.'));
+      return;
+    }
+    const lettore = new FileReader();
+    lettore.onerror = () => reject(new Error('Non riesco a leggere l\'immagine.'));
+    lettore.onload = () => {
+      const immagine = new Image();
+      immagine.onerror = () => reject(new Error('Questa immagine non si apre.'));
+      immagine.onload = () => {
+        const lato = Math.min(immagine.naturalWidth, immagine.naturalHeight);
+        const tela = document.createElement('canvas');
+        tela.width = 128;
+        tela.height = 128;
+        tela.getContext('2d').drawImage(immagine, (immagine.naturalWidth - lato) / 2, (immagine.naturalHeight - lato) / 2, lato, lato, 0, 0, 128, 128);
+        for (const [tipo, qualita] of [['image/webp', 0.86], ['image/webp', 0.7], ['image/jpeg', 0.8]]) {
+          const fatto = tela.toDataURL(tipo, qualita);
+          if (A.immagineBuona(fatto)) {
+            resolve(fatto);
+            return;
+          }
+        }
+        reject(new Error('Anche rimpicciolita l\'immagine pesa troppo: provane un\'altra.'));
+      };
+      immagine.src = String(lettore.result);
+    };
+    lettore.readAsDataURL(file);
+  });
 }
 
 function bozza(id) {
@@ -213,6 +369,8 @@ function allineaNodo(vecchio, nuovo) {
     return;
   }
   if (vecchio.nodeName === 'INPUT') allineaValore(vecchio, nuovo);
+  // un posto che riempie app.js da sé (la chat): quello che c'è dentro non lo tocca il ridisegno
+  if (vecchio.hasAttribute('data-esterno')) return;
   allineaFigli(vecchio, nuovo);
 }
 
@@ -310,10 +468,23 @@ function applica(nome, contenitore, html) {
 function disegna() {
   if (!stato.dati) return;
   const ora = adesso();
-  const vistaCentro = stato.vista === 'chat' ? 'oggi' : stato.vista;
-  const vistaBarra = stato.vista === 'chat' && largo.matches ? 'oggi' : stato.vista;
-  applica('barra', nodi.barra, V.barra(stato.dati, ora, vistaBarra, stato.ui));
+  const vistaCentro = stato.vista;
+  applica('barra', nodi.barra, V.barra(stato.dati, ora, vistaCentro, stato.ui));
   if (applica('contenuto', nodi.contenuto, V.vista(vistaCentro, stato.dati, ora, stato.ui))) guardaFrase(vistaCentro);
+  mettiChat();
+  applica('sopra', nodi.sopra, V.benvenuto(stato.dati, ora, stato.ui));
+  // con il benvenuto aperto (tranne il passo della home, che si fa nella home vera) il resto della pagina è fermo
+  const modale = Boolean(stato.ui.benvenuto) && stato.ui.benvenuto.passo !== 'home';
+  if (nodi.guscio.inert !== modale) nodi.guscio.inert = modale;
+  if (stato.ui.benvenuto?.fuoco) {
+    stato.ui.benvenuto.fuoco = false;
+    // nei passi dei nomi si scrive subito; negli altri il fuoco va sul titolo del passo
+    (perId('benv-assistente') ?? perId('benv-persona') ?? perId('benvenuto-titolo'))?.focus({ preventScroll: true });
+  }
+  if (stato.ui.catalogo === 'fuoco') {
+    stato.ui.catalogo = true;
+    perId('catalogo-titolo')?.focus({ preventScroll: true });
+  }
 
   const htmlChat = V.vistaChat(stato.dati, ora);
   if (htmlChat !== stato.html.chat) {
@@ -362,6 +533,239 @@ function muoviFrase(sezione) {
       { duration: 650, easing: USCITA, pseudoElement: '::before' });
   } catch {
     // un browser che non anima i pseudo-elementi: resta il testo che entra
+  }
+}
+
+// ───────────────────────────── la chat, una sola ─────────────────────────────
+
+// La chat (messaggi e casella) è una sola in tutta la pagina: sta nel riquadro della home o nella sua pagina, dove le
+// viste le lasciano un posto (`data-posto="chat"`). Spostarla non la ridisegna: quello che stai scrivendo resta.
+function mettiChat() {
+  const posto = nodi.contenuto.querySelector('[data-posto="chat"]');
+  const dove = posto ?? nodi.riserva;
+  if (nodi.chatSezione.parentElement === dove) return;
+  const aveva = document.activeElement === nodi.chatTesto;
+  if (typeof dove.moveBefore === 'function') {
+    try {
+      dove.moveBefore(nodi.chatSezione, null);
+    } catch {
+      dove.appendChild(nodi.chatSezione);
+    }
+  } else {
+    dove.appendChild(nodi.chatSezione);
+  }
+  if (aveva && posto) nodi.chatTesto.focus({ preventScroll: true });
+  nodi.chat.scrollTop = nodi.chat.scrollHeight;
+}
+
+// ───────────────────────────── la home a riquadri ─────────────────────────────
+
+function homeAttuale() {
+  return V.homeDi(stato.dati).map((q) => ({ ...q }));
+}
+
+// Ogni cambio della home si vede subito e si salva: se il salvataggio non va, la pagina torna a quello che dice il server.
+function cambiaHome(nuova) {
+  if (!stato.dati) return;
+  stato.dati = { ...stato.dati, aspetto: { ...(stato.dati.aspetto ?? {}), home: { composta: true, riquadri: nuova } } };
+  disegna();
+  salvaAspetto({ home: { riquadri: nuova } });
+}
+
+function rimettiFuoco(selettore) {
+  requestAnimationFrame(() => nodi.contenuto.querySelector(selettore)?.focus({ preventScroll: false }));
+}
+
+function azioneHome(azione, bersaglio) {
+  const tipo = bersaglio.dataset.id || '';
+  const home = homeAttuale();
+  const i = home.findIndex((q) => q.tipo === tipo);
+  switch (azione) {
+    case 'home-modifica':
+      stato.ui.modifica = true;
+      if (stato.vista !== 'oggi') window.location.hash = '#oggi';
+      disegna();
+      rimettiFuoco('[data-azione="home-fatto"]');
+      return;
+    case 'home-fatto':
+      stato.ui.modifica = false;
+      stato.ui.catalogo = false;
+      disegna();
+      rimettiFuoco('[data-azione="home-modifica"]');
+      return;
+    case 'home-aggiungi':
+      stato.ui.catalogo = 'fuoco';
+      disegna();
+      return;
+    case 'home-catalogo-chiudi':
+      stato.ui.catalogo = false;
+      disegna();
+      rimettiFuoco('.zona');
+      return;
+    case 'home-scegli':
+      if (home.some((q) => q.tipo === tipo) || !A.RIQUADRI.some((r) => r.id === tipo)) return;
+      stato.ui.catalogo = false;
+      stato.ui.modifica = true;
+      cambiaHome([...home, { tipo, misura: A.RIQUADRI.find((r) => r.id === tipo).misura }]);
+      rimettiFuoco(`[data-k="q-${tipo}"] .comando-misura[aria-pressed="true"]`);
+      return;
+    case 'home-misura':
+      if (i < 0) return;
+      home[i].misura = bersaglio.dataset.misura;
+      cambiaHome(home);
+      rimettiFuoco(`[data-k="q-${tipo}"] [data-misura="${bersaglio.dataset.misura}"]`);
+      return;
+    case 'home-sposta': {
+      const j = i + Number(bersaglio.dataset.verso);
+      if (i < 0 || j < 0 || j >= home.length) return;
+      [home[i], home[j]] = [home[j], home[i]];
+      cambiaHome(home);
+      rimettiFuoco(`[data-k="q-${tipo}"] [data-k="${bersaglio.dataset.verso === '-1' ? 'prima' : 'dopo'}"]:not([disabled])`);
+      return;
+    }
+    case 'home-togli':
+      if (i < 0) return;
+      home.splice(i, 1);
+      cambiaHome(home);
+      rimettiFuoco(home.length ? '.riquadro-comandi .comando' : '.zona');
+      return;
+    case 'home-proposta':
+      stato.ui.modifica = true;
+      cambiaHome(A.PROPOSTA.map((q) => ({ ...q })));
+      return;
+    default:
+  }
+}
+
+// Trascinare un riquadro sopra un altro lo mette al suo posto (in modifica). Con la tastiera si fa con le frecce.
+let trascinato = '';
+
+function inizioTrascina(evento) {
+  const riquadro = evento.target instanceof Element ? evento.target.closest('[data-trascina]') : null;
+  if (!riquadro) return;
+  trascinato = riquadro.dataset.trascina;
+  riquadro.classList.add('trascinato');
+  evento.dataTransfer.effectAllowed = 'move';
+  evento.dataTransfer.setData('text/plain', trascinato);
+}
+
+function sopraTrascina(evento) {
+  if (!trascinato) return;
+  const sotto = evento.target instanceof Element ? evento.target.closest('[data-trascina], .zona') : null;
+  if (!sotto) return;
+  evento.preventDefault();
+  evento.dataTransfer.dropEffect = 'move';
+  for (const n of nodi.contenuto.querySelectorAll('.bersaglio')) if (n !== sotto) n.classList.remove('bersaglio');
+  sotto.classList.add('bersaglio');
+}
+
+function rilascia(evento) {
+  if (!trascinato) return;
+  const sotto = evento.target instanceof Element ? evento.target.closest('[data-trascina], .zona') : null;
+  evento.preventDefault();
+  const home = homeAttuale();
+  const da = home.findIndex((q) => q.tipo === trascinato);
+  if (sotto && da >= 0) {
+    const [preso] = home.splice(da, 1);
+    // sopra un altro riquadro prende il suo posto; su una zona vuota va in fondo
+    const a = sotto.dataset.trascina ? home.findIndex((q) => q.tipo === sotto.dataset.trascina) : home.length;
+    home.splice(a < 0 ? home.length : a + (sotto.dataset.trascina && a >= da ? 1 : 0), 0, preso);
+    cambiaHome(home);
+  }
+  fineTrascina();
+}
+
+function fineTrascina() {
+  trascinato = '';
+  for (const n of nodi.contenuto.querySelectorAll('.trascinato, .bersaglio')) n.classList.remove('trascinato', 'bersaglio');
+}
+
+// Quante colonne ha la griglia: 4 se il contenuto è largo, 2 se è stretto. Cambia solo passando la soglia.
+function guardaLarghezza() {
+  const colonne = nodi.contenuto.clientWidth >= LARGHEZZA_QUATTRO_COLONNE ? 4 : 2;
+  if (colonne === stato.ui.colonne) return;
+  stato.ui.colonne = colonne;
+  disegna();
+}
+
+// ───────────────────────────── il benvenuto ─────────────────────────────
+
+function apriBenvenuto(passo) {
+  stato.ui.benvenuto = { passo, fuoco: true };
+  delete stato.ui.errori.aspetto;
+  if (passo === 'home') {
+    stato.ui.modifica = true;
+    if (stato.vista !== 'oggi') window.location.hash = '#oggi';
+  }
+}
+
+function vaiAlPasso(verso) {
+  const passi = V.PASSI_BENVENUTO;
+  const i = passi.indexOf(stato.ui.benvenuto?.passo);
+  const j = Math.min(passi.length - 1, Math.max(0, i + verso));
+  if (passi[i] === 'home') stato.ui.modifica = false;
+  apriBenvenuto(passi[j]);
+  disegna();
+}
+
+async function avantiBenvenuto() {
+  const passo = stato.ui.benvenuto?.passo;
+  if (passo === 'nome' || passo === 'persona') {
+    const campo = passo === 'nome' ? 'assistente' : 'persona';
+    const scritto = (perId(`benv-${campo}`)?.value ?? '').trim();
+    if (!scritto) {
+      stato.ui.errori.aspetto = passo === 'nome' ? 'Scrivi un nome, oppure premi «Salta».' : 'Scrivi il tuo nome, oppure premi «Salta».';
+      disegna();
+      perId(`benv-${campo}`)?.focus();
+      return;
+    }
+    if (!(await salvaAspetto({ [campo]: scritto }))) return;
+  }
+  vaiAlPasso(1);
+}
+
+async function chiudiBenvenuto(fatto) {
+  stato.ui.benvenuto = null;
+  stato.ui.modifica = false;
+  disegna();
+  await salvaAspetto({ benvenuto: fatto ? { fatto: true } : { chiuso: true } });
+  if (fatto) window.location.hash = '#oggi';
+}
+
+async function azioneAspetto(azione, bersaglio) {
+  const valore = bersaglio.dataset.valore || '';
+  switch (azione) {
+    case 'aspetto-nome': {
+      const casella = perId(bersaglio.dataset.casella || '');
+      if (casella) await salvaAspetto({ [bersaglio.dataset.id]: casella.value.trim() });
+      return;
+    }
+    case 'aspetto-tema':
+      await salvaAspetto({ tema: valore }, { cambiaIcona: true });
+      return;
+    case 'aspetto-accento':
+      await salvaAspetto({ accento: valore }, { cambiaIcona: true });
+      return;
+    case 'aspetto-forma':
+      await salvaAspetto({ icona: { forma: valore, immagine: null } }, { cambiaIcona: true });
+      return;
+    case 'aspetto-togli-immagine':
+      await salvaAspetto({ icona: { immagine: null } }, { cambiaIcona: true });
+      return;
+    default:
+  }
+}
+
+async function sceltaImmagine(casella) {
+  const file = casella.files?.[0];
+  casella.value = '';
+  if (!file) return;
+  try {
+    const immagine = await immaginePiccola(file);
+    await salvaAspetto({ icona: { immagine } }, { cambiaIcona: true });
+  } catch (e) {
+    stato.ui.errori.aspetto = e?.message || 'L\'immagine non si è caricata.';
+    disegna();
   }
 }
 
@@ -430,6 +834,12 @@ function cambiaVista(primaVolta = false) {
     // una riunione, oppure una delle ancore a cui porta la frase in cima (urgenze, domande, avvisi…)
     stato.bersaglio = V.bersaglioOggi(parametro);
   }
+  // un riquadro della home aperto per intero (#dettaglio/<riquadro>); uscendo dalla home si esce dalla modifica
+  stato.ui.dettaglio = vista === 'dettaglio' ? parametro : '';
+  if (vista !== 'oggi') {
+    stato.ui.catalogo = false;
+    if (!stato.ui.benvenuto) stato.ui.modifica = false;
+  }
   // la fonte cliccata nel riquadro in basso a sinistra: la sua scheda guidata
   stato.ui.fonte = vista === 'fonti' ? parametro : '';
   if (vista === 'fonti' && parametro) stato.bersaglio = V.idDom('fonte', parametro);
@@ -439,7 +849,7 @@ function cambiaVista(primaVolta = false) {
   disegna();
   if (vista === 'chat') {
     nodi.chat.scrollTop = nodi.chat.scrollHeight;
-    if (!primaVolta && !largo.matches) nodi.chatTesto.focus({ preventScroll: true });
+    if (!primaVolta) nodi.chatTesto.focus({ preventScroll: true });
   }
 }
 
@@ -603,7 +1013,34 @@ function alClic(evento) {
   if (!bersaglio || bersaglio.disabled) return;
   const azione = bersaglio.dataset.azione;
   const id = bersaglio.dataset.id || '';
+  if (azione.startsWith('home-')) {
+    azioneHome(azione, bersaglio);
+    return;
+  }
+  if (azione.startsWith('aspetto-')) {
+    azioneAspetto(azione, bersaglio);
+    return;
+  }
   switch (azione) {
+    case 'benvenuto-apri':
+      apriBenvenuto('ciao');
+      disegna();
+      break;
+    case 'benvenuto-avanti':
+      avantiBenvenuto();
+      break;
+    case 'benvenuto-salta':
+      vaiAlPasso(1);
+      break;
+    case 'benvenuto-indietro':
+      vaiAlPasso(-1);
+      break;
+    case 'benvenuto-chiudi':
+      chiudiBenvenuto(false);
+      break;
+    case 'benvenuto-fine':
+      chiudiBenvenuto(true);
+      break;
     case 'giro':
       esegui('giro', () => api('/api/giro', {}));
       break;
@@ -677,8 +1114,26 @@ function allaScrittura(evento) {
 }
 
 function alTasto(evento) {
+  // Esc chiude quello che sta sopra: il catalogo dei riquadri, poi il benvenuto (che si riprende da Personalizza)
+  if (evento.key === 'Escape') {
+    if (stato.ui.catalogo) {
+      evento.preventDefault();
+      azioneHome('home-catalogo-chiudi', evento.target);
+    } else if (stato.ui.benvenuto) {
+      evento.preventDefault();
+      chiudiBenvenuto(false);
+    }
+    return;
+  }
   if (evento.key !== 'Enter' || evento.isComposing) return;
   const casella = evento.target;
+  // nei campi del nome, Invio salva (nella pagina) o va avanti (nel benvenuto)
+  if (casella instanceof HTMLInputElement && casella.dataset.campo) {
+    evento.preventDefault();
+    if (casella.id.startsWith('benv-')) avantiBenvenuto();
+    else azioneAspetto('aspetto-nome', { dataset: { id: casella.dataset.campo, casella: casella.id } });
+    return;
+  }
   if (casella === nodi.chatTesto) {
     if (evento.shiftKey) return; // Maiusc+Invio va a capo
     evento.preventDefault();
@@ -695,7 +1150,15 @@ function alTasto(evento) {
 document.addEventListener('click', alClic);
 document.addEventListener('input', allaScrittura);
 document.addEventListener('keydown', alTasto);
+document.addEventListener('change', (evento) => {
+  if (evento.target instanceof HTMLInputElement && evento.target.dataset.azioneFile === 'aspetto-immagine') sceltaImmagine(evento.target);
+});
+nodi.contenuto.addEventListener('dragstart', inizioTrascina);
+nodi.contenuto.addEventListener('dragover', sopraTrascina);
+nodi.contenuto.addEventListener('drop', rilascia);
+nodi.contenuto.addEventListener('dragend', fineTrascina);
 nodi.chatInvia.addEventListener('click', inviaMessaggio);
+if (typeof ResizeObserver === 'function') new ResizeObserver(guardaLarghezza).observe(nodi.contenuto);
 
 window.addEventListener('hashchange', () => cambiaVista());
 window.addEventListener('focus', () => aggiorna());
@@ -711,13 +1174,10 @@ document.addEventListener('visibilitychange', () => {
     aggiorna();
   }
 });
-largo.addEventListener('change', () => {
-  disegna();
-  nodi.chat.scrollTop = nodi.chat.scrollHeight;
-});
 setInterval(() => {
   if (!document.hidden) disegna();
 }, OGNI_OROLOGIO);
 
+guardaLarghezza();
 cambiaVista(true);
 aggiorna();

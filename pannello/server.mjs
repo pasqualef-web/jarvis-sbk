@@ -25,6 +25,8 @@ import { avvisiDaJarvis } from '../lib/sbk/avvisi.mjs';
 import { arricchisciScheda, leggiMemoria, voceDellaMemoria } from '../lib/sbk/memoria.mjs';
 import { leggiSveglia } from '../lib/sveglia.mjs';
 import { giornoLocale } from '../lib/ore.mjs';
+import { applicaAspetto, baseDi, icoDaPagina, leggiScelte, salvaScelte, scriviIconaDesktop } from '../lib/aspetto.mjs';
+import { aspettoPieno } from './pubblico/aspetto.js';
 
 const PUBBLICO = path.join(path.dirname(fileURLToPath(import.meta.url)), 'pubblico');
 const MASSIMO_CORPO = 64 * 1024;
@@ -153,13 +155,19 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
 
   const raffreddamento = dati.leggiRaffreddamento();
   const errori = (stato.giro?.passi ?? []).filter((p) => p.esito === 'errore').map((p) => `${p.nome}: ${p.errore}`);
+  // le scelte della persona (nomi, colori, icona, home, benvenuto) sopra i valori della configurazione;
+  // `desktop`: c'è un collegamento sul Desktop che prende la stessa icona
+  const aspetto = { ...aspettoPieno(leggiScelte(config.cartellaDati), baseDi(config)), desktop: Boolean(config.icona) };
 
   return {
     adesso: adesso.toISOString(),
     modo: config.modo,
-    nome: config.nome,
+    nome: aspetto.assistente,
     persona: config.persona,
-    accento: config.accento,
+    accento: aspetto.colori.accento,
+    aspetto,
+    // ogni quanto si rileggono le fonti (per i riquadri che lo dicono, come i messaggi di Slack)
+    aggiornamento: { fontiMinuti: config.fonti.minuti },
     sbk: { tipo: config.sbk.tipo, finto: config.sbk.finto, ok: stato.sbk?.ok !== false, ...(stato.sbk?.ok === false ? { errore: stato.sbk.errore } : {}) },
     giro: {
       ultimo: stato.giro?.fine ?? null,
@@ -248,14 +256,14 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
   }
 
   /** Legge il corpo JSON. Oltre il limite continua a leggere e scarta, così la risposta 413 arriva intera. */
-  function leggiCorpo(req) {
+  function leggiCorpo(req, massimo = MASSIMO_CORPO) {
     return new Promise((resolve, reject) => {
       const pezzi = [];
       let lunghezza = 0;
       let troppo = false;
       req.on('data', (pezzo) => {
         lunghezza += pezzo.length;
-        if (lunghezza > MASSIMO_CORPO) troppo = true;
+        if (lunghezza > massimo) troppo = true;
         else pezzi.push(pezzo);
       });
       req.on('error', reject);
@@ -404,7 +412,7 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
       }
       finestreAperte.set(fonte.id, orologio().getTime());
       try {
-        const aperta = await apriTerminale({ comando: fonte.avvia, titolo: `Jarvis SBK - ${fonte.nome}` });
+        const aperta = await apriTerminale({ comando: fonte.avvia, titolo: `${config.nome} - ${fonte.nome}` });
         return rispondi(res, 200, { ok: true, messaggio: `Si è aperta una finestra con «${aperta.comando}»: finisci lì il login, poi premi «Verifica adesso».` });
       } catch (sbaglio) {
         finestreAperte.delete(fonte.id);
@@ -440,8 +448,18 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
   }
 
   async function apiPost(req, res, percorso) {
-    const corpo = await leggiCorpo(req);
+    // le scelte di aspetto possono portare un'immagine piccola (l'icona propria, già rimpicciolita dalla pagina)
+    const corpo = await leggiCorpo(req, percorso === '/api/aspetto' ? 4 * MASSIMO_CORPO : MASSIMO_CORPO);
     if (percorso === '/api/fonte') return apiFonte(res, corpo);
+    if (percorso === '/api/aspetto') {
+      // l'icona del collegamento sul Desktop, se l'installabile ne ha messo uno: la pagina la manda disegnata. Si
+      // controlla prima di salvare, così un'icona sbagliata non lascia le scelte a metà.
+      const ico = config.icona && corpo.ico !== undefined ? icoDaPagina(corpo.ico) : null;
+      const scelte = salvaScelte(config.cartellaDati, corpo);
+      applicaAspetto(config, scelte);
+      const desktop = ico ? scriviIconaDesktop(config, ico) : false;
+      return rispondi(res, 200, { ok: true, desktop, aspetto: { ...aspettoPieno(scelte, baseDi(config)), desktop: Boolean(config.icona) } });
+    }
     if (percorso === '/api/messaggio') {
       const ordine = dati.creaOrdine({ tipo: 'testo', testo: corpo.testo });
       dati.aggiungiMessaggio({ da: 'tu', testo: ordine.testo, ordine: ordine.id });

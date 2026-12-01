@@ -184,11 +184,11 @@ test('«chi sa cosa su …» risponde Jarvis da solo, dalle riunioni e dai messa
     { nome: 'Mario Rossi', email: 'mario.rossi@acme.example' }, { nome: 'Tom Baker', email: 'tom.baker@acme.example' },
   ] }]);
   const { risposta, ordine } = await chiedi('chi sa cosa su Acme pilot?');
-  assert.equal(risposta.testo, 'Su «Acme pilot», da 1 riunione o messaggio che Jarvis ha visto: Mario Rossi, 1 volta, l\'ultima ieri («Acme pilot review»); ' +
+  assert.equal(risposta.testo, 'Su «Acme pilot», da 1 riunione o messaggio che ho visto: Mario Rossi, 1 volta, l\'ultima ieri («Acme pilot review»); ' +
     'Tom Baker, 1 volta, l\'ultima ieri («Acme pilot review»). Sono titoli e partecipanti, non i testi.');
   assert.equal(ordine, undefined, 'l\'ordine è chiuso');
   // non trova nessuno: la frase torna una domanda alla memoria di SBK, e se nemmeno lei sa, lo dice
-  assert.match((await chiedi('chi sa qualcosa di Initech zzz')).risposta.testo, /^Nelle riunioni e nei messaggi che Jarvis ha visto non c'è niente su «Initech zzz»\.$/);
+  assert.match((await chiedi('chi sa qualcosa di Initech zzz')).risposta.testo, /^Nelle riunioni e nei messaggi che ho visto non c'è niente su «Initech zzz»\.$/);
   const memoria = (await chiedi('chi sa cosa su Initech')).risposta;
   assert.deepEqual([memoria.testo, memoria.fonti.length], ['Two points are still open: the price cap and the notice period.', 1], 'la memoria di SBK risponde con le sue fonti');
 });
@@ -216,6 +216,6 @@ test('«chi sa cosa su …» senza SBK e a cervello spento: risponde dai dati di
     return dati.chat().filter((m) => m.ordine === ordine.id && m.da === 'jarvis').at(-1)?.testo;
   };
   dati.salvaRiunioni([{ id: 'cal_1', titolo: 'Globex term sheet', inizio: '2026-03-11T10:00:00.000Z', minuti: 30, partecipanti: [{ nome: 'Giulia Conti', email: 'giulia.conti@globex.example' }] }]);
-  assert.match(await chiedi('chi sa cosa su Globex'), /^Su «Globex», da 1 riunione o messaggio che Jarvis ha visto: Giulia Conti, 1 volta/);
-  assert.equal(await chiedi('chi sa cosa su Initech'), 'Nelle riunioni e nei messaggi che Jarvis ha visto non c\'è niente su «Initech». Per cercarlo nelle fonti serve il cervello acceso.');
+  assert.match(await chiedi('chi sa cosa su Globex'), /^Su «Globex», da 1 riunione o messaggio che ho visto: Giulia Conti, 1 volta/);
+  assert.equal(await chiedi('chi sa cosa su Initech'), 'Nelle riunioni e nei messaggi che ho visto non c\'è niente su «Initech». Per cercarlo nelle fonti serve il cervello acceso.');
 });

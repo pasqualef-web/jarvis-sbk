@@ -202,9 +202,9 @@ test('chi-sa: per il cervello, chi era nelle riunioni e nei messaggi su un argom
   apriDati(config.cartellaDati, { orologio }).salvaRiunioni([{ id: 'cal_1', titolo: 'Globex term sheet', inizio: '2026-03-10T10:00:00.000Z', minuti: 30, partecipanti: [
     { nome: 'Giulia Conti', email: 'giulia.conti@globex.example' },
   ] }]);
-  assert.equal(await comando('chi-sa', 'Globex'), 'Su «Globex», da 1 riunione o messaggio che Jarvis ha visto: Giulia Conti, 1 volta, l\'ultima 2 giorni fa («Globex term sheet»). ' +
+  assert.equal(await comando('chi-sa', 'Globex'), 'Su «Globex», da 1 riunione o messaggio che ho visto: Giulia Conti, 1 volta, l\'ultima 2 giorni fa («Globex term sheet»). ' +
     'Sono titoli e partecipanti, non i testi.\n- Giulia Conti <giulia.conti@globex.example>: «Globex term sheet» (riunioni)');
-  assert.equal(await comando('chi-sa', 'Initech'), 'Nelle riunioni e nei messaggi che Jarvis ha visto non c\'è niente su «Initech».');
+  assert.equal(await comando('chi-sa', 'Initech'), 'Nelle riunioni e nei messaggi che ho visto non c\'è niente su «Initech».');
   await assert.rejects(() => comando('chi-sa'), (e) => e.codice === 2);
 });
 

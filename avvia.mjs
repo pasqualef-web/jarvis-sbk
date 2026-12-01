@@ -11,6 +11,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { frenoVerificato, ripulisciSegnoRimasto } from './lib/cervello.mjs';
+import { applicaAspetto } from './lib/aspetto.mjs';
 import { caricaConfig } from './lib/config.mjs';
 import { apriDati } from './lib/dati.mjs';
 import { ErroreJarvis } from './lib/errori.mjs';
@@ -23,7 +24,7 @@ import { controllaSveglia } from './lib/sveglia.mjs';
 import { avviaServer } from './pannello/server.mjs';
 
 /** I file di stato di Jarvis dentro `dati/`: sono gli unici che `--da-capo` sposta. */
-const STATO = ['chat.jsonl', 'ordini', 'giorno.json', 'bozze.json', 'task.json', 'task-stato.json', 'riunioni.json', 'decisioni.json', 'raffreddamento.json', 'persone.json', 'stato.json'];
+const STATO = ['chat.jsonl', 'ordini', 'giorno.json', 'bozze.json', 'task.json', 'task-stato.json', 'riunioni.json', 'decisioni.json', 'raffreddamento.json', 'persone.json', 'stato.json', 'aspetto.json'];
 
 /** Mette da parte lo stato di prima in `dati/vecchi/<ora>/`: si sposta, non si cancella. */
 function mettiDaParte(cartellaDati) {
@@ -187,13 +188,15 @@ async function principale() {
   const { config, file } = caricaConfig({ file: process.env.JARVIS_SBK_CONFIG, vero });
   // in modalità vero il cervello parte sempre: senza di lui le fonti non le legge nessuno
   const conCervello = config.modo === 'vero' || argomenti.includes('--cervello');
-  console.log(`${config.nome} · modalità ${config.modo === 'vero' ? 'VERO (fonti vere, sola lettura)' : 'esempio'} · configurazione: ${path.basename(file)}`);
 
   if (argomenti.includes('--da-capo')) {
     if (!config.sbk.finto) throw new ErroreJarvis('«--da-capo» vale solo con i dati di esempio: con i dati veri non tocco niente.', { codice: 2 });
     const dove = mettiDaParte(config.cartellaDati);
     if (dove) console.log(`Stato di prima messo da parte in ${dove}`);
+    // le scelte di prima (il nome, i colori, la home) sono andate con lo stato: si torna ai valori di base
+    applicaAspetto(config);
   }
+  console.log(`${config.nome} · modalità ${config.modo === 'vero' ? 'VERO (fonti vere, sola lettura)' : 'esempio'} · configurazione: ${path.basename(file)}`);
   if (await preparaEsempio(config, { forza: argomenti.includes('--da-capo') })) {
     console.log(`Dati di esempio di SBK generati in ${config.sbk.cartellaDati} (sostituto di prova, non è SBK)`);
   }
