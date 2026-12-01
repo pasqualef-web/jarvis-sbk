@@ -68,11 +68,16 @@ test('i file dell\'installabile dicono le stesse cose: cartella, porta, icona, a
   const avviatore = leggi('Avviatore.cs');
   assert.match(iss, /^PrivilegesRequired=lowest$/m);
   assert.match(iss, /^DefaultDirName=\{autopf\}\\\{#AppName\}$/m);
-  assert.match(iss, /^#define AppName "Assistente AI"$/m);
+  // nome e AppId di base sono quelli della 0.1.0: installata sopra, la aggiorna (la variante di prova li cambia)
+  assert.match(iss, /^#ifndef AppName\r?\n\s+#define AppName "Assistente AI"\r?\n#endif$/m);
+  assert.match(iss, /^#ifndef AppGuid\r?\n\s+#define AppGuid "5B0E2C7A-3F4D-4C1B-9E2A-7D6F1A8C4B90"\r?\n#endif$/m);
   assert.match(iss, /^#define AppExe "AssistenteAI\.exe"$/m);
   // l'icona del collegamento sta nella cartella dell'assistente, dove la scrive il pannello (config.icona)
   assert.equal((iss.match(/IconFilename: "\{localappdata\}\\\{#AppName\}\\assistente\.ico"/g) || []).length, 2);
-  assert.match(iss, /Source: "build\\assistente\.ico"; DestDir: "\{localappdata\}\\\{#AppName\}"; Flags: onlyifdoesntexist/);
+  assert.match(iss, /Source: "\{#Cartella\}\\assistente\.ico"; DestDir: "\{localappdata\}\\\{#AppName\}"; Flags: onlyifdoesntexist/);
+  // l'aggiornamento: prima di cambiare i file chiude la finestra e spegne il pannello con l'avviatore che c'è
+  assert.match(iss, /function PrepareToInstall[\s\S]*ExpandConstant\('\{app\}\\\{#AppExe\}'\)[\s\S]*Exec\(Vecchio, '\/ferma'/);
+  assert.doesNotMatch(iss, /PrepareToInstall[\s\S]*(DelTree|DeleteFile)/, 'l\'aggiornamento non cancella niente');
   // alla disinstallazione: prima si spegne il pannello, poi via anche configurazione, dati e fonti collegate
   assert.match(iss, /\[UninstallRun\](\r?\n;[^\n]*)*\r?\nFilename: "\{app\}\\\{#AppExe\}"; Parameters: "\/ferma"; Flags: runhidden waituntilterminated/);
   assert.match(iss, /\[UninstallDelete\]\r?\nType: filesandordirs; Name: "\{localappdata\}\\\{#AppName\}"/);
@@ -84,6 +89,36 @@ test('i file dell\'installabile dicono le stesse cose: cartella, porta, icona, a
   assert.match(avviatore, /"\/ferma"/);
   // nessun indirizzo esterno nell'avviatore: apre solo la pagina locale
   assert.deepEqual([...avviatore.matchAll(/https?:\/\/[^"\s]+/g)].map((m) => m[0]).filter((u) => !u.startsWith('http://127.0.0.1:')), []);
+  // la variante di prova ha cartella e porta sue: una prova vera non tocca mai l'assistente installato
+  const prova = avviatore.match(/#if PROVA\r?\n\s+const string NomeCartella = "([^"]+)";\r?\n\s+const int PortaDiBase = (\d+);/);
+  assert.ok(prova, 'la variante di prova');
+  assert.notEqual(prova[1], 'Assistente AI');
+  assert.ok(![4977, 4985, 4990, 4991].includes(Number(prova[2])), prova[2]);
+});
+
+test('la finestra: l\'assistente si apre in una finestra sua, mai in una scheda del browser, e l\'indirizzo locale non si vede', () => {
+  const avviatore = leggi('Avviatore.cs');
+  const finestra = leggi('Finestra.cs');
+  // l'avviatore apre la finestra; nessun Process.Start della pagina col browser di sempre
+  assert.match(avviatore, /return Finestra\.Apri\("http:\/\/127\.0\.0\.1:" \+ portaAperta \+ "\/", casa\);/);
+  assert.doesNotMatch(avviatore, /new ProcessStartInfo\("http/);
+  assert.match(avviatore, /Finestra\.Chiudi\(casa\);/, '/ferma chiude anche la finestra');
+  // WebView2 senza barra di stato, strumenti per sviluppatori, password salvate e pagina d'errore del browser
+  for (const r of [/IsStatusBarEnabled = false/, /AreDevToolsEnabled = false/, /IsPasswordAutosaveEnabled = false/, /IsGeneralAutofillEnabled = false/, /IsBuiltInErrorPageEnabled = false/]) assert.match(finestra, r);
+  // il titolo è quello della pagina (il nome scelto), mai un indirizzo
+  assert.match(finestra, /core\.DocumentTitleChanged \+=/);
+  assert.match(finestra, /titolo\.Contains\("127\.0\.0\.1"\) \? "Assistente"/);
+  // nella finestra si resta sulla pagina dell'assistente; i collegamenti verso fuori vanno nel browser, solo https
+  assert.match(finestra, /e\.Cancel = true;\s+ApriFuori\(e\.Uri\);/);
+  assert.match(finestra, /e\.Handled = true;\s+ApriFuori\(e\.Uri\);/);
+  assert.match(finestra, /u\.Scheme != Uri\.UriSchemeHttps\) return;/);
+  // il profilo della finestra sta nella cartella dell'assistente (la disinstallazione lo toglie con il resto)
+  assert.match(finestra, /CoreWebView2Environment\.CreateAsync\(null, Path\.Combine\(casa, "finestra"\), opzioni\)/);
+  // una sola finestra per cartella; senza WebView2, Edge in modalità applicazione (mai una scheda)
+  assert.match(finestra, /new Mutex\(true, Nome\(casa\), out nuova\)/);
+  assert.match(finestra, /"--app=\\"" \+ indirizzo/);
+  // l'icona della finestra è quella del collegamento, e si aggiorna quando cambia
+  assert.match(finestra, /new FileSystemWatcher\(casa, "assistente\.ico"\)/);
 });
 
 test('la costruzione: Node solo dal sito ufficiale e con la sua impronta, niente prove né configurazioni nel kit; lo script ha il BOM', () => {
@@ -97,6 +132,13 @@ test('la costruzione: Node solo dal sito ufficiale e con la sua impronta, niente
   assert.match(ps, /ls-files -co --exclude-standard/, 'solo i file che git conosce: niente config.json, niente dati');
   assert.match(ps, /\$f -match '\^\(prove\|windows\)\/'/);
   assert.match(fs.readFileSync(path.join(RADICE, 'windows', '.gitignore'), 'utf8'), /^build\/$/m);
+  assert.match(fs.readFileSync(path.join(RADICE, 'windows', '.gitignore'), 'utf8'), /^build-prova\/$/m);
+  // WebView2: il pacchetto ufficiale, versione e impronta fissate, e ogni libreria firmata da Microsoft
+  assert.match(ps, /^\$WebView2 = '\d+\.\d+\.\d+\.\d+'$/m);
+  assert.match(ps, /^\$WebView2Impronta = '[0-9a-f]{64}'$/m);
+  assert.match(ps, /https:\/\/api\.nuget\.org\/v3-flatcontainer\/microsoft\.web\.webview2\//);
+  assert.match(ps, /\$firma\.Status -ne 'Valid' -or \$firma\.SignerCertificate\.Subject -notmatch '\^CN=Microsoft Corporation,'/);
+  assert.match(ps, /\(Join-Path \$qui 'Avviatore\.cs'\) \(Join-Path \$qui 'Finestra\.cs'\)/);
 });
 
 test('l\'icona di base: un .ico con tre misure, ognuna un PNG quadrato', () => {

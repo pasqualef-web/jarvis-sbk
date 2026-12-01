@@ -4,13 +4,24 @@
 # ufficiale (poi resta in windows\cache). L'avviatore si compila con il compilatore C# che c'è in ogni Windows.
 # Nel kit dell'installabile vanno i file del progetto che git conosce (più quelli nuovi non ignorati), senza le prove e
 # senza questa cartella: niente configurazioni personali, niente dati.
-param([string]$Versione = '0.1.0', [string]$Node = 'latest-v26.x')
+# La finestra dell'assistente usa WebView2: le sue librerie ufficiali Microsoft si scaricano da nuget.org, nella versione
+# e con l'impronta scritte qui sotto, e si usano solo se sono firmate da Microsoft.
+#
+# Con -Prova costruisce la variante di prova (windows\build-prova\Assistente-AI-Prova-Setup-<versione>.exe): stesso
+# codice, ma nome, cartella dei dati, porta (4986) e registrazione fra i programmi diversi. Serve a provare davvero
+# l'installabile su un PC dove l'assistente è già installato, senza toccarlo.
+param([string]$Versione = '0.1.1', [string]$Node = 'latest-v26.x', [switch]$Prova)
 $ErrorActionPreference = 'Stop'
 $qui = $PSScriptRoot
 $radice = Split-Path $qui -Parent
-$build = Join-Path $qui 'build'
+$nomeBuild = if ($Prova) { 'build-prova' } else { 'build' }
+$build = Join-Path $qui $nomeBuild
 $cache = Join-Path $qui 'cache'
 $app = Join-Path $build 'app'
+
+# WebView2: versione e impronta del pacchetto ufficiale fissate qui
+$WebView2 = '1.0.4370.26'
+$WebView2Impronta = '1c0dacac84b70109b3fd42f90c53a0ba942abc3a87590d7a4e0ccd86e4a06cf4'
 
 function Trova([string]$nome, [string[]]$candidati) {
     foreach ($c in $candidati) { if ($c -and (Test-Path $c)) { return $c } }
@@ -49,6 +60,31 @@ Copy-Item (Join-Path $cartellaNode.FullName 'LICENSE') (Join-Path $app 'node\LIC
 Remove-Item -Recurse -Force $estratto
 Write-Host "Node: $zip (impronta controllata)"
 
+# 1b. WebView2, per la finestra: il pacchetto ufficiale da nuget.org, con l'impronta fissata sopra; dentro, le tre
+# librerie che servono, ognuna firmata da Microsoft
+$pacchetto = Join-Path $cache "microsoft.web.webview2.$WebView2.nupkg"
+if (-not (Test-Path $pacchetto)) {
+    Invoke-WebRequest -UseBasicParsing "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/$WebView2/microsoft.web.webview2.$WebView2.nupkg" -OutFile $pacchetto
+}
+if ((Get-FileHash $pacchetto -Algorithm SHA256).Hash.ToLowerInvariant() -ne $WebView2Impronta) {
+    Remove-Item $pacchetto
+    throw "L'impronta del pacchetto WebView2 $WebView2 non è quella attesa: non lo uso."
+}
+$wvZip = Join-Path $build 'webview2.zip'
+$wvEstratto = Join-Path $build 'webview2'
+Copy-Item $pacchetto $wvZip
+Expand-Archive $wvZip -DestinationPath $wvEstratto
+$librerie = @('lib\net462\Microsoft.Web.WebView2.Core.dll', 'lib\net462\Microsoft.Web.WebView2.WinForms.dll', 'runtimes\win-x64\native\WebView2Loader.dll')
+foreach ($l in $librerie) {
+    $file = Join-Path $wvEstratto $l
+    $firma = Get-AuthenticodeSignature $file
+    if ($firma.Status -ne 'Valid' -or $firma.SignerCertificate.Subject -notmatch '^CN=Microsoft Corporation,') { throw "$l non è firmata da Microsoft: non la uso." }
+    Copy-Item $file $app
+}
+Copy-Item (Join-Path $wvEstratto 'LICENSE.txt') (Join-Path $app 'WebView2-LICENSE.txt')
+Remove-Item -Recurse -Force $wvEstratto, $wvZip
+Write-Host "WebView2: $WebView2 (impronta e firme controllate)"
+
 # 2. il kit
 $kit = Join-Path $app 'kit'
 $elenco = & git -C $radice -c core.quotepath=off ls-files -co --exclude-standard
@@ -70,17 +106,20 @@ $nodeExe = Join-Path $app 'node\node.exe'
 & $nodeExe (Join-Path $qui 'icona.mjs') (Join-Path $build 'assistente.ico')
 if ($LASTEXITCODE -ne 0) { throw 'icona non disegnata' }
 Copy-Item (Join-Path $build 'assistente.ico') (Join-Path $app 'assistente.ico')
-& $csc /nologo /target:winexe /optimize+ /reference:System.Security.dll "/out:$(Join-Path $app 'AssistenteAI.exe')" "/win32icon:$(Join-Path $build 'assistente.ico')" (Join-Path $qui 'Avviatore.cs')
+$simboli = if ($Prova) { @('/define:PROVA') } else { @() }
+& $csc /nologo /target:winexe /platform:x64 /optimize+ @simboli /reference:System.Security.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll "/reference:$(Join-Path $app 'Microsoft.Web.WebView2.Core.dll')" "/reference:$(Join-Path $app 'Microsoft.Web.WebView2.WinForms.dll')" "/out:$(Join-Path $app 'AssistenteAI.exe')" "/win32icon:$(Join-Path $build 'assistente.ico')" (Join-Path $qui 'Avviatore.cs') (Join-Path $qui 'Finestra.cs')
 if ($LASTEXITCODE -ne 0) { throw 'avviatore non compilato' }
 
 # 4. l'installabile
+$nomeSetup = if ($Prova) { "Assistente-AI-Prova-Setup-$Versione" } else { "Assistente-AI-Setup-$Versione" }
+$variante = if ($Prova) { @('/DAppName=Assistente AI Prova', '/DAppGuid=9C3D5E1A-7B2F-4A60-8E4D-2F1B6C9A0D37', "/DCartella=$nomeBuild", "/DUscita=$nomeSetup") } else { @() }
 Push-Location $qui
 try {
-    & $iscc /Q "/DAppVersion=$Versione" installabile.iss
+    & $iscc /Q "/DAppVersion=$Versione" @variante installabile.iss
     if ($LASTEXITCODE -ne 0) { throw 'installabile non riuscito' }
 } finally {
     Pop-Location
 }
-$uscita = Join-Path $build "Assistente-AI-Setup-$Versione.exe"
+$uscita = Join-Path $build "$nomeSetup.exe"
 $mb = [math]::Round((Get-Item $uscita).Length / 1MB, 1)
 Write-Host "Fatto: $uscita ($mb MB)"

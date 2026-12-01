@@ -133,8 +133,18 @@ Per chi non vuole il terminale: `Assistente-AI-Setup-<versione>.exe` installa l'
 diritti di amministratore, in `%LOCALAPPDATA%\Programs\Assistente AI`. Dentro ci sono Node (non serve averlo), il kit e
 un piccolo avviatore, `AssistenteAI.exe`. Crea il collegamento nel menu Start e, se lo lasci scelto, sul Desktop.
 
-- **Il primo avvio** apre la pagina nel browser con il benvenuto. L'avviatore accende il pannello senza finestre (se è già
-  acceso apre solo la pagina) sulla porta **4985**, diversa da quella degli altri pannelli.
+- **L'assistente si apre in una finestra sua**, come un'applicazione: niente barra degli indirizzi, niente schede, il
+  nome scelto nel titolo e la sua icona nella barra delle applicazioni. Dentro c'è WebView2, il motore di Edge che c'è in
+  ogni Windows 11 (le librerie ufficiali Microsoft sono nell'installazione). L'indirizzo locale non si vede da nessuna
+  parte: niente barra di stato sui collegamenti, niente strumenti per sviluppatori, e se il pannello non risponde una
+  pagina dell'assistente al posto di quella d'errore del browser. I collegamenti verso fuori (Slack, Google) si aprono
+  nel browser di sempre. La finestra non salva password né moduli. Un secondo clic sul collegamento porta davanti la
+  finestra già aperta; chiusa la finestra, si riapre dal collegamento sul Desktop o dal menu Start. Senza WebView2 (un
+  Windows vecchio) si apre Edge in modalità applicazione, con un profilo suo: mai una scheda normale del browser.
+- **Il primo avvio** apre la finestra con il benvenuto. L'avviatore accende il pannello senza finestre nere (se è già
+  acceso apre solo la finestra) sulla porta **4985**, diversa da quella degli altri pannelli.
+- **Installato sopra una versione di prima** la aggiorna: chiude la finestra, spegne il pannello, cambia i file del
+  programma. Configurazione, dati, scelte e fonti collegate restano.
 - **Configurazione e dati** stanno in `%LOCALAPPDATA%\Assistente AI`: la configurazione la scrive `avvia.mjs --installato`
   al primo avvio (dati veri, senza SBK, senza task manager, `"installato": true`); lì stanno anche i dati, le fonti
   collegate e il file dell'icona del collegamento, che il pannello riscrive quando scegli un'icona (Windows può metterci
@@ -155,9 +165,16 @@ sito ufficiale (lo script controlla l'impronta SHA-256 pubblicata dal sito; poi 
 powershell -ExecutionPolicy Bypass -File windows\costruisci.ps1
 ```
 
-Esce `windows\build\Assistente-AI-Setup-0.1.0.exe`. Nel kit vanno i file che git conosce, senza `prove/` e senza
-`windows/`: niente `config.json`, niente dati. L'avviatore si compila con il compilatore C# che c'è in ogni Windows.
+Esce `windows\build\Assistente-AI-Setup-<versione>.exe`. Nel kit vanno i file che git conosce, senza `prove/` e senza
+`windows/`: niente `config.json`, niente dati. L'avviatore (`Avviatore.cs` e `Finestra.cs`) si compila con il
+compilatore C# che c'è in ogni Windows. Le librerie di WebView2 lo script le prende dal pacchetto ufficiale su
+nuget.org, nella versione e con l'impronta SHA-256 scritte nello script, e le usa solo se sono firmate da Microsoft.
 `installa.ps1` e `installa.sh` restano la strada da terminale (e per il Mac).
+
+**Provarlo su un PC dove l'assistente è già installato**: `windows\costruisci.ps1 -Prova` costruisce la variante di
+prova (`windows\build-prova\Assistente-AI-Prova-Setup-<versione>.exe`). È lo stesso codice con nome, cartella dei dati
+(`%LOCALAPPDATA%\Assistente AI Prova`), porta (4986) e registrazione fra i programmi diversi: installarla, accenderla e
+toglierla non tocca l'assistente installato.
 
 ## La modalità vero: le tue fonti, in sola lettura
 

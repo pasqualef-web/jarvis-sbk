@@ -1,12 +1,15 @@
 // L'avviatore dell'assistente installato con l'installabile per Windows. È il programma del collegamento sul Desktop:
 // se il pannello non è acceso lo accende (Node e il kit stanno dentro l'installazione, nessuna finestra nera) e poi
-// apre la pagina nel browser. Con /ferma spegne il pannello: lo usa la disinstallazione prima di togliere i file.
-// Con /senza-browser accende senza aprire la pagina: serve alle prove.
+// apre l'assistente nella sua finestra (Finestra.cs: WebView2, senza barra degli indirizzi né schede). Se la finestra
+// è già aperta la porta davanti. Con /ferma chiude la finestra e spegne il pannello: lo usano l'aggiornamento e la
+// disinstallazione prima di toccare i file. Con /senza-browser accende senza aprire la finestra: serve alle prove.
 // Con /cifra e /decifra fa da cassaforte per il pannello (lib/cassaforte.mjs): legge base64 dal canale d'ingresso e
 // scrive base64, cifrato o decifrato con DPAPI per l'utente corrente di Windows. Non accende niente.
 //
 // Configurazione e dati stanno in %LOCALAPPDATA%\Assistente AI (oppure nella cartella in JARVIS_SBK_CASA, se c'è).
-// Si compila con il compilatore C# che c'è in ogni Windows (.NET Framework 4): vedi costruisci.ps1.
+// Si compila con il compilatore C# che c'è in ogni Windows (.NET Framework 4), insieme a Finestra.cs e alle librerie
+// di WebView2: vedi costruisci.ps1. Con il simbolo PROVA (costruisci.ps1 -Prova) cartella e porta sono quelle di
+// prova, così una prova vera non tocca mai un assistente già installato sullo stesso PC.
 
 using System;
 using System.Diagnostics;
@@ -21,13 +24,18 @@ using System.Threading;
 [assembly: AssemblyTitle("Assistente AI")]
 [assembly: AssemblyProduct("Assistente AI")]
 [assembly: AssemblyDescription("Accende l'assistente e apre la sua pagina")]
-[assembly: AssemblyVersion("0.1.0.0")]
-[assembly: AssemblyFileVersion("0.1.0.0")]
+[assembly: AssemblyVersion("0.1.1.0")]
+[assembly: AssemblyFileVersion("0.1.1.0")]
 
 static class Avviatore
 {
+#if PROVA
+    const string NomeCartella = "Assistente AI Prova";
+    const int PortaDiBase = 4986;
+#else
     const string NomeCartella = "Assistente AI";
     const int PortaDiBase = 4985;
+#endif
 
     static string Casa()
     {
@@ -125,6 +133,8 @@ static class Avviatore
 
         if (Opzione(argomenti, "/ferma"))
         {
+            // prima la finestra (tiene aperti dei file nella cartella dell'assistente), poi il pannello
+            Finestra.Chiudi(casa);
             if (!File.Exists(Path.Combine(casa, "config.json"))) return 0;
             using (Process p = Node(app, casa, "\"" + Path.Combine(kit, "ferma.mjs") + "\""))
             {
@@ -153,12 +163,8 @@ static class Avviatore
                 if (Risponde(portaAperta)) break;
             }
         }
-        if (!Opzione(argomenti, "/senza-browser"))
-        {
-            ProcessStartInfo pagina = new ProcessStartInfo("http://127.0.0.1:" + portaAperta + "/");
-            pagina.UseShellExecute = true;
-            Process.Start(pagina);
-        }
-        return Risponde(portaAperta) ? 0 : 1;
+        if (Opzione(argomenti, "/senza-browser")) return Risponde(portaAperta) ? 0 : 1;
+        // la finestra dell'assistente, mai una scheda del browser; resta aperta finché la persona non la chiude
+        return Finestra.Apri("http://127.0.0.1:" + portaAperta + "/", casa);
     }
 }

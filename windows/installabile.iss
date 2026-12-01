@@ -1,17 +1,30 @@
 ; L'installabile per Windows dell'assistente (Inno Setup 6, gratuito). Lo compila costruisci.ps1:
-;   ISCC /DAppVersion=0.1.0 installabile.iss
-; Installa solo per l'utente, senza diritti di amministratore, in %LOCALAPPDATA%\Programs\Assistente AI: l'avviatore,
-; Node (preso dal sito ufficiale) e il kit. Crea il collegamento nel menu Start e, se lo lasci scelto, sul Desktop, con
-; l'icona che sta nella cartella dell'assistente: quando nel pannello scegli un'icona, il pannello riscrive quel file.
-; Configurazione e dati stanno in %LOCALAPPDATA%\Assistente AI. La disinstallazione spegne il pannello e toglie tutto,
+;   ISCC /DAppVersion=0.1.1 installabile.iss
+; Installa solo per l'utente, senza diritti di amministratore, in %LOCALAPPDATA%\Programs\Assistente AI: l'avviatore
+; con la sua finestra (WebView2), Node (preso dal sito ufficiale) e il kit. Crea il collegamento nel menu Start e, se
+; lo lasci scelto, sul Desktop, con l'icona che sta nella cartella dell'assistente: quando nel pannello scegli
+; un'icona, il pannello riscrive quel file. Configurazione e dati stanno in %LOCALAPPDATA%\Assistente AI.
+; Installato sopra una versione di prima la aggiorna: prima chiude la finestra e spegne il pannello, poi cambia i file
+; del programma; configurazione, dati e fonti collegate restano. La disinstallazione spegne il pannello e toglie tutto,
 ; anche i dati e le fonti collegate.
+; costruisci.ps1 -Prova passa nome, AppId, cartella e uscita della variante di prova.
 
 #ifndef AppVersion
-  #define AppVersion "0.1.0"
+  #define AppVersion "0.1.1"
 #endif
-#define AppName "Assistente AI"
+#ifndef AppName
+  #define AppName "Assistente AI"
+#endif
+#ifndef AppGuid
+  #define AppGuid "5B0E2C7A-3F4D-4C1B-9E2A-7D6F1A8C4B90"
+#endif
+#ifndef Cartella
+  #define Cartella "build"
+#endif
+#ifndef Uscita
+  #define Uscita "Assistente-AI-Setup-" + AppVersion
+#endif
 #define AppExe "AssistenteAI.exe"
-#define AppGuid "5B0E2C7A-3F4D-4C1B-9E2A-7D6F1A8C4B90"
 
 [Setup]
 AppId={{{#AppGuid}}
@@ -29,16 +42,18 @@ DisableProgramGroupPage=yes
 DisableReadyPage=yes
 UsePreviousAppDir=yes
 WizardStyle=modern
-SetupIconFile=build\assistente.ico
+SetupIconFile={#Cartella}\assistente.ico
 UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName}
-OutputDir=build
-OutputBaseFilename=Assistente-AI-Setup-{#AppVersion}
+OutputDir={#Cartella}
+OutputBaseFilename={#Uscita}
 Compression=lzma2/max
 SolidCompression=yes
 ShowLanguageDialog=no
 CloseApplications=no
 RestartApplications=no
+; Node e la finestra sono a 64 bit
+ArchitecturesAllowed=x64compatible
 
 [Languages]
 Name: "it"; MessagesFile: "compiler:Languages\Italian.isl"
@@ -47,21 +62,36 @@ Name: "it"; MessagesFile: "compiler:Languages\Italian.isl"
 Name: "desktop"; Description: "Metti l'assistente sul Desktop"
 
 [Files]
-Source: "build\app\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#Cartella}\app\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; l'icona del collegamento: nella cartella dell'assistente, dove il pannello la riscrive quando ne scegli un'altra
-Source: "build\assistente.ico"; DestDir: "{localappdata}\{#AppName}"; Flags: onlyifdoesntexist uninsneveruninstall
+Source: "{#Cartella}\assistente.ico"; DestDir: "{localappdata}\{#AppName}"; Flags: onlyifdoesntexist uninsneveruninstall
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; IconFilename: "{localappdata}\{#AppName}\assistente.ico"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; IconFilename: "{localappdata}\{#AppName}\assistente.ico"; Tasks: desktop
 
 [Run]
-; alla fine dell'installazione si apre l'assistente, con il benvenuto (non nelle installazioni silenziose)
+; alla fine dell'installazione si apre l'assistente, nella sua finestra (non nelle installazioni silenziose)
 Filename: "{app}\{#AppExe}"; Description: "Apri l'assistente"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
-; prima di togliere i file si spegne il pannello, che li sta usando
+; prima di togliere i file si chiude la finestra e si spegne il pannello, che li stanno usando
 Filename: "{app}\{#AppExe}"; Parameters: "/ferma"; Flags: runhidden waituntilterminated; RunOnceId: "SpegniAssistente"
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{localappdata}\{#AppName}"
+
+[Code]
+// Un aggiornamento sopra una versione già installata: prima di cambiare i file si chiude la finestra e si spegne il
+// pannello con l'avviatore che c'è (anche quello della 0.1.0 sa spegnere il pannello), così nessun file è occupato.
+// Configurazione e dati non si toccano.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Vecchio: String;
+  Codice: Integer;
+begin
+  Result := '';
+  Vecchio := ExpandConstant('{app}\{#AppExe}');
+  if FileExists(Vecchio) then
+    Exec(Vecchio, '/ferma', '', SW_HIDE, ewWaitUntilTerminated, Codice);
+end;
