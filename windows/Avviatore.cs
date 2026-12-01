@@ -24,8 +24,7 @@ using System.Threading;
 [assembly: AssemblyTitle("Assistente AI")]
 [assembly: AssemblyProduct("Assistente AI")]
 [assembly: AssemblyDescription("Accende l'assistente e apre la sua pagina")]
-[assembly: AssemblyVersion("0.1.1.0")]
-[assembly: AssemblyFileVersion("0.1.1.0")]
+// la versione la scrive costruisci.ps1 (Versione.cs), dalla versione dell'installabile
 
 static class Avviatore
 {

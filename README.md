@@ -159,18 +159,23 @@ un piccolo avviatore, `AssistenteAI.exe`. Crea il collegamento nel menu Start e,
 - **Non è firmato**: al primo avvio Windows mostra «Windows ha protetto il PC». Si preme **«Ulteriori informazioni»** e poi
   **«Esegui comunque»**.
 
-Per costruirlo servono Inno Setup 6 (gratuito, dal suo sito ufficiale) e, la prima volta, la rete per scaricare Node dal
-sito ufficiale (lo script controlla l'impronta SHA-256 pubblicata dal sito; poi resta in `windows\cache`):
+Per costruirlo servono Inno Setup 6 (gratuito, dal suo sito ufficiale) e, la prima volta, la rete per scaricare Node e
+WebView2 dai siti ufficiali (poi restano in `windows\cache`):
 
 ```
 powershell -ExecutionPolicy Bypass -File windows\costruisci.ps1
 ```
 
-Esce `windows\build\Assistente-AI-Setup-<versione>.exe`. Nel kit vanno i file che git conosce, senza `prove/` e senza
-`windows/`: niente `config.json`, niente dati. L'avviatore (`Avviatore.cs` e `Finestra.cs`) si compila con il
-compilatore C# che c'è in ogni Windows. Le librerie di WebView2 lo script le prende dal pacchetto ufficiale su
-nuget.org, nella versione e con l'impronta SHA-256 scritte nello script, e le usa solo se sono firmate da Microsoft.
-`installa.ps1` e `installa.sh` restano la strada da terminale (e per il Mac).
+Esce `windows\build\Assistente-AI-Setup-<versione>.exe`. La costruzione parte **solo da
+un commit**: se nel progetto ci sono modifiche non committate o file nuovi, lo script si ferma; il kit esce da
+`git archive HEAD`, così un appunto o una chiave lasciati nella cartella non finiscono mai nel setup. Nel kit vanno solo
+i file che l'installato usa, elencati in `windows\kit.json` (`avvia.mjs`, `ferma.mjs`, `package.json`, `lib/`,
+`pannello/`): niente cervello, esempi, prove, documenti o configurazioni. Node ha **versione e impronta SHA-256 fissate
+nello script** (oggi v26.14.0), e `node.exe` si usa solo se è firmato dalla OpenJS Foundation. L'avviatore
+(`Avviatore.cs` e `Finestra.cs`) si compila con il compilatore C# che c'è in ogni Windows, con la versione del setup.
+Le librerie di WebView2 lo script le prende dal pacchetto ufficiale su nuget.org, nella versione e con l'impronta
+SHA-256 scritte nello script, e le usa solo se sono firmate da Microsoft. `installa.ps1` e `installa.sh` restano la
+strada da terminale (e per il Mac).
 
 **Provarlo su un PC dove l'assistente è già installato**: `windows\costruisci.ps1 -Prova` costruisce la variante di
 prova (`windows\build-prova\Assistente-AI-Prova-Setup-<versione>.exe`). È lo stesso codice con nome, cartella dei dati

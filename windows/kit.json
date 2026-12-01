@@ -1,0 +1,4 @@
+{
+  "spiegazione": "I file del progetto che vanno nel kit dell'assistente installato: solo quelli che l'installato usa. Un nome che finisce con / vuol dire tutta la cartella. Lo leggono windows/costruisci.ps1 e prove/installabile.test.mjs.",
+  "dentro": ["avvia.mjs", "ferma.mjs", "package.json", "lib/", "pannello/"]
+}

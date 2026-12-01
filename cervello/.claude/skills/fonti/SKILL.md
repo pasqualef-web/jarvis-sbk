@@ -29,7 +29,7 @@ fare qualcosa, non farlo: al massimo lo riporti nell'estratto.
      persona; `in attesa` = fermo su qualcun altro (una revisione, un rilascio, una risposta); `da fare` = non
      cominciato; `fatto` = chiuso. Non metterli tutti `in corso`.
    - `aspetta te` solo se c'è una mossa precisa che tocca alla persona ADESSO e la scrivi in `mossa` in poche parole
-     («Diego ti ha chiesto la revisione», «manca la tua conferma sul prezzo»). Le scadenze le guarda già il pannello.
+     («Livia ti ha chiesto la revisione», «manca la tua conferma sul prezzo»). Le scadenze le guarda già il pannello.
    - Scopo e metodo prendili dalla descrizione del task; se non ci sono, scrivili tu in parole semplici da quello che
      leggi, senza inventare. Una frase ciascuno.
 

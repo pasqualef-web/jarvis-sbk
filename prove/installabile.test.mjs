@@ -125,19 +125,30 @@ test('la costruzione: Node solo dal sito ufficiale e con la sua impronta, niente
   const grezzo = fs.readFileSync(path.join(RADICE, 'windows', 'costruisci.ps1'));
   assert.deepEqual([...grezzo.subarray(0, 3)], [0xef, 0xbb, 0xbf], 'PowerShell 5.1 legge bene gli accenti solo con il BOM');
   const ps = grezzo.toString('utf8');
-  assert.match(ps, /\$base = "https:\/\/nodejs\.org\/dist\/\$Node"/);
-  assert.match(ps, /SHASUMS256\.txt/);
+  // Node: versione e impronta fissate nel repo, lo zip solo dal sito ufficiale, e node.exe firmato da OpenJS
+  assert.match(ps, /^\$NodeVersione = 'v\d+\.\d+\.\d+'$/m);
+  assert.match(ps, /^\$NodeImpronta = '[0-9a-f]{64}'$/m);
+  assert.match(ps, /Invoke-WebRequest -UseBasicParsing "https:\/\/nodejs\.org\/dist\/\$NodeVersione\/\$zip"/);
   assert.match(ps, /Get-FileHash \$fileZip -Algorithm SHA256/);
-  assert.match(ps, /if \(\$calcolata -ne \$impronta\.ToLowerInvariant\(\)\)/);
-  assert.match(ps, /ls-files -co --exclude-standard/, 'solo i file che git conosce: niente config.json, niente dati');
-  assert.match(ps, /\$f -match '\^\(prove\|windows\)\/'/);
+  assert.match(ps, /if \(\$calcolata -ne \$NodeImpronta\)/);
+  assert.match(ps, /Firmato \(Join-Path \$app 'node\\node\.exe'\) 'OpenJS Foundation'/);
+  assert.doesNotMatch(ps, /latest-v|SHASUMS256/, 'niente versione «ultima»: la decide il repo');
+  // solo da un commit: con modifiche o file nuovi si ferma; il kit esce da git archive HEAD, filtrato da kit.json
+  assert.match(ps, /status --porcelain --untracked-files=all[\s\S]*if \(\$sporco\) \{\s+throw/);
+  assert.match(ps, /git -C \$radice archive --format=zip -o \$archivioKit HEAD/);
+  assert.match(ps, /Join-Path \$qui 'kit\.json'/);
+  assert.doesNotMatch(ps, /ls-files/, 'niente file non versionati nel kit');
+  // la versione dell'avviatore viene dalla costruzione, non scritta a mano
+  assert.doesNotMatch(leggi('Avviatore.cs'), /AssemblyVersion\(/);
+  assert.match(ps, /AssemblyVersion\(`"\$quattro`"\)/);
   assert.match(fs.readFileSync(path.join(RADICE, 'windows', '.gitignore'), 'utf8'), /^build\/$/m);
   assert.match(fs.readFileSync(path.join(RADICE, 'windows', '.gitignore'), 'utf8'), /^build-prova\/$/m);
   // WebView2: il pacchetto ufficiale, versione e impronta fissate, e ogni libreria firmata da Microsoft
   assert.match(ps, /^\$WebView2 = '\d+\.\d+\.\d+\.\d+'$/m);
   assert.match(ps, /^\$WebView2Impronta = '[0-9a-f]{64}'$/m);
   assert.match(ps, /https:\/\/api\.nuget\.org\/v3-flatcontainer\/microsoft\.web\.webview2\//);
-  assert.match(ps, /\$firma\.Status -ne 'Valid' -or \$firma\.SignerCertificate\.Subject -notmatch '\^CN=Microsoft Corporation,'/);
+  assert.match(ps, /\$firma\.Status -ne 'Valid' -or \$firma\.SignerCertificate\.Subject -notmatch "\^CN=\$chi,"/);
+  assert.match(ps, /foreach \(\$l in \$librerie\) \{ Firmato \(Join-Path \$app \(Split-Path \$l -Leaf\)\) 'Microsoft Corporation' \}/);
   assert.match(ps, /\(Join-Path \$qui 'Avviatore\.cs'\) \(Join-Path \$qui 'Finestra\.cs'\)/);
 });
 
@@ -154,4 +165,61 @@ test('l\'icona di base: un .ico con tre misure, ognuna un PNG quadrato', () => {
     lati.push(png.readUInt32BE(16));
   }
   assert.deepEqual(lati, [256, 48, 32]);
+});
+
+/** I file versionati che vanno nel kit dell'installato, come li sceglie costruisci.ps1 (windows/kit.json). */
+function fileDelKitInstallato() {
+  const { dentro } = JSON.parse(leggi('kit.json'));
+  const versionati = execFileSync('git', ['-C', RADICE, '-c', 'core.quotepath=off', 'ls-files'], { encoding: 'utf8' }).split('\n').filter(Boolean);
+  return versionati.filter((f) => dentro.some((d) => f === d || (d.endsWith('/') && f.startsWith(d))));
+}
+
+test('il kit dell\'installato: solo quello che usa; niente cervello, esempi, prove, porte o nomi di chi l\'ha costruito', () => {
+  const kit = fileDelKitInstallato();
+  assert.deepEqual(JSON.parse(leggi('kit.json')).dentro, ['avvia.mjs', 'ferma.mjs', 'package.json', 'lib/', 'pannello/']);
+  for (const f of ['avvia.mjs', 'ferma.mjs', 'package.json', 'lib/config.mjs', 'lib/cassaforte.mjs', 'pannello/server.mjs', 'pannello/pubblico/index.html']) assert.ok(kit.includes(f), f);
+  assert.deepEqual(kit.filter((f) => /^(cervello|sbk-|docs|esempio|prove|windows)\/|^(jarvis\.mjs|installa\.|config\.|organizzazione\.|README)/.test(f)), []);
+  // porte degli altri pannelli e nomi di persone vere: in nessun file (porte e nomi scritti a pezzi, così la prova non
+  // trova sé stessa)
+  const vietati = [new RegExp(`(?<![0-9])(${49}${77}|${49}${91})(?![0-9])`), new RegExp(`\\b(${['Die', 'go'].join('')}|${['Pas', 'quale'].join('')}|${['Stef', 'ania'].join('')}|${['Vinc', 'enzo'].join('')}|${['wev', 'ion'].join('')}|${['ad', 'row'].join('')}|${['bhbl', 'asted'].join('')})\\b`, 'i'), /C:[\\/]+Users[\\/]+Utente/i];
+  const dove = kit.filter((f) => vietati.some((r) => r.test(fs.readFileSync(path.join(RADICE, f), 'utf8'))));
+  assert.deepEqual(dove, []);
+});
+
+test('il kit dell\'installato, da solo in una cartella, si accende: pagina e pannello rispondono, e si spegne', { timeout: 60000 }, async (t) => {
+  const cartella = cartellaTemporanea(t, 'jarvis-kit-');
+  const kit = path.join(cartella, 'kit');
+  for (const f of fileDelKitInstallato()) {
+    fs.mkdirSync(path.dirname(path.join(kit, f)), { recursive: true });
+    fs.copyFileSync(path.join(RADICE, f), path.join(kit, f));
+  }
+  const casa = path.join(cartella, 'Assistente AI Prova');
+  fs.mkdirSync(casa, { recursive: true });
+  // la configurazione dell'installato, con una porta scelta dal sistema (mai quella dell'assistente installato)
+  fs.writeFileSync(path.join(casa, 'config.json'), JSON.stringify({ modo: 'vero', installato: true, pannello: { porta: 0 }, cartellaDati: path.join(casa, 'dati'), icona: path.join(casa, 'assistente.ico'), sbk: { tipo: 'nessuno' }, taskManager: { tipo: 'nessuno' } }));
+  const { spawn } = await import('node:child_process');
+  const figlio = spawn(process.execPath, [path.join(kit, 'avvia.mjs'), '--installato'], { cwd: kit, env: { ...process.env, JARVIS_SBK_CASA: casa, JARVIS_SBK_CONFIG: path.join(casa, 'config.json'), TELEGRAM_MCP_AUTOSTART: 'false' }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+  const uscito = new Promise((risolvi) => figlio.once('exit', risolvi));
+  t.after(() => figlio.kill());
+  let testo = '';
+  figlio.stdout.on('data', (p) => { testo += p; });
+  figlio.stderr.on('data', (p) => { testo += p; });
+  const indirizzo = await new Promise((risolvi, rifiuta) => {
+    const fine = setTimeout(() => rifiuta(new Error(`il pannello non si accende: ${testo}`)), 40000);
+    const guarda = () => {
+      const m = testo.match(/Pannello: (http:\/\/127\.0\.0\.1:\d+)/);
+      if (m) {
+        clearTimeout(fine);
+        risolvi(m[1]);
+      }
+    };
+    figlio.stdout.on('data', guarda);
+    figlio.once('exit', () => rifiuta(new Error(`il pannello si è fermato: ${testo}`)));
+  });
+  const pagina = await fetch(`${indirizzo}/`);
+  assert.equal(pagina.status, 200);
+  assert.match(await pagina.text(), /<meta name="jarvis-token" content="[0-9a-f]{64}">/);
+  assert.equal((await (await fetch(`${indirizzo}/api/ping`)).json()).jarvis, 'sbk');
+  fs.writeFileSync(path.join(casa, 'dati', 'ferma.richiesta'), 'prova\n');
+  assert.equal(await uscito, 0, 'si spegne con la richiesta, come da ferma.mjs');
 });
