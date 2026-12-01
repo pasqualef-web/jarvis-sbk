@@ -46,6 +46,7 @@ export function fetchFinto({ adesso = new Date() } = {}) {
       return json({ ok: true, channels: [{ id: 'C1', name: 'progetto-alfa', is_channel: true }, { id: 'D1', is_im: true, user: 'U1' }, { id: 'D2', is_im: true, user: 'U2' }], response_metadata: { next_cursor: '' } });
     }
     if (metodo === 'conversations.history') return json({ ok: true, messages: STORIE[u.searchParams.get('channel')] ?? [], has_more: false });
+    if (metodo === 'auth.revoke') return json({ ok: true, revoked: true });
     return json({ ok: true, messages: [], has_more: false });
   };
   // la base di Slack è su 127.0.0.1, dove non ascolta niente: anche per sbaglio nessuna richiesta esce da qui

@@ -527,8 +527,10 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
       return rispondi(res, 200, { ok: true, messaggio: 'Rileggo l\'ultima settimana.' });
     }
     if (corpo.azione === 'scollega') {
-      scollegaDiretta({ cartellaDati: config.cartellaDati, id });
-      return rispondi(res, 200, { ok: true, messaggio: 'Scollegata: non la leggo più. Quello che avevo già letto resta.' });
+      // Slack: la chiave si revoca presso Slack; posta e calendario: la frase dice cosa vale ancora, la pagina mostra
+      // i passi per revocarlo
+      const esito = await scollegaDiretta({ cartellaDati: config.cartellaDati, id, prove: proveDirette });
+      return rispondi(res, 200, { ok: true, messaggio: esito.messaggio, revocata: esito.revocata });
     }
     throw new ErroreJarvis('Sulla fonte puoi fare «prova», «rileggi» oppure «scollega».', { http: 400 });
   }

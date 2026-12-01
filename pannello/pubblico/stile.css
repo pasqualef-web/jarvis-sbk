@@ -4901,6 +4901,23 @@ a.pr-mini:hover {
   font-weight: 600;
 }
 
+/* Dopo «Scollega»: i passi per togliere l'accesso anche presso il servizio. */
+.diretta-revoca {
+  margin: 12px 0 0;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--ambra) 30%, transparent);
+  border-radius: var(--raggio-medio);
+  background: color-mix(in srgb, var(--ambra) 7%, transparent);
+}
+
+.diretta-revoca .diretta-cosa {
+  margin: 0;
+}
+
+.diretta-revoca .azioni {
+  margin-top: 10px;
+}
+
 .diretta-chi {
   display: flex;
   align-items: center;

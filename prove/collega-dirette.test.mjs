@@ -104,6 +104,7 @@ function slackFinto() {
     if (metodo === 'users.conversations') return json({ ok: true, channels: CONVERSAZIONI, response_metadata: { next_cursor: '' } });
     if (metodo === 'conversations.history') return json({ ok: true, messages: STORIE[p.channel] ?? [], has_more: false });
     if (metodo === 'conversations.replies') return json({ ok: true, messages: [], has_more: false });
+    if (metodo === 'auth.revoke') return json({ ok: true, revoked: true });
     return json({ ok: false, error: 'unknown_method' });
   };
   return {
@@ -426,7 +427,7 @@ test('una fonte che non esiste: errore 400 e niente scritto; una fonte non colle
   const { config, dati, cartellaDati, file } = prepara(t);
   for (const id of ['telegram', 'SLACK', '__proto__', 'constructor', '', undefined, 3]) {
     await assert.rejects(() => provaDiretta({ cartellaDati, id, campi: { token: TOKEN } }), (e) => e instanceof ErroreJarvis && e.http === 400 && /Fonte sconosciuta/.test(e.message), String(id));
-    assert.throws(() => scollegaDiretta({ cartellaDati, id }), (e) => e instanceof ErroreJarvis && e.http === 400, String(id));
+    await assert.rejects(() => scollegaDiretta({ cartellaDati, id }), (e) => e instanceof ErroreJarvis && e.http === 400, String(id));
   }
   const lettore = creaLettoreDiretto({ config, dati, orologio });
   assert.throws(() => lettore.leggi('telegram'), (e) => e instanceof ErroreJarvis && e.http === 400);
@@ -434,7 +435,7 @@ test('una fonte che non esiste: errore 400 e niente scritto; una fonte non colle
   assert.throws(() => lettore.leggi('posta'), (e) => e instanceof ErroreJarvis && e.http === 409 && e.message === 'La posta non è collegata: collegala prima di leggerla.');
   assert.throws(() => lettore.leggi('calendario'), (e) => e.http === 409 && /Il calendario non è collegato/.test(e.message));
   assert.equal(lettore.inCorso('posta'), false);
-  assert.deepEqual(scollegaDiretta({ cartellaDati, id: 'posta' }), { ok: true, messaggio: 'La posta non è collegata.' });
+  assert.deepEqual(await scollegaDiretta({ cartellaDati, id: 'posta' }), { ok: true, messaggio: 'La posta non è collegata.', revocata: null });
   assert.equal(fs.existsSync(file), false);
   await lettore.ferma();
 });
@@ -637,7 +638,8 @@ test('scollegare toglie credenziali e stato, quello già letto resta; una lettur
   const lette = Object.keys(leggiRegistro(config).interazioni).length;
   assert.equal(lette, 7);
 
-  assert.deepEqual(scollegaDiretta({ cartellaDati, id: 'slack' }), { ok: true, messaggio: 'Slack scollegato: quello che avevo già letto resta.' });
+  assert.deepEqual(await scollegaDiretta({ cartellaDati, id: 'slack', prove: slack.prove }), { ok: true, messaggio: 'Slack scollegato, e la sua chiave è stata revocata: non vale più. Quello che avevo già letto resta.', revocata: true });
+  assert.equal(slack.chiamate.filter((c) => c.metodo === 'auth.revoke').length, 1, 'la chiave si revoca presso Slack');
   const stato = statoDirette(cartellaDati);
   assert.deepEqual(stato.slack, { ...vuota, attese: [] });
   assert.equal(stato.calendario.collegata, true, 'le altre fonti restano');
@@ -645,7 +647,7 @@ test('scollegare toglie credenziali e stato, quello già letto resta; una lettur
   assert.ok(!testo.includes(TOKEN) && testo.includes(PEZZO_CAL));
   assert.equal(Object.keys(leggiRegistro(config).interazioni).length, lette);
   assert.deepEqual(ioDalleDirette(cartellaDati, config), { nomi: [], email: [] });
-  assert.deepEqual(scollegaDiretta({ cartellaDati, id: 'slack' }), { ok: true, messaggio: 'Slack non è collegato.' });
+  assert.deepEqual(await scollegaDiretta({ cartellaDati, id: 'slack', prove: slack.prove }), { ok: true, messaggio: 'Slack non è collegato.', revocata: null });
   assert.throws(() => lettore.leggi('slack'), (e) => e.http === 409);
 
   // scollegata mentre la si legge: il risultato non si scrive, né nel file né nel registro
@@ -657,7 +659,7 @@ test('scollegare toglie credenziali e stato, quello già letto resta; una lettur
   const via = slack.blocca('users.list');
   const lettura = lettoreAltro.leggi('slack');
   await arrivata;
-  scollegaDiretta({ cartellaDati: altra.cartellaDati, id: 'slack' });
+  await scollegaDiretta({ cartellaDati: altra.cartellaDati, id: 'slack', prove: slack.prove });
   via();
   assert.deepEqual(await lettura, { ok: false, errore: 'Slack è stato scollegato durante la lettura: non ho salvato niente.' });
   assert.deepEqual(statoDirette(altra.cartellaDati).slack, { ...vuota, attese: [] });
@@ -768,10 +770,34 @@ test('programma rilegge le fonti collegate da solo, l\'ultima settimana; ferma s
   await new Promise((risolvi) => setTimeout(risolvi, 100));
   assert.equal(slack.chiamate.length, chiamate, 'dopo ferma non parte più niente');
 
-  // senza fonti collegate il giro non fa niente; e si può riaccendere e rispegnere
-  scollegaDiretta({ cartellaDati, id: 'slack' });
+  // senza fonti collegate il giro non fa niente; e si può riaccendere e rispegnere (scollegare chiama solo auth.revoke)
+  await scollegaDiretta({ cartellaDati, id: 'slack', prove: slack.prove });
+  assert.deepEqual(slack.chiamate.slice(chiamate).map((c) => c.metodo), ['auth.revoke']);
   lettore.programma();
   await new Promise((risolvi) => setTimeout(risolvi, 60));
   await lettore.ferma();
-  assert.equal(slack.chiamate.length, chiamate);
+  assert.equal(slack.chiamate.length, chiamate + 1);
+});
+
+test('scollegare e revocare: Slack revoca la chiave (o dice che non ci è riuscito); posta e calendario dicono cosa vale ancora', async (t) => {
+  const { cartellaDati, file } = prepara(t);
+  const slack = slackFinto();
+  const posta = await postaFinta(t);
+  const calendario = calendarioFinto();
+  await provaDiretta({ cartellaDati, id: 'slack', campi: { token: TOKEN }, adesso: ADESSO, prove: slack.prove });
+  await provaDiretta({ cartellaDati, id: 'posta', campi: CAMPI_POSTA, adesso: ADESSO, prove: { connetti: posta.connetti } });
+  await provaDiretta({ cartellaDati, id: 'calendario', campi: { indirizzo: INDIRIZZO }, adesso: ADESSO, prove: { fetch: calendario.fetch } });
+
+  // Slack non risponde alla revoca: si scollega lo stesso, e la frase dice di toglierla a mano
+  slack.sostituisci('auth.revoke', () => json({ ok: false, error: 'fatal_error' }, 500));
+  const s = await scollegaDiretta({ cartellaDati, id: 'slack', prove: slack.prove });
+  assert.deepEqual(s, { ok: true, revocata: false, messaggio: 'Slack scollegato, ma non sono riuscito a revocare la chiave presso Slack: toglila tu, nella scheda ci sono i passi. Quello che avevo già letto resta.' });
+  assert.equal(slack.chiamate.filter((c) => c.metodo === 'auth.revoke').length, 1, 'una volta sola, senza ritentare');
+  assert.ok(!fs.readFileSync(file, 'utf8').includes(TOKEN));
+
+  // posta e calendario: tolte dal file; la frase dice cosa vale ancora presso il servizio
+  assert.deepEqual(await scollegaDiretta({ cartellaDati, id: 'posta' }), { ok: true, revocata: null, messaggio: 'Posta scollegata. Quello che avevo già letto resta. La password per le app vale ancora finché non la togli: nella scheda ci sono i passi.' });
+  assert.deepEqual(await scollegaDiretta({ cartellaDati, id: 'calendario' }), { ok: true, revocata: null, messaggio: 'Calendario scollegato. Quello che avevo già letto resta. L\'indirizzo segreto vale ancora finché non lo reimposti: nella scheda ci sono i passi.' });
+  assert.ok(senza(fs.readFileSync(file, 'utf8')), 'nel file non resta niente');
+  assert.deepEqual(Object.values(statoDirette(cartellaDati)).map((x) => x.collegata), [false, false, false]);
 });

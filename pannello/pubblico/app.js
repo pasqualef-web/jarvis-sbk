@@ -931,6 +931,9 @@ function azioneDiretta(azione, bersaglio) {
     try {
       const risposta = await api('/api/diretta', { azione: cosa, id, ...(cosa === 'prova' ? { campi } : {}) }, 60000);
       if (risposta && typeof risposta.messaggio === 'string') stato.ui.esiti[chiave] = risposta.messaggio;
+      // dopo «Scollega» la scheda mostra come togliere l'accesso anche presso il servizio; ricollegata, non serve più
+      if (cosa === 'scollega') stato.ui.revoche[id] = { revocata: risposta?.revocata === true };
+      if (cosa === 'prova') delete stato.ui.revoche[id];
     } finally {
       if (cosa === 'prova' && scheda) for (const c of scheda.querySelectorAll('input[type="password"]')) c.value = '';
     }

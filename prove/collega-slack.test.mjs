@@ -7,7 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { chiamaSlack, leggiSlack, MANIFEST_SLACK, manifestSlack, METODI_PERMESSI, PERMESSI_SLACK, provaSlack } from '../lib/collega/slack.mjs';
+import { chiamaSlack, leggiSlack, MANIFEST_SLACK, manifestSlack, METODI_PERMESSI, METODO_REVOCA, PERMESSI_SLACK, provaSlack, revocaSlack } from '../lib/collega/slack.mjs';
 import { ErroreJarvis } from '../lib/errori.mjs';
 import { normalizzaStorico } from '../lib/sbk/ingresso.mjs';
 
@@ -169,6 +169,35 @@ test('da Slack si legge soltanto: un metodo fuori elenco non parte', async (t) =
   assert.equal(slack.chiamate.length, 0, 'non è partita nessuna richiesta');
   assert.equal((await chiamaSlack('auth.test', {}, { token: TOKEN, base: slack.base })).ok, true, 'un metodo permesso parte');
   assert.deepEqual(slack.chiamate.map((c) => c.metodo), ['auth.test']);
+});
+
+test('«Scollega»: la chiave si revoca presso Slack con auth.revoke, che parte solo da revocaSlack', async (t) => {
+  const slack = await slackFinto(t, { risposte: { 'auth.revoke': { ok: true, revoked: true } } });
+  assert.deepEqual(await revocaSlack({ token: TOKEN, base: slack.base }), { revocata: true });
+  assert.deepEqual(slack.chiamate.map((c) => c.metodo), ['auth.revoke']);
+  assert.equal(METODO_REVOCA, 'auth.revoke');
+  assert.ok(!METODI_PERMESSI.includes('auth.revoke'), 'non è fra i metodi di lettura');
+  // da fuori non si chiama: il permesso è un simbolo che non esce dal modulo
+  for (const opzioni of [{}, { revoca: true }, { permessoRevoca: true }]) {
+    await assert.rejects(() => chiamaSlack('auth.revoke', {}, { token: TOKEN, base: slack.base, ...opzioni }), senzaChiave(/non è permesso/));
+  }
+  assert.equal(slack.chiamate.length, 1);
+  // una chiave che non vale già più vale come revocata; Slack che non risponde no, e revocaSlack non lancia mai
+  for (const error of ['token_revoked', 'invalid_auth', 'account_inactive']) {
+    const giaFuori = await slackFinto(t, { risposte: { 'auth.revoke': { ok: false, error } } });
+    assert.deepEqual(await revocaSlack({ token: TOKEN, base: giaFuori.base }), { revocata: true }, error);
+  }
+  const rotto = await slackFinto(t, { risposte: { 'auth.revoke': { ok: false, error: 'fatal_error' } } });
+  assert.deepEqual(await revocaSlack({ token: TOKEN, base: rotto.base }), { revocata: false });
+  const spento = http.createServer();
+  await new Promise((risolvi) => spento.listen(0, '127.0.0.1', risolvi));
+  const porta = spento.address().port;
+  await new Promise((risolvi) => spento.close(risolvi));
+  assert.deepEqual(await revocaSlack({ token: TOKEN, base: `http://127.0.0.1:${porta}/api`, tempoMs: 2000 }), { revocata: false });
+  // la chiave va solo a slack.com, anche per revocarla
+  let fuori = 0;
+  assert.deepEqual(await revocaSlack({ token: TOKEN, base: 'https://slack.esempio.example/api', fetch: async () => { fuori += 1; throw new Error('no'); } }), { revocata: false });
+  assert.equal(fuori, 0);
 });
 
 test('quando Slack chiede di rallentare si aspetta quanto dice, poi si riprova; se insiste ci si ferma', async (t) => {

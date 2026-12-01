@@ -117,7 +117,10 @@ test('collegare Slack dal pannello: la prova vera, la lettura in sottofondo, i m
   assert.match((await chiedi('/api/diretta', { azione: 'rileggi', id: 'slack' })).json.messaggio, /Rileggo l'ultima settimana/);
   await pausa(50);
   await finita('slack');
-  assert.equal((await chiedi('/api/diretta', { azione: 'scollega', id: 'slack' })).codice, 200);
+  // scollega: la chiave si revoca presso Slack, e la risposta lo dice alla pagina
+  const via = await chiedi('/api/diretta', { azione: 'scollega', id: 'slack' });
+  assert.equal(via.codice, 200);
+  assert.deepEqual([via.json.revocata, via.json.messaggio], [true, 'Slack scollegato, e la sua chiave è stata revocata: non vale più. Quello che avevo già letto resta.']);
   assert.equal((await tutto()).dirette.slack.collegata, false);
   assert.ok(!fs.readFileSync(path.join(config.cartellaDati, 'collegate.json'), 'utf8').includes(TOKEN), 'scollegata, il codice non c\'è più');
   // quello che avevo letto resta: cosa ho capito c'è ancora

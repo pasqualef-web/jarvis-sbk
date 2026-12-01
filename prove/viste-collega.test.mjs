@@ -103,6 +103,42 @@ test('Collega, Slack da collegare: le impostazioni dell\'app da copiare, la pagi
   assert.match(leggibile(scheda(V.vistaCollega(d, ADESSO, {}), 'posta')), /L'ultima lettura non è riuscita: La posta non risponde\./);
 });
 
+test('dopo «Scollega» la scheda mostra come togliere l\'accesso presso il servizio; Slack dice se la chiave è già revocata', () => {
+  const d = collegate();
+  d.dirette.slack = { collegata: false };
+  d.dirette.calendario = { collegata: false };
+  // senza «Scollega» appena fatto, niente passi
+  for (const id of ['slack', 'posta', 'calendario']) assert.doesNotMatch(scheda(V.vistaCollega(d, ADESSO, {}), id), /data-k="revoca"/, id);
+  const u = { revoche: { slack: { revocata: true }, posta: { revocata: false }, calendario: { revocata: false } } };
+  const html = V.vistaCollega(d, ADESSO, u);
+  const slack = leggibile(scheda(html, 'slack'));
+  assert.match(slack, /La chiave è stata revocata presso Slack: non vale più\. Se non usi più l'app, puoi toglierla del tutto: 1?\s*Apri la pagina delle tue app di Slack.*«Delete App»/);
+  assert.match(scheda(html, 'slack'), /<a class="bottone esterno" data-k="link-revoca" href="https:\/\/api\.slack\.com\/apps"/);
+  assert.match(leggibile(scheda(V.vistaCollega(d, ADESSO, { revoche: { slack: { revocata: false } } }), 'slack')), /Non sono riuscito a revocare la chiave presso Slack\. Vale ancora finché non la togli tu:/);
+  const posta = scheda(html, 'posta');
+  assert.match(leggibile(posta), /Ho tolto le credenziali da questo computer\. La password per le app vale ancora finché non la togli: .*elimina quella creata per l'assistente.*iCloud/);
+  assert.match(posta, /data-k="link-revoca" href="https:\/\/myaccount\.google\.com\/apppasswords"/);
+  assert.match(leggibile(scheda(html, 'calendario')), /L'indirizzo segreto vale ancora finché non lo reimposti: .*premi «Reimposta»\. L'indirizzo vecchio smette di funzionare\./);
+  // i passi vengono prima delle istruzioni per ricollegare, e ricollegata la fonte non si vedono più
+  assert.ok(posta.indexOf('data-k="revoca"') < posta.indexOf('Cosa ti serve'));
+  d.dirette.posta = { collegata: true, chi: 'marta@esempio.example' };
+  assert.doesNotMatch(scheda(V.vistaCollega(d, ADESSO, u), 'posta'), /data-k="revoca"/);
+});
+
+test('i passi per revocare sono gli stessi nella pagina, nel messaggio della disinstallazione e nel README', () => {
+  const iss = leggi('../windows/installabile.iss');
+  const readme = leggi('../README.md');
+  const messaggio = iss.slice(iss.indexOf('procedure CurUninstallStepChanged'));
+  assert.match(messaggio, /usPostUninstall\) and not UninstallSilent/);
+  for (const pezzo of ['api.slack.com/apps', '«Basic Information»', '«Delete App»', 'myaccount.google.com/apppasswords', '«Password specifiche per le app»', '«Indirizzo segreto in formato iCal»', '«Reimposta»', '«Reimposta i collegamenti»']) {
+    assert.ok(messaggio.includes(pezzo), `disinstallazione: ${pezzo}`);
+    assert.ok(readme.includes(pezzo), `README: ${pezzo}`);
+    assert.ok(JSON.stringify(V.REVOCHE).includes(pezzo.replace('myaccount.google.com/apppasswords', 'password per le app').replace('api.slack.com/apps', 'app di Slack')), `pagina: ${pezzo}`);
+  }
+  assert.equal(V.REVOCHE.slack.link, 'https://api.slack.com/apps');
+  assert.equal(V.REVOCHE.posta.link, 'https://myaccount.google.com/apppasswords');
+});
+
 test('Collega, dati di esempio: si legge a cosa servono, ma niente caselle né pulsanti; niente «cosa ho capito»', () => {
   const d = esempio();
   const html = V.vistaCollega(d, ADESSO, {});

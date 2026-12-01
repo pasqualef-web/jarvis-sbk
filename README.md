@@ -154,7 +154,8 @@ un piccolo avviatore, `AssistenteAI.exe`. Crea il collegamento nel menu Start e,
 - **«Per cominciare»** in Oggi, nell'installato, ha i passi del benvenuto (chi sei, una fonte collegata, la prima
   lettura), mai comandi da terminale.
 - **La disinstallazione** (Impostazioni, App, «Assistente AI») spegne il pannello e toglie tutto: programma,
-  configurazione, dati e fonti collegate.
+  configurazione, dati e fonti collegate. Alla fine dice come revocare le credenziali presso Slack, Google e Outlook
+  (presso i servizi valgono finché non le togli tu: vedi «Scollegare e revocare»).
 - **Non è firmato**: al primo avvio Windows mostra «Windows ha protetto il PC». Si preme **«Ulteriori informazioni»** e poi
   **«Esegui comunque»**.
 
@@ -685,6 +686,22 @@ messaggi d'errore o nei log; «Scollega» le toglie (quello già letto resta).
 - In tutti e due i casi le credenziali danno più di quanto il pannello usa: la password per le app di Gmail apre tutta
   la casella (anche per scrivere e cancellare), la chiave di Slack legge i messaggi. La sola lettura la garantisce il
   pannello, non la credenziale. Per questo vanno create apposta e si revocano quando non servono più (vedi sotto).
+
+**Scollegare e revocare.** «Scollega» toglie le credenziali da questo computer. Presso il servizio:
+
+- **Slack**: il pannello revoca la chiave da solo (`auth.revoke`, l'unico metodo non di lettura che può chiamare, e
+  solo da «Scollega»): da quel momento non vale più, nemmeno in una copia. Se Slack non risponde, la scheda lo dice e
+  mostra i passi: su api.slack.com/apps apri l'app dell'assistente e, in fondo a «Basic Information», premi
+  «Delete App» (toglie anche l'app dallo spazio di lavoro).
+- **Posta**: la password per le app vale finché non la togli. Con Gmail: myaccount.google.com/apppasswords, elimina
+  quella creata per l'assistente; con iCloud: account.apple.com, «Password specifiche per le app»; con le altre, nelle
+  impostazioni di sicurezza della casella.
+- **Calendario**: l'indirizzo segreto vale finché non lo reimposti. Con Google Calendar: impostazioni del calendario,
+  accanto a «Indirizzo segreto in formato iCal», «Reimposta»; con Outlook: «Pubblica un calendario»,
+  «Reimposta i collegamenti» oppure «Annulla pubblicazione».
+
+Dopo «Scollega» la scheda della fonte mostra questi passi. La disinstallazione dell'installabile per Windows toglie le
+credenziali dal computer e, alla fine, mostra gli stessi passi.
 
 Con i dati di esempio non si collega niente
 di vero. Gli altri servizi (repo di codice, Clarity, Sentry, PostHog, CloudWatch) sono elencati in Collega come **«in

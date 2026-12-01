@@ -1,4 +1,4 @@
-; L'installabile per Windows dell'assistente (Inno Setup 6, gratuito). Lo compila costruisci.ps1:
+﻿; L'installabile per Windows dell'assistente (Inno Setup 6, gratuito). Lo compila costruisci.ps1:
 ;   ISCC /DAppVersion=0.1.1 installabile.iss
 ; Installa solo per l'utente, senza diritti di amministratore, in %LOCALAPPDATA%\Programs\Assistente AI: l'avviatore
 ; con la sua finestra (WebView2), Node (preso dal sito ufficiale) e il kit. Crea il collegamento nel menu Start e, se
@@ -94,4 +94,18 @@ begin
   Vecchio := ExpandConstant('{app}\{#AppExe}');
   if FileExists(Vecchio) then
     Exec(Vecchio, '/ferma', '', SW_HIDE, ewWaitUntilTerminated, Codice);
+end;
+
+// Finita la disinstallazione: le credenziali sono tolte da questo computer, ma presso i servizi valgono finché la
+// persona non le revoca. Gli stessi passi della pagina dopo «Scollega» (REVOCHE in pannello/pubblico/viste.js) e del
+// README. Nelle disinstallazioni silenziose non si mostra.
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if (CurUninstallStep = usPostUninstall) and not UninstallSilent then
+    MsgBox('{#AppName} è stato tolto da questo computer, con i suoi dati e le credenziali che avevi collegato.' + #13#10 + #13#10 +
+      'Presso i servizi però quelle credenziali valgono finché non le togli tu:' + #13#10 + #13#10 +
+      '- Slack: su api.slack.com/apps apri l''app dell''assistente e, in fondo a «Basic Information», premi «Delete App».' + #13#10 + #13#10 +
+      '- Posta: con Gmail, su myaccount.google.com/apppasswords elimina la password per le app creata per l''assistente; con iCloud, su account.apple.com, «Password specifiche per le app».' + #13#10 + #13#10 +
+      '- Calendario: con Google Calendar, nelle impostazioni del calendario, accanto a «Indirizzo segreto in formato iCal», premi «Reimposta»; con Outlook, in «Pubblica un calendario», «Reimposta i collegamenti».' + #13#10 + #13#10 +
+      'Per una fonte che non avevi collegato non serve niente.', mbInformation, MB_OK);
 end;

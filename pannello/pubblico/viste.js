@@ -518,6 +518,7 @@ export function uiVuota() {
     cerca: '',         // quello che c'è nella casella «Cerca una persona…»
     fonte: '',         // l'id della fonte aperta nella pagina Fonti (#fonti/<id>)
     esiti: {},         // chiave dell'azione → frase del server quando è andata bene (per ora: le azioni sulle fonti)
+    revoche: {},       // id della fonte diretta → { revocata } dopo «Scollega»: la scheda mostra come togliere l'accesso
   };
 }
 
@@ -2706,7 +2707,52 @@ export function vistaPersonalizza(dati, adesso, ui = null) {
 // Si collegano solo con i dati veri: con i dati di esempio la pagina lo dice, e non mostra caselle da riempire.
 
 const LINK_SLACK = 'https://api.slack.com/apps?new_app=1';
+const LINK_APP_SLACK = 'https://api.slack.com/apps';
 const LINK_PASSWORD_GOOGLE = 'https://myaccount.google.com/apppasswords';
+
+/**
+ * Come togliere l'accesso presso il servizio, dopo «Scollega» (gli stessi passi stanno nel messaggio della
+ * disinstallazione, windows/installabile.iss, e nel README). Slack lo revoca il pannello da solo; se non ci riesce, o
+ * per togliere anche l'app, ci sono questi passi.
+ */
+export const REVOCHE = {
+  slack: {
+    passi: [
+      'Apri la pagina delle tue app di Slack e scegli l\'app dell\'assistente.',
+      'In «Basic Information», in fondo, premi «Delete App»: la chiave smette di valere e l\'app sparisce dallo spazio di lavoro.',
+    ],
+    link: LINK_APP_SLACK, linkTesto: 'Apri le tue app di Slack',
+  },
+  posta: {
+    passi: [
+      'Con Gmail: apri le password per le app del tuo account Google ed elimina quella creata per l\'assistente.',
+      'Con iCloud: su account.apple.com, in «Password specifiche per le app», revoca quella dell\'assistente.',
+      'Con un\'altra posta: togli la password per le app nelle impostazioni di sicurezza della casella.',
+    ],
+    link: LINK_PASSWORD_GOOGLE, linkTesto: 'Apri le password per le app (Google)',
+  },
+  calendario: {
+    passi: [
+      'Con Google Calendar: nelle impostazioni scegli il calendario a sinistra e, accanto a «Indirizzo segreto in formato iCal», premi «Reimposta». L\'indirizzo vecchio smette di funzionare.',
+      'Con Outlook: Impostazioni, Calendario, Calendari condivisi, «Pubblica un calendario»: «Reimposta i collegamenti» oppure «Annulla pubblicazione».',
+    ],
+  },
+};
+
+/** Dopo «Scollega»: cosa vale ancora presso il servizio e come toglierlo. Per Slack, se la chiave è già revocata, lo dice. */
+function bloccoRevoca(fonte, revoca) {
+  const r = REVOCHE[fonte.id];
+  if (!r) return '';
+  const fatta = fonte.id === 'slack' && revoca?.revocata === true;
+  const testa = fatta
+    ? '<strong>La chiave è stata revocata presso Slack: non vale più.</strong> Se non usi più l\'app, puoi toglierla del tutto:'
+    : fonte.id === 'slack'
+      ? '<strong>Non sono riuscito a revocare la chiave presso Slack.</strong> Vale ancora finché non la togli tu:'
+      : `<strong>Ho tolto le credenziali da questo computer.</strong> ${fonte.id === 'posta' ? 'La password per le app vale ancora finché non la togli' : 'L\'indirizzo segreto vale ancora finché non lo reimposti'}:`;
+  return `<div class="diretta-revoca" role="note" data-k="revoca"><p class="diretta-cosa">${testa}</p>` +
+    `<ol class="fonte-passi">${r.passi.map((p) => `<li>${esc(p)}</li>`).join('')}</ol>` +
+    (r.link ? `<div class="azioni">${linkEsterno(r.link, r.linkTesto, { classe: 'bottone', conIcona: true, chiave: 'link-revoca' })}</div>` : '') + '</div>';
+}
 
 /** Le tre fonti, con le parole per chi non è tecnico. I campi sono quelli che il server si aspetta. */
 export const FONTI_DIRETTE = [
@@ -2820,6 +2866,7 @@ function schedaDiretta(fonte, dati, adesso, u, { dove = 'pagina' } = {}) {
       bottone({ azione: 'diretta-rileggi', id: fonte.id, etichetta: 'Rileggi adesso', icona: 'giro', fermo: leggeAdesso(s) || Boolean(u.inCorso[chiave]) }) +
       bottone({ azione: 'diretta-scollega', id: fonte.id, etichetta: 'Scollega', classe: 'bottone-quieto', fermo: Boolean(u.inCorso[chiave]) }) + '</div>';
   } else {
+    if (u.revoche?.[fonte.id]) corpo += bloccoRevoca(fonte, u.revoche[fonte.id]);
     corpo += `<p class="diretta-cosa"><strong>Cosa ti serve.</strong> ${esc(fonte.cosaServe)}</p>` +
       `<ol class="fonte-passi">${fonte.passi.map((p) => `<li>${esc(p)}</li>`).join('')}</ol>`;
     const aiuti = [];
