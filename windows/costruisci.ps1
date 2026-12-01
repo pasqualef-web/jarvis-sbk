@@ -113,13 +113,13 @@ $nodeExe = Join-Path $app 'node\node.exe'
 & $nodeExe (Join-Path $qui 'icona.mjs') (Join-Path $build 'assistente.ico')
 if ($LASTEXITCODE -ne 0) { throw 'icona non disegnata' }
 Copy-Item (Join-Path $build 'assistente.ico') (Join-Path $app 'assistente.ico')
-$simboli = if ($Prova) { @('/define:PROVA') } else { @() }
+[string[]]$simboli = @(if ($Prova) { '/define:PROVA' })
 & $csc /nologo /target:winexe /platform:x64 /optimize+ @simboli /reference:System.Security.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll "/reference:$(Join-Path $app 'Microsoft.Web.WebView2.Core.dll')" "/reference:$(Join-Path $app 'Microsoft.Web.WebView2.WinForms.dll')" "/out:$(Join-Path $app 'AssistenteAI.exe')" "/win32icon:$(Join-Path $build 'assistente.ico')" (Join-Path $qui 'Avviatore.cs') (Join-Path $qui 'Finestra.cs')
 if ($LASTEXITCODE -ne 0) { throw 'avviatore non compilato' }
 
 # 4. l'installabile
 $nomeSetup = if ($Prova) { "Assistente-AI-Prova-Setup-$Versione" } else { "Assistente-AI-Setup-$Versione" }
-$variante = if ($Prova) { @('/DAppName=Assistente AI Prova', '/DAppGuid=9C3D5E1A-7B2F-4A60-8E4D-2F1B6C9A0D37', "/DCartella=$nomeBuild", "/DUscita=$nomeSetup") } else { @() }
+[string[]]$variante = @(if ($Prova) { '/DAppName=Assistente AI Prova', '/DAppGuid=9C3D5E1A-7B2F-4A60-8E4D-2F1B6C9A0D37', "/DCartella=$nomeBuild", "/DUscita=$nomeSetup" })
 Push-Location $qui
 try {
     & $iscc /Q "/DAppVersion=$Versione" @variante installabile.iss
