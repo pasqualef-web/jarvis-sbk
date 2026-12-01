@@ -195,10 +195,17 @@ class Vista : Form
 
         Text = "Assistente";
         BackColor = Color.FromArgb(11, 12, 13);
+        // La misura in punti dello schermo, come la vede la pagina: con lo schermo ingrandito (125%, 150%…) i pixel
+        // sono di più. Di base grande quanto basta perché la home abbia quattro colonne (sotto le 860 della pagina
+        // passa a due, e lì i riquadri non si spostano), entro il 92% dello schermo. La misura e il posto scelti dalla
+        // persona si ritrovano alla riapertura.
+        float scala = 1f;
+        using (Graphics g = CreateGraphics()) scala = Math.Max(1f, g.DpiX / 96f);
         Rectangle area = Screen.PrimaryScreen.WorkingArea;
-        Size = new Size(Math.Min(1360, area.Width * 9 / 10), Math.Min(900, area.Height * 9 / 10));
-        MinimumSize = new Size(640, 480);
+        Size = new Size(Math.Min((int)(1600 * scala), area.Width * 92 / 100), Math.Min((int)(1000 * scala), area.Height * 92 / 100));
+        MinimumSize = new Size((int)(720 * scala), (int)(480 * scala));
         StartPosition = FormStartPosition.CenterScreen;
+        RiprendiPosto();
         CaricaIcona();
 
         pagina = new WebView2();
@@ -366,6 +373,51 @@ class Vista : Form
             "p{color:#b7bcba}</style></head><body><div><h1 style=\"font-size:18px;font-weight:600\">L'assistente non risponde</h1>" +
             "<p>Forse si è spento. Chiudi questa finestra e riaprilo dal collegamento sul Desktop o dal menu Start.</p></div></body></html>";
         pagina.CoreWebView2.NavigateToString(html);
+    }
+
+    // Dove e quanto grande era la finestra l'ultima volta: «x y larghezza altezza grande» in finestra.txt, nella cartella
+    // dell'assistente. Si usa solo se cade su uno schermo che c'è ancora.
+    string FilePosto()
+    {
+        return Path.Combine(casa, "finestra.txt");
+    }
+
+    void RiprendiPosto()
+    {
+        try
+        {
+            string[] v = File.ReadAllText(FilePosto()).Trim().Split(' ');
+            if (v.Length != 5) return;
+            Rectangle r = new Rectangle(int.Parse(v[0]), int.Parse(v[1]), int.Parse(v[2]), int.Parse(v[3]));
+            if (r.Width < MinimumSize.Width || r.Height < MinimumSize.Height) return;
+            foreach (Screen s in Screen.AllScreens)
+            {
+                Rectangle comune = Rectangle.Intersect(s.WorkingArea, r);
+                if (comune.Width < 200 || comune.Height < 150) continue;
+                StartPosition = FormStartPosition.Manual;
+                Bounds = r;
+                if (v[4] == "1") WindowState = FormWindowState.Maximized;
+                return;
+            }
+        }
+        catch (Exception)
+        {
+            // niente posto salvato, o rovinato: la misura di base
+        }
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        try
+        {
+            Rectangle r = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+            File.WriteAllText(FilePosto(), r.X + " " + r.Y + " " + r.Width + " " + r.Height + " " + (WindowState == FormWindowState.Maximized ? "1" : "0"));
+        }
+        catch (Exception)
+        {
+            // non si salva: la prossima volta la misura di base
+        }
+        base.OnFormClosing(e);
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e)

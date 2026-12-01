@@ -120,6 +120,12 @@ test('la finestra: l\'assistente si apre in una finestra sua, mai in una scheda 
   // una sola finestra per cartella; senza WebView2, Edge in modalità applicazione (mai una scheda)
   assert.match(finestra, /new Mutex\(true, Nome\(casa\), out nuova\)/);
   assert.match(finestra, /"--app=\\"" \+ indirizzo/);
+  // la finestra si apre grande quanto basta per la home a quattro colonne (in punti dello schermo, anche ingrandito), e
+  // alla riapertura ha la misura e il posto dell'ultima volta
+  assert.match(finestra, /scala = Math\.Max\(1f, g\.DpiX \/ 96f\)/);
+  assert.match(finestra, /Size = new Size\(Math\.Min\(\(int\)\(1600 \* scala\), area\.Width \* 92 \/ 100\)/);
+  assert.match(finestra, /Path\.Combine\(casa, "finestra\.txt"\)/);
+  assert.match(finestra, /protected override void OnFormClosing[\s\S]*File\.WriteAllText\(FilePosto\(\)/);
   // l'icona della finestra è quella del collegamento, e si aggiorna quando cambia
   assert.match(finestra, /new FileSystemWatcher\(casa, "assistente\.ico"\)/);
   // dopo «Spegni» la pagina chiede di chiudere la finestra (window.close()): si chiude, solo per la pagina dell'assistente
