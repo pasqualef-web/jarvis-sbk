@@ -189,7 +189,9 @@ export async function avvia({ config, scrivi = (riga) => console.log(riga), orol
 }
 
 /**
- * Tiene d'occhio la richiesta di spegnimento che scrive `ferma.mjs`: un file nella cartella dei dati.
+ * Tiene d'occhio la richiesta di spegnimento che scrive `ferma.mjs`: un file nella cartella dei dati. Nell'assistente
+ * installato la scrive anche il pannello (`chiediSpegnimento` in pannello/server.mjs): «Spegni» nella pagina, oppure da
+ * solo dopo `pannello.spegniDopoOre` ore senza la pagina aperta.
  * Serve perché su Windows uccidere questo processo lascerebbe viva la sessione di Claude Code che ha lanciato.
  * @returns {() => void} per smettere di guardare
  */

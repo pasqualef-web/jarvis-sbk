@@ -119,6 +119,9 @@ test('la finestra: l\'assistente si apre in una finestra sua, mai in una scheda 
   assert.match(finestra, /"--app=\\"" \+ indirizzo/);
   // l'icona della finestra è quella del collegamento, e si aggiorna quando cambia
   assert.match(finestra, /new FileSystemWatcher\(casa, "assistente\.ico"\)/);
+  // dopo «Spegni» la pagina chiede di chiudere la finestra (window.close()): si chiude, solo per la pagina dell'assistente
+  assert.match(finestra, /core\.WindowCloseRequested \+= ChiusuraChiesta;/);
+  assert.match(finestra, /void ChiusuraChiesta\(object mittente, object e\)\s+\{\s+if \(Nostro\(pagina\.CoreWebView2\.Source\)\) BeginInvoke\(new Action\(Close\)\);\s+\}/);
 });
 
 test('la costruzione: Node solo dal sito ufficiale e con la sua impronta, niente prove né configurazioni nel kit; lo script ha il BOM', () => {

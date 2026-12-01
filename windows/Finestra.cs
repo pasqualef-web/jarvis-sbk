@@ -310,6 +310,7 @@ class Vista : Form
         core.NavigationStarting += Navigazione;
         core.NewWindowRequested += NuovaFinestra;
         core.NavigationCompleted += Arrivata;
+        core.WindowCloseRequested += ChiusuraChiesta;
         core.Navigate(indirizzo);
     }
 
@@ -346,6 +347,13 @@ class Vista : Form
     {
         e.Handled = true;
         ApriFuori(e.Uri);
+    }
+
+    // La pagina chiede di chiudere la finestra (window.close(), dopo «Spegni»): si chiude, ma solo per la pagina
+    // dell'assistente. Si chiude appena finito l'evento, non dentro.
+    void ChiusuraChiesta(object mittente, object e)
+    {
+        if (Nostro(pagina.CoreWebView2.Source)) BeginInvoke(new Action(Close));
     }
 
     // Il pannello non risponde (spento mentre la finestra era aperta): una pagina nostra, che riprova da sola.

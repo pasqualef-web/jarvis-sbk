@@ -145,6 +145,11 @@ un piccolo avviatore, `AssistenteAI.exe`. Crea il collegamento nel menu Start e,
   acceso apre solo la finestra) sulla porta **4985**, diversa da quella degli altri pannelli.
 - **Installato sopra una versione di prima** la aggiorna: chiude la finestra, spegne il pannello, cambia i file del
   programma. Configurazione, dati, scelte e fonti collegate restano.
+- **Spegnerlo**: chiusa la finestra l'assistente resta acceso per rileggere Slack, posta e calendario. Si spegne da
+  **Personalizza, «Spegni»** (la pagina dice che è spento e chiede di chiudere la finestra), oppure da solo dopo
+  **3 ore** senza la finestra aperta (il tempo in cui il computer dorme non conta). Le ore si cambiano con
+  `pannello.spegniDopoOre` nella configurazione (`0` = mai). Si riaccende dal collegamento sul Desktop o dal menu Start.
+  Il benvenuto lo dice. Nel kit da terminale non si spegne né dalla pagina né da solo: Ctrl+C o `node ferma.mjs`.
 - **Configurazione e dati** stanno in `%LOCALAPPDATA%\Assistente AI`: la configurazione la scrive `avvia.mjs --installato`
   al primo avvio (dati veri, senza SBK, senza task manager, `"installato": true`); lì stanno anche i dati, le fonti
   collegate e il file dell'icona del collegamento, che il pannello riscrive quando scegli un'icona (Windows può metterci

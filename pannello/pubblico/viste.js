@@ -492,6 +492,7 @@ const TRATTI = {
   'indietro-freccia': '<path d="M12.5 4.5L7 10l5.5 5.5"/>',
   scintilla: '<path d="M10 2.5c.7 4 3.5 6.8 7.5 7.5-4 .7-6.8 3.5-7.5 7.5-.7-4-3.5-6.8-7.5-7.5 4-.7 6.8-3.5 7.5-7.5z"/>',
   immagine: '<rect x="3" y="4" width="14" height="12" rx="2.5"/><circle cx="7.5" cy="8.5" r="1.4"/><path d="M4 14.5l4-3.5 3 2.5 2.5-2 3.5 3"/>',
+  spegni: '<path d="M10 2.8v6.4"/><path d="M6.2 5.4a6.2 6.2 0 1 0 7.6 0"/>',
 };
 
 /** Un'icona SVG in linea. Senza `etichetta` è decorativa (nascosta ai lettori di schermo). */
@@ -2682,11 +2683,61 @@ function sceltaIcona(a, dove) {
     (a.desktop ? ' La stessa icona va anche sul collegamento del Desktop (Windows può metterci un momento ad aggiornarla).' : '') + '</p>';
 }
 
-/** La pagina «Personalizza»: i nomi, i colori, l'icona, la home, il benvenuto. */
+// ───────────────────────────── acceso e spento (solo l'assistente installato) ─────────────────────────────
+//
+// L'assistente installato con l'installabile per Windows resta acceso anche a finestra chiusa, per rileggere le fonti.
+// Si spegne con «Spegni» in Personalizza, oppure da solo dopo un po' di ore senza la finestra aperta; si riaccende dal
+// collegamento sul Desktop o dal menu Start. Fuori dall'installato niente di tutto questo: si spegne dal terminale.
+
+/**
+ * L'assistente installato: `{ ore }`, dopo quante ore senza la finestra aperta si spegne da solo (0 = mai). `null` fuori
+ * dall'installato (il server non manda la voce `installato`).
+ */
+export function installatoDi(dati) {
+  const i = dati?.installato;
+  if (!i || typeof i !== 'object') return null;
+  return { ore: Number.isInteger(i.spegniDopoOre) && i.spegniDopoOre > 0 ? i.spegniDopoOre : 0 };
+}
+
+function dopoOre(ore) {
+  return plurale(ore, 'dopo un\'ora', `dopo ${ore} ore`);
+}
+
+/** Nel benvenuto: cosa succede quando chiudi la finestra, e come mi spegni. */
+export function fraseSpegnimento(ore) {
+  return (ore > 0
+    ? `Quando chiudi la finestra resto acceso per rileggere le fonti; ${dopoOre(ore)} senza la finestra aperta mi spengo da solo.`
+    : 'Quando chiudi la finestra resto acceso per rileggere le fonti.') +
+    ' Puoi spegnermi quando vuoi da «Personalizza», «Spegni».';
+}
+
+/** Accanto al pulsante «Spegni»: lo stesso, più corto, e come mi riaccendi. */
+export function fraseSpegnimentoCorta(ore) {
+  return (ore > 0
+    ? `Chiusa la finestra resto acceso per rileggere le fonti; ${dopoOre(ore)} senza la finestra mi spengo da solo.`
+    : 'Chiusa la finestra resto acceso per rileggere le fonti, finché non mi spegni da qui.') +
+    ' Mi riaccendi dal collegamento sul Desktop o dal menu Start.';
+}
+
+/**
+ * Dopo «Spegni»: la pagina dice che è spento e come riaccenderlo, sopra tutto il resto (come il benvenuto). app.js
+ * prova anche a chiudere la finestra; se non si chiude, la frase dice di farlo.
+ */
+export function spento(dati) {
+  return '<div class="benvenuto-velo" data-k="velo"></div>' +
+    '<div class="benvenuto spento" role="dialog" aria-modal="true" aria-labelledby="spento-titolo" data-k="spento">' +
+    `<div class="benvenuto-dentro" data-k="spento-dentro"><div class="benvenuto-segno" aria-hidden="true">${segnoIcona(dati)}</div>` +
+    `<h2 id="spento-titolo" tabindex="-1">${esc(nomeAssistente(dati))} è spento.</h2>` +
+    '<p class="benvenuto-sotto">Non rileggo più le fonti. Per riaccendermi apri l\'assistente dal collegamento sul Desktop o dal menu Start.</p>' +
+    '<p class="benvenuto-sotto">Puoi chiudere questa finestra.</p></div></div>';
+}
+
+/** La pagina «Personalizza»: i nomi, i colori, l'icona, la home, il benvenuto; nell'installato, «Spegni». */
 export function vistaPersonalizza(dati, adesso, ui = null) {
   const u = uiPiena(ui);
   const a = aspettoDi(dati);
   const quanti = a.home.length;
+  const installato = installatoDi(dati);
   return testata('Personalizza', 'Come si chiama, come si vede e cosa c\'è nella home. Le scelte restano su questo computer.') +
     errore(u, 'aspetto') +
     sezione('I nomi', campoNome('assistente', a, 'pers') + campoNome('persona', a, 'pers'), 'nomi') +
@@ -2696,7 +2747,12 @@ export function vistaPersonalizza(dati, adesso, ui = null) {
     sezione('La home', `<p class="discreto">${quanti ? `Nella home ${quanti === 1 ? 'c\'è un riquadro' : `ci sono ${quanti} riquadri`}: li sposti, li ingrandisci o li togli da lì.` : 'La home è vuota: la componi tu, riquadro per riquadro.'}</p>` +
       `<div class="azioni"><button type="button" class="bottone" data-k="modifica" data-azione="home-modifica">${icona('personalizza')}<span>Modifica la home</span></button></div>`, 'home') +
     sezione('Il benvenuto', '<p class="discreto">Le stesse domande del primo avvio, una alla volta.</p>' +
-      `<div class="azioni"><button type="button" class="bottone" data-k="riapri" data-azione="benvenuto-apri">${icona('scintilla')}<span>Rivedi il benvenuto</span></button></div>`, 'benvenuto');
+      `<div class="azioni"><button type="button" class="bottone" data-k="riapri" data-azione="benvenuto-apri">${icona('scintilla')}<span>Rivedi il benvenuto</span></button></div>`, 'benvenuto') +
+    (installato
+      ? sezione('Lo spegnimento', `<p class="discreto">${esc(fraseSpegnimentoCorta(installato.ore))}</p>` +
+        `<div class="azioni">${bottone({ azione: 'spegni', etichetta: 'Spegni', icona: 'spegni', fermo: u.inCorso.spegni === true })}</div>` +
+        errore(u, 'spegni'), 'spegni')
+      : '');
 }
 
 // ───────────────────────────── Collega: Slack, posta e calendario ─────────────────────────────
@@ -3045,9 +3101,12 @@ export function benvenuto(dati, adesso, ui = null) {
   } else if (passo === 'cervello') {
     corpo = passoCervello(dati) + sbaglio + azioniBenvenuto({ salta: false });
   } else {
+    // nell'installato la fine dice anche che, chiusa la finestra, resto acceso, quando mi spengo da solo e come mi spegni
+    const installato = installatoDi(dati);
     corpo = `<div class="benvenuto-segno" aria-hidden="true">${segnoIcona(dati)}</div>` +
       `<h2 id="benvenuto-titolo" tabindex="-1">Fatto: ${esc(a.assistente)} è pronto.</h2>` +
       '<p class="benvenuto-sotto">Cambi tutto quando vuoi da «Personalizza», nella barra a sinistra.</p>' +
+      (installato ? `<p class="benvenuto-sotto" data-k="spegnimento">${esc(fraseSpegnimento(installato.ore))}</p>` : '') +
       sbaglio + azioniBenvenuto({ salta: false, avanti: 'Vai alla home', azioneAvanti: 'benvenuto-fine' });
   }
   return '<div class="benvenuto-velo" data-k="velo"></div>' +

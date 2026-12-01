@@ -65,6 +65,70 @@ function csp(nonce) {
   ].join('; ');
 }
 
+/** Il file con cui si chiede lo spegnimento: lo scrive anche ferma.mjs, lo guarda `guardaLoSpegnimento` (avvia.mjs). */
+const RICHIESTA_SPEGNIMENTO = 'ferma.richiesta';
+
+/**
+ * Chiede lo spegnimento come `ferma.mjs`: un file nella cartella dei dati. Il processo acceso con `avvia.mjs` lo vede
+ * entro mezzo secondo e spegne tutto: pannello, giro e riletture delle fonti.
+ */
+export function chiediSpegnimento(cartellaDati, adesso = new Date()) {
+  fs.mkdirSync(cartellaDati, { recursive: true });
+  fs.writeFileSync(path.join(cartellaDati, RICHIESTA_SPEGNIMENTO), `${adesso.toISOString()}\n`, 'utf8');
+}
+
+/** Dopo quante ore senza la pagina aperta il pannello si spegne da solo: solo nell'assistente installato; 0 = mai. */
+export function oreSenzaPagina(config) {
+  return config.installato === true && Number.isInteger(config.spegniDopoOre) && config.spegniDopoOre > 0 ? config.spegniDopoOre : 0;
+}
+
+/**
+ * Lo spegnimento da solo dell'assistente installato. «La pagina è aperta» vuol dire che arrivano richieste con il token
+ * giusto: la pagina chiede lo stato ogni 3 secondi, ogni 15 con la finestra nascosta o ridotta a icona (dove il browser
+ * può rallentare i timer fino a uno al minuto). Se per `ore` ore non ne arriva nessuna, chiede lo spegnimento.
+ * Conta solo il tempo a computer acceso: un controllo arrivato molto dopo il precedente (il computer ha dormito)
+ * aggiunge al massimo tre passi, così al risveglio la pagina aperta ha il tempo di farsi vedere. Il timer non tiene
+ * acceso il processo.
+ * @param {object} cosa
+ * @param {number} cosa.ore dopo quante ore senza la pagina; 0 = mai (e niente timer)
+ * @param {() => void} cosa.chiedi chiede lo spegnimento; se non riesce, si riprova al controllo dopo
+ * @param {() => Date} [cosa.orologio]
+ * @param {number} [cosa.ogniMs] ogni quanto si controlla
+ * @returns {{ visto: () => void, controlla: () => boolean, ferma: () => void }}
+ */
+export function creaSpegnimentoDaSolo({ ore, chiedi, orologio = () => new Date(), ogniMs = 60000 }) {
+  const limite = ore > 0 ? ore * 3600000 : 0;
+  let senzaPagina = 0; // il tempo passato senza la pagina, a computer acceso
+  let contatoFino = orologio().getTime();
+  let chiesto = false;
+  const timer = limite ? setInterval(() => controlla(), ogniMs) : null;
+  timer?.unref?.();
+
+  /** È arrivata una richiesta con il token giusto: la pagina è aperta. */
+  function visto() {
+    senzaPagina = 0;
+    contatoFino = orologio().getTime();
+  }
+
+  /** Il controllo di ogni passo: vero se ha chiesto lo spegnimento. */
+  function controlla() {
+    if (!limite || chiesto) return false;
+    const ora = orologio().getTime();
+    senzaPagina += Math.min(Math.max(ora - contatoFino, 0), 3 * ogniMs);
+    contatoFino = ora;
+    if (senzaPagina < limite) return false;
+    try {
+      chiedi();
+    } catch {
+      return false; // la cartella è occupata per un attimo: si riprova al controllo dopo
+    }
+    chiesto = true;
+    return true;
+  }
+
+  return { visto, controlla, ferma: () => clearInterval(timer) };
+}
+
 /**
  * Le riunioni con quello che SBK sa dei partecipanti (tu escluso, anche per il nome in configurazione); senza SBK, o
  * se qualcosa non si legge, come sono.
@@ -221,6 +285,9 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
     capito: config.modo === 'vero' ? capitoSicuro(config) : null,
     // c'è Claude Code su questo computer? Il cervello lo usa: il benvenuto dice cosa aggiunge e come averlo
     claudeCode: { trovato: claudeCodeTrovato() },
+    // solo nell'assistente installato (fuori la voce non c'è): la pagina mostra «Spegni» e dice dopo quante ore senza
+    // la finestra aperta il pannello si spegne da solo (0 = mai)
+    ...(config.installato === true ? { installato: { spegniDopoOre: oreSenzaPagina(config) } } : {}),
   };
 }
 
@@ -280,7 +347,8 @@ function uguali(a, b) {
  * @param {() => Date} [cosa.orologio]
  * @param {object} [cosa.collegamento] al posto delle cose vere, per le prove: `{ apriTerminale, prove }` (le prove
  *   non aprono mai una finestra di login vera e non lanciano i controlli veri)
- * @returns {Promise<{ porta: number, indirizzo: string, token: string, chiudi: () => Promise<void> }>}
+ * @returns {Promise<{ porta: number, indirizzo: string, token: string, chiudi: () => Promise<void>, spegnimento: { controlla: () => boolean } }>}
+ *   `spegnimento`: lo spegnimento da solo dell'installato (creaSpegnimentoDaSolo); le prove fanno i controlli a mano
  */
 export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = () => {}, orologio = () => new Date(), collegamento = {} }) {
   let token = '';
@@ -296,6 +364,8 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
   // finte delle prove (fetch, server della posta, calendario su 127.0.0.1): le prove non escono mai dal computer.
   const proveDirette = collegamento.dirette ?? {};
   const lettore = creaLettoreDiretto({ config, dati, orologio, prove: proveDirette });
+  // nell'assistente installato, senza la pagina aperta per un po' il pannello si spegne da solo (nasce dopo l'ascolto)
+  let spegnimento = null;
 
   function rispondi(res, codice, corpo, intestazioni = {}) {
     const testo = typeof corpo === 'string' ? corpo : JSON.stringify(corpo);
@@ -586,6 +656,21 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
       dopoAzione();
       return rispondi(res, 200, { ok: true });
     }
+    if (percorso === '/api/spegni') {
+      // Solo nell'assistente installato, che si riaccende dal collegamento sul Desktop o dal menu Start. Nel kit da
+      // terminale il pannello può essere quello sempre acceso, con il cervello: lì si spegne da dove si è acceso.
+      if (config.installato !== true) {
+        throw new ErroreJarvis('Da qui non mi spengo: spegnimi da dove mi hai acceso (Ctrl+C nel terminale, oppure «node ferma.mjs»).', { http: 409 });
+      }
+      // La richiesta si scrive prima della risposta, così se non si scrive la pagina lo sa. La risposta parte comunque
+      // prima dello spegnimento: avvia.mjs guarda il file ogni mezzo secondo e chiude il server solo dopo.
+      try {
+        chiediSpegnimento(config.cartellaDati, orologio());
+      } catch {
+        throw new ErroreJarvis('Non riesco a spegnermi adesso: riprova fra un momento.', { http: 500 });
+      }
+      return rispondi(res, 200, { ok: true, messaggio: 'Mi spengo.' });
+    }
     return errore(res, 404, 'Non trovato.');
   }
 
@@ -610,6 +695,7 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
       if (percorso === '/api/ping') return rispondi(res, 200, { jarvis: 'sbk', pid: process.pid });
       if (api) {
         if (!tokenGiusto(req)) return errore(res, 403, 'Manca il permesso: ricarica la pagina.');
+        spegnimento?.visto(); // una richiesta con il token giusto: la pagina è aperta
         if (percorso === '/api/tutto') return rispondi(res, 200, componiTutto({ config, dati, info, orologio }));
         if (percorso === '/api/persona') return apiPersona(res, indirizzo);
         return errore(res, 404, 'Non trovato.');
@@ -623,6 +709,7 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
     if (req.headers.origin !== origine() && req.headers.origin !== `http://localhost:${porta}`) return errore(res, 403, 'Richiesta non permessa.');
     if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '')) return errore(res, 415, 'La richiesta deve essere in JSON.');
     if (!tokenGiusto(req)) return errore(res, 403, 'Manca il permesso: ricarica la pagina.');
+    spegnimento?.visto();
     return apiPost(req, res, percorso);
   }
 
@@ -653,11 +740,14 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
   token = dati.leggiOCreaToken();
   const filePid = path.join(dati.cartella, 'pannello.pid');
   fs.writeFileSync(filePid, `${process.pid}\n`, 'utf8');
+  // fuori dall'installato (o con 0 ore) non c'è nessun timer: non si spegne mai da solo
+  spegnimento = creaSpegnimentoDaSolo({ ore: oreSenzaPagina(config), orologio, chiedi: () => chiediSpegnimento(config.cartellaDati, orologio()) });
 
   // Slack, posta e calendario: le riletture ogni tanto, solo con i dati veri (la prima lettura parte dalla prova)
   if (config.modo === 'vero') lettore.programma();
 
   async function chiudi() {
+    spegnimento.ferma();
     await lettore.ferma().catch(() => {});
     try {
       if (fs.readFileSync(filePid, 'utf8').trim() === String(process.pid)) fs.rmSync(filePid, { force: true });
@@ -670,5 +760,5 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
     });
   }
 
-  return { porta, indirizzo: origine(), token, chiudi };
+  return { porta, indirizzo: origine(), token, chiudi, spegnimento: { controlla: spegnimento.controlla } };
 }

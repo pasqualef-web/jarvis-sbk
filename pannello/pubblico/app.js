@@ -53,6 +53,7 @@ const stato = {
   richiestaScheda: 0,
   frase: null,         // { vista, chiave } della frase in cima a Oggi all'ultimo disegno
   fraseDaMostrare: false, // la frase è cambiata mentre la pagina era nascosta: si fa vedere al ritorno
+  spento: false,       // dopo «Spegni» (solo l'assistente installato): niente più richieste, la pagina dice come riaccenderlo
 };
 
 const adesso = () => Date.now() + stato.scarto;
@@ -109,6 +110,7 @@ let inCoda = null;
 
 function programma() {
   clearTimeout(orologio);
+  if (stato.spento) return;
   orologio = setTimeout(aggiorna, document.hidden ? OGNI_NASCOSTA : OGNI_VISIBILE);
 }
 
@@ -129,6 +131,8 @@ async function unGiro() {
 // richiesta è già in viaggio se ne mette in coda un'altra (una sola, per tutti).
 function aggiorna() {
   clearTimeout(orologio);
+  // spento: il pannello non risponde più, e la pagina non lo deve dire come un guasto
+  if (stato.spento) return Promise.resolve();
   if (!inVolo) {
     inVolo = unGiro().finally(() => {
       inVolo = null;
@@ -146,7 +150,8 @@ function aggiorna() {
 }
 
 function segnala(errore) {
-  if (!errore) {
+  // spento con «Spegni», il pannello che non risponde non è un guasto: lo dice già la pagina
+  if (!errore || stato.spento) {
     nodi.striscia.hidden = true;
     return;
   }
@@ -472,9 +477,10 @@ function disegna() {
   applica('barra', nodi.barra, V.barra(stato.dati, ora, vistaCentro, stato.ui));
   if (applica('contenuto', nodi.contenuto, V.vista(vistaCentro, stato.dati, ora, stato.ui))) guardaFrase(vistaCentro);
   mettiChat();
-  applica('sopra', nodi.sopra, V.benvenuto(stato.dati, ora, stato.ui));
-  // con il benvenuto aperto (tranne il passo della home, che si fa nella home vera) il resto della pagina è fermo
-  const modale = Boolean(stato.ui.benvenuto) && stato.ui.benvenuto.passo !== 'home';
+  applica('sopra', nodi.sopra, stato.spento ? V.spento(stato.dati) : V.benvenuto(stato.dati, ora, stato.ui));
+  // con il benvenuto aperto (tranne il passo della home, che si fa nella home vera) il resto della pagina è fermo;
+  // spento, anche: non c'è più niente da fare
+  const modale = stato.spento || (Boolean(stato.ui.benvenuto) && stato.ui.benvenuto.passo !== 'home');
   if (nodi.guscio.inert !== modale) nodi.guscio.inert = modale;
   if (stato.ui.benvenuto?.fuoco) {
     stato.ui.benvenuto.fuoco = false;
@@ -1052,6 +1058,33 @@ function azioneFonte(id, cosa) {
   });
 }
 
+// «Spegni», solo nell'assistente installato: il server chiede lo spegnimento e risponde prima di spegnersi. Da lì la
+// pagina non chiede più niente, dice che è spento e come riaccenderlo, e prova a chiudere la finestra (la finestra
+// dell'assistente lo permette; se non si chiude, la frase dice di farlo). Se non va, l'errore resta accanto al pulsante.
+async function spegni() {
+  if (stato.spento || stato.ui.inCorso.spegni) return;
+  stato.ui.inCorso.spegni = true;
+  delete stato.ui.errori.spegni;
+  disegna();
+  try {
+    await api('/api/spegni', {});
+  } catch (e) {
+    stato.ui.errori.spegni = e && e.message ? e.message : 'Non mi sono spento.';
+    delete stato.ui.inCorso.spegni;
+    disegna();
+    return;
+  }
+  delete stato.ui.inCorso.spegni;
+  stato.spento = true;
+  stato.ui.benvenuto = null;
+  stato.ui.catalogo = false;
+  clearTimeout(orologio);
+  segnala(null);
+  disegna();
+  perId('spento-titolo')?.focus({ preventScroll: true });
+  window.close();
+}
+
 function alClic(evento) {
   const bersaglio = evento.target instanceof Element ? evento.target.closest('[data-azione]') : null;
   if (!bersaglio || bersaglio.disabled) return;
@@ -1142,6 +1175,9 @@ function alClic(evento) {
     case 'fonte-verifica':
     case 'fonte-avvia':
       azioneFonte(id, azione === 'fonte-avvia' ? 'avvia' : 'verifica');
+      break;
+    case 'spegni':
+      spegni();
       break;
     default:
       break;
