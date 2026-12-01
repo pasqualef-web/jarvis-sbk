@@ -61,6 +61,11 @@ Name: "it"; MessagesFile: "compiler:Languages\Italian.isl"
 [Tasks]
 Name: "desktop"; Description: "Metti l'assistente sul Desktop"
 
+[InstallDelete]
+; aggiornando, il kit si sostituisce tutto: un file che la versione nuova non ha più (per esempio una cartella tolta dal
+; kit) non deve restare. Nel kit non ci sono dati della persona: quelli stanno in {localappdata}\{#AppName}
+Type: filesandordirs; Name: "{app}\kit"
+
 [Files]
 Source: "{#Cartella}\app\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; l'icona del collegamento: nella cartella dell'assistente, dove il pannello la riscrive quando ne scegli un'altra

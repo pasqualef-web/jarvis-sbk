@@ -78,6 +78,9 @@ test('i file dell\'installabile dicono le stesse cose: cartella, porta, icona, a
   // l'aggiornamento: prima di cambiare i file chiude la finestra e spegne il pannello con l'avviatore che c'è
   assert.match(iss, /function PrepareToInstall[\s\S]*ExpandConstant\('\{app\}\\\{#AppExe\}'\)[\s\S]*Exec\(Vecchio, '\/ferma'/);
   assert.doesNotMatch(iss, /PrepareToInstall[\s\S]*(DelTree|DeleteFile)/, 'l\'aggiornamento non cancella niente');
+  // …tranne il kit di prima, che si sostituisce tutto (un file tolto dal kit non resta); mai la cartella dei dati
+  assert.match(iss, /\[InstallDelete\](\r?\n;[^\n]*)*\r?\nType: filesandordirs; Name: "\{app\}\\kit"\r?\n/);
+  assert.equal((iss.match(/^\[InstallDelete\][\s\S]*?(?=^\[)/m)?.[0].match(/^Type:/gm) ?? []).length, 1, 'all\'installazione si toglie solo il kit');
   // alla disinstallazione: prima si spegne il pannello, poi via anche configurazione, dati e fonti collegate
   assert.match(iss, /\[UninstallRun\](\r?\n;[^\n]*)*\r?\nFilename: "\{app\}\\\{#AppExe\}"; Parameters: "\/ferma"; Flags: runhidden waituntilterminated/);
   assert.match(iss, /\[UninstallDelete\]\r?\nType: filesandordirs; Name: "\{localappdata\}\\\{#AppName\}"/);
