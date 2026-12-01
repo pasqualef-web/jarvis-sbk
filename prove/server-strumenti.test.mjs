@@ -157,3 +157,30 @@ test('niente rete interna: un server di Sentry scelto da te che porta alla rete 
   assert.equal((await tutto()).dirette.sentry.collegata, false);
   assert.ok(!r.testo.includes(SN) && !ip.testo.includes(SN) && !file().includes(SN));
 });
+
+test('anche una lettura non riuscita conta per il minimo: «Rileggi adesso» subito dopo non richiama il servizio', async (t) => {
+  // GitHub risponde alla prova, poi la ricerca delle PR va in errore: la prima lettura non riesce
+  const { prove } = serviziFinti();
+  const ricerche = [];
+  const fetch = async (url, opzioni = {}) => {
+    const u = new URL(url);
+    if (u.host === 'api.github.com' && u.pathname === '/search/issues') {
+      ricerche.push(u.href);
+      return new Response('{"message":"Server Error"}', { status: 503, headers: { 'content-type': 'application/json' } });
+    }
+    return prove.fetch(url, opzioni);
+  };
+  const { chiedi, tutto } = await accendi(t, { prove: { ...prove, fetch } });
+  assert.equal((await chiedi('/api/diretta', { azione: 'prova', id: 'github', campi: { token: GH } })).codice, 200);
+  let gh;
+  for (let i = 0; i < 200 && !(gh = (await tutto()).dirette.github)?.errore; i += 1) await pausa(25);
+  assert.ok(gh.errore, 'la prima lettura non è riuscita e lo dice');
+  assert.equal(gh.letta, null);
+  const prima = ricerche.length;
+  assert.ok(prima >= 1);
+  const presto = await chiedi('/api/diretta', { azione: 'rileggi', id: 'github' });
+  assert.equal(presto.codice, 429);
+  assert.match(presto.json.errore, /^Ho provato a leggere GitHub da poco: per stare nei limiti di GitHub la prossima lettura si può fare fra 15 minuti\.$/);
+  await pausa(50);
+  assert.equal(ricerche.length, prima, 'GitHub non è stato richiamato');
+});
