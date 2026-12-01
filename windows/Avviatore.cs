@@ -1,7 +1,9 @@
 // L'avviatore dell'assistente installato con l'installabile per Windows. È il programma del collegamento sul Desktop:
 // se il pannello non è acceso lo accende (Node e il kit stanno dentro l'installazione, nessuna finestra nera) e poi
 // apre l'assistente nella sua finestra (Finestra.cs: WebView2, senza barra degli indirizzi né schede). Se la finestra
-// è già aperta la porta davanti. Con /ferma chiude la finestra e spegne il pannello: lo usano l'aggiornamento e la
+// è già aperta la porta davanti. Prima di aprirla controlla che sulla porta risponda davvero l'assistente: con una
+// sfida casuale a cui risponde solo chi conosce il segreto della cartella dell'assistente (dati\.token); a un altro
+// programma sulla stessa porta non apre niente. Con /ferma chiude la finestra e spegne il pannello: lo usano l'aggiornamento e la
 // disinstallazione prima di toccare i file. Con /senza-browser accende senza aprire la finestra: serve alle prove.
 // Con /cifra e /decifra fa da cassaforte per il pannello (lib/cassaforte.mjs): legge base64 dal canale d'ingresso e
 // scrive base64, cifrato o decifrato con DPAPI per l'utente corrente di Windows. Non accende niente.
@@ -59,22 +61,88 @@ static class Avviatore
         return PortaDiBase;
     }
 
-    static bool Risponde(int porta)
+    enum Chi { Nessuno, Assistente, Altro }
+
+    // Il segreto del pannello, nella cartella dei dati dell'assistente (dati\.token): lo scrive il pannello quando si
+    // accende. Lo conoscono solo il pannello e chi può leggere quella cartella.
+    static string Segreto(string casa)
     {
         try
         {
-            HttpWebRequest richiesta = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + porta + "/api/ping");
-            richiesta.Timeout = 1500;
-            richiesta.Proxy = null;
-            using (HttpWebResponse risposta = (HttpWebResponse)richiesta.GetResponse())
-            {
-                return (int)risposta.StatusCode == 200;
-            }
+            string t = File.ReadAllText(Path.Combine(Path.Combine(casa, "dati"), ".token")).Trim();
+            return Regex.IsMatch(t, "^[0-9a-f]{64}$") ? t : null;
         }
         catch (Exception)
         {
-            return false;
+            return null;
         }
+    }
+
+    static string Esadecimale(byte[] b)
+    {
+        return BitConverter.ToString(b).Replace("-", "").ToLowerInvariant();
+    }
+
+    static bool Uguali(string a, string b)
+    {
+        if (a.Length != b.Length) return false;
+        int diversi = 0;
+        for (int i = 0; i < a.Length; i++) diversi |= a[i] ^ b[i];
+        return diversi == 0;
+    }
+
+    // Chi risponde sulla porta: l'assistente, un altro programma o nessuno. L'assistente lo dimostra rispondendo a una
+    // sfida casuale con una prova (HMAC-SHA256) fatta con il segreto della sua cartella. Il segreto non viaggia mai:
+    // un altro programma che occupa la porta non lo impara e non sa rispondere.
+    static Chi ChiRisponde(int porta, string casa)
+    {
+        byte[] caso = new byte[24];
+        using (RandomNumberGenerator generatore = RandomNumberGenerator.Create()) generatore.GetBytes(caso);
+        string sfida = Esadecimale(caso);
+        string testo;
+        try
+        {
+            HttpWebRequest richiesta = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + porta + "/api/ping?sfida=" + sfida);
+            richiesta.Timeout = 1500;
+            richiesta.ReadWriteTimeout = 1500;
+            richiesta.Proxy = null;
+            richiesta.AllowAutoRedirect = false;
+            using (HttpWebResponse risposta = (HttpWebResponse)richiesta.GetResponse())
+            using (StreamReader lettore = new StreamReader(risposta.GetResponseStream(), Encoding.UTF8))
+            {
+                if ((int)risposta.StatusCode != 200) return Chi.Altro;
+                char[] pezzo = new char[4096];
+                int letti = lettore.ReadBlock(pezzo, 0, pezzo.Length);
+                testo = new string(pezzo, 0, letti);
+            }
+        }
+        catch (WebException e)
+        {
+            // una risposta con un errore: sulla porta c'è qualcuno, ma non è l'assistente
+            if (e.Response != null)
+            {
+                e.Response.Close();
+                return Chi.Altro;
+            }
+            return Chi.Nessuno;
+        }
+        catch (Exception)
+        {
+            return Chi.Nessuno;
+        }
+        string segreto = Segreto(casa);
+        Match prova = Regex.Match(testo, "\"prova\"\\s*:\\s*\"([0-9a-f]{64})\"");
+        if (segreto == null || !prova.Success) return Chi.Altro;
+        using (HMACSHA256 h = new HMACSHA256(Encoding.ASCII.GetBytes(segreto)))
+        {
+            string attesa = Esadecimale(h.ComputeHash(Encoding.UTF8.GetBytes("assistente-ping:" + sfida)));
+            return Uguali(attesa, prova.Groups[1].Value) ? Chi.Assistente : Chi.Altro;
+        }
+    }
+
+    static void Avvisa(string frase)
+    {
+        System.Windows.Forms.MessageBox.Show(frase, "Assistente", System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Warning);
     }
 
     // Node dentro l'installazione, con il kit, senza finestra. L'uscita non si raccoglie: l'avviatore finisce subito.
@@ -139,9 +207,9 @@ static class Avviatore
             {
                 p.WaitForExit(20000);
             }
-            // il pannello si spegne da solo entro un momento: si aspetta che la porta non risponda più
+            // il pannello si spegne da solo entro un momento: si aspetta che sulla porta non risponda più lui
             int porta = Porta(casa);
-            for (int i = 0; i < 40 && Risponde(porta); i++) Thread.Sleep(250);
+            for (int i = 0; i < 40 && ChiRisponde(porta, casa) == Chi.Assistente; i++) Thread.Sleep(250);
             return 0;
         }
 
@@ -151,18 +219,33 @@ static class Avviatore
         string iconaDiBase = Path.Combine(app, "assistente.ico");
         if (!File.Exists(icona) && File.Exists(iconaDiBase)) File.Copy(iconaDiBase, icona);
 
+        bool senzaFinestra = Opzione(argomenti, "/senza-browser");
         int portaAperta = Porta(casa);
-        if (!Risponde(portaAperta))
+        Chi chi = ChiRisponde(portaAperta, casa);
+        if (chi == Chi.Nessuno)
         {
             Node(app, casa, "\"" + Path.Combine(kit, "avvia.mjs") + "\" --installato").Dispose();
             for (int i = 0; i < 80; i++)
             {
                 Thread.Sleep(250);
                 portaAperta = Porta(casa);
-                if (Risponde(portaAperta)) break;
+                chi = ChiRisponde(portaAperta, casa);
+                if (chi == Chi.Assistente) break;
             }
         }
-        if (Opzione(argomenti, "/senza-browser")) return Risponde(portaAperta) ? 0 : 1;
+        if (chi != Chi.Assistente)
+        {
+            // sulla porta c'è un altro programma (o l'assistente non si è acceso): non si apre niente, così nessuno
+            // può farsi passare per l'assistente e farsi dare le credenziali
+            if (!senzaFinestra)
+            {
+                Avvisa(chi == Chi.Altro
+                    ? "Sulla porta " + portaAperta + " risponde un altro programma, non l'assistente: per sicurezza non apro niente. Chiudi quel programma (o riavvia il computer) e riapri l'assistente."
+                    : "L'assistente non si è acceso. Riprova fra poco; se succede ancora, riavvia il computer.");
+            }
+            return 1;
+        }
+        if (senzaFinestra) return 0;
         // la finestra dell'assistente, mai una scheda del browser; resta aperta finché la persona non la chiude
         return Finestra.Apri("http://127.0.0.1:" + portaAperta + "/", casa);
     }

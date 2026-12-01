@@ -65,6 +65,18 @@ function csp(nonce) {
   ].join('; ');
 }
 
+/**
+ * La risposta del ping a una sfida: la prova che chi risponde è il pannello di questa cartella. È un HMAC-SHA256 della
+ * sfida fatto con il segreto del pannello (`dati/.token`): la sa fare solo chi conosce il segreto, e il segreto non
+ * viaggia mai. La chiedono l'avviatore dell'installato (prima di aprire la finestra) e `ferma.mjs` (prima di spegnere).
+ * Senza sfida, o con una sfida storta (non da 32 a 128 cifre esadecimali), niente prova. Il pid non si dice più a chi
+ * chiede: `ferma.mjs` lo legge dalla cartella dei dati.
+ */
+export function provaPing(segreto, sfida) {
+  if (!segreto || typeof sfida !== 'string' || !/^[0-9a-f]{32,128}$/.test(sfida)) return {};
+  return { prova: crypto.createHmac('sha256', segreto).update(`assistente-ping:${sfida}`).digest('hex') };
+}
+
 /** Il file con cui si chiede lo spegnimento: lo scrive anche ferma.mjs, lo guarda `guardaLoSpegnimento` (avvia.mjs). */
 const RICHIESTA_SPEGNIMENTO = 'ferma.richiesta';
 
@@ -692,7 +704,7 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
     if (req.method !== 'GET' && req.method !== 'POST') return errore(res, 405, 'Metodo non permesso.');
 
     if (req.method === 'GET') {
-      if (percorso === '/api/ping') return rispondi(res, 200, { jarvis: 'sbk', pid: process.pid });
+      if (percorso === '/api/ping') return rispondi(res, 200, { jarvis: 'sbk', ...provaPing(token, indirizzo.searchParams.get('sfida')) });
       if (api) {
         if (!tokenGiusto(req)) return errore(res, 403, 'Manca il permesso: ricarica la pagina.');
         spegnimento?.visto(); // una richiesta con il token giusto: la pagina è aperta

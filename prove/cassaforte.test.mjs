@@ -9,13 +9,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { ENTROPIA, apri, cassaforte, dpapi, sigilla, usaCassaforte } from '../lib/cassaforte.mjs';
 import { creaLettoreDiretto, ioDalleDirette, provaDiretta, scollegaDiretta, statoDirette } from '../lib/collega/dirette.mjs';
 import { RADICE } from '../lib/config.mjs';
 import { apriDati } from '../lib/dati.mjs';
 import { ErroreJarvis } from '../lib/errori.mjs';
 import { cartellaTemporanea, configDiProva } from './aiuti.mjs';
+import { compilaAvviatore, siCompila } from './finti/avviatore.mjs';
 import { cassaforteFinta } from './finti/cassaforte-finta.mjs';
 import { INDIRIZZO, PEZZO_CAL, TOKEN, fetchFinto } from './finti/dirette-finte.mjs';
 
@@ -156,26 +156,8 @@ test('la cassaforte di questo computer: DPAPI su Windows, nessuna altrove; l\'av
   assert.match(fs.readFileSync(path.join(RADICE, 'windows', 'costruisci.ps1'), 'utf8'), /\/reference:System\.Security\.dll/);
 });
 
-const CSC = path.join(process.env.WINDIR ?? 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe');
 // l'avviatore si compila con le librerie di WebView2 (la finestra): le prende dalla cache che riempie costruisci.ps1
-const VERSIONE_WV2 = fs.readFileSync(path.join(RADICE, 'windows', 'costruisci.ps1'), 'utf8').match(/^\$WebView2 = '([\d.]+)'$/m)?.[1];
-const PACCHETTO_WV2 = path.join(RADICE, 'windows', 'cache', `microsoft.web.webview2.${VERSIONE_WV2}.nupkg`);
-
-/** Compila l'avviatore come costruisci.ps1, in una cartella temporanea. */
-function compilaAvviatore(cartella) {
-  const zip = path.join(cartella, 'wv2.zip');
-  fs.copyFileSync(PACCHETTO_WV2, zip);
-  execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `Expand-Archive -LiteralPath '${zip}' -DestinationPath '${path.join(cartella, 'wv2')}'`], { stdio: 'pipe', windowsHide: true, timeout: 120000 });
-  const lib = path.join(cartella, 'wv2', 'lib', 'net462');
-  for (const f of ['Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll']) fs.copyFileSync(path.join(lib, f), path.join(cartella, f));
-  const exe = path.join(cartella, 'AssistenteAI.exe');
-  execFileSync(CSC, ['/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/reference:System.Security.dll', '/reference:System.Windows.Forms.dll', '/reference:System.Drawing.dll',
-    `/reference:${path.join(cartella, 'Microsoft.Web.WebView2.Core.dll')}`, `/reference:${path.join(cartella, 'Microsoft.Web.WebView2.WinForms.dll')}`,
-    `/out:${exe}`, path.join(RADICE, 'windows', 'Avviatore.cs'), path.join(RADICE, 'windows', 'Finestra.cs')], { stdio: 'pipe', windowsHide: true, timeout: 60000 });
-  return exe;
-}
-
-test('DPAPI vero di Windows: l\'avviatore e PowerShell si aprono i sigilli a vicenda; il file non ha segreti', { skip: (process.platform !== 'win32' || !fs.existsSync(CSC) || !fs.existsSync(PACCHETTO_WV2)) && 'solo su Windows, con il compilatore C# di Windows e la cache di costruisci.ps1 (WebView2)', timeout: 180000 }, async (t) => {
+test('DPAPI vero di Windows: l\'avviatore e PowerShell si aprono i sigilli a vicenda; il file non ha segreti', { skip: !siCompila && 'solo su Windows, con il compilatore C# di Windows e la cache di costruisci.ps1 (WebView2)', timeout: 180000 }, async (t) => {
   const cartella = cartellaTemporanea(t, 'jarvis-dpapi-');
   const exe = compilaAvviatore(cartella);
   const avviatore = dpapi({ programma: exe });

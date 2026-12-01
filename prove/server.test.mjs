@@ -128,7 +128,7 @@ test('senza token non si legge e non si scrive niente; il ping risponde a tutti'
 
   const ping = await chiedi('/api/ping', { senza: ['X-Jarvis-Token'] });
   assert.equal(ping.codice, 200);
-  assert.deepEqual(ping.json, { jarvis: 'sbk', pid: process.pid });
+  assert.deepEqual(ping.json, { jarvis: 'sbk' }, 'senza il pid: la prova di chi è sta in prove/avviatore-ping.test.mjs');
 });
 
 test('i POST vogliono l\'origine giusta, JSON, un oggetto, e non più di 64 KB', async (t) => {

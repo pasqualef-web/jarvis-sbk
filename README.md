@@ -142,7 +142,11 @@ un piccolo avviatore, `AssistenteAI.exe`. Crea il collegamento nel menu Start e,
   finestra già aperta; chiusa la finestra, si riapre dal collegamento sul Desktop o dal menu Start. Senza WebView2 (un
   Windows vecchio) si apre Edge in modalità applicazione, con un profilo suo: mai una scheda normale del browser.
 - **Il primo avvio** apre la finestra con il benvenuto. L'avviatore accende il pannello senza finestre nere (se è già
-  acceso apre solo la finestra) sulla porta **4985**, diversa da quella degli altri pannelli.
+  acceso apre solo la finestra) sulla porta **4985**, diversa da quella degli altri pannelli. Prima di aprire la
+  finestra controlla che sulla porta risponda **davvero l'assistente**: gli manda una sfida casuale a cui sa rispondere
+  solo chi conosce il segreto della sua cartella (`dati\.token`, che non viaggia mai). Se sulla porta c'è un altro
+  programma non apre niente e lo dice, così nessuno può farsi passare per l'assistente e farsi dare le credenziali.
+  `ferma.mjs` fa lo stesso controllo prima di spegnere.
 - **Installato sopra una versione di prima** la aggiorna: chiude la finestra, spegne il pannello, cambia i file del
   programma. Configurazione, dati, scelte e fonti collegate restano.
 - **Spegnerlo**: chiusa la finestra l'assistente resta acceso per rileggere Slack, posta e calendario. Si spegne da
