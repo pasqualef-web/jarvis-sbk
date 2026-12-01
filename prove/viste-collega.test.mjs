@@ -1,0 +1,220 @@
+// Prove delle viste di «Collega»: Slack, posta e calendario nel benvenuto e nella loro pagina, quello che ho capito,
+// gli altri servizi «in arrivo», e i riquadri che leggono dalle fonti collegate. Funzioni pure, niente browser.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import * as V from '../pannello/pubblico/viste.js';
+
+process.env.TZ = 'Europe/Rome';
+
+const leggi = (relativo) => readFileSync(fileURLToPath(new URL(relativo, import.meta.url)), 'utf8');
+const vero = () => JSON.parse(leggi('./finti/tutto-vero.json'));
+const esempio = () => JSON.parse(leggi('./finti/tutto.json'));
+const ADESSO = '2026-03-12T09:18:00.000Z';
+const ENTITA = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'" };
+const leggibile = (html) => html.replace(/<[^>]*>/g, ' ').replace(/&(amp|lt|gt|quot|#39);/g, (e) => ENTITA[e]).replace(/\s+/g, ' ');
+const conta = (html, pezzo) => html.split(pezzo).length - 1;
+const scheda = (html, id) => {
+  const inizio = html.indexOf(`<article class="diretta diretta-${id}"`);
+  return inizio < 0 ? '' : html.slice(inizio, html.indexOf('</article>', inizio) + 10);
+};
+
+/** I dati veri con Slack che legge, la posta da collegare e il calendario letto; e quello che ho capito. */
+function collegate() {
+  const d = vero();
+  d.dirette = {
+    slack: {
+      collegata: true, chi: 'Marta su Esempio', dal: '2026-03-12T08:40:00.000Z', letta: null, errore: null, conti: null,
+      lettura: { fatti: 12, totale: 40, fase: 'messaggi' },
+      attese: [
+        { nome: 'Ada <b>Bianchi</b>', email: 'ada@esempio.example', dove: 'Messaggio diretto', quando: '2026-03-12T08:18:00.000Z' },
+        { nome: 'Bruno Verdi', email: 'bruno@esempio.example', dove: 'Gruppo', quando: '2026-03-11T16:00:00.000Z' },
+      ],
+    },
+    posta: { collegata: false, chi: null, dal: null, letta: null, lettura: null, errore: null, conti: null },
+    calendario: { collegata: true, chi: 'Lavoro', dal: '2026-03-12T08:41:00.000Z', letta: '2026-03-12T09:08:00.000Z', lettura: null, errore: null, conti: { riunioni: 31, messaggi: 0, persone: 12 } },
+  };
+  d.capito = {
+    provvisorio: true,
+    persone: [{ nome: 'Ada Bianchi', email: 'ada@esempio.example', volte: 14 }, { nome: 'Bruno Verdi', email: 'bruno@esempio.example', volte: 9 }],
+    argomenti: [{ testo: '#progetto-alfa', volte: 20 }, { testo: 'Revisione settimanale', volte: 4 }],
+    quante: { riunioni: 31, messaggi: 120 }, dal: '2026-02-12', al: '2026-03-12',
+  };
+  d.manifestSlack = '{\n  "display_information": { "name": "Orsa (sola lettura)" }\n}';
+  return d;
+}
+
+test('Collega, dati veri: per ognuna cosa serve, come si fa, le caselle e la prova; collegata, chi e la lettura', () => {
+  const d = collegate();
+  const html = V.vistaCollega(d, ADESSO, {});
+  const t = leggibile(html);
+  assert.match(t, /^ Collega Le fonti da cui leggo per capire con chi lavori e di cosa ti occupi\. Sempre e solo in lettura\. Slack, posta e calendario /);
+  // Slack sta leggendo: chi, l'avanzamento con i numeri e la barra; niente caselle (le credenziali le tiene il server)
+  const slack = scheda(html, 'slack');
+  assert.match(leggibile(slack), /Slack sto leggendo .* Collegata: Marta su Esempio\. Sto leggendo i messaggi: 12 su 40 Rileggi adesso Scollega/);
+  assert.match(slack, /<span class="lettura-pieno w-30"><\/span>/);
+  assert.doesNotMatch(slack, /data-diretta-campo|diretta-prova/);
+  assert.match(slack, /data-azione="diretta-rileggi" data-id="slack" disabled/, 'mentre legge non si rilegge');
+  // la posta da collegare: cosa serve, i passi, il collegamento alla pagina giusta, quattro caselle, la prova
+  const posta = scheda(html, 'posta');
+  assert.match(leggibile(posta), /Posta da collegare A chi scrivi e chi ti scrive.* Cosa ti serve\. Il server della posta e una «password per le app»: non la tua password di sempre\. Leggo solo mittenti, destinatari, oggetto e data, mai il testo\./);
+  assert.equal(conta(posta, '<li>'), 4);
+  assert.match(leggibile(posta), /Outlook\.com e Hotmail per ora no/);
+  assert.deepEqual([...posta.matchAll(/data-diretta-campo="([a-z]+)"/g)].map((m) => m[1]), ['server', 'porta', 'utente', 'password']);
+  assert.match(posta, /<input class="casella" id="pagina-posta-password" type="password" data-diretta-campo="password" autocomplete="off"/);
+  assert.match(posta, /<label class="campo-etichetta" for="pagina-posta-server">Server della posta \(IMAP\)<\/label>/);
+  assert.match(posta, /data-azione="diretta-prova" data-id="posta"/);
+  assert.match(posta, /<a class="bottone esterno" data-k="link" href="https:\/\/myaccount\.google\.com\/apppasswords" target="_blank" rel="noopener noreferrer">/);
+  // il calendario letto: quando e quanto
+  assert.match(leggibile(scheda(html, 'calendario')), /Calendario collegata .* Collegata: Lavoro\. letta 10 min fa · 31 riunioni, 12 persone Rileggi adesso Scollega/);
+  // cosa ho capito: le persone, gli argomenti, provvisorio, e che sto ancora leggendo
+  assert.match(t, /Cosa ho capito di te Le persone con cui lavori di più AB Ada Bianchi 14 contatti BV Bruno Verdi 9 contatti Di cosa ti occupi, a quanto vedo #progetto-alfa Revisione settimanale provvisorio L'ho capito da titoli, partecipanti e date, dal 12 feb 2026 al 12 mar 2026: si affina a ogni lettura\. Sto ancora leggendo\./);
+  // gli altri servizi: cosa daranno, «in arrivo», e niente da cliccare
+  const altri = html.slice(html.indexOf('<ul class="altri-servizi">'), html.indexOf('</ul>', html.indexOf('<ul class="altri-servizi">')));
+  assert.equal(conta(altri, '<li class="altro-servizio"'), 5);
+  assert.equal(conta(altri, 'in arrivo'), 5);
+  assert.doesNotMatch(altri, /<a |<button|data-azione/);
+  for (const nome of ['Repo di codice (GitHub)', 'Clarity', 'Sentry', 'PostHog', 'CloudWatch']) assert.ok(altri.includes(V.esc(nome)), nome);
+});
+
+test('Collega, Slack da collegare: le impostazioni dell\'app da copiare, la pagina di Slack, il codice in una casella segreta', () => {
+  const d = collegate();
+  d.dirette.slack = { collegata: false };
+  const slack = scheda(V.vistaCollega(d, ADESSO, {}), 'slack');
+  assert.match(leggibile(slack), /Premi «Copia le impostazioni dell'app» qui sotto\..*«User OAuth Token» \(comincia con xoxp-\)/);
+  assert.match(slack, /data-azione="diretta-manifest"/);
+  assert.match(slack, /<a class="bottone esterno" data-k="link" href="https:\/\/api\.slack\.com\/apps\?new_app=1" target="_blank" rel="noopener noreferrer">/);
+  assert.match(slack, /type="password" data-diretta-campo="token"/);
+  // le impostazioni anche da copiare a mano, protette come testo
+  assert.match(slack, /<pre class="manifest" data-k="manifest-testo">\{\n {2}&quot;display_information&quot;: \{ &quot;name&quot;: &quot;Orsa \(sola lettura\)&quot; \}\n\}<\/pre>/);
+  // copiate: il pulsante lo dice per un momento
+  assert.match(V.vistaCollega(d, ADESSO, { copiate: { manifest: true } }), /<span>Copiate<\/span>/);
+  // mentre la prova è in viaggio il pulsante lo dice ed è fermo; l'esito e l'errore restano sotto
+  const inViaggio = scheda(V.vistaCollega(d, ADESSO, { inCorso: { 'diretta:slack': true } }), 'slack');
+  assert.match(inViaggio, /data-azione="diretta-prova" data-id="slack" disabled><svg[^]*?<span>Provo il collegamento…<\/span>/);
+  const sbagliata = scheda(V.vistaCollega(d, ADESSO, { errori: { 'diretta:slack': 'Slack non accetta questo codice.' } }), 'slack');
+  assert.match(sbagliata, /<p class="errore" role="alert" data-k="errore">.*Slack non accetta questo codice\./);
+  const riuscita = scheda(V.vistaCollega(d, ADESSO, { esiti: { 'diretta:slack': 'Slack collegato: Marta su Esempio.' } }), 'slack');
+  assert.match(riuscita, /<p class="fonte-esito" role="status" data-k="esito">Slack collegato: Marta su Esempio\.<\/p>/);
+  // una lettura finita male lo dice, con il motivo
+  d.dirette.posta = { collegata: true, chi: 'marta@esempio.example', errore: 'La posta non risponde.' };
+  assert.match(leggibile(scheda(V.vistaCollega(d, ADESSO, {}), 'posta')), /L'ultima lettura non è riuscita: La posta non risponde\./);
+});
+
+test('Collega, dati di esempio: si legge a cosa servono, ma niente caselle né pulsanti; niente «cosa ho capito»', () => {
+  const d = esempio();
+  const html = V.vistaCollega(d, ADESSO, {});
+  const t = leggibile(html);
+  assert.match(t, /Qui i dati sono di esempio: Slack, posta e calendario si collegano nell'assistente con i tuoi dati\./);
+  assert.equal(conta(html, '<article class="diretta '), 3);
+  assert.doesNotMatch(html, /data-diretta-campo|diretta-prova|diretta-rileggi|diretta-scollega|diretta-manifest/);
+  assert.doesNotMatch(t, /Cosa ho capito/);
+  assert.equal(conta(t, 'Con i dati di esempio non si collega niente di vero'), 3);
+});
+
+test('cosa ho capito: mentre legge lo dice; senza niente dice di collegare una fonte', () => {
+  const d = collegate();
+  d.capito = null;
+  assert.match(leggibile(V.vistaCollega(d, ADESSO, {})), /Cosa ho capito di te Sto ancora leggendo\. Appena finisce la prima lettura ti dico con chi lavori di più e di cosa ti occupi\./);
+  d.dirette.slack.lettura = null;
+  assert.match(leggibile(V.vistaCollega(d, ADESSO, {})), /Cosa ho capito di te Non ho ancora letto niente\. Collega almeno una fonte: dopo la prima lettura ti dico cosa ho capito\./);
+});
+
+test('il benvenuto, dati veri: dopo la home le fonti, una per schermata, poi cosa ho capito; con i dati di esempio si salta', () => {
+  const d = collegate();
+  const passi = [];
+  for (let p = 'ciao'; p; p = V.passoDopo(p, d)) passi.push(p);
+  assert.deepEqual(passi, ['ciao', 'nome', 'persona', 'colori', 'icona', 'home', 'fonti', 'slack', 'posta', 'calendario', 'capito', 'fine']);
+  assert.equal(V.passoDopo('slack', d, -1), 'fonti');
+  const diEsempio = [];
+  for (let p = 'ciao'; p; p = V.passoDopo(p, esempio())) diEsempio.push(p);
+  assert.deepEqual(diEsempio, ['ciao', 'nome', 'persona', 'colori', 'icona', 'home', 'fonti', 'fine']);
+  // con i dati di esempio i passi delle fonti vere non si aprono nemmeno chiedendoli
+  assert.equal(V.benvenuto(esempio(), ADESSO, { benvenuto: { passo: 'slack' } }), '');
+
+  const fonti = V.benvenuto(d, ADESSO, { benvenuto: { passo: 'fonti' } });
+  assert.match(leggibile(fonti), /Passo 7 di 12 Adesso fammi conoscere il tuo lavoro\. Per capire con chi lavori e di cosa ti occupi leggo tre cose\. Solo in lettura: non scrivo e non invio mai niente, e quello che leggo resta su questo computer\. Slack : Con chi parli/);
+  assert.match(leggibile(fonti), /Puoi saltarne una e collegarla dopo dalla pagina «Collega»\./);
+  assert.match(leggibile(V.benvenuto(esempio(), ADESSO, { benvenuto: { passo: 'fonti' } })), /Passo 7 di 8 .* Qui i dati sono di esempio: le tue fonti si collegano nell'assistente con i tuoi dati, dalla pagina «Collega»\./);
+
+  // la posta da collegare: la stessa scheda della pagina, con caselle sue (id diversi) e «Avanti senza collegarla»
+  const posta = V.benvenuto(d, ADESSO, { benvenuto: { passo: 'posta' } });
+  assert.match(leggibile(posta), /Passo 9 di 12 Colleghiamo la posta /);
+  assert.match(posta, /id="benv-posta-server"/);
+  assert.match(posta, /data-azione="diretta-prova" data-id="posta"/);
+  assert.match(leggibile(posta), /Indietro Salta Avanti senza collegarla $/);
+  // Slack collegato: si va avanti normale, e la lettura si vede anche qui
+  assert.match(leggibile(V.benvenuto(d, ADESSO, { benvenuto: { passo: 'slack' } })), /Colleghiamo Slack .* Sto leggendo i messaggi: 12 su 40 .* Indietro Salta Avanti $/);
+  const capito = V.benvenuto(d, ADESSO, { benvenuto: { passo: 'capito' } });
+  assert.match(leggibile(capito), /Passo 11 di 12 Ecco cosa ho capito di te, per ora\. Le persone con cui lavori di più AB Ada Bianchi 14 contatti/);
+  assert.doesNotMatch(capito, /benvenuto-salta/);
+  // ogni classe nuova ha la sua regola nel foglio di stile
+  const css = leggi('../pannello/pubblico/stile.css');
+  const tutteLeClassi = new Set();
+  for (const html of [V.vistaCollega(d, ADESSO, {}), V.vistaCollega({ ...d, dirette: { slack: { collegata: false } } }, ADESSO, {}), posta, capito, fonti]) {
+    for (const m of html.matchAll(/\sclass="([^"]*)"/g)) for (const c of m[1].split(/\s+/).filter(Boolean)) tutteLeClassi.add(c);
+  }
+  const appigli = new Set(['diretta-slack', 'diretta-posta', 'diretta-calendario', 'sez-dirette', 'sez-capito', 'sez-altri', 'esterno', 'num']);
+  const mancanti = [...tutteLeClassi].filter((c) => !appigli.has(c) && !new RegExp(`\\.${c}(?![A-Za-z0-9_-])`).test(css));
+  assert.deepEqual(mancanti, []);
+});
+
+test('il riquadro di Slack: i messaggi diretti che aspettano una risposta, dalla lettura; ogni nome porta alla sua scheda', () => {
+  const d = collegate();
+  const home = { riquadri: [{ tipo: 'slack', misura: 'alto' }] };
+  const html = V.vistaOggi({ ...d, aspetto: { home } }, ADESSO, {});
+  const t = leggibile(html);
+  // prima le bozze già pronte (dal cervello), poi chi aspetta dalla lettura diretta
+  assert.match(t, /Messaggi di Slack Apri Messaggi di Slack MR Mario Rossi #acme-pilot · \d+ min fa TB Tom Baker messaggio diretto A< Ada <b>Bianchi<\/b> Messaggio diretto · 1 ora fa BV Bruno Verdi Gruppo · ieri Si aggiorna/);
+  assert.match(html, /<a class="q-titolo" href="#persone\/ada%40esempio\.example">Ada &lt;b&gt;Bianchi&lt;\/b&gt;<\/a>/);
+  // piccolo: quanti e chi
+  const piccolo = leggibile(V.vistaOggi({ ...d, aspetto: { home: { riquadri: [{ tipo: 'slack', misura: 'piccolo' }] } } }, ADESSO, {}));
+  assert.match(piccolo, /4 messaggi aspettano Mario Rossi/);
+  const soloAttese = leggibile(V.vistaOggi({ ...d, bozze: [], aspetto: { home: { riquadri: [{ tipo: 'slack', misura: 'piccolo' }] } } }, ADESSO, {}));
+  assert.match(soloAttese, /2 messaggi aspettano Ada <b>Bianchi<\/b>/);
+  // Slack non collegato: lo dice e porta a Collega
+  // (né diretto né dal cervello: nell'elenco delle fonti della configurazione Slack non c'è)
+  const senza = V.vistaOggi({ ...d, bozze: [], dirette: {}, collegamenti: null, fonti: null, aspetto: { home } }, ADESSO, {});
+  assert.match(leggibile(senza), /Slack non è ancora collegato\. Collegalo/);
+  assert.match(senza, /<a href="#collega">Collegalo<\/a>/);
+});
+
+test('il riquadro Persone senza SBK: le persone con cui lavori di più, da quello che ho letto, dichiarato provvisorio', () => {
+  const d = collegate();
+  d.memoria = null;
+  d.persone = [];
+  const t = leggibile(V.vistaOggi({ ...d, aspetto: { home: { riquadri: [{ tipo: 'persone', misura: 'alto' }] } } }, ADESSO, {}));
+  assert.match(t, /Persone Apri Persone AB Ada Bianchi 14 contatti nelle ultime settimane BV Bruno Verdi 9 contatti nelle ultime settimane Provvisorio: da quello che ho letto nelle tue fonti\./);
+});
+
+test('con i dati veri e il cervello spento la pagina non promette il brief; il riquadro delle PR solo se le PR si leggono', () => {
+  const d = vero();
+  const home = { riquadri: [{ tipo: 'frase', misura: 'largo' }, { tipo: 'riunioni', misura: 'grande' }, { tipo: 'pr', misura: 'largo' }] };
+  const acceso = leggibile(V.vistaOggi({ ...d, aspetto: { home } }, ADESSO, {}));
+  assert.match(acceso, /Più tardi .* il brief arriva \d+ minuti prima/);
+  const spento = { ...d, cervello: { ...d.cervello, acceso: false }, aspetto: { home } };
+  spento.riunioni = spento.riunioni.map((r) => ({ ...r, brief: null }));
+  const t = leggibile(V.vistaOggi(spento, ADESSO, {}));
+  assert.match(t, /Tra 12 minuti c'è « Punto settimanale con Globex »\. /);
+  assert.doesNotMatch(t, /preparando il brief|il brief arriva/);
+  // le PR: con prAttive falso il riquadro non si offre (e non si mostra), con vero sì; un server di prima vale come prima
+  assert.ok(!V.riquadriDisponibili({ ...d, pr: [], prAttive: false }).some((r) => r.id === 'pr'));
+  assert.ok(V.riquadriDisponibili({ ...d, pr: [], prAttive: true }).some((r) => r.id === 'pr'));
+  assert.ok(V.riquadriDisponibili({ ...d, pr: [] }).some((r) => r.id === 'pr'));
+  assert.doesNotMatch(V.vistaOggi({ ...d, pr: [], prAttive: false, aspetto: { home } }, ADESSO, {}), /Le tue PR/);
+});
+
+test('Collega sta nella barra, fra Chat e Personalizza, e si apre dall\'indirizzo', () => {
+  assert.deepEqual(V.VISTE.map((v) => v.id), ['oggi', 'rispondere', 'task', 'persone', 'rete', 'chat', 'collega', 'personalizza']);
+  assert.ok(V.NOMI_VISTE.includes('collega'));
+  assert.equal(V.vista('collega', vero(), ADESSO, {}), V.vistaCollega(vero(), ADESSO, {}));
+  assert.match(V.barra(vero(), ADESSO, 'collega'), /<li class="voce-collega"><a class="voce" href="#collega" aria-current="page">/);
+  // a cervello spento la barra dice chi rilegge Slack, posta e calendario: il pannello stesso
+  const d = collegate();
+  d.cervello = { acceso: false };
+  assert.match(leggibile(V.barra(d, ADESSO, 'oggi')), /cervello spento · rileggo io Slack e il calendario/);
+  d.dirette = {};
+  assert.match(leggibile(V.barra(d, ADESSO, 'oggi')), /cervello spento · le fonti non si rileggono/);
+});

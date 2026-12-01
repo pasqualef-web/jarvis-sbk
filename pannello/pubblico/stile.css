@@ -2550,7 +2550,8 @@ a.fonte-link[aria-current="true"] {
   inset: 0;
   z-index: 51;
   display: grid;
-  place-items: center;
+  /* «safe»: un passo più alto della finestra comincia dall'alto e scorre, non resta tagliato sopra */
+  place-items: safe center;
   padding: 24px;
   overflow-y: auto;
   pointer-events: none;
@@ -4850,6 +4851,264 @@ a.pr-mini:hover {
 
   .fatto-sbk dd {
     margin-bottom: 6px;
+  }
+}
+
+/* ───────────── Collega: Slack, posta e calendario ───────────── */
+
+/* Una scheda per fonte: a cosa serve, cosa serve, i passi, le caselle, la prova e la lettura. */
+.diretta {
+  padding: 16px 18px;
+  border: 1px solid var(--bordo);
+  border-radius: var(--raggio);
+  background: color-mix(in srgb, var(--sup-1) 92%, transparent);
+  scroll-margin-top: 16px;
+}
+
+.diretta + .diretta {
+  margin-top: 10px;
+}
+
+.sez-dirette .diretta {
+  max-width: 760px;
+}
+
+.diretta-testa {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+.diretta-nome {
+  margin: 0;
+  color: var(--testo);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.diretta-serve,
+.diretta-cosa {
+  margin: 8px 0 0;
+  color: var(--testo-2);
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.diretta-cosa strong {
+  color: var(--testo);
+  font-weight: 600;
+}
+
+.diretta-chi {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0 0;
+  color: var(--testo);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.diretta-chi .icona {
+  color: var(--accento);
+}
+
+.diretta-campi {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 14px;
+}
+
+.diretta-campi .campo {
+  margin-top: 12px;
+}
+
+/* qui la casella sta da sola sotto la sua etichetta (non in una riga con un pulsante): alta una riga, larga tutta */
+.diretta-campi .casella {
+  flex: none;
+  width: 100%;
+  margin-top: 6px;
+}
+
+.diretta-campi .campo:only-child {
+  grid-column: 1 / -1;
+}
+
+.diretta .azioni {
+  margin-top: 12px;
+}
+
+/* nel benvenuto le caselle delle fonti sono più d'una: le etichette si vedono */
+.benvenuto .diretta .campo-etichetta {
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip-path: none;
+  white-space: normal;
+}
+
+.benvenuto .diretta {
+  margin-top: 18px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.benvenuto .diretta-testa {
+  display: none;
+}
+
+.benvenuto-elenco {
+  margin: 14px 0 0;
+  padding-left: 20px;
+  color: var(--testo-2);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.benvenuto-elenco li + li {
+  margin-top: 4px;
+}
+
+.benvenuto-elenco strong {
+  color: var(--testo);
+  font-weight: 600;
+}
+
+.benvenuto-capito {
+  margin-top: 18px;
+}
+
+/* l'avanzamento della lettura: la frase e una barra sottile nel colore dell'accento */
+.lettura {
+  margin-top: 12px;
+}
+
+.lettura-testo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--testo-2);
+  font-size: 13px;
+}
+
+.lettura-barra {
+  height: 4px;
+  margin-top: 8px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgb(var(--inchiostro) / 0.08);
+}
+
+.lettura-pieno {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accento);
+  transition: width 400ms var(--uscita);
+}
+
+.manifest {
+  max-height: 220px;
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  overflow: auto;
+  border-radius: 10px;
+  background: rgb(var(--inchiostro) / 0.05);
+  color: var(--testo-2);
+  font: 12px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace;
+  white-space: pre;
+  user-select: all;
+}
+
+.piega-manifest {
+  margin-top: 10px;
+}
+
+/* cosa ho capito: le persone con le iniziali, gli argomenti come etichette */
+.capito-persone {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 6px 14px;
+  margin: 6px 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.capito-persona {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.capito-nome {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--testo);
+  font-weight: 550;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.capito-argomenti {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.capito-argomento {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--accento-tenue);
+  color: var(--testo);
+  font-size: 12.5px;
+}
+
+/* gli altri servizi: elencati con quello che daranno, non cliccabili */
+.altri-servizi {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  max-width: 760px;
+}
+
+.altro-servizio {
+  display: grid;
+  grid-template-columns: minmax(140px, auto) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 10px 14px;
+  border: 1px dashed var(--bordo);
+  border-radius: var(--raggio);
+  color: var(--testo-2);
+}
+
+.altro-nome {
+  color: var(--testo);
+  font-weight: 550;
+}
+
+@container contenuto (width < 640px) {
+  .diretta-campi {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .altro-servizio {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .altro-servizio .discreto {
+    grid-column: 1 / -1;
+    grid-row: 2;
   }
 }
 

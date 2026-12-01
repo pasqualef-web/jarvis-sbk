@@ -33,6 +33,7 @@ export const VISTE = [
   { id: 'persone', nome: 'Persone', icona: 'persone' },
   { id: 'rete', nome: 'Rete', icona: 'rete' },
   { id: 'chat', nome: 'Chat', icona: 'chat' },
+  { id: 'collega', nome: 'Collega', icona: 'spina' },
   { id: 'personalizza', nome: 'Personalizza', icona: 'personalizza' },
 ];
 
@@ -486,6 +487,7 @@ const TRATTI = {
   scudo: '<path d="M10 2.8l6 2.2v4.5c0 3.6-2.4 6.3-6 7.7-3.6-1.4-6-4.1-6-7.7V5z"/><path d="M7.3 9.8l2 2 3.5-3.8"/>',
   personalizza: '<path d="M3 6h8M15 6h2M3 14h2M9 14h8"/><circle cx="13" cy="6" r="2"/><circle cx="7" cy="14" r="2"/>',
   piu: '<path d="M10 4v12M4 10h12"/>',
+  spina: '<path d="M7 2.5v4M13 2.5v4M5 6.5h10v3a5 5 0 0 1-10 0z"/><path d="M10 14.5v3"/>',
   maniglia: '<circle cx="7.5" cy="5" r=".9"/><circle cx="12.5" cy="5" r=".9"/><circle cx="7.5" cy="10" r=".9"/><circle cx="12.5" cy="10" r=".9"/><circle cx="7.5" cy="15" r=".9"/><circle cx="12.5" cy="15" r=".9"/>',
   'indietro-freccia': '<path d="M12.5 4.5L7 10l5.5 5.5"/>',
   scintilla: '<path d="M10 2.5c.7 4 3.5 6.8 7.5 7.5-4 .7-6.8 3.5-7.5 7.5-.7-4-3.5-6.8-7.5-7.5 4-.7 6.8-3.5 7.5-7.5z"/>',
@@ -798,7 +800,13 @@ function statoGiro(dati, adesso) {
 function statoCervello(dati) {
   const c = dati?.cervello;
   if (!c || typeof c !== 'object') return '';
-  if (!c.acceso) return senzaSbk(dati) ? 'cervello spento · le fonti non si rileggono' : 'cervello spento · la chat interroga la memoria';
+  if (!c.acceso) {
+    // Slack, posta e calendario collegati dal pannello li rilegge il pannello stesso, anche a cervello spento
+    const CON_ARTICOLO = { slack: 'Slack', posta: 'la posta', calendario: 'il calendario' };
+    const dirette = FONTI_DIRETTE.filter((f) => statoDiretta(dati, f.id).collegata === true).map((f) => CON_ARTICOLO[f.id]);
+    if (dirette.length) return `cervello spento · rileggo io ${inFila(dirette)}`;
+    return senzaSbk(dati) ? 'cervello spento · le fonti non si rileggono' : 'cervello spento · la chat interroga la memoria';
+  }
   // acceso ma fermo (limite d'uso, login, ordini che nessuno prende): lo dice prima di tutto, il perché è nell'avviso
   if (c.fermo && typeof c.fermo === 'object' && testo(c.fermo.breve)) return testo(c.fermo.breve);
   // il gancio che lo frena deve dimostrare di essere attivo in questa sessione: finché non l'ha fatto, si dice
@@ -970,7 +978,7 @@ function schedaPartecipante(p, adesso) {
     '</div></a>';
 }
 
-function schedaRiunione({ riunione, minuti }, adesso, senza = false) {
+function schedaRiunione({ riunione, minuti }, adesso, senza = false, conBrief = true) {
   const quando = [`<span class="riunione-tra${minuti <= 0 ? ' in-corso' : ''}">${esc(traQuanto(riunione.inizio, adesso))}</span>`,
     `<span class="num">${esc(fascia(riunione.inizio, riunione.minuti))}</span>`];
   if (testo(riunione.argomento)) quando.push(esc(riunione.argomento));
@@ -982,8 +990,9 @@ function schedaRiunione({ riunione, minuti }, adesso, senza = false) {
   const con = sbkDellaRiunione(riunione.sbk, adesso) || (nomi ? `<p class="discreto riunione-con" data-k="con">Con ${nomi}</p>` : '');
   let corpo;
   if (!brief) {
-    corpo = '<p class="attesa" data-k="attesa"><span class="puntini" aria-hidden="true"><i></i><i></i><i></i></span>' +
-      'Sto preparando il brief…</p>' + con;
+    // senza chi lo prepara (dati veri, cervello spento) non si promette un brief
+    corpo = (conBrief ? '<p class="attesa" data-k="attesa"><span class="puntini" aria-hidden="true"><i></i><i></i><i></i></span>' +
+      'Sto preparando il brief…</p>' : '') + con;
   } else {
     const persone = elenco(brief.partecipanti);
     const partecipanti = persone.map((p) => schedaPartecipante(p, adesso)).join('');
@@ -1050,20 +1059,28 @@ function sbkDellaRiunione(s, adesso) {
     (fra.length ? `<p class="discreto sbk-fra">Fra loro: ${esc(fra.join('; '))}.</p>` : '') + '</div>';
 }
 
-function rigaPiuTardi({ riunione }, adesso, soglia) {
+/**
+ * Chi prepara il brief prima delle riunioni: il cervello (o SBK, con i dati di esempio). Con i dati veri e il cervello
+ * spento nessuno lo prepara: allora la pagina non promette un brief che non arriva.
+ */
+export function briefInArrivo(dati) {
+  return !(modoDi(dati) === 'vero' && dati?.cervello && typeof dati.cervello === 'object' && dati.cervello.acceso !== true);
+}
+
+function rigaPiuTardi({ riunione }, adesso, soglia, conBrief = true) {
   const giorno = giornoDi(riunione.inizio);
   const oggi = giorno === giornoDi(adesso);
   const quando = (oggi ? '' : giorniFa(giorno, adesso) + ' ') + ora(riunione.inizio);
   const nomi = elenco(riunione.partecipanti).map(nomeDi).filter(Boolean).join(', ');
   const nuove = finito(riunione.sbk?.conti?.nuova) ? riunione.sbk.conti.nuova : 0;
-  const nota = [riunione.brief ? 'brief pronto' : `il brief arriva ${soglia} minuti prima`,
+  const nota = [riunione.brief ? 'brief pronto' : conBrief ? `il brief arriva ${soglia} minuti prima` : '',
     nuove ? `${nuove} ${plurale(nuove, 'persona nuova', 'persone nuove')} per te` : ''].filter(Boolean).join(' · ');
   return `<li class="tardi" id="${esc(idDom('riunione', riunione.id))}" data-k="${esc(riunione.id)}">` +
     `<span class="tardi-ora num">${esc(quando)}</span>` +
     `<span class="tardi-corpo"><span class="tardi-titolo">${esc(riunione.titolo)}</span>` +
     (nomi ? `<span class="discreto">${esc(nomi)}</span>` : '') +
     linkEsterno(riunione.link, 'Apri la riunione', { classe: 'collegamento tardi-apri' }) + '</span>' +
-    `<span class="tardi-nota discreto">${esc(nota)}</span></li>`;
+    (nota ? `<span class="tardi-nota discreto">${esc(nota)}</span>` : '') + '</li>';
 }
 
 // Il task che ha quel codice (ES-12), se è nell'elenco: serve a collegare una PR al suo task.
@@ -1327,10 +1344,10 @@ export function fraseOggi(dati, adesso, tipi = null) {
     const riunione = (senzaNome) => nome
       ? `«${linkFrase(hrefRif({ tipo: 'riunione', id: r.id }), esc(nome), 'accento')}»`
       : linkFrase(hrefRif({ tipo: 'riunione', id: r.id }), senzaNome, 'accento');
-    const brief = r.brief ? 'il brief è pronto' : 'sto preparando il brief';
+    const brief = r.brief ? ': il brief è pronto' : briefInArrivo(dati) ? ': sto preparando il brief' : '';
     // i minuti sono quelli di riunioniVicine: gli stessi della scheda «Tra poco»
-    if (m > 0) frase = `Tra ${esc(durata(m))} c'è ${riunione('una riunione')}: ${brief}.`;
-    else if (m === 0) frase = `${riunione('La riunione')} comincia adesso: ${brief}.`;
+    if (m > 0) frase = `Tra ${esc(durata(m))} c'è ${riunione('una riunione')}${brief}.`;
+    else if (m === 0) frase = `${riunione('La riunione')} comincia adesso${brief}.`;
     else frase = `${riunione('La riunione')} è cominciata da ${esc(durata(-m))}.`;
     chiave.unshift(`riunione:${testo(r.id)}:${Math.sign(vicina.minuti)}:${r.brief ? 'brief' : ''}`);
     // «prima» solo se la riunione deve ancora cominciare: a riunione cominciata la domanda sta con il resto
@@ -1385,7 +1402,9 @@ export function hrefRiquadro(tipo) {
 
 /** I riquadri che si possono mettere nella home con questi dati: le PR solo se c'è da dove leggerle. */
 export function riquadriDisponibili(dati) {
-  return RIQUADRI.filter((r) => r.id !== 'pr' || elenco(dati?.pr).length > 0 || modoDi(dati) === 'vero');
+  // le PR: se ce ne sono, oppure se il server dice che le legge da GitHub (un server di prima non lo dice: vale la modalità vero)
+  const prAttive = typeof dati?.prAttive === 'boolean' ? dati.prAttive : modoDi(dati) === 'vero';
+  return RIQUADRI.filter((r) => r.id !== 'pr' || elenco(dati?.pr).length > 0 || prAttive);
 }
 
 /**
@@ -1458,16 +1477,16 @@ function contenutoRiunioni(dati, adesso, forma, senza) {
   if (forma === 'elenco') {
     return `<ul class="q-elenco q-riunioni">${tutte.slice(0, 6).map((x) => {
       const r = x.riunione;
-      const nota = r.brief ? 'brief pronto' : x.minuti > soglia ? `il brief arriva ${soglia} min prima` : 'sto preparando il brief';
+      const nota = r.brief ? 'brief pronto' : !briefInArrivo(dati) ? '' : x.minuti > soglia ? `il brief arriva ${soglia} min prima` : 'sto preparando il brief';
       return `<li class="q-riga${x.minuti <= soglia ? ' q-presto' : ''}" id="${esc(idDom('riunione', r.id))}" data-k="${esc(r.id)}">` +
         `<span class="q-ora num">${esc(quandoCorto(x, adesso))}</span>` +
         `<span class="q-riga-corpo"><a class="q-titolo" href="${esc(hrefRiquadro('riunioni'))}">${esc(corto(r.titolo, 60))}</a>` +
-        `<span class="discreto">${esc(nota)}</span></span></li>`;
+        (nota ? `<span class="discreto">${esc(nota)}</span>` : '') + '</span></li>';
     }).join('')}</ul>` + (tutte.length > 6 ? `<p class="discreto q-altre">e altre ${tutte.length - 6}</p>` : '');
   }
-  return (traPoco.length ? `<span class="mini-titolo">Tra poco</span>${traPoco.map((r) => schedaRiunione(r, adesso, senza)).join('')}` : '') +
+  return (traPoco.length ? `<span class="mini-titolo">Tra poco</span>${traPoco.map((r) => schedaRiunione(r, adesso, senza, briefInArrivo(dati))).join('')}` : '') +
     (piuTardi.length
-      ? `<span class="mini-titolo q-dopo">Più tardi</span><ul class="tardi-elenco">${piuTardi.map((r) => rigaPiuTardi(r, adesso, soglia)).join('')}</ul>`
+      ? `<span class="mini-titolo q-dopo">Più tardi</span><ul class="tardi-elenco">${piuTardi.map((r) => rigaPiuTardi(r, adesso, soglia, briefInArrivo(dati))).join('')}</ul>`
       : '');
 }
 
@@ -1527,20 +1546,41 @@ function contenutoRisposte(dati, adesso, forma) {
   return righeBozze(pronte, adesso, forma === 'piena' ? 10 : 5);
 }
 
+// I messaggi diretti di Slack a cui non hai ancora risposto, dalla lettura diretta: chi, dove, quando (il testo non
+// si legge). Ognuno porta alla scheda della persona.
+function righeAttese(attese, adesso, quante) {
+  return '<ul class="q-elenco">' + attese.slice(0, quante).map((a) => {
+    const nome = testo(a.nome) || testo(a.email);
+    return `<li class="q-riga" data-k="${esc(`attesa|${testo(a.email) || nome}|${testo(a.quando)}`)}">${tondino(nome)}` +
+      `<span class="q-riga-corpo"><a class="q-titolo" href="${esc(hrefPersona(testo(a.email) || nome))}">${esc(nome)}</a>` +
+      `<span class="discreto">${esc([testo(a.dove), testo(a.quando) ? tempoFa(a.quando, adesso) : ''].filter(Boolean).join(' · '))}</span></span></li>`;
+  }).join('') + '</ul>' + (attese.length > quante ? `<p class="discreto q-altre">e altri ${attese.length - quante}</p>` : '');
+}
+
 function contenutoSlack(dati, adesso, forma) {
   const messaggi = elenco(dati?.bozze).filter((b) => b?.stato === 'pronta' && b.fonte === 'slack');
+  const diretta = statoDiretta(dati, 'slack');
+  const bozzeDi = new Set(messaggi.map((b) => (testo(b.persona?.email) || nomeDi(b.persona)).toLowerCase()));
+  // chi ha già una bozza pronta non si ripete
+  const attese = diretta.collegata === true
+    ? elenco(diretta.attese).filter((a) => (testo(a?.nome) || testo(a?.email)) && !bozzeDi.has((testo(a.email) || testo(a.nome)).toLowerCase()))
+    : [];
   const minuti = modoDi(dati) === 'vero' ? dati?.aggiornamento?.fontiMinuti : dati?.giro?.ogniMinuti;
   const nota = `<p class="discreto q-nota-fissa">${finito(minuti) ? `Si aggiorna ogni ${minuti} ${plurale(minuti, 'minuto', 'minuti')}, a ogni lettura delle fonti.` : 'Si aggiorna a ogni lettura delle fonti.'} In tempo reale: in arrivo.</p>`;
-  const collegato = messaggi.length > 0 || elenco(fontiDaCollegare(dati)?.voci).some((v) => /slack/i.test(`${v.id} ${v.nome}`) && v.stato === 'collegata');
-  if (!messaggi.length) {
+  const collegato = messaggi.length > 0 || diretta.collegata === true ||
+    elenco(fontiDaCollegare(dati)?.voci).some((v) => /slack/i.test(`${v.id} ${v.nome}`) && v.stato === 'collegata');
+  const quanti = messaggi.length + attese.length;
+  if (!quanti) {
     return vuotoQ(collegato ? 'Nessun messaggio di Slack aspetta una tua risposta.' : 'Slack non è ancora collegato.',
-      collegato ? '' : `<a href="#fonti">Collegalo dalle fonti</a>`) + nota;
+      collegato ? '' : `<a href="#collega">Collegalo</a>`) + nota;
   }
   if (forma === 'piccola') {
-    return piccolo({ cifra: messaggi.length, cosa: plurale(messaggi.length, 'messaggio aspetta', 'messaggi aspettano'), tono: 'ambra',
-      dettaglio: nomeDi(messaggi[0].persona), href: hrefRiquadro('risposte') });
+    return piccolo({ cifra: quanti, cosa: plurale(quanti, 'messaggio aspetta', 'messaggi aspettano'), tono: 'ambra',
+      dettaglio: messaggi.length ? nomeDi(messaggi[0].persona) : testo(attese[0].nome) || testo(attese[0].email), href: hrefRiquadro(messaggi.length ? 'risposte' : 'slack') });
   }
-  return righeBozze(messaggi, adesso, forma === 'piena' ? 10 : 5) + nota;
+  const quante = forma === 'piena' ? 10 : 5;
+  return (messaggi.length ? righeBozze(messaggi, adesso, quante) : '') +
+    (attese.length && messaggi.length < quante ? righeAttese(attese, adesso, quante - messaggi.length) : '') + nota;
 }
 
 function contenutoTask(dati, adesso, forma) {
@@ -1564,6 +1604,20 @@ function contenutoTask(dati, adesso, forma) {
 function contenutoPersone(dati, adesso, forma) {
   const tutte = personeInElenco(dati);
   const totale = finito(dati?.memoria?.totale) ? dati.memoria.totale : tutte.length;
+  // senza SBK e senza schede: le persone con cui lavori di più, da quello che ho letto (provvisorio)
+  const capite = elenco(dati?.capito?.persone).filter((p) => testo(p?.nome) || testo(p?.email));
+  if (!tutte.length && capite.length) {
+    if (forma === 'piccola') {
+      const prima = testo(capite[0].nome) || testo(capite[0].email);
+      return piccolo({ cifra: capite.length, cosa: plurale(capite.length, 'persona con cui lavori di più', 'persone con cui lavori di più'), dettaglio: prima, href: hrefPersona(testo(capite[0].email) || prima) });
+    }
+    return `<ul class="q-elenco">${capite.slice(0, forma === 'piena' ? 10 : 5).map((p) => {
+      const nome = testo(p.nome) || testo(p.email);
+      return `<li class="q-riga" data-k="${esc(testo(p.email) || nome)}">${tondino(nome)}<span class="q-riga-corpo">` +
+        `<a class="q-titolo" href="${esc(hrefPersona(testo(p.email) || nome))}">${esc(nome)}</a>` +
+        (finito(p.volte) ? `<span class="discreto">${esc(plurale(p.volte, '1 contatto', `${p.volte} contatti`))} nelle ultime settimane</span>` : '') + '</span></li>';
+    }).join('')}</ul><p class="discreto q-nota-fissa">Provvisorio: da quello che ho letto nelle tue fonti.</p>`;
+  }
   if (!tutte.length) return vuotoQ('Ancora nessuna persona.', 'Si riempie leggendo le tue fonti.');
   if (forma === 'piccola') {
     return piccolo({ cifra: totale, cosa: plurale(totale, 'persona che conosco', 'persone che conosco'), dettaglio: `la più vicina: ${tutte[0].nome}`, href: hrefPersona(tutte[0].email || tutte[0].nome) });
@@ -2644,13 +2698,216 @@ export function vistaPersonalizza(dati, adesso, ui = null) {
       `<div class="azioni"><button type="button" class="bottone" data-k="riapri" data-azione="benvenuto-apri">${icona('scintilla')}<span>Rivedi il benvenuto</span></button></div>`, 'benvenuto');
 }
 
-/** I passi del benvenuto, in ordine. «home» si fa nella home vera, con la domanda in una striscia in alto. */
-export const PASSI_BENVENUTO = ['ciao', 'nome', 'persona', 'colori', 'icona', 'home', 'fine'];
+// ───────────────────────────── Collega: Slack, posta e calendario ─────────────────────────────
+//
+// Le tre fonti che fanno capire con chi lavori e di cosa ti occupi. Si collegano dal pannello, senza il cervello:
+// per ognuna cosa serve, come si fa, la prova vera del collegamento e poi la prima lettura, con l'avanzamento. Si
+// legge soltanto. Le credenziali le tiene il server nella cartella dati: nella pagina tornano solo lo stato e chi.
+// Si collegano solo con i dati veri: con i dati di esempio la pagina lo dice, e non mostra caselle da riempire.
 
-function passiPuntini(passo) {
-  const i = PASSI_BENVENUTO.indexOf(passo);
-  return `<p class="benvenuto-passi"><span class="solo-lettori">Passo ${i + 1} di ${PASSI_BENVENUTO.length}</span>` +
-    PASSI_BENVENUTO.map((p, j) => `<span class="passo-punto${j < i ? ' passo-fatto' : j === i ? ' passo-ora' : ''}" aria-hidden="true"></span>`).join('') + '</p>';
+const LINK_SLACK = 'https://api.slack.com/apps?new_app=1';
+const LINK_PASSWORD_GOOGLE = 'https://myaccount.google.com/apppasswords';
+
+/** Le tre fonti, con le parole per chi non è tecnico. I campi sono quelli che il server si aspetta. */
+export const FONTI_DIRETTE = [
+  {
+    id: 'slack', nome: 'Slack',
+    serve: 'Con chi parli e in quali canali: è il modo più veloce per capire con chi lavori.',
+    cosaServe: 'Il tuo account Slack. Crei una piccola app tua, che può solo leggere, e copi il suo codice: tre minuti.',
+    passi: [
+      'Premi «Copia le impostazioni dell\'app» qui sotto.',
+      'Apri la pagina delle app di Slack, scegli «From a manifest», il tuo spazio di lavoro, e incolla le impostazioni al posto di quelle che ci sono. Poi «Create».',
+      'Premi «Install to Workspace» e poi «Allow»: l\'app chiede solo permessi di lettura.',
+      'In «OAuth & Permissions» copia lo «User OAuth Token» (comincia con xoxp-) e incollalo qui sotto.',
+    ],
+    link: LINK_SLACK, linkTesto: 'Apri la pagina delle app di Slack',
+    campi: [{ id: 'token', etichetta: 'Il codice dell\'app (User OAuth Token)', tipo: 'password', aiuto: 'Comincia con xoxp-.' }],
+  },
+  {
+    id: 'posta', nome: 'Posta',
+    serve: 'A chi scrivi e chi ti scrive: le persone con cui lavori anche fuori da Slack.',
+    cosaServe: 'Il server della posta e una «password per le app»: non la tua password di sempre. Leggo solo mittenti, destinatari, oggetto e data, mai il testo.',
+    passi: [
+      'Con Gmail: nel tuo account Google attiva la verifica in due passaggi, poi crea una «password per le app» e copiala (sono 16 lettere).',
+      'Server imap.gmail.com, porta 993, utente il tuo indirizzo, password quella per le app.',
+      'Con un\'altra posta: il server IMAP lo trovi nelle istruzioni del tuo fornitore, di solito con la porta 993.',
+      'Outlook.com e Hotmail per ora no: Microsoft non fa più entrare con una password per le app.',
+    ],
+    link: LINK_PASSWORD_GOOGLE, linkTesto: 'Crea la password per le app (Google)',
+    campi: [
+      { id: 'server', etichetta: 'Server della posta (IMAP)', tipo: 'text', segnaposto: 'imap.gmail.com' },
+      { id: 'porta', etichetta: 'Porta', tipo: 'number', valore: '993' },
+      { id: 'utente', etichetta: 'Il tuo indirizzo', tipo: 'email', segnaposto: 'nome@azienda.it' },
+      { id: 'password', etichetta: 'Password per le app', tipo: 'password' },
+    ],
+  },
+  {
+    id: 'calendario', nome: 'Calendario',
+    serve: 'Le riunioni: con chi ti vedi, quanto spesso e su cosa. Le prossime le metto anche in Oggi.',
+    cosaServe: 'L\'indirizzo segreto del tuo calendario in formato iCal. Da lì leggo chi, quando e il titolo; mai le descrizioni.',
+    passi: [
+      'Con Google Calendar: apri le impostazioni, scegli il tuo calendario a sinistra e copia l\'«Indirizzo segreto in formato iCal».',
+      'Con Outlook: Impostazioni, Calendario, Calendari condivisi, «Pubblica un calendario», e copia il link ICS.',
+      'Incollalo qui sotto. È segreto come una password: resta su questo computer.',
+    ],
+    campi: [{ id: 'indirizzo', etichetta: 'Indirizzo del calendario (iCal)', tipo: 'password', aiuto: 'Comincia con https:// o webcal://.' }],
+  },
+];
+
+/** Gli altri servizi: si elencano con quello che daranno, ma finché non funzionano dall'inizio alla fine sono «in arrivo». */
+export const ALTRI_SERVIZI = [
+  { id: 'codice', nome: 'Repo di codice (GitHub)', serve: 'Le tue pull request e i controlli, nel riquadro «Le tue PR».' },
+  { id: 'clarity', nome: 'Clarity', serve: 'Come le persone usano il tuo sito: sessioni e punti dove si bloccano.' },
+  { id: 'sentry', nome: 'Sentry', serve: 'Gli errori nuovi del tuo prodotto, prima che te li segnali qualcuno.' },
+  { id: 'posthog', nome: 'PostHog', serve: 'I numeri di uso del prodotto: chi entra, cosa usa, dove si ferma.' },
+  { id: 'cloudwatch', nome: 'CloudWatch', serve: 'Gli allarmi e i log dei tuoi server.' },
+];
+
+function statoDiretta(dati, id) {
+  const s = dati?.dirette?.[id];
+  return s && typeof s === 'object' ? s : {};
+}
+
+function leggeAdesso(s) {
+  return Boolean(s.lettura && typeof s.lettura === 'object');
+}
+
+// L'avanzamento della lettura: una barra con i numeri, e la fase in parole.
+const FASI_LETTURA = { persone: 'le persone', conversazioni: 'le conversazioni', messaggi: 'i messaggi', inviata: 'la posta inviata', arrivo: 'la posta in arrivo', calendario: 'il calendario' };
+
+function avanzamentoLettura(s) {
+  const l = s.lettura;
+  const fatti = finito(l.fatti) ? l.fatti : 0;
+  const totale = finito(l.totale) && l.totale > 0 ? l.totale : 0;
+  const fase = FASI_LETTURA[l.fase] ?? 'le prime cose';
+  const quanto = totale ? Math.min(100, Math.round((fatti / totale) * 100)) : 0;
+  return `<div class="lettura" role="status" data-k="lettura"><p class="lettura-testo"><span class="puntini" aria-hidden="true"><i></i><i></i><i></i></span>` +
+    `<span>Sto leggendo ${esc(fase)}${totale ? `: <span class="num">${esc(String(fatti))}</span> su <span class="num">${esc(String(totale))}</span>` : '…'}</span></p>` +
+    `<div class="lettura-barra" aria-hidden="true"><span class="lettura-pieno w-${Math.round(quanto / 5) * 5}"></span></div></div>`;
+}
+
+function contiLettura(s, adesso) {
+  const c = s.conti && typeof s.conti === 'object' ? s.conti : {};
+  const pezzi = [];
+  if (finito(c.riunioni) && c.riunioni > 0) pezzi.push(plurale(c.riunioni, '1 riunione', `${c.riunioni} riunioni`));
+  if (finito(c.messaggi) && c.messaggi > 0) pezzi.push(plurale(c.messaggi, '1 messaggio', `${c.messaggi} messaggi`));
+  if (finito(c.persone) && c.persone > 0) pezzi.push(plurale(c.persone, '1 persona', `${c.persone} persone`));
+  const quando = testo(s.letta) ? `letta ${tempoFa(s.letta, adesso)}` : '';
+  return [quando, pezzi.length ? pezzi.join(', ') : ''].filter(Boolean).join(' · ');
+}
+
+/** La scheda di una fonte diretta: a cosa serve, cosa serve, come si fa, le caselle, la prova e la lettura. */
+function schedaDiretta(fonte, dati, adesso, u, { dove = 'pagina' } = {}) {
+  const s = statoDiretta(dati, fonte.id);
+  const chiave = `diretta:${fonte.id}`;
+  const vero = modoDi(dati) === 'vero';
+  const collegata = s.collegata === true;
+  const statoTesto = collegata ? (leggeAdesso(s) ? 'sto leggendo' : 'collegata') : 'da collegare';
+  const testa = `<header class="diretta-testa"><h3 class="diretta-nome">${esc(fonte.nome)}</h3>` +
+    `<span class="etichetta${collegata ? ' etichetta-verde' : ''}" data-k="stato">${esc(statoTesto)}</span></header>`;
+  let corpo = `<p class="diretta-serve">${esc(fonte.serve)}</p>`;
+  if (!vero) {
+    return `<article class="diretta diretta-${fonte.id}" data-k="diretta-${fonte.id}" data-diretta="${fonte.id}">${testa}${corpo}` +
+      '<p class="discreto">Con i dati di esempio non si collega niente di vero: lo fai nell\'assistente con i tuoi dati.</p></article>';
+  }
+  if (collegata) {
+    corpo += `<p class="diretta-chi" data-k="chi">${icona('spunta')}<span>Collegata${testo(s.chi) ? `: ${esc(s.chi)}` : ''}.</span></p>`;
+    if (leggeAdesso(s)) corpo += avanzamentoLettura(s);
+    else if (testo(s.errore)) corpo += `<p class="errore" role="alert" data-k="errore-lettura">${icona('avviso')}<span>L'ultima lettura non è riuscita: ${esc(s.errore)}</span></p>`;
+    const conti = contiLettura(s, adesso);
+    if (conti && !leggeAdesso(s)) corpo += `<p class="discreto" data-k="conti">${esc(conti)}</p>`;
+    corpo += '<div class="azioni">' +
+      bottone({ azione: 'diretta-rileggi', id: fonte.id, etichetta: 'Rileggi adesso', icona: 'giro', fermo: leggeAdesso(s) || Boolean(u.inCorso[chiave]) }) +
+      bottone({ azione: 'diretta-scollega', id: fonte.id, etichetta: 'Scollega', classe: 'bottone-quieto', fermo: Boolean(u.inCorso[chiave]) }) + '</div>';
+  } else {
+    corpo += `<p class="diretta-cosa"><strong>Cosa ti serve.</strong> ${esc(fonte.cosaServe)}</p>` +
+      `<ol class="fonte-passi">${fonte.passi.map((p) => `<li>${esc(p)}</li>`).join('')}</ol>`;
+    const aiuti = [];
+    if (fonte.id === 'slack') {
+      aiuti.push(`<button type="button" class="bottone" data-k="manifest" data-azione="diretta-manifest">${icona('copia')}<span>${u.copiate?.manifest ? 'Copiate' : 'Copia le impostazioni dell\'app'}</span></button>`);
+    }
+    if (fonte.link) aiuti.push(linkEsterno(fonte.link, fonte.linkTesto, { classe: 'bottone', conIcona: true, chiave: 'link' }));
+    if (aiuti.length) corpo += `<div class="azioni" data-k="aiuti">${aiuti.join('')}</div>`;
+    if (fonte.id === 'slack' && testo(dati?.manifestSlack)) {
+      corpo += piega('Le impostazioni dell\'app, da copiare a mano', `<pre class="manifest" data-k="manifest-testo">${esc(dati.manifestSlack)}</pre>`, 'manifest');
+    }
+    const campi = fonte.campi.map((c) => {
+      const idCampo = `${dove}-${fonte.id}-${c.id}`;
+      return `<div class="campo" data-k="campo-${c.id}"><label class="campo-etichetta" for="${idCampo}">${esc(c.etichetta)}</label>` +
+        `<input class="casella" id="${idCampo}" type="${c.tipo}" data-diretta-campo="${c.id}" autocomplete="off" spellcheck="false"` +
+        `${c.segnaposto ? ` placeholder="${esc(c.segnaposto)}"` : ''}${c.valore ? ` value="${esc(c.valore)}"` : ''}>` +
+        (c.aiuto ? `<p class="campo-aiuto">${esc(c.aiuto)}</p>` : '') + '</div>';
+    }).join('');
+    corpo += `<div class="diretta-campi" data-k="campi">${campi}</div>` +
+      '<div class="azioni">' + bottone({ azione: 'diretta-prova', id: fonte.id, etichetta: u.inCorso[chiave] ? 'Provo il collegamento…' : 'Prova il collegamento', icona: 'scudo', classe: 'bottone-pieno', fermo: Boolean(u.inCorso[chiave]) }) + '</div>' +
+      '<p class="campo-aiuto">Provo davvero a entrare, solo in lettura. Se va, comincio subito a leggere le ultime 4 settimane.</p>';
+  }
+  const esito = u.esiti?.[chiave];
+  return `<article class="diretta diretta-${fonte.id}" data-k="diretta-${fonte.id}" data-diretta="${fonte.id}" id="diretta-${fonte.id}">${testa}${corpo}` +
+    (esito ? `<p class="fonte-esito" role="status" data-k="esito">${esc(esito)}</p>` : '') + errore(u, chiave) + '</article>';
+}
+
+/** Cosa ha capito dalle letture: le persone con cui lavori di più e di cosa ti occupi. Sempre provvisorio. */
+function bloccoCapito(dati, adesso) {
+  const c = dati?.capito;
+  const persone = elenco(c?.persone).filter((p) => testo(p?.nome) || testo(p?.email));
+  const argomenti = elenco(c?.argomenti).filter((a) => testo(a?.testo));
+  const leggendo = FONTI_DIRETTE.some((f) => leggeAdesso(statoDiretta(dati, f.id)));
+  if (!persone.length && !argomenti.length) {
+    return leggendo
+      ? vuoto('Sto ancora leggendo.', 'Appena finisce la prima lettura ti dico con chi lavori di più e di cosa ti occupi.', true)
+      : vuoto('Non ho ancora letto niente.', 'Collega almeno una fonte: dopo la prima lettura ti dico cosa ho capito.');
+  }
+  const chi = persone.slice(0, 6).map((p) => `<li class="capito-persona" data-k="${esc(testo(p.email) || testo(p.nome))}">${tondino(testo(p.nome) || testo(p.email))}` +
+    `<span class="capito-nome">${esc(testo(p.nome) || testo(p.email))}</span>` +
+    (finito(p.volte) ? `<span class="discreto num">${esc(plurale(p.volte, '1 contatto', `${p.volte} contatti`))}</span>` : '') + '</li>').join('');
+  const cosa = argomenti.slice(0, 5).map((a) => `<li class="capito-argomento">${esc(a.testo)}</li>`).join('');
+  const periodo = testo(c?.dal) && testo(c?.al) ? `dal ${dataBreve(c.dal)} al ${dataBreve(c.al)}` : '';
+  return (chi ? `<p class="mini-titolo">Le persone con cui lavori di più</p><ul class="capito-persone">${chi}</ul>` : '') +
+    (cosa ? `<p class="mini-titolo">Di cosa ti occupi, a quanto vedo</p><ul class="capito-argomenti">${cosa}</ul>` : '') +
+    `<p class="discreto" data-k="provvisorio"><span class="etichetta etichetta-provvisoria">provvisorio</span> ` +
+    `${esc(['L\'ho capito da titoli, partecipanti e date', periodo].filter(Boolean).join(', '))}: si affina a ogni lettura.${leggendo ? ' Sto ancora leggendo.' : ''}</p>`;
+}
+
+/** La pagina «Collega»: le tre fonti, cosa ho capito, e gli altri servizi (in arrivo). */
+export function vistaCollega(dati, adesso, ui = null) {
+  const u = uiPiena(ui);
+  const vero = modoDi(dati) === 'vero';
+  const altri = ALTRI_SERVIZI.map((a) => `<li class="altro-servizio" data-k="${a.id}"><span class="altro-nome">${esc(a.nome)}</span>` +
+    `<span class="discreto">${esc(a.serve)}</span><span class="etichetta">in arrivo</span></li>`).join('');
+  return testata('Collega', 'Le fonti da cui leggo per capire con chi lavori e di cosa ti occupi. Sempre e solo in lettura.') +
+    (vero ? '' : '<p class="nota-riga" data-k="esempio">Qui i dati sono di esempio: Slack, posta e calendario si collegano nell\'assistente con i tuoi dati.</p>') +
+    sezione('Slack, posta e calendario', FONTI_DIRETTE.map((f) => schedaDiretta(f, dati, adesso, u)).join(''), 'dirette') +
+    (vero ? sezione('Cosa ho capito di te', bloccoCapito(dati, adesso), 'capito') : '') +
+    sezione('Gli altri servizi', `<p class="discreto">Arriveranno uno alla volta, ognuno con la sua prova: finché non funziona dall'inizio alla fine non si collega.</p>` +
+      `<ul class="altri-servizi">${altri}</ul>` +
+      (elenco(fontiDaCollegare(dati)?.voci).length ? '<p class="discreto">Le fonti già scritte nella tua configurazione stanno nel riquadro «Fonti», in basso a sinistra.</p>' : ''), 'altri');
+}
+
+/**
+ * I passi del benvenuto, in ordine. «home» si fa nella home vera, con la domanda in una striscia in alto. Dopo la home
+ * le fonti: con i dati di esempio dopo «fonti» si va alla fine (`passoDopo`).
+ */
+export const PASSI_BENVENUTO = ['ciao', 'nome', 'persona', 'colori', 'icona', 'home', 'fonti', 'slack', 'posta', 'calendario', 'capito', 'fine'];
+const PASSI_SOLO_VERO = ['slack', 'posta', 'calendario', 'capito'];
+
+function passiDi(dati) {
+  return modoDi(dati) === 'vero' ? PASSI_BENVENUTO : PASSI_BENVENUTO.filter((p) => !PASSI_SOLO_VERO.includes(p));
+}
+
+/** Il passo che viene dopo (o prima, con `verso` -1); `null` se non ce n'è. */
+export function passoDopo(passo, dati, verso = 1) {
+  const passi = passiDi(dati);
+  const i = passi.indexOf(passo);
+  if (i < 0) return passi[0];
+  return passi[i + verso] ?? null;
+}
+
+function passiPuntini(passo, dati) {
+  const passi = passiDi(dati);
+  const i = passi.indexOf(passo);
+  return `<p class="benvenuto-passi"><span class="solo-lettori">Passo ${i + 1} di ${passi.length}</span>` +
+    passi.map((p, j) => `<span class="passo-punto${j < i ? ' passo-fatto' : j === i ? ' passo-ora' : ''}" aria-hidden="true"></span>`).join('') + '</p>';
 }
 
 function azioniBenvenuto({ indietro = true, salta = true, avanti = 'Avanti', azioneAvanti = 'benvenuto-avanti' } = {}) {
@@ -2668,12 +2925,12 @@ function azioniBenvenuto({ indietro = true, salta = true, avanti = 'Avanti', azi
 export function benvenuto(dati, adesso, ui = null) {
   const u = uiPiena(ui);
   const passo = u.benvenuto?.passo;
-  if (!PASSI_BENVENUTO.includes(passo)) return '';
+  if (!passiDi(dati).includes(passo)) return '';
   const a = aspettoDi(dati);
   const sbaglio = errore(u, 'aspetto');
   if (passo === 'home') {
     return `<div class="benvenuto-striscia" role="region" aria-labelledby="benvenuto-titolo" data-k="striscia">` +
-      passiPuntini(passo) +
+      passiPuntini(passo, dati) +
       '<div class="benvenuto-striscia-testo"><h2 id="benvenuto-titolo" tabindex="-1">Componi la tua home</h2>' +
       '<p>Premi un «+» e scegli un riquadro, poi la sua misura; oppure parti dalla proposta. Quando ti piace, «Avanti».</p></div>' +
       sbaglio + azioniBenvenuto({ avanti: a.home.length ? 'Avanti' : 'Avanti senza riquadri' }) + '</div>';
@@ -2702,6 +2959,26 @@ export function benvenuto(dati, adesso, ui = null) {
     corpo = '<h2 id="benvenuto-titolo" tabindex="-1">Che icona mi dai?</h2>' +
       `<div class="icona-anteprima" data-k="anteprima"><span class="marca-segno segno-grande" aria-hidden="true">${segnoIcona(dati)}</span>` +
       `<strong class="marca-nome">${esc(a.assistente)}</strong></div>` + sceltaIcona(a, 'benv') + sbaglio + azioniBenvenuto();
+  } else if (passo === 'fonti') {
+    const vero = modoDi(dati) === 'vero';
+    const tre = FONTI_DIRETTE.map((f) => `<li><strong>${esc(f.nome)}</strong>: ${esc(f.serve)}</li>`).join('');
+    corpo = '<h2 id="benvenuto-titolo" tabindex="-1">Adesso fammi conoscere il tuo lavoro.</h2>' +
+      '<p class="benvenuto-sotto">Per capire con chi lavori e di cosa ti occupi leggo tre cose. Solo in lettura: non scrivo e non invio mai ' +
+      'niente, e quello che leggo resta su questo computer.</p>' +
+      `<ul class="benvenuto-elenco">${tre}</ul>` +
+      (vero
+        ? '<p class="benvenuto-sotto">Una alla volta, con le istruzioni. Puoi saltarne una e collegarla dopo dalla pagina «Collega».</p>'
+        : '<p class="nota-riga" data-k="esempio">Qui i dati sono di esempio: le tue fonti si collegano nell\'assistente con i tuoi dati, dalla pagina «Collega».</p>') +
+      sbaglio + azioniBenvenuto();
+  } else if (PASSI_SOLO_VERO.includes(passo) && passo !== 'capito') {
+    const fonte = FONTI_DIRETTE.find((f) => f.id === passo);
+    const s = statoDiretta(dati, passo);
+    corpo = `<h2 id="benvenuto-titolo" tabindex="-1">Colleghiamo ${esc(fonte.nome === 'Posta' ? 'la posta' : fonte.nome === 'Calendario' ? 'il calendario' : fonte.nome)}</h2>` +
+      schedaDiretta(fonte, dati, adesso, u, { dove: 'benv' }) + sbaglio +
+      azioniBenvenuto({ avanti: s.collegata === true ? 'Avanti' : 'Avanti senza collegarla' });
+  } else if (passo === 'capito') {
+    corpo = '<h2 id="benvenuto-titolo" tabindex="-1">Ecco cosa ho capito di te, per ora.</h2>' +
+      `<div class="benvenuto-capito" data-k="capito">${bloccoCapito(dati, adesso)}</div>` + sbaglio + azioniBenvenuto({ salta: false });
   } else {
     corpo = `<div class="benvenuto-segno" aria-hidden="true">${segnoIcona(dati)}</div>` +
       `<h2 id="benvenuto-titolo" tabindex="-1">Fatto: ${esc(a.assistente)} è pronto.</h2>` +
@@ -2710,7 +2987,7 @@ export function benvenuto(dati, adesso, ui = null) {
   }
   return '<div class="benvenuto-velo" data-k="velo"></div>' +
     `<div class="benvenuto" role="dialog" aria-modal="true" aria-labelledby="benvenuto-titolo" data-k="benvenuto">` +
-    `<div class="benvenuto-dentro" data-k="passo-${passo}">${passiPuntini(passo)}${corpo}</div></div>`;
+    `<div class="benvenuto-dentro" data-k="passo-${passo}">${passiPuntini(passo, dati)}${corpo}</div></div>`;
 }
 
 /** La pagina della chat: la chat vera (una sola nella pagina) ci arriva da app.js, nel posto. */
@@ -2731,6 +3008,7 @@ export function vista(nome, dati, adesso, ui = null) {
     case 'fonti': return vistaFonti(dati, adesso, ui);
     case 'chat': return vistaPaginaChat(dati);
     case 'personalizza': return vistaPersonalizza(dati, adesso, ui);
+    case 'collega': return vistaCollega(dati, adesso, ui);
     case 'dettaglio': return vistaDettaglio(testo(ui?.dettaglio), dati, adesso, ui);
     default: return vistaOggi(dati, adesso, ui);
   }

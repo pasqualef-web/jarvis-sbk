@@ -700,11 +700,12 @@ function apriBenvenuto(passo) {
 }
 
 function vaiAlPasso(verso) {
-  const passi = V.PASSI_BENVENUTO;
-  const i = passi.indexOf(stato.ui.benvenuto?.passo);
-  const j = Math.min(passi.length - 1, Math.max(0, i + verso));
-  if (passi[i] === 'home') stato.ui.modifica = false;
-  apriBenvenuto(passi[j]);
+  const passo = stato.ui.benvenuto?.passo;
+  // con i dati di esempio i passi delle fonti vere non ci sono: lo sa viste.js
+  const prossimo = V.passoDopo(passo, stato.dati, verso);
+  if (!prossimo) return;
+  if (passo === 'home') stato.ui.modifica = false;
+  apriBenvenuto(prossimo);
   disegna();
 }
 
@@ -913,6 +914,46 @@ async function esegui(nome, lavoro, dopo = null) {
   return riuscita;
 }
 
+// Slack, posta e calendario: «Prova il collegamento», «Rileggi adesso», «Scollega». I campi si leggono dalla scheda
+// del pulsante premuto (nella pagina Collega o nel benvenuto). Dopo la prova le caselle segrete si svuotano: le
+// credenziali le tiene il server, nella pagina non tornano più.
+function azioneDiretta(azione, bersaglio) {
+  const id = bersaglio.dataset.id || '';
+  const chiave = 'diretta:' + id;
+  if (!id || stato.ui.inCorso[chiave]) return;
+  const scheda = bersaglio.closest('[data-diretta]');
+  const cosa = azione.replace('diretta-', '');
+  const campi = {};
+  if (cosa === 'prova' && scheda) for (const c of scheda.querySelectorAll('[data-diretta-campo]')) campi[c.dataset.direttaCampo] = c.value;
+  delete stato.ui.esiti[chiave];
+  // una prova della posta può metterci una ventina di secondi
+  esegui(chiave, async () => {
+    try {
+      const risposta = await api('/api/diretta', { azione: cosa, id, ...(cosa === 'prova' ? { campi } : {}) }, 60000);
+      if (risposta && typeof risposta.messaggio === 'string') stato.ui.esiti[chiave] = risposta.messaggio;
+    } finally {
+      if (cosa === 'prova' && scheda) for (const c of scheda.querySelectorAll('input[type="password"]')) c.value = '';
+    }
+  });
+}
+
+async function copiaManifest() {
+  const manifest = stato.dati?.manifestSlack;
+  if (typeof manifest !== 'string' || !manifest) return;
+  try {
+    await navigator.clipboard.writeText(manifest);
+    stato.ui.copiate.manifest = true;
+    delete stato.ui.errori['diretta:slack'];
+    setTimeout(() => {
+      delete stato.ui.copiate.manifest;
+      disegna();
+    }, 2000);
+  } catch {
+    stato.ui.errori['diretta:slack'] = 'Da qui non riesco a copiare: apri «Le impostazioni dell\'app, da copiare a mano» e copiale tu.';
+  }
+  disegna();
+}
+
 function azioneBozza(id, azione) {
   const b = bozza(id);
   if (!b) return;
@@ -1019,6 +1060,14 @@ function alClic(evento) {
   }
   if (azione.startsWith('aspetto-')) {
     azioneAspetto(azione, bersaglio);
+    return;
+  }
+  if (azione === 'diretta-manifest') {
+    copiaManifest();
+    return;
+  }
+  if (azione.startsWith('diretta-')) {
+    azioneDiretta(azione, bersaglio);
     return;
   }
   switch (azione) {

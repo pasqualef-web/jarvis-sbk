@@ -1237,7 +1237,7 @@ test('vista() sceglie la vista per nome e parte da Oggi', () => {
   assert.equal(V.vista('personalizza', d, ADESSO), V.vistaPersonalizza(d, ADESSO));
   assert.equal(V.vista('dettaglio', d, ADESSO, { dettaglio: 'urgenze' }), V.vistaDettaglio('urgenze', d, ADESSO, { dettaglio: 'urgenze' }));
   assert.equal(V.vista('<script>', d, ADESSO), V.vistaOggi(d, ADESSO));
-  assert.deepEqual(V.VISTE.map((v) => v.id), ['oggi', 'rispondere', 'task', 'persone', 'rete', 'chat', 'personalizza']);
+  assert.deepEqual(V.VISTE.map((v) => v.id), ['oggi', 'rispondere', 'task', 'persone', 'rete', 'chat', 'collega', 'personalizza']);
 });
 
 // ───────────── dati ostili ─────────────
@@ -1444,7 +1444,7 @@ const SOLO_APPIGLIO = new Set(['riunione', 'bozza', 'bozze', 'sez-giorno', 'sez-
   'pallino-dafare', 'fonte-collegata', 'fonte-in-attesa', 'l0', 'quadrante', 'quadrante-q2', 'quadrante-q3', 'quadrante-q4', 'quadrante-qx',
   'etichetta-fonte',
   // la home a riquadri: le classi che dicono di quale riquadro e di che misura si tratta servono da appiglio
-  'voce-chat', 'voce-personalizza', 'colonne-4', 'm-piccolo', 'm-largo', 'm-alto', 'm-grande', 'adesso-piena', 'posto-largo', 'posto-alto', 'posto-grande',
+  'voce-chat', 'voce-collega', 'voce-personalizza', 'colonne-4', 'm-piccolo', 'm-largo', 'm-alto', 'm-grande', 'adesso-piena', 'posto-largo', 'posto-alto', 'posto-grande',
   'q-frase', 'q-chat', 'q-riunioni', 'q-decidere', 'q-urgenze', 'q-avvisi', 'q-risposte', 'q-task', 'q-slack', 'q-persone', 'q-rete',
   'q-fonti', 'q-giorno', 'q-raffreddano', 'q-pr', 'q-riga-corpo',
   // in index.html: il posto dove la chat aspetta di essere spostata e quello del benvenuto

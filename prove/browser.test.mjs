@@ -13,9 +13,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { avvia, preparaEsempio } from '../avvia.mjs';
-import { RADICE } from '../lib/config.mjs';
+import { RADICE, normalizzaConfig } from '../lib/config.mjs';
 import { apriDati } from '../lib/dati.mjs';
+import { avviaServer } from '../pannello/server.mjs';
 import { cartellaTemporanea, configDiProva } from './aiuti.mjs';
+import { INDIRIZZO, TOKEN, fetchFinto } from './finti/dirette-finte.mjs';
 
 const BROWSER = process.env.JARVIS_SBK_BROWSER;
 const FOTO = process.env.JARVIS_SBK_FOTO; // facoltativa: una cartella dove salvare gli screenshot dei passi
@@ -198,6 +200,113 @@ test('nel browser vero: la pagina si carica senza errori e ogni azione arriva fi
   }
 });
 
+test('nel browser vero, con i dati veri: il benvenuto collega Slack e calendario (finti), legge e dice cosa ha capito', { skip: !BROWSER && 'serve JARVIS_SBK_BROWSER con il percorso di Chrome o Edge', timeout: 180000 }, async (t) => {
+  const cartella = cartellaTemporanea(t);
+  const config = normalizzaConfig({
+    modo: 'vero',
+    pannello: { porta: 0 },
+    cartellaDati: path.join(cartella, 'dati'),
+    giro: { minuti: 5, minutiPrimaRiunione: 30, giorniSilenzio: 7 },
+    sbk: { tipo: 'nessuno' },
+    taskManager: { tipo: 'nessuno' },
+    fonti: { minuti: 15, orario: { giorni: [1, 2, 3, 4, 5, 6, 7], dalle: '00:00', alle: '23:59' }, github: { attivo: false } },
+    protetti: { cartelle: [], porte: [] },
+  }, cartella);
+  const dati = apriDati(config.cartellaDati);
+  // Slack e calendario finti: il server li chiama al posto di quelli veri, e nessuna richiesta esce dal computer
+  const server = await avviaServer({ config, dati, sbk: null, giro: null, info: () => ({}), collegamento: { dirette: fetchFinto().prove } });
+  let b = null;
+  try {
+    b = await apriBrowser(path.join(cartella, 'profilo-browser'));
+    await passiVeri({ b, indirizzo: server.indirizzo });
+  } finally {
+    await b?.chiudi();
+    await server.chiudi();
+  }
+});
+
+async function passiVeri({ b, indirizzo }) {
+  const testo = (selettore) => b.valuta(`${b.q(selettore)}?.innerText ?? ''`);
+  const avanti = () => b.clic('[data-azione="benvenuto-avanti"]');
+  const passo = (p) => b.aspetta(`Boolean(${b.q(`[data-k="passo-${p}"]`)})`, `il passo «${p}»`);
+
+  await b.vai(`${indirizzo}/#oggi`);
+  await passo('ciao');
+  await avanti();
+  await passo('nome');
+  await b.scrivi('#benv-assistente', 'Orsa');
+  await avanti();
+  await passo('persona');
+  await b.scrivi('#benv-persona', 'Anna Verdi');
+  await avanti();
+  await passo('colori');
+  await avanti();
+  await passo('icona');
+  await avanti();
+  await b.aspetta(`Boolean(${b.q('.benvenuto-striscia')})`, 'il passo della home');
+  await b.clic('[data-azione="home-proposta"]');
+  await b.aspetta(`document.querySelectorAll('#contenuto .home .riquadro').length === 4`, 'la proposta di quattro riquadri');
+  await avanti();
+
+  // le fonti: perché, e una alla volta
+  await passo('fonti');
+  assert.match(await testo('.benvenuto'), /Adesso fammi conoscere il tuo lavoro\.[\s\S]*Solo in lettura/);
+  await b.foto('v1-fonti');
+  await avanti();
+  await passo('slack');
+  assert.match(await testo('.benvenuto'), /Colleghiamo Slack[\s\S]*Copia le impostazioni dell'app/);
+  // un codice sbagliato: Slack dice di no, niente si collega e la casella segreta si svuota
+  await b.scrivi('#benv-slack-token', 'xoxp-sbagliato-1111111111-2222');
+  await b.clic('[data-azione="diretta-prova"][data-id="slack"]');
+  await b.aspetta(`Boolean(${b.q('.benvenuto [data-k="errore"]')})`, 'Slack dice che il codice non va');
+  assert.equal(await b.valuta(`${b.q('#benv-slack-token')}.value`), '');
+  await b.foto('v2-slack-sbagliato');
+  await b.scrivi('#benv-slack-token', TOKEN);
+  await b.clic('[data-azione="diretta-prova"][data-id="slack"]');
+  await b.aspetta(`/Collegata: anna su Studio Esempio/.test(${b.q('.benvenuto')}.innerText)`, 'Slack collegato');
+  await b.aspetta(`/letta/.test(${b.q('.benvenuto [data-k="conti"]')}?.innerText ?? '')`, 'la prima lettura di Slack finita');
+  assert.ok(!(await b.valuta('document.documentElement.outerHTML')).includes(TOKEN), 'il codice non resta nella pagina');
+  await b.foto('v3-slack-collegato');
+  await avanti();
+  await passo('posta');
+  assert.match(await testo('.benvenuto'), /Avanti senza collegarla/);
+  await avanti();
+  await passo('calendario');
+  await b.scrivi('#benv-calendario-indirizzo', INDIRIZZO);
+  await b.clic('[data-azione="diretta-prova"][data-id="calendario"]');
+  await b.aspetta(`/Collegata: Lavoro/.test(${b.q('.benvenuto')}.innerText)`, 'il calendario collegato');
+  await b.aspetta(`/letta/.test(${b.q('.benvenuto [data-k="conti"]')}?.innerText ?? '')`, 'la prima lettura del calendario finita');
+  await avanti();
+
+  // cosa ho capito: le persone con cui lavoro (io no) e di cosa mi occupo, provvisorio
+  await passo('capito');
+  await b.aspetta(`/Giulia Conti/.test(${b.q('.benvenuto')}.innerText)`, 'cosa ho capito');
+  const capito = await testo('.benvenuto');
+  assert.match(capito, /Ecco cosa ho capito di te, per ora\.[\s\S]*Giulia Conti[\s\S]*Marco Ferri[\s\S]*#progetto-alfa[\s\S]*provvisorio/i);
+  assert.doesNotMatch(capito, /Anna Verdi/, 'io non sono fra le persone con cui lavoro');
+  await b.foto('v4-capito');
+  await avanti();
+  await passo('fine');
+  await b.clic('[data-azione="benvenuto-fine"]');
+  await b.aspetta(`!${b.q('.benvenuto')}`, 'il benvenuto si chiude');
+
+  // in Oggi la riunione letta dal calendario; senza cervello nessuno promette il brief
+  await b.aspetta(`/Revisione progetto alfa/.test(${b.q('#contenuto')}.innerText)`, 'la riunione del calendario in Oggi');
+  assert.doesNotMatch(await testo('#contenuto'), /preparando il brief|il brief arriva/);
+  await b.foto('v5-oggi');
+  // la pagina Collega: Slack e calendario collegati, la posta da collegare, gli altri servizi in arrivo e non cliccabili
+  await b.clic('#barra a[href="#collega"]');
+  await b.aspetta(`location.hash === '#collega' && Boolean(${b.q('#contenuto .sez-altri')})`, 'la pagina Collega');
+  assert.match(await testo('#contenuto'), /Slack\s+collegata[\s\S]*Posta\s+da collegare[\s\S]*Calendario\s+collegata/i);
+  assert.equal(await b.valuta(`document.querySelectorAll('#contenuto .altri-servizi a, #contenuto .altri-servizi button').length`), 0);
+  // le caselle della posta sono alte una riga
+  const alte = await b.valuta(`[...document.querySelectorAll('#contenuto .diretta-posta .casella')].map((c) => Math.round(c.getBoundingClientRect().height))`);
+  assert.ok(alte.length === 4 && alte.every((h) => h >= 36 && h <= 48), JSON.stringify(alte));
+  await b.foto('v6-collega');
+  // nel registro del browser solo il no di Slack al codice sbagliato
+  assert.deepEqual(b.problemi, ['network: Failed to load resource: the server responded with a status of 400 (Bad Request) (/api/diretta)']);
+}
+
 async function passi({ b, acceso, dati, config }) {
   const testo = (selettore) => b.valuta(`${b.q(selettore)}?.innerText ?? ''`);
   const aperto = (selettore) => b.valuta(`${b.q(selettore)}?.open === true`);
@@ -234,6 +343,11 @@ async function passi({ b, acceso, dati, config }) {
   await b.clic('[data-azione="home-scegli"][data-id="frase"]');
   await b.aspetta(`Boolean(${b.q('.home [data-k="q-frase"]')}) && !${b.q('.catalogo')}`, 'la frase nella home');
   await b.clic('[data-azione="benvenuto-avanti"]');
+  // le fonti: con i dati di esempio si legge a cosa servono e dove si collegano, poi si va alla fine
+  await b.aspetta(`Boolean(${b.q('[data-k="passo-fonti"]')})`, 'il passo delle fonti');
+  assert.match(await testo('.benvenuto'), /Qui i dati sono di esempio: le tue fonti si collegano nell'assistente con i tuoi dati/);
+  assert.equal(await b.valuta(`document.querySelectorAll('.benvenuto [data-diretta-campo]').length`), 0);
+  await b.clic('[data-azione="benvenuto-avanti"]');
   await b.aspetta(`/Orsa/.test(${b.q('#benvenuto-titolo')}?.innerText ?? '')`, 'l\'ultimo passo');
   await b.clic('[data-azione="benvenuto-fine"]');
   await b.aspetta(`!${b.q('.benvenuto')} && !${b.q('.benvenuto-striscia')} && !${b.q('#guscio')}.inert`, 'il benvenuto si chiude');
@@ -251,6 +365,8 @@ async function passi({ b, acceso, dati, config }) {
     await b.aspetta(`Boolean(${b.q('.catalogo')})`, 'il catalogo');
     await b.clic(`[data-azione="home-scegli"][data-id="${tipo}"]`);
     await b.aspetta(`Boolean(${b.q(`.home [data-k="q-${tipo}"]`)}) && !${b.q('.catalogo')}`, `«${tipo}» nella home`);
+    // la pagina porta il fuoco (e la vista) sul riquadro nuovo: il prossimo «+» si cerca dopo, quando è fermo
+    await b.aspetta(`document.activeElement?.closest('[data-k="q-${tipo}"]') !== null`, `il fuoco su «${tipo}»`);
   }
   await b.clic('[data-k="q-riunioni"] [data-misura="grande"]');
   await b.aspetta(`${b.q('[data-k="q-riunioni"]')}.classList.contains('m-grande')`, 'le riunioni in grande');

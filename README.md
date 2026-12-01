@@ -593,9 +593,43 @@ per schermata e ogni passo si può saltare (anche tutto il benvenuto, con «Salt
 6. la fine, che dice dove ritrovare tutto: **Personalizza**, nella barra, ha le stesse scelte, sempre raggiungibili, e
    «Rivedi il benvenuto».
 
+Dopo la home il benvenuto passa alle fonti (vedi sotto): Slack, la posta e il calendario, uno per schermata, e alla
+fine **«Ecco cosa ho capito di te, per ora»**. Con i dati di esempio il passo delle fonti dice solo a cosa servono e
+dove si collegano, e il benvenuto va alla fine.
+
 Le scelte stanno in `aspetto.json`, nella cartella dati di chi usa il pannello: non nel kit e non nella configurazione.
 `node avvia.mjs --da-capo` le toglie insieme al resto dello stato, e il benvenuto riparte. I nomi interni del codice
 (cartelle, comandi, variabili `JARVIS_SBK_…`) restano quelli.
+
+## Collegare Slack, posta e calendario
+
+Per capire con chi lavori e di cosa ti occupi il pannello legge tre fonti, **da solo e senza il cervello**, sempre e
+solo in lettura. Si collegano nel benvenuto oppure dalla pagina **Collega** nella barra. Per ognuna la pagina dice a cosa
+serve, cosa serve e come si fa, poi fa una **prova vera** del collegamento; se va, comincia subito la prima lettura (le
+ultime 4 settimane) e mostra l'avanzamento. Dopo rilegge da sola l'ultima settimana ogni `fonti.minuti` minuti (almeno 5).
+
+| Fonte | Cosa serve | Cosa legge |
+|---|---|---|
+| Slack | un'app tua, creata da un manifest che la pagina copia (solo permessi di lettura); poi si incolla lo «User OAuth Token» (`xoxp-…`) | chi scrive e con chi parli, in canali, messaggi diretti e gruppi: mai il testo |
+| Posta | server IMAP, porta, indirizzo e una «password per le app» (con Gmail: verifica in due passaggi, poi la password per le app) | mittenti, destinatari, oggetto e data: mai il testo |
+| Calendario | l'indirizzo segreto in formato iCal (Google: «Indirizzo segreto in formato iCal»; Outlook: il link ICS di «Pubblica un calendario») | chi, quando e il titolo: mai descrizioni o luoghi |
+
+Quello che legge va nel registro per SBK (`sbk-ingresso/`, come lo storico letto dal cervello). Da lì:
+
+- **«Cosa ho capito di te»**, nel benvenuto e in Collega: le persone con cui lavori di più (tu escluso) e di cosa ti
+  occupi (canali, riunioni e oggetti che tornano), dichiarato **provvisorio**;
+- il riquadro **Messaggi di Slack** mostra i messaggi diretti a cui non hai ancora risposto (chi, dove, quando);
+- con i dati veri, le riunioni del calendario fra 12 ore fa e i prossimi 3 giorni vanno in **Oggi**;
+- senza SBK, il riquadro **Persone** mostra le persone con cui lavori di più, da quello che ha letto.
+
+Le credenziali stanno in `collegate.json` nella cartella dati (che il cervello non può leggere), mai nella pagina, nei
+messaggi d'errore o nei log; «Scollega» le toglie (quello già letto resta). Con i dati di esempio non si collega niente
+di vero. Gli altri servizi (repo di codice, Clarity, Sentry, PostHog, CloudWatch) sono elencati in Collega come **«in
+arrivo»**, non cliccabili: arrivano uno alla volta, quando funzionano dall'inizio alla fine. La posta di Outlook.com non
+si legge con una password per le app: per ora no.
+
+A cervello spento la pagina non promette brief che nessuno prepara («sto preparando il brief» sparisce), e la barra dice
+che Slack, posta e calendario li rilegge il pannello. Il riquadro «Le tue PR» si offre solo se `fonti.github.attivo`.
 
 ## Cosa guardare nel pannello
 
@@ -630,7 +664,8 @@ Le scelte stanno in `aspetto.json`, nella cartella dati di chi usa il pannello: 
    aperte, ultimi contatti e le ultime 18 settimane.
 6. **Chat**: una domanda in parole tue va alla memoria di SBK («What did we agree with Acme on the pilot?»), oppure
    `chi è Mario Rossi`, `chi sa cosa su Globex`, `bozza per Lucia Bianchi`, `brief`, `chi si sta raffreddando`, `giro`.
-7. **Personalizza**: il nome dell'assistente e il tuo, tema e colore, l'icona, la home e «Rivedi il benvenuto».
+7. **Collega**: Slack, posta e calendario, cosa ho capito di te, e gli altri servizi in arrivo.
+8. **Personalizza**: il nome dell'assistente e il tuo, tema e colore, l'icona, la home e «Rivedi il benvenuto».
 
 I contenuti che arrivano da SBK sono in inglese, come li scrive SBK. L'interfaccia è in italiano.
 

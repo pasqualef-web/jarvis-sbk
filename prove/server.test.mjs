@@ -156,7 +156,12 @@ test('/api/tutto ha la forma del contratto', async (t) => {
   const r = await chiedi('/api/tutto');
   assert.equal(r.codice, 200);
   const s = r.json;
-  assert.deepEqual(Object.keys(s).sort(), ['accento', 'adesso', 'aggiornamento', 'aspetto', 'bozze', 'cervello', 'chat', 'collegamenti', 'decisioni', 'fonti', 'giorno', 'avvisi', 'giro', 'mattino', 'memoria', 'modo', 'nome', 'ordini', 'persona', 'persone', 'pr', 'primoAvvio', 'raffreddamento', 'rete', 'riunioni', 'sbk', 'sessioni', 'task'].sort());
+  assert.deepEqual(Object.keys(s).sort(), ['accento', 'adesso', 'aggiornamento', 'aspetto', 'bozze', 'capito', 'cervello', 'chat', 'collegamenti', 'decisioni', 'dirette', 'fonti', 'giorno', 'avvisi', 'giro', 'manifestSlack', 'mattino', 'memoria', 'modo', 'nome', 'ordini', 'persona', 'persone', 'pr', 'prAttive', 'primoAvvio', 'raffreddamento', 'rete', 'riunioni', 'sbk', 'sessioni', 'task'].sort());
+  // Slack, posta e calendario: niente collegato, e con i dati di esempio niente «cosa ho capito» né PR da GitHub
+  assert.deepEqual(Object.keys(s.dirette), ['slack', 'posta', 'calendario']);
+  assert.ok(Object.values(s.dirette).every((d) => d.collegata === false));
+  assert.deepEqual([s.capito, s.prAttive], [null, false]);
+  assert.equal(JSON.parse(s.manifestSlack).display_information.name, 'Assistente (sola lettura)');
   assert.equal(s.collegamenti, null, 'senza un elenco di fonti nella configurazione il riquadro non c\'è');
   // qui la cartella dati del sostituto non è stata preparata: la memoria lo dice, senza inventare persone
   assert.deepEqual([s.memoria.persone, /non sono ancora pronti/.test(s.memoria.errore)], [[], true]);

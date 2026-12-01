@@ -26,6 +26,8 @@ import { arricchisciScheda, leggiMemoria, voceDellaMemoria } from '../lib/sbk/me
 import { leggiSveglia } from '../lib/sveglia.mjs';
 import { giornoLocale } from '../lib/ore.mjs';
 import { applicaAspetto, baseDi, icoDaPagina, leggiScelte, salvaScelte, scriviIconaDesktop } from '../lib/aspetto.mjs';
+import { capito, creaLettoreDiretto, ioDalleDirette, provaDiretta, scollegaDiretta, statoDirette } from '../lib/collega/dirette.mjs';
+import { manifestSlack } from '../lib/collega/slack.mjs';
 import { aspettoPieno } from './pubblico/aspetto.js';
 
 const PUBBLICO = path.join(path.dirname(fileURLToPath(import.meta.url)), 'pubblico');
@@ -205,7 +207,41 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
     memoria,
     // la rete di SBK (gruppi, ponti, legami forti, chi si raggiunge solo attraverso altri); `null` senza SBK
     rete: reteSicura(config),
+    // le PR si leggono da GitHub solo se la configurazione lo dice: senza, il riquadro «Le tue PR» non si offre
+    prAttive: config.modo === 'vero' && config.fonti.github.attivo === true,
+    // Slack, posta e calendario collegati dal pannello (lib/collega/dirette.mjs): stato, chi, avanzamento della
+    // lettura. Mai una credenziale: quelle restano nel file del server.
+    dirette: direttePerLaPagina(config),
+    // le impostazioni dell'app di Slack da incollare (solo lettura): non c'è niente di segreto
+    manifestSlack: manifestSicuro(config),
+    // cosa ha capito dalle letture: le persone con cui lavori di più e di cosa ti occupi (provvisorio). Solo con i
+    // dati veri: con quelli di esempio il registro è del sostituto
+    capito: config.modo === 'vero' ? capitoSicuro(config) : null,
   };
+}
+
+function direttePerLaPagina(config) {
+  try {
+    return statoDirette(config.cartellaDati);
+  } catch {
+    return null;
+  }
+}
+
+function manifestSicuro(config) {
+  try {
+    return manifestSlack(config.nome);
+  } catch {
+    return null;
+  }
+}
+
+function capitoSicuro(config) {
+  try {
+    return capito({ registro: leggiRegistro(config), io: ioDalleDirette(config.cartellaDati, config) });
+  } catch {
+    return null;
+  }
 }
 
 function uguali(a, b) {
@@ -236,6 +272,10 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
   const verificheInCorso = new Set(); // id delle fonti che si stanno controllando adesso
   const finestreAperte = new Map(); // id della fonte → quando si è aperta l'ultima finestra di login
   const ATTESA_FINESTRA_MS = 15000;
+  // Slack, posta e calendario: chi legge, una lettura per fonte alla volta. `collegamento.dirette` sono le
+  // finte delle prove (fetch, server della posta, calendario su 127.0.0.1): le prove non escono mai dal computer.
+  const proveDirette = collegamento.dirette ?? {};
+  const lettore = creaLettoreDiretto({ config, dati, orologio, prove: proveDirette });
 
   function rispondi(res, codice, corpo, intestazioni = {}) {
     const testo = typeof corpo === 'string' ? corpo : JSON.stringify(corpo);
@@ -447,10 +487,37 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
     }
   }
 
+  /**
+   * Slack, posta o calendario: «prova» (la prova vera del collegamento; se va, le credenziali restano nella cartella
+   * dati e parte la prima lettura, in sottofondo), «rileggi», «scollega». Solo con i dati veri. Nella risposta mai
+   * una credenziale: solo una frase.
+   */
+  async function apiDiretta(res, corpo) {
+    const id = typeof corpo.id === 'string' ? corpo.id : '';
+    if (config.modo !== 'vero') throw new ErroreJarvis('Con i dati di esempio non si collega niente di vero: lo fai nell\'assistente con i tuoi dati.', { http: 400 });
+    if (corpo.azione === 'prova') {
+      const esito = await provaDiretta({ cartellaDati: config.cartellaDati, id, campi: corpo.campi, adesso: orologio(), prove: proveDirette });
+      // in sottofondo: la pagina vede l'avanzamento a ogni aggiornamento
+      Promise.resolve().then(() => lettore.leggi(id, { settimane: 4 })).catch(() => {});
+      return rispondi(res, 200, { ok: true, messaggio: `${esito.messaggio} Ho cominciato a leggere le ultime 4 settimane.` });
+    }
+    if (corpo.azione === 'rileggi') {
+      if (statoDirette(config.cartellaDati)?.[id]?.collegata !== true) throw new ErroreJarvis('Questa fonte non è collegata.', { http: 400 });
+      Promise.resolve().then(() => lettore.leggi(id, { settimane: 1 })).catch(() => {});
+      return rispondi(res, 200, { ok: true, messaggio: 'Rileggo l\'ultima settimana.' });
+    }
+    if (corpo.azione === 'scollega') {
+      scollegaDiretta({ cartellaDati: config.cartellaDati, id });
+      return rispondi(res, 200, { ok: true, messaggio: 'Scollegata: non la leggo più. Quello che avevo già letto resta.' });
+    }
+    throw new ErroreJarvis('Sulla fonte puoi fare «prova», «rileggi» oppure «scollega».', { http: 400 });
+  }
+
   async function apiPost(req, res, percorso) {
     // le scelte di aspetto possono portare un'immagine piccola (l'icona propria, già rimpicciolita dalla pagina)
     const corpo = await leggiCorpo(req, percorso === '/api/aspetto' ? 4 * MASSIMO_CORPO : MASSIMO_CORPO);
     if (percorso === '/api/fonte') return apiFonte(res, corpo);
+    if (percorso === '/api/diretta') return apiDiretta(res, corpo);
     if (percorso === '/api/aspetto') {
       // l'icona del collegamento sul Desktop, se l'installabile ne ha messo uno: la pagina la manda disegnata. Si
       // controlla prima di salvare, così un'icona sbagliata non lascia le scelte a metà.
@@ -565,7 +632,11 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
   const filePid = path.join(dati.cartella, 'pannello.pid');
   fs.writeFileSync(filePid, `${process.pid}\n`, 'utf8');
 
+  // Slack, posta e calendario: le riletture ogni tanto, solo con i dati veri (la prima lettura parte dalla prova)
+  if (config.modo === 'vero') lettore.programma();
+
   async function chiudi() {
+    await lettore.ferma().catch(() => {});
     try {
       if (fs.readFileSync(filePid, 'utf8').trim() === String(process.pid)) fs.rmSync(filePid, { force: true });
     } catch {
