@@ -678,9 +678,9 @@ ultime 4 settimane) e mostra l'avanzamento. Dopo rilegge da sola l'ultima settim
 
 | Fonte | Cosa serve | Cosa legge |
 |---|---|---|
-| Slack | un'app tua, creata da un manifest che la pagina copia (solo permessi di lettura); poi si incolla lo «User OAuth Token» (`xoxp-…`) | chi scrive e con chi parli, in canali, messaggi diretti e gruppi: mai il testo |
-| Posta | server IMAP, porta, indirizzo e una «password per le app» (con Gmail: verifica in due passaggi, poi la password per le app) | mittenti, destinatari, oggetto e data: mai il testo |
-| Calendario | l'indirizzo segreto in formato iCal (Google: «Indirizzo segreto in formato iCal»; Outlook: il link ICS di «Pubblica un calendario») | chi, quando e il titolo: mai descrizioni o luoghi |
+| Slack | un'app tua, creata da un manifest che la pagina copia (solo permessi di lettura); poi si incolla lo «User OAuth Token» (`xoxp-…`) | chi scrive e con chi parli, in canali, messaggi diretti e gruppi. Slack manda anche il testo dei messaggi: il pannello lo scarta appena arriva, non lo salva e non lo mostra |
+| Posta | server IMAP, porta (solo 993), indirizzo e una «password per le app» (con Gmail: verifica in due passaggi, poi la password per le app) | mittenti, destinatari, oggetto e data: chiede al server solo quelli, mai il testo |
+| Calendario | l'indirizzo segreto in formato iCal (Google: «Indirizzo segreto in formato iCal»; Outlook: il link ICS di «Pubblica un calendario») | chi, quando e il titolo. Il file del calendario arriva intero e passa in memoria per essere letto; descrizioni e luoghi si scartano, non si salvano |
 
 Posta e calendario si collegano **solo a server su internet**: un nome o un indirizzo che porta a questo computer o
 alla rete interna (privati, link-local come 169.254.169.254, CGNAT, anche scritti come 127.1 o dentro un IPv6) si
@@ -989,4 +989,7 @@ Le funzioni di `prepara.py` che lanciano gli stadi gratuiti hanno la loro prova 
 - **Il collegamento guidato su Mac**: su Windows la finestra del login si apre ed è provata; su Mac (Terminal con
   `osascript`) è scritta ma non ancora provata, perché qui non c'è un Mac. Le chiavi (PostHog, Clarity) si scrivono
   ancora a mano nel file delle chiavi: la scheda dice dove, il pannello non le riceve.
+- **La firma dell'installabile**: setup e avviatore non sono firmati (serve un certificato di firma del codice, a
+  pagamento: è una decisione da prendere). Intanto c'è l'impronta SHA-256 accanto al setup, da mandare per un'altra
+  strada e controllare prima di installare (vedi «L'installabile per Windows»).
 - Avvio all'accensione, notifiche, lavoro in parallelo.
