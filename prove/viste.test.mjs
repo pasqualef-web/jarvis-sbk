@@ -408,25 +408,36 @@ test('la barra dice quando il giro è in corso o non è mai partito', () => {
 
 // ───────────── Oggi ─────────────
 
-test('Oggi: in cima i numeri e quello che chiede una mossa; il resto è chiuso e si apre', () => {
+test('Oggi: in cima la frase di quello che tocca a te e quello che chiede una mossa; il resto è chiuso e si apre', () => {
   const d = tutto();
   const html = V.vistaOggi(d, ADESSO);
   const t = leggibile(html);
 
-  // La riga di sintesi: quattro numeri grandi, ognuno porta dove sta il resto.
-  assert.match(t, /^ Oggi giovedì 12 marzo 1 urgenza 2 riunioni tra 12 minuti 4 risposte da dare 11 task aperti 3 aspettano te Da decidere 1 /);
-  assert.deepEqual(V.numeriOggi(d, ADESSO), { urgenze: 1, riunioni: 2, risposte: 4, task: 11, aspettano: 3 });
-  assert.deepEqual([...html.matchAll(/<a class="numero[^"]*" href="([^"]*)">/g)].map((m) => m[1]),
-    ['#oggi/urgenze', '#oggi/riunioni', '#rispondere', '#task']);
-  assert.ok(html.includes('<a class="numero numero-rosso" href="#oggi/urgenze"><span class="numero-cifra num">1</span>' +
-    '<span class="numero-nome">urgenza</span></a>'));
-  assert.ok(html.includes('<span class="numero-cifra num">11</span><span class="numero-nome">task aperti</span>' +
-    '<span class="numero-sotto">3 aspettano te</span>'));
-  // Le ancore a cui portano i primi due numeri ci sono, e app.js le trova con bersaglioOggi.
-  assert.equal(conta(html, `id="${V.bersaglioOggi('urgenze')}"`), 1);
-  assert.equal(conta(html, `id="${V.bersaglioOggi('riunioni')}"`), 1);
+  // In cima, in parole: la riunione tra poco, poi la domanda, poi il resto che aspetta te, e la prossima riunione.
+  // Dice le stesse cose dei numeri di prima, in ordine; i task sono quelli che aspettano te, non tutti quelli aperti.
+  assert.deepEqual(V.numeriOggi(d), { urgenze: 1, risposte: 4, aspettano: 3 });
+  assert.match(t, new RegExp('^ Oggi giovedì 12 marzo Tra 12 minuti c\'è « Globex call »: il brief è pronto\\. Prima rispondi a una domanda \\. ' +
+    `Poi 1 urgenza , 4 risposte da dare e 3 task che aspettano te \\. Più tardi un'altra riunione , alle ${V.ora(d.riunioni[1].inizio)}\\. Da decidere 1 `));
+  assert.ok(html.startsWith('<header class="testata"><h1>Oggi</h1><p class="testata-sotto">giovedì 12 marzo</p></header>' +
+    '<section class="adesso" data-k="adesso" data-chiave="riunione:evt_5521:1:brief|decidere:1|urgenze:1|risposte:4|task:3|dopo:evt_5530:1" ' +
+    'aria-label="Cosa tocca a te"><span class="adesso-segno" aria-hidden="true"></span><div class="adesso-testo"><p class="adesso-frase">'));
+  // Ogni pezzo porta dove sta il resto: la riunione, la domanda, l'urgenza, le bozze, i task, la riunione più tardi.
+  assert.deepEqual([...html.matchAll(/<a class="adesso-link[^"]*" href="([^"]*)">/g)].map((m) => m[1]),
+    ['#oggi/evt_5521', '#oggi/decidere', '#oggi/urgenze', '#rispondere', '#task', '#oggi/evt_5530']);
+  // I numeri hanno il colore della cosa, e accanto sempre la parola.
+  assert.ok(html.includes('<a class="adesso-link adesso-rosso" href="#oggi/urgenze"><span class="num">1</span> urgenza</a>'));
+  assert.ok(html.includes('<a class="adesso-link adesso-ambra" href="#task"><span class="num">3</span> task che aspettano te</a>'));
+  assert.ok(html.includes('«<a class="adesso-link adesso-accento" href="#oggi/evt_5521">Globex call</a>»'));
+  // Le ancore a cui porta la frase ci sono, e app.js le trova con bersaglioOggi.
+  for (const ancora of ['urgenze', 'riunioni', 'decidere', 'evt_5521', 'evt_5530']) assert.equal(conta(html, `id="${V.bersaglioOggi(ancora)}"`), 1, ancora);
   assert.equal(V.bersaglioOggi('urgenze'), 'oggi-urgenze');
+  assert.equal(V.bersaglioOggi('decidere'), 'oggi-decidere');
   assert.equal(V.bersaglioOggi('evt_5521'), 'riunione-evt_5521');
+  // Quando i minuti passano la frase cambia le parole ma non la chiave: app.js fa vedere solo i cambi veri.
+  const dopo = V.fraseOggi(d, Date.parse(ADESSO) + 5 * 60000);
+  assert.match(leggibile(dopo.frase), /^Tra 7 minuti/);
+  assert.equal(dopo.chiave, V.fraseOggi(d, ADESSO).chiave);
+  assert.notEqual(V.fraseOggi({ ...d, decisioni: [] }, ADESSO).chiave, V.fraseOggi(d, ADESSO).chiave);
 
   // Niente nasce aperto: il brief, le riunioni più tardi, le altre voci del giorno, chi si raffredda.
   assert.doesNotMatch(html, /<details[^>]* open/);
@@ -492,8 +503,10 @@ test('Oggi: in cima i numeri e quello che chiede una mossa; il resto è chiuso e
   assert.equal(conta(html, 'pillola pillola-tiepido">tiepido<'), 2);
   assert.match(t, /3 avvisi oggi su 5 al massimo/);
 
-  // L'ordine: prima le domande a cui rispondere, poi la riunione tra poco e le urgenze; sotto «Il giorno» tutto il resto.
-  const ordine = ['Da decidere', 'Tra poco', 'Urgenze', 'Il giorno', 'Più tardi', 'Le storie di oggi', 'Si raffreddano'].map((s) => t.indexOf(s));
+  // L'ordine: sotto la frase, prima le domande a cui rispondere, poi la riunione tra poco e le urgenze; sotto «Il giorno»
+  // tutto il resto.
+  const blocchi = leggibile(html.replace(/<section class="adesso"[\s\S]*?<\/section>/, ''));
+  const ordine = ['Da decidere', 'Tra poco', 'Urgenze', 'Il giorno', 'Più tardi', 'Le storie di oggi', 'Si raffreddano'].map((s) => blocchi.indexOf(s));
   assert.ok(ordine.every((p) => p >= 0), ordine.join());
   assert.deepEqual([...ordine].sort((a, b) => a - b), ordine);
   assert.ok(html.indexOf('class="scheda decisione"') < html.indexOf('class="scheda riunione"'));
@@ -540,15 +553,59 @@ test('Oggi: i casi vuoti', () => {
   for (const assente of ['Tra poco', 'Più tardi', 'Da decidere', 'Urgenze', 'Si raffreddano']) {
     assert.ok(!t1.includes(assente), `non doveva esserci: ${assente}`);
   }
-  // Quando niente chiede una mossa lo si dice in una riga; i numeri restano, a zero; non c'è nessun blocco vuoto.
-  assert.match(t1, /0 urgenze 0 riunioni 4 risposte da dare 11 task aperti 3 aspettano te Adesso niente chiede una tua mossa\. Il giorno Sto facendo il primo giro…/);
+  // Senza riunioni né domande né urgenze la frase comincia da quello che aspetta te nelle altre viste; sotto non c'è
+  // nessun blocco vuoto.
+  assert.match(t1, /^ Oggi giovedì 12 marzo Ti aspettano 4 risposte da dare \. Poi 3 task che aspettano te \. Il giorno Sto facendo il primo giro…/);
   assert.doesNotMatch(V.vistaOggi(primo, ADESSO), /<details|class="pieghe"|id="oggi-/);
   assert.doesNotMatch(leggibile(V.vistaOggi(tutto(), ADESSO)), /niente chiede una tua mossa/);
-  // Con le sole riunioni più tardi, l'ancora «riunioni» sta sul loro blocco.
+  // Niente che aspetta te, da nessuna parte: lo dice la frase. Prima del primo giro dice che lo sta facendo.
+  const niente = { ...primo, bozze: [], task: [], giro: { ...primo.giro, ultimo: ADESSO } };
+  assert.match(leggibile(V.vistaOggi(niente, ADESSO)), /^ Oggi giovedì 12 marzo Adesso niente chiede una tua mossa\. Il giorno /);
+  assert.equal(V.fraseOggi(niente, ADESSO).poi, '');
+  assert.match(leggibile(V.vistaOggi({ ...niente, giro: primo.giro }, ADESSO)), /^ Oggi giovedì 12 marzo Sto facendo il primo giro\. Fra poco qui trovi quello che tocca a te\. Il giorno /);
+  assert.equal(conta(V.vistaOggi(niente, ADESSO), '<a '), 0);
+  // Con le sole riunioni più tardi, l'ancora «riunioni» sta sul loro blocco e la frase dice quando c'è la prossima.
   const soloTardi = tutto();
   soloTardi.riunioni.shift();
   assert.match(V.vistaOggi(soloTardi, ADESSO), /<details class="piega piega-piutardi" data-k="piutardi" id="oggi-riunioni">/);
-  assert.match(leggibile(V.vistaOggi(soloTardi, ADESSO)), new RegExp(`1 riunione alle ${V.ora(soloTardi.riunioni[0].inizio)} 4 risposte da dare`));
+  assert.match(leggibile(V.vistaOggi(soloTardi, ADESSO)), new RegExp(`^ Oggi giovedì 12 marzo C'è una domanda per te \\. Poi 1 urgenza , 4 risposte da dare e 3 task che aspettano te \\. ` +
+    `La prossima riunione è alle ${V.ora(soloTardi.riunioni[0].inizio)}\\. Da decidere`));
+  // La riunione cominciata, o che comincia adesso; un'altra tra poco si dice in minuti.
+  const cominciata = V.fraseOggi(tutto(), Date.parse(tutto().riunioni[0].inizio) + 5 * 60000);
+  assert.match(leggibile(cominciata.frase), /^« Globex call » è cominciata da 5 minuti\.$/);
+  // a riunione cominciata la domanda non viene «prima»: sta con il resto
+  assert.match(leggibile(cominciata.poi), /^Poi 1 domanda per te , 1 urgenza , 4 risposte da dare e 3 task che aspettano te \./);
+  assert.match(leggibile(V.fraseOggi(tutto(), tutto().riunioni[0].inizio).frase), /^« Globex call » comincia adesso: il brief è pronto\.$/);
+  const due = tutto();
+  due.riunioni[1].inizio = new Date(Date.parse(ADESSO) + 18 * 60000).toISOString();
+  assert.match(leggibile(V.fraseOggi(due, ADESSO).poi), /Più tardi un'altra riunione , tra 18 minuti\.$/);
+  // una seconda riunione già cominciata non si dice «più tardi»: sta nel blocco «Tra poco»
+  due.riunioni[1].inizio = new Date(Date.parse(ADESSO) - 5 * 60000).toISOString();
+  assert.doesNotMatch(leggibile(V.fraseOggi(due, ADESSO).poi), /Più tardi|cominciata/);
+  // due riunioni già cominciate e una domani: della terza si dicono il giorno e l'ora, non i minuti
+  const domani = tutto();
+  domani.riunioni = [
+    { ...domani.riunioni[0], id: 'a', inizio: new Date(Date.parse(ADESSO) - 10 * 60000).toISOString() },
+    { ...domani.riunioni[0], id: 'b', inizio: new Date(Date.parse(ADESSO) - 5 * 60000).toISOString() },
+    { ...domani.riunioni[1], id: 'c', inizio: new Date(Date.parse(ADESSO) + 26 * 3600000).toISOString() },
+  ];
+  const fd = V.fraseOggi(domani, ADESSO);
+  assert.match(leggibile(fd.frase), /^« Globex call » è cominciata da 10 minuti\.$/);
+  assert.match(leggibile(fd.poi), new RegExp(`Più tardi un'altra riunione , domani alle ${V.ora(domani.riunioni[2].inizio)}\\.$`));
+  // una riunione senza titolo
+  const senzaTitolo = tutto();
+  senzaTitolo.riunioni[0].titolo = '';
+  assert.match(leggibile(V.fraseOggi(senzaTitolo, ADESSO).frase), /^Tra 12 minuti c'è una riunione : il brief è pronto\.$/);
+  senzaTitolo.riunioni[0].inizio = new Date(Date.parse(ADESSO) - 60000).toISOString();
+  assert.match(leggibile(V.fraseOggi(senzaTitolo, ADESSO).frase), /^ La riunione è cominciata da 1 minuto\.$/);
+  // Più domande, più riunioni più tardi; senza il brief, lo dice.
+  const tante = tutto();
+  tante.decisioni = [tante.decisioni[0], { ...tante.decisioni[0], id: 'dec_2' }];
+  tante.riunioni.push({ ...tante.riunioni[1], id: 'evt_9', inizio: new Date(Date.parse(tante.riunioni[1].inizio) + 3600000).toISOString() });
+  tante.riunioni[0].brief = null;
+  const f = V.fraseOggi(tante, ADESSO);
+  assert.match(leggibile(f.frase), /: sto preparando il brief\.$/);
+  assert.match(leggibile(f.poi), new RegExp(`^Prima rispondi a 2 domande \\. Poi .* Più tardi altre 2 riunioni , la prima alle ${V.ora(tante.riunioni[1].inizio)}\\.$`));
 
   const senza = tutto();
   senza.giorno = null;
@@ -1199,9 +1256,11 @@ test('dati ostili nei contenuti: la pagina ha gli stessi tag che avrebbe con un 
   assert.equal(conta(visteOstili.task, 'class="task-riga"'), 13);
   assert.equal(conta(visteOstili.task, '<details class="gruppo '), 5);
   assert.equal(conta(visteOstili.chat, '<li class="messaggio '), 7);
-  // I pezzi nuovi ci sono tutti anche con i dati ostili: le cinque fonti, i quattro numeri, i blocchi chiusi di Oggi.
+  // I pezzi nuovi ci sono tutti anche con i dati ostili: le cinque fonti, la frase in cima con i suoi sei
+  // collegamenti, i blocchi chiusi di Oggi.
   assert.equal(conta(visteOstili.barra, '<li class="fonte fonte-'), 5);
-  assert.equal(conta(visteOstili.oggi, '<a class="numero'), 4);
+  assert.equal(conta(visteOstili.oggi, '<section class="adesso"'), 1);
+  assert.equal(conta(visteOstili.oggi, '<a class="adesso-link'), 6);
   assert.equal(conta(visteOstili.oggi, '<details class="piega '), 6);
   assert.equal(conta(visteOstili.oggi, 'class="task-mossa"') + conta(visteOstili.task, 'class="task-mossa"'), 1);
 });
@@ -2033,7 +2092,8 @@ test('con un server di prima (senza collegamenti) il riquadro «Fonti» ripiega 
 test('Oggi in modalità vero: «Le tue PR» con controlli, revisione, task e collegamento a GitHub', () => {
   const d = vero();
   const html = V.vistaOggi(d, ADESSO);
-  const t = leggibile(html);
+  // l'ordine dei blocchi, sotto la frase in cima (che può dire «più tardi» anche lei)
+  const t = leggibile(html.replace(/<section class="adesso"[\s\S]*?<\/section>/, ''));
   const ordine = ['Da decidere', 'Tra poco', 'Il giorno', 'Più tardi', 'Le tue PR'].map((s) => t.indexOf(s));
   assert.ok(ordine.every((p) => p >= 0), ordine.join());
   assert.deepEqual([...ordine].sort((a, b) => a - b), ordine);
@@ -2619,7 +2679,8 @@ test('dati ostili nei contenuti dello stato vero: stessi tag che con un testo qu
   assert.equal(conta(visteOstili.barra, 'class="modo modo-vero"'), 1);
   assert.equal(conta(visteOstili.oggi, '<li class="pr" '), 3);
   assert.equal(conta(visteOstili.oggi, 'class="partecipante-note"'), 1);
-  assert.equal(conta(visteOstili.oggi, '<a class="numero'), 4);
+  assert.equal(conta(visteOstili.oggi, '<section class="adesso"'), 1);
+  assert.equal(conta(visteOstili.oggi, '<a class="adesso-link'), 5);
   assert.equal(conta(visteOstili.task, 'class="task-riga"'), 27);
   assert.equal(conta(visteOstili.task, '<details class="gruppo '), 5);
   assert.equal(conta(visteOstili.task, 'class="task-mossa"'), 4);
@@ -2774,8 +2835,9 @@ test('ogni classe usata nelle viste con lo stato vero esiste nel foglio di stile
     'fonti-riquadro', 'fonti-testa', 'fonti-titolo', 'fonti-conto', 'fonti-voci', 'fonti-piede', 'fonti-nota', 'fonte', 'fonte-riga',
     'fonte-errore', 'fonte-da-collegare', 'fonte-nome', 'fonte-quando', 'fonte-parola', 'fonte-dettaglio', 'fonte-come',
     'pallino-collegata', 'pallino-da-collegare', 'pallino-errore', 'pallino-in-attesa',
-    // Oggi: i numeri, i blocchi che si aprono, i testi tagliati
-    'numeri', 'numero', 'numero-cifra', 'numero-nome', 'numero-sotto', 'numero-zero', 'pieghe', 'piega', 'piega-testa', 'piega-titolo',
+    // Oggi: la frase in cima, i blocchi che si aprono, i testi tagliati
+    'adesso', 'adesso-segno', 'adesso-testo', 'adesso-frase', 'adesso-poi', 'adesso-link', 'adesso-accento', 'adesso-ambra',
+    'pieghe', 'piega', 'piega-testa', 'piega-titolo',
     'piega-nota', 'piega-corpo', 'piega-brief', 'riassunto', 'sintesi', 'nota-riga', 'taglia', 'tutto', 'tutto-apri', 'tutto-chiudi',
     'riunione-apri', 'riunione-con', 'tardi-apri', 'partecipante-note', 'note-testo', 'etichetta-provvisoria', 'etichetta-verde', 'etichetta-rossa',
     'pr', 'pr-numero', 'pr-corpo', 'pr-titolo', 'pr-meta', 'pr-repo', 'pr-quando', 'pr-task', 'pr-lato', 'pr-mini',
@@ -2818,7 +2880,7 @@ test('con il server di prima (senza modo, pr, sessioni, fonti, collegamenti, «i
   assert.ok(vecchie.barra.endsWith('</div>'));
   assert.deepEqual([...vecchie.task.matchAll(/<details class="gruppo gruppo-([a-z]+)"/g)].map((m) => m[1]), ['aspetta', 'incorso', 'dafare', 'fatto']);
   assert.equal(conta(vecchie.task, 'class="task-riga"'), 11);
-  assert.match(leggibile(vecchie.oggi), /^ Oggi giovedì 12 marzo 1 urgenza 2 riunioni tra 12 minuti 4 risposte da dare 9 task aperti 3 aspettano te Da decidere 1 /);
+  assert.match(leggibile(vecchie.oggi), /^ Oggi giovedì 12 marzo Tra 12 minuti c'è « Globex call »: il brief è pronto\. Prima rispondi a una domanda \. Poi 1 urgenza , 4 risposte da dare e 3 task che aspettano te \. .* Da decidere 1 /);
   // Con i dati di esempio gli esempi sotto la chat restano quelli di sempre (i nomi sono inventati come tutto il resto).
   assert.equal(V.aiutoChat(diPrima), 'Chiedi alla memoria, oppure: chi è Mario Rossi · chi sa cosa su Globex · bozza per Lucia Bianchi · giro');
   assert.match(leggibile(vecchie.barra), /Jarvis SBK dati di esempio Oggi/);
@@ -2901,7 +2963,7 @@ test('app.js e index.html: la modalità sul <body>, la frase del server per la s
   assert.match(app, /apriFinoA\(nodo\);\s*nodo\.scrollIntoView\(/);
   assert.match(app, /if \(su\.nodeName === 'DETAILS'\) su\.open = true;/);
   assert.match(app, /nodo\.querySelector\(':scope > details'\)/);
-  // I numeri in cima a Oggi portano alle loro ancore.
+  // I pezzi della frase in cima a Oggi portano alle loro ancore.
   assert.match(app, /stato\.bersaglio = V\.bersaglioOggi\(parametro\);/);
   // Gli stili non si mettono mai come attributo: solo classi, e le due proprietà del colore d'accento.
   assert.doesNotMatch(app, /\.style\.(?!setProperty\('--)|cssText|setAttribute\(\s*'style'/);
@@ -3099,11 +3161,20 @@ test('Oggi: gli avvisi di SBK sotto le urgenze, i gravi in rosso e gli altri in 
   assert.match(html, /<section[^>]*data-k="avvisi"[^>]*>/);
   assert.match(html, /<li class="voce-giorno urgente" data-k="preparazione">/);
   assert.match(html, /<li class="voce-giorno avviso-lieve" data-k="impegni">/);
-  // senza avvisi la sezione non c'è; con soli avvisi non c'è la riga «niente chiede una tua mossa»
-  assert.doesNotMatch(V.vistaOggi(tutto(), ADESSO), /Avvisi di SBK/);
-  const soloAvvisi = { ...tutto(), decisioni: [], riunioni: [], giorno: null, avvisi: d.avvisi };
-  assert.match(leggibile(V.vistaOggi(soloAvvisi, ADESSO)), /Avvisi di SBK 2/);
-  assert.doesNotMatch(V.vistaOggi(soloAvvisi, ADESSO), /data-k="quieto"/);
+  // senza avvisi la sezione non c'è; gli avvisi li dice anche la frase in cima (in rosso se uno è grave), dopo le
+  // urgenze, e porta alla loro sezione; con soli avvisi la frase comincia da loro, mai «niente chiede una tua mossa»
+  assert.doesNotMatch(V.vistaOggi(tutto(), ADESSO), /Avvisi di SBK|avvisi di SBK/);
+  assert.match(leggibile(html), /Poi 1 urgenza , 2 avvisi di SBK , 4 risposte da dare e 3 task che aspettano te \./);
+  assert.ok(html.includes('<a class="adesso-link adesso-rosso" href="#oggi/avvisi"><span class="num">2</span> avvisi di SBK</a>'));
+  assert.equal(V.bersaglioOggi('avvisi'), 'oggi-avvisi');
+  assert.match(html, /id="oggi-avvisi"/);
+  // (gli avvisi senza testo, o vuoti, non si contano: come nella sezione)
+  const lieve = V.fraseOggi({ ...d, avvisi: d.avvisi.filter((a) => a?.grave !== true) }, ADESSO);
+  assert.ok(lieve.poi.includes('<a class="adesso-link adesso-ambra" href="#oggi/avvisi"><span class="num">1</span> avviso di SBK</a>'));
+  const soloAvvisi = { ...tutto(), decisioni: [], riunioni: [], giorno: null, bozze: [], task: [], avvisi: d.avvisi };
+  const ts = leggibile(V.vistaOggi(soloAvvisi, ADESSO));
+  assert.match(ts, /^ Oggi giovedì 12 marzo Ci sono 2 avvisi di SBK \. Avvisi di SBK 2 /);
+  assert.doesNotMatch(ts, /niente chiede una tua mossa/);
   // ogni classe nuova ha la sua regola nel foglio di stile
   const css = leggi('../pannello/pubblico/stile.css');
   for (const c of ['avvisi-sbk', 'avviso-lieve', 'avviso-testo']) {

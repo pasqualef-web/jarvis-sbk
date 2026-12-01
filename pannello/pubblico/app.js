@@ -38,6 +38,8 @@ const stato = {
   bersaglioFino: 0,    // fino a quando cercarlo, se non c'è ancora
   chatInFondo: true,   // al prossimo disegno la chat va in fondo comunque
   richiestaScheda: 0,
+  frase: null,         // { vista, chiave } della frase in cima a Oggi all'ultimo disegno
+  fraseDaMostrare: false, // la frase è cambiata mentre la pagina era nascosta: si fa vedere al ritorno
 };
 
 const adesso = () => Date.now() + stato.scarto;
@@ -311,7 +313,7 @@ function disegna() {
   const vistaCentro = stato.vista === 'chat' ? 'oggi' : stato.vista;
   const vistaBarra = stato.vista === 'chat' && largo.matches ? 'oggi' : stato.vista;
   applica('barra', nodi.barra, V.barra(stato.dati, ora, vistaBarra, stato.ui));
-  applica('contenuto', nodi.contenuto, V.vista(vistaCentro, stato.dati, ora, stato.ui));
+  if (applica('contenuto', nodi.contenuto, V.vista(vistaCentro, stato.dati, ora, stato.ui))) guardaFrase(vistaCentro);
 
   const htmlChat = V.vistaChat(stato.dati, ora);
   if (htmlChat !== stato.html.chat) {
@@ -322,6 +324,45 @@ function disegna() {
     stato.chatInFondo = false;
   }
   cercaBersaglio();
+}
+
+// ───────────────────────────── la frase che cambia ─────────────────────────────
+
+// La frase in cima a Oggi dice cosa tocca alla persona. Quando cambia perché è cambiata la situazione (una
+// risposta data, una bozza nuova dopo il giro, la riunione che si avvicina), non per i minuti che passano, il
+// testo nuovo entra in un attimo e dal segno di Jarvis parte un'onda: si vede che qualcosa è successo. Al primo
+// disegno, e tornando su Oggi da un'altra vista, non si muove niente; se è cambiata mentre la pagina era nascosta,
+// si vede al ritorno. Con «riduci animazioni» resta solo una dissolvenza, senza onda.
+const MENO_MOVIMENTO = window.matchMedia('(prefers-reduced-motion: reduce)');
+const USCITA = 'cubic-bezier(0.23, 1, 0.32, 1)';
+
+function guardaFrase(vista) {
+  const sezione = nodi.contenuto.querySelector('.adesso');
+  const chiave = sezione ? sezione.getAttribute('data-chiave') : null;
+  const prima = stato.frase;
+  stato.frase = { vista, chiave };
+  if (vista !== prima?.vista) stato.fraseDaMostrare = false;
+  if (!sezione || !prima || prima.vista !== vista || prima.chiave === null || prima.chiave === chiave) return;
+  if (document.hidden) stato.fraseDaMostrare = true;
+  else muoviFrase(sezione);
+}
+
+function muoviFrase(sezione) {
+  stato.fraseDaMostrare = false;
+  const testo = sezione.querySelector('.adesso-testo');
+  if (!testo || typeof testo.animate !== 'function') return;
+  if (MENO_MOVIMENTO.matches) {
+    testo.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 220, easing: 'ease' });
+    return;
+  }
+  testo.animate([{ opacity: 0, filter: 'blur(3px)', transform: 'translateY(4px)' }, { opacity: 1, filter: 'blur(0)', transform: 'none' }],
+    { duration: 280, easing: USCITA });
+  try {
+    sezione.querySelector('.adesso-segno')?.animate([{ opacity: 0.8, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(1.8)' }],
+      { duration: 650, easing: USCITA, pseudoElement: '::before' });
+  } catch {
+    // un browser che non anima i pseudo-elementi: resta il testo che entra
+  }
 }
 
 function cercaBersaglio() {
@@ -386,7 +427,7 @@ function cambiaVista(primaVolta = false) {
   } else if (vista === 'rispondere' && parametro) {
     stato.bersaglio = V.idDom('bozza', parametro);
   } else if (vista === 'oggi' && parametro) {
-    // una riunione, oppure una delle ancore dei numeri in cima (urgenze, riunioni)
+    // una riunione, oppure una delle ancore a cui porta la frase in cima (urgenze, domande, avvisi…)
     stato.bersaglio = V.bersaglioOggi(parametro);
   }
   // la fonte cliccata nel riquadro in basso a sinistra: la sua scheda guidata
@@ -665,6 +706,8 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) programma();
   else {
     disegna();
+    const frase = nodi.contenuto.querySelector('.adesso');
+    if (stato.fraseDaMostrare && frase) muoviFrase(frase);
     aggiorna();
   }
 });

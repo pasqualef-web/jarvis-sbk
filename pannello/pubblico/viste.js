@@ -90,8 +90,9 @@ const STATI_FONTE = { collegata: 'collegata', 'da-collegare': 'da collegare', er
 const ORDINE_FONTI = { errore: 0, 'da-collegare': 1, 'in-attesa': 2, collegata: 3 };
 const ESITI_FONTE = { ok: 'collegata', errore: 'errore', manca: 'da-collegare' };
 
-// Le ancore dentro «Oggi» a cui portano i numeri in cima: #oggi/urgenze, #oggi/riunioni.
-const ANCORE_OGGI = ['urgenze', 'riunioni'];
+// Le ancore dentro «Oggi» a cui porta la frase in cima: #oggi/urgenze, #oggi/riunioni, #oggi/decidere, #oggi/avvio,
+// #oggi/avvisi.
+const ANCORE_OGGI = ['urgenze', 'riunioni', 'decidere', 'avvio', 'avvisi'];
 
 // ───────────────────────────── protezione e piccoli attrezzi ─────────────────────────────
 
@@ -427,8 +428,8 @@ export function hrefRif(rif) {
 }
 
 /**
- * L'id dell'elemento a cui porta «#oggi/<parametro>»: una delle ancore fisse della vista (urgenze, riunioni)
- * oppure la riunione con quell'id.
+ * L'id dell'elemento a cui porta «#oggi/<parametro>»: una delle ancore fisse della vista (urgenze, riunioni,
+ * decidere, avvio, avvisi) oppure la riunione con quell'id.
  */
 export function bersaglioOggi(parametro) {
   return ANCORE_OGGI.includes(parametro) ? 'oggi-' + parametro : idDom('riunione', parametro);
@@ -626,13 +627,11 @@ function unaRiga(valore, massimo = 140) {
   return lettere.length > massimo ? lettere.slice(0, massimo - 1).join('').trimEnd() + '…' : lettere.join('');
 }
 
-// Un numero grande con il suo nome sotto: i contatori in cima a una vista. Con `href` porta dove sta il resto.
-function numeroGrande({ n, nome, sotto = '', href = '', tono = '', chiave }) {
-  const classe = `numero${tono ? ' numero-' + tono : ''}${n ? '' : ' numero-zero'}`;
-  const dentro = `<span class="numero-cifra num">${n}</span><span class="numero-nome">${esc(nome)}</span>` +
-    (sotto ? `<span class="numero-sotto">${esc(sotto)}</span>` : '');
-  return `<li data-k="${chiave}">` +
-    (href ? `<a class="${classe}" href="${esc(href)}">${dentro}</a>` : `<div class="${classe}">${dentro}</div>`) + '</li>';
+// Un numero grande con il suo nome sotto: i contatori in cima alla vista Rete.
+function numeroGrande({ n, nome, sotto = '', chiave }) {
+  return `<li data-k="${chiave}"><div class="numero${n ? '' : ' numero-zero'}">` +
+    `<span class="numero-cifra num">${n}</span><span class="numero-nome">${esc(nome)}</span>` +
+    (sotto ? `<span class="numero-sotto">${esc(sotto)}</span>` : '') + '</div></li>';
 }
 
 // Punteggio, azienda, ultimo contatto: la riga piccola sotto il nome.
@@ -1146,8 +1145,12 @@ function sezionePrimoAvvio(p) {
 // Gli avvisi di SBK (`dati.avvisi`, lib/sbk/avvisi.mjs), al posto dei messaggi che il suo monitor manda in Slack: la
 // preparazione non riuscita, i dati vecchi, gli impegni scaduti o entro domani, il disco. I gravi in rosso come le
 // urgenze, gli altri in ambra. Testi di Jarvis, in italiano.
+function avvisiDaMostrare(avvisi) {
+  return elenco(avvisi).filter((a) => a && testo(a.titolo) && testo(a.testo)).slice(0, 6);
+}
+
 function sezioneAvvisi(avvisi) {
-  const voci = elenco(avvisi).filter((a) => a && testo(a.titolo) && testo(a.testo)).slice(0, 6);
+  const voci = avvisiDaMostrare(avvisi);
   if (!voci.length) return '';
   const righe = voci.map((a) => `<li class="voce-giorno${a.grave === true ? ' urgente' : ' avviso-lieve'}" data-k="${esc(testo(a.chiave))}">` +
     `<span class="segno-urgente">${icona('avviso', a.grave === true ? 'Grave' : 'Avviso')}</span>` +
@@ -1225,25 +1228,135 @@ function quandoRiunione(inizio, adesso) {
 }
 
 /**
- * I numeri di «Oggi», quelli che si leggono a colpo d'occhio in cima alla vista: urgenze del giorno, riunioni
- * (oggi e domani), risposte da dare, task aperti e quanti di questi aspettano la persona.
+ * I conti di «Oggi» che la frase in cima dice in parole: urgenze del giorno, risposte da dare, task che aspettano
+ * la persona.
  */
-export function numeriOggi(dati, adesso) {
-  const { traPoco, piuTardi } = riunioniVicine(dati, adesso);
-  const task = elenco(dati?.task).filter(Boolean);
+export function numeriOggi(dati) {
   return {
     urgenze: sezioniGiorno(dati?.giorno).filter((s) => s.chiave === 'urgente').reduce((n, s) => n + s.voci.length, 0),
-    riunioni: traPoco.length + piuTardi.length,
     risposte: elenco(dati?.bozze).filter((b) => b?.stato === 'pronta').length,
-    task: task.filter((t) => t.stato !== 'fatto').length,
-    aspettano: task.filter((t) => t.stato === 'aspetta te').length,
+    aspettano: elenco(dati?.task).filter((t) => t && t.stato === 'aspetta te').length,
   };
 }
 
+// ───────────────────────────── la frase in cima a Oggi ─────────────────────────────
+
+// «a», «a e b», «a, b e c».
+function inFila(pezzi) {
+  return pezzi.length < 2 ? pezzi.join('') : `${pezzi.slice(0, -1).join(', ')} e ${pezzi[pezzi.length - 1]}`;
+}
+
+// Un pezzo della frase che porta dove sta il resto. Il numero, se c'è, prende il colore della cosa: ambra per
+// quello che aspetta te (come i numeri accanto alle viste), rosso per le urgenze; la riunione ha l'accento.
+function linkFrase(href, dentro, tono = '') {
+  return `<a class="adesso-link${tono ? ' adesso-' + tono : ''}" href="${esc(href)}">${dentro}</a>`;
+}
+
+function contoFrase(n, uno, molti) {
+  return `<span class="num">${n}</span> ${plurale(n, uno, molti)}`;
+}
+
 /**
- * La vista «Oggi». In cima i numeri e solo quello che chiede una mossa alla persona: le domande a cui rispondere
- * Sì o No, le riunioni tra poco, le urgenze. Tutto il resto (riunioni più tardi, PR, le altre voci del giorno,
- * chi si raffredda) sta sotto «Il giorno», chiuso, e si apre con un clic.
+ * La frase in cima a Oggi: in parole, cosa tocca alla persona adesso e cosa viene dopo. In ordine: la riunione tra
+ * poco, i passi per cominciare, le domande aperte, le urgenze, gli avvisi di SBK, le risposte da dare, i task che
+ * aspettano lei; in fondo la prossima riunione. Ogni pezzo porta dove sta il resto. Usa solo i dati che la pagina ha
+ * già, contati come nelle sezioni qui sotto e nei numeri accanto alle viste.
+ * `chiave` cambia quando cambia la situazione, non quando passano i minuti: app.js la usa per far vedere il cambio.
+ * @returns {{ chiave: string, frase: string, poi: string }} frase e poi sono HTML già protetto
+ */
+export function fraseOggi(dati, adesso) {
+  const n = numeriOggi(dati);
+  const { traPoco, piuTardi } = riunioniVicine(dati, adesso);
+  const domande = elenco(dati?.decisioni).filter((d) => d && d.stato !== 'si' && d.stato !== 'no').length;
+  const passi = elenco(dati?.primoAvvio?.passi).filter((x) => x && testo(x.titolo));
+  const avvio = passi.filter((x) => x.fatto !== true).length;
+
+  // In ordine: quello che sta qui sotto nella pagina, poi quello che sta nelle altre viste.
+  const coda = [];
+  if (avvio) {
+    coda.push({ chiave: 'avvio', n: avvio,
+      sola: `Per cominciare ${plurale(avvio, 'manca', 'mancano')} ${linkFrase('#oggi/avvio', contoFrase(avvio, 'passo', 'passi'), 'ambra')}.`,
+      inFila: linkFrase('#oggi/avvio', contoFrase(avvio, 'passo per cominciare', 'passi per cominciare'), 'ambra') });
+  }
+  if (domande) {
+    coda.push({ chiave: 'decidere', n: domande,
+      sola: domande === 1 ? `C'è ${linkFrase('#oggi/decidere', 'una domanda per te')}.` : `Ci sono ${linkFrase('#oggi/decidere', contoFrase(domande, 'domanda', 'domande') + ' per te', 'ambra')}.`,
+      prima: `Prima rispondi a ${linkFrase('#oggi/decidere', domande === 1 ? 'una domanda' : contoFrase(domande, 'domanda', 'domande'), domande === 1 ? '' : 'ambra')}.`,
+      inFila: linkFrase('#oggi/decidere', contoFrase(domande, 'domanda per te', 'domande per te'), 'ambra') });
+  }
+  if (n.urgenze) {
+    const pezzo = linkFrase('#oggi/urgenze', contoFrase(n.urgenze, 'urgenza', 'urgenze'), 'rosso');
+    coda.push({ chiave: 'urgenze', n: n.urgenze, sola: `Ti ${plurale(n.urgenze, 'aspetta', 'aspettano')} ${pezzo}.`, inFila: pezzo });
+  }
+  const avvisi = avvisiDaMostrare(dati?.avvisi);
+  if (avvisi.length) {
+    // in rosso se ce n'è uno grave, come nella loro sezione
+    const pezzo = linkFrase('#oggi/avvisi', contoFrase(avvisi.length, 'avviso di SBK', 'avvisi di SBK'), avvisi.some((a) => a.grave === true) ? 'rosso' : 'ambra');
+    coda.push({ chiave: 'avvisi', n: avvisi.length, sola: `${avvisi.length === 1 ? 'C\'è' : 'Ci sono'} ${pezzo}.`, inFila: pezzo });
+  }
+  if (n.risposte) {
+    const pezzo = linkFrase('#rispondere', contoFrase(n.risposte, 'risposta da dare', 'risposte da dare'), 'ambra');
+    coda.push({ chiave: 'risposte', n: n.risposte, sola: `Ti ${plurale(n.risposte, 'aspetta', 'aspettano')} ${pezzo}.`, inFila: pezzo });
+  }
+  if (n.aspettano) {
+    coda.push({ chiave: 'task', n: n.aspettano,
+      sola: `Ti ${plurale(n.aspettano, 'aspetta', 'aspettano')} ${linkFrase('#task', contoFrase(n.aspettano, 'task', 'task'), 'ambra')}.`,
+      inFila: linkFrase('#task', `${contoFrase(n.aspettano, 'task', 'task')} che ${plurale(n.aspettano, 'aspetta', 'aspettano')} te`, 'ambra') });
+  }
+
+  const chiave = coda.map((c) => `${c.chiave}:${c.n}`);
+  const frasi = [];
+  let frase;
+  const vicina = traPoco[0];
+  if (vicina) {
+    // La riunione tra poco viene prima di tutto: ha un'ora. Le domande (un Sì o un No) si fanno prima di lei.
+    const r = vicina.riunione;
+    const m = vicina.minuti;
+    const nome = unaRiga(r.titolo, 90).trim();
+    const riunione = (senzaNome) => nome
+      ? `«${linkFrase(hrefRif({ tipo: 'riunione', id: r.id }), esc(nome), 'accento')}»`
+      : linkFrase(hrefRif({ tipo: 'riunione', id: r.id }), senzaNome, 'accento');
+    const brief = r.brief ? 'il brief è pronto' : 'sto preparando il brief';
+    // i minuti sono quelli di riunioniVicine: gli stessi della scheda «Tra poco»
+    if (m > 0) frase = `Tra ${esc(durata(m))} c'è ${riunione('una riunione')}: ${brief}.`;
+    else if (m === 0) frase = `${riunione('La riunione')} comincia adesso: ${brief}.`;
+    else frase = `${riunione('La riunione')} è cominciata da ${esc(durata(-m))}.`;
+    chiave.unshift(`riunione:${testo(r.id)}:${Math.sign(vicina.minuti)}:${r.brief ? 'brief' : ''}`);
+    // «prima» solo se la riunione deve ancora cominciare: a riunione cominciata la domanda sta con il resto
+    const domandePrima = vicina.minuti > 0 ? coda.find((c) => c.chiave === 'decidere') : undefined;
+    const resto = coda.filter((c) => c !== domandePrima);
+    if (domandePrima) frasi.push(domandePrima.prima);
+    if (resto.length) frasi.push(`Poi ${inFila(resto.map((c) => c.inFila))}.`);
+  } else if (coda.length) {
+    frase = coda[0].sola;
+    if (coda.length > 1) frasi.push(`Poi ${inFila(coda.slice(1).map((c) => c.inFila))}.`);
+  } else if (!dati?.giro?.ultimo) {
+    frase = 'Sto facendo il primo giro.';
+    frasi.push('Fra poco qui trovi quello che tocca a te.');
+    chiave.push('primo-giro');
+  } else {
+    frase = 'Adesso niente chiede una tua mossa.';
+  }
+
+  // In fondo la prossima riunione che deve ancora cominciare, se non è già quella della frase.
+  const altre = [...traPoco.slice(1), ...piuTardi].filter((x) => Number.isFinite(x.minuti) && x.minuti > 0);
+  if (altre.length) {
+    const r = altre[0].riunione;
+    // una riunione «tra poco» si dice in minuti, quelle più tarde con l'ora (se l'ora non si legge, in minuti)
+    const ore = traPoco.includes(altre[0]) || !ora(r.inizio) ? `tra ${durata(altre[0].minuti)}` : quandoRiunione(r.inizio, adesso);
+    const dove = hrefRif({ tipo: 'riunione', id: r.id });
+    if (!vicina) frasi.push(`La ${linkFrase(dove, 'prossima riunione')} è ${esc(ore)}.`);
+    else if (altre.length === 1) frasi.push(`Più tardi ${linkFrase(dove, 'un\'altra riunione')}, ${esc(ore)}.`);
+    else frasi.push(`Più tardi ${linkFrase(dove, `altre <span class="num">${altre.length}</span> riunioni`)}, la prima ${esc(ore)}.`);
+    chiave.push(`dopo:${testo(r.id)}:${altre.length}`);
+  }
+  return { chiave: chiave.join('|') || 'niente', frase, poi: frasi.join(' ') };
+}
+
+/**
+ * La vista «Oggi». In cima la frase che dice cosa tocca alla persona (fraseOggi), poi solo quello che chiede una
+ * sua mossa: le domande a cui rispondere Sì o No, le riunioni tra poco, le urgenze. Tutto il resto (riunioni più
+ * tardi, PR, le altre voci del giorno, chi si raffredda) sta sotto «Il giorno», chiuso, e si apre con un clic.
  */
 export function vistaOggi(dati, adesso, ui = null) {
   const u = uiPiena(ui);
@@ -1253,26 +1366,18 @@ export function vistaOggi(dati, adesso, ui = null) {
   const sezioni = sezioniGiorno(dati?.giorno);
   const urgenti = sezioni.filter((s) => s.chiave === 'urgente');
   const altre = sezioni.filter((s) => s.chiave !== 'urgente');
-  const n = numeriOggi(dati, adesso);
+  const n = numeriOggi(dati);
 
-  const prima = traPoco[0] || piuTardi[0];
-  const numeri = '<ul class="numeri" data-k="numeri" aria-label="La giornata in numeri">' +
-    numeroGrande({ chiave: 'urgenze', n: n.urgenze, nome: plurale(n.urgenze, 'urgenza', 'urgenze'), href: '#oggi/urgenze',
-      tono: n.urgenze ? 'rosso' : '' }) +
-    numeroGrande({ chiave: 'riunioni', n: n.riunioni, nome: plurale(n.riunioni, 'riunione', 'riunioni'), href: '#oggi/riunioni',
-      sotto: !prima ? '' : traPoco.length ? traQuanto(prima.riunione.inizio, adesso) : quandoRiunione(prima.riunione.inizio, adesso),
-      tono: traPoco.length ? 'accento' : '' }) +
-    numeroGrande({ chiave: 'risposte', n: n.risposte, nome: plurale(n.risposte, 'risposta da dare', 'risposte da dare'), href: '#rispondere',
-      tono: n.risposte ? 'ambra' : '' }) +
-    numeroGrande({ chiave: 'task', n: n.task, nome: plurale(n.task, 'task aperto', 'task aperti'), href: '#task',
-      sotto: n.aspettano ? `${n.aspettano} ${plurale(n.aspettano, 'aspetta te', 'aspettano te')}` : '',
-      tono: n.aspettano ? 'attesa' : '' }) +
-    '</ul>';
+  // Il segno è quello di Jarvis, accanto al nome nella barra: è lui che parla.
+  const f = fraseOggi(dati, adesso);
+  const frase = `<section class="adesso" data-k="adesso" data-chiave="${esc(f.chiave)}" aria-label="Cosa tocca a te">` +
+    '<span class="adesso-segno" aria-hidden="true"></span><div class="adesso-testo">' +
+    `<p class="adesso-frase">${f.frase}</p>` + (f.poi ? `<p class="adesso-poi">${f.poi}</p>` : '') + '</div></section>';
 
   // L'ancora «riunioni» sta sulla prima cosa che parla di riunioni: quelle tra poco, altrimenti quelle più tardi.
   const mosse =
     (decisioni.length
-      ? sezione('Da decidere', decisioni.map((d) => schedaDecisione(d, u)).join(''), 'decidere', { conta: decisioni.length })
+      ? sezione('Da decidere', decisioni.map((d) => schedaDecisione(d, u)).join(''), 'decidere', { conta: decisioni.length, id: 'oggi-decidere' })
       : '') +
     (traPoco.length
       ? sezione('Tra poco', traPoco.map((r) => schedaRiunione(r, adesso, senza)).join(''), 'trapoco', { id: 'oggi-riunioni' })
@@ -1293,10 +1398,11 @@ export function vistaOggi(dati, adesso, ui = null) {
       'voci', { conta: s.voci.length, chiave: `giorno:${s.chiave}:${s.titolo}` })).join('') +
     piegaRaffreddano(dati?.raffreddamento);
 
+  // Quando niente chiede una mossa lo dice la frase: sotto non c'è nessun blocco vuoto.
   return testata('Oggi', dataLunga(giornoDi(adesso))) +
-    numeri +
+    frase +
     sezionePrimoAvvio(dati?.primoAvvio) +
-    (mosse || '<p class="quieto" data-k="quieto">' + icona('spunta') + '<span>Adesso niente chiede una tua mossa.</span></p>') +
+    mosse +
     sezione('Il giorno', riassuntoGiorno(dati?.giorno, dati, adesso) + (pieghe ? `<div class="pieghe" data-k="pieghe">${pieghe}</div>` : ''), 'giorno');
 }
 

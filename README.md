@@ -581,10 +581,16 @@ La regola della pagina: in cima solo quello che ti chiede una mossa, il resto ch
 
 1. **Barra a sinistra**: le viste, con accanto il numero delle cose che aspettano te; lo stato del giro e del
    cervello; in fondo il riquadro **Fonti**, con quante sono collegate e, in cima, quelle da sistemare.
-2. **Oggi**: quattro numeri (urgenze, riunioni, risposte da dare, task aperti). Sotto, aperti: «Da decidere» (una
-   persona si sta raffreddando: preparo una bozza?), «Tra poco» con la riunione fra 12 minuti (il brief si apre con un
-   clic) e «Urgenze». Con SBK, nella riunione c'è chi c'è e come lo conosci (la conosci, attraverso chi, nuova per
-   te). Chiusi, con il loro numero: le riunioni più tardi, le storie del giorno, chi si raffredda.
+2. **Oggi**: in cima Jarvis dice in una frase cosa tocca a te adesso e cosa viene dopo: «Tra 12 minuti c'è «Globex
+   call»: il brief è pronto. Prima rispondi a una domanda. Poi 1 urgenza, 1 avviso di SBK, 3 risposte da dare e 5
+   task che aspettano te. Più tardi un'altra riunione, alle 10:34.» Ogni pezzo porta dove sta il resto; i numeri
+   hanno i colori di sempre (ambra quello che aspetta te, rosso le urgenze e gli avvisi gravi). Quando la situazione
+   cambia (una risposta data, una bozza nuova dopo il giro, la riunione che si avvicina) il testo nuovo entra in un
+   attimo e dal segno di Jarvis parte un'onda; i minuti che passano non muovono niente, e con «riduci animazioni»
+   resta solo una dissolvenza. Quando non c'è niente, lo dice. Sotto, aperti: «Da decidere» (una persona si sta
+   raffreddando: preparo una bozza?), «Tra poco» con la riunione fra 12 minuti (il brief si apre con un clic),
+   «Urgenze» e «Avvisi di SBK». Con SBK, nella riunione c'è chi c'è e come lo conosci (la conosci, attraverso chi,
+   nuova per te). Chiusi, con il loro numero: le riunioni più tardi, le storie del giorno, chi si raffredda.
 3. **Da rispondere**: tre email aspettano. È aperta la prima, con la bozza già pronta e su quanti messaggi è fondata;
    le altre si aprono. La bozza la puoi ritoccare, copiare, aprire nella posta, segnare come inviata o scartare.
 4. **Task**: un elenco solo, quelli di SBK e quelli del task manager, raggruppati: aspettano te, in corso, in attesa

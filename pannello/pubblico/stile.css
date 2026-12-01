@@ -237,15 +237,15 @@ body[data-vista="persone"] .contenuto > * {
   letter-spacing: -0.01em;
 }
 
+/* L'etichetta piccola sopra un gruppo («Chi c'è, secondo SBK», «Punti aperti»): scritta come si scrive, senza
+   maiuscole che urlano, e grigia come le altre note. */
 .mini-titolo {
   display: block;
   margin-bottom: 6px;
   color: var(--testo-3);
-  font-size: 10.5px;
+  font-size: 12.5px;
   font-weight: 600;
   line-height: 1.4;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 
 /* ───────────── la barra a sinistra ───────────── */
@@ -1195,13 +1195,11 @@ a.fonte-link[aria-current="true"] {
   margin-top: 8px;
 }
 
-/* Una riga quieta: «adesso niente chiede una tua mossa», «nessun task aspetta te». */
-.quieto,
+/* Una riga quieta: «nessun task aspetta te». */
 .gruppo-vuoto {
   display: flex;
   align-items: center;
   gap: 9px;
-  margin-bottom: 26px;
   padding: 11px 16px;
   border: 1px dashed var(--bordo-forte);
   border-radius: var(--raggio-medio);
@@ -1209,15 +1207,10 @@ a.fonte-link[aria-current="true"] {
   font-size: 13px;
 }
 
-.quieto .icona,
 .gruppo-vuoto .icona {
   width: 16px;
   height: 16px;
   color: var(--verde);
-}
-
-.gruppo-vuoto {
-  margin-bottom: 0;
 }
 
 .evidenza {
@@ -1401,7 +1394,7 @@ a.fonte-link[aria-current="true"] {
   padding: 14px 0 0;
 }
 
-/* ───────────── i numeri in cima ───────────── */
+/* ───────────── i numeri in cima alla Rete ───────────── */
 
 .numeri {
   display: grid;
@@ -1420,13 +1413,6 @@ a.fonte-link[aria-current="true"] {
   border: 1px solid var(--bordo);
   border-radius: var(--raggio);
   background: color-mix(in srgb, var(--sup-1) 92%, transparent);
-  text-decoration: none;
-  transition: background-color 0.15s, border-color 0.15s;
-}
-
-a.numero:hover {
-  border-color: var(--bordo-forte);
-  background: var(--sup-2);
 }
 
 .numero-cifra {
@@ -1452,21 +1438,105 @@ a.numero:hover {
   color: var(--testo-3);
 }
 
-.numero-rosso .numero-cifra {
+/* ───────────── la frase in cima a Oggi ───────────── */
+
+/* Jarvis dice in parole cosa tocca a te: una frase grande (la cosa di adesso) e sotto cosa viene dopo. Niente
+   riquadro: è la voce della pagina, non una scheda fra le altre. Il segno accanto è lo stesso della barra. */
+.adesso {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  column-gap: 16px;
+  align-items: start;
+  margin: 8px 0 32px;
+}
+
+.adesso-segno {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  margin-top: -3px;
+  border: 1px solid var(--accento-bordo);
+  border-radius: 12px;
+  background: var(--accento-tenue);
+}
+
+.adesso-segno::after {
+  content: "";
+  position: absolute;
+  inset: 12px;
+  border-radius: 50%;
+  background: var(--accento);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--accento) 70%, transparent);
+}
+
+/* L'onda che parte dal segno quando la frase cambia: la muove app.js, da ferma non si vede. */
+.adesso-segno::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border: 1.5px solid var(--accento);
+  border-radius: 12px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.adesso-testo {
+  min-width: 0;
+}
+
+.adesso-frase {
+  color: var(--testo);
+  font-size: 23px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.adesso-poi {
+  max-width: 66ch;
+  margin-top: 8px;
+  color: var(--testo-2);
+  font-size: 15.5px;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+/* Ogni pezzo della frase porta dove sta il resto: sottolineato piano, si accende sotto il puntatore. */
+.adesso-link {
+  border-radius: 4px;
+  color: var(--testo);
+  text-decoration: underline;
+  text-decoration-color: rgb(255 255 255 / 0.22);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  transition: color 0.15s ease, text-decoration-color 0.15s ease;
+}
+
+.adesso .num {
+  font-weight: 600;
+}
+
+/* I colori di sempre: la riunione nel colore d'accento, in ambra il numero di quello che aspetta te, in rosso
+   quello delle urgenze. Accanto al numero c'è sempre la parola. */
+.adesso-accento {
+  color: var(--accento);
+  text-decoration-color: color-mix(in srgb, var(--accento) 40%, transparent);
+}
+
+.adesso-ambra .num {
+  color: var(--ambra);
+}
+
+.adesso-rosso .num {
   color: var(--rosso);
 }
 
-.numero-ambra .numero-cifra {
-  color: var(--ambra);
-}
-
-.numero-accento .numero-cifra,
-.numero-accento .numero-sotto {
-  color: var(--accento);
-}
-
-.numero-attesa .numero-sotto {
-  color: var(--ambra);
+@media (hover: hover) and (pointer: fine) {
+  .adesso-link:hover {
+    text-decoration-color: currentColor;
+  }
 }
 
 /* ───────────── Oggi ───────────── */

@@ -207,8 +207,8 @@ async function passi({ b, acceso, dati, config }) {
   await b.vai(`${acceso.indirizzo}/#oggi`);
   await b.aspetta(`${b.q('#contenuto')}?.innerText.includes('Globex call')`, 'compare la riunione in Oggi');
   const oggi = await testo('#contenuto');
-  // in cima i numeri, poi solo quello che chiede una mossa: la domanda, la riunione tra poco, l'urgenza
-  assert.match(oggi, /^Oggi\s[\s\S]*?\n1\s+urgenza\s+2\s+riunioni\s+tra \d+ minuti\s+3\s+risposte da dare\s+\d+\s+task aperti/);
+  // in cima la frase di quello che tocca a te, poi solo quello che chiede una mossa: la domanda, la riunione tra poco, l'urgenza
+  assert.match(oggi, /^Oggi\s[\s\S]*?\nTra \d+ minuti c'è «Globex call»: il brief è pronto\.\s+Prima rispondi a una domanda\. Poi 1 urgenza, 1 avviso di SBK, 3 risposte da dare e \d+ task che aspetta(no)? te\. Più tardi un'altra riunione, (alle \d\d:\d\d|tra \d+ minuti)\./);
   assert.match(oggi, /DA DECIDERE/i);
   assert.match(oggi, /Chiara Fontana si sta raffreddando/);
   assert.match(oggi, /TRA POCO/i);
@@ -221,9 +221,9 @@ async function passi({ b, acceso, dati, config }) {
   assert.match(oggi, /AVVISI DI SBK\s+1\s+\d+ impegn[oi] entro domani\s+[^\n]*entro (oggi|domani)/i);
   assert.ok(oggi.search(/URGENZE/i) < oggi.search(/AVVISI DI SBK/i) && oggi.search(/AVVISI DI SBK/i) < oggi.search(/IL GIORNO/i));
   // il resto è chiuso: il brief e le riunioni più tardi si leggono solo dopo averli aperti. Del brief si vede
-  // la riga che dice cosa c'è dentro («punti aperti», in minuscolo); il titolo «PUNTI APERTI» sta dentro.
+  // la riga che dice cosa c'è dentro («punti aperti», in minuscolo); il titolo «Punti aperti» sta dentro.
   assert.match(oggi, /Brief\s+2 persone · \d promess[ae] apert[ae] · punti aperti/);
-  assert.doesNotMatch(oggi, /PUNTI APERTI|Acme pilot review/);
+  assert.doesNotMatch(oggi, /Punti aperti|Acme pilot review/);
   assert.equal(await b.valuta(`document.querySelectorAll('#contenuto details[open]').length`), 0, 'in Oggi niente nasce aperto');
   assert.match(await testo('#barra'), /dati di esempio/i);
   assert.match(await testo('#chat-messaggi'), /Il brief di oggi è pronto/);
@@ -234,17 +234,19 @@ async function passi({ b, acceso, dati, config }) {
 
   // 1b. i blocchi chiusi si aprono con un clic e restano aperti quando la pagina si ridisegna
   await b.clic('#contenuto .piega-brief > summary');
-  await b.aspetta(`${b.q('#contenuto .piega-brief')}.open && /PUNTI APERTI/.test(${b.q('#contenuto')}.innerText)`, 'il brief si apre');
-  assert.match(await testo('#contenuto .piega-brief'), /Giulia Conti[\s\S]*PUNTI APERTI/);
+  await b.aspetta(`${b.q('#contenuto .piega-brief')}.open && /Punti aperti/.test(${b.q('#contenuto')}.innerText)`, 'il brief si apre');
+  assert.match(await testo('#contenuto .piega-brief'), /Giulia Conti[\s\S]*Punti aperti/);
   await b.clic('#contenuto .piega-piutardi > summary');
   await b.aspetta(`${b.q('#contenuto')}.innerText.includes('Acme pilot review')`, 'le riunioni più tardi si aprono');
   await pausa(3500); // un giro della pagina (3 secondi)
   assert.equal(await aperto('#contenuto .piega-brief'), true, 'il brief resta aperto dopo un ridisegno');
   assert.equal(await aperto('#contenuto .piega-piutardi'), true);
   await b.foto('1b-oggi-aperto');
-  // un numero in cima porta alla sua ancora
-  await b.clic('#contenuto a.numero[href="#oggi/urgenze"]');
+  // un pezzo della frase in cima porta alla sua ancora
+  await b.clic('#contenuto a.adesso-link[href="#oggi/urgenze"]');
   await b.aspetta(`${b.q('#oggi-urgenze')}.classList.contains('evidenza')`, 'l\'urgenza viene messa in evidenza');
+  await b.clic('#contenuto a.adesso-link[href="#oggi/decidere"]');
+  await b.aspetta(`${b.q('#oggi-decidere')}.classList.contains('evidenza')`, 'la domanda viene messa in evidenza');
 
   // 1c. il riquadro «Fonti»: in fondo alla barra, a sinistra, con tutte le fonti e il loro stato
   const fonti = await testo('#barra .fonti-riquadro');
@@ -318,12 +320,16 @@ async function passi({ b, acceso, dati, config }) {
   await b.foto('2-chat');
 
   // 3. Da decidere: il Sì chiude la domanda e fa arrivare la bozza per riallacciare
+  // e la frase in cima cambia: la domanda non c'è più, e il cambio si vede (il testo nuovo entra con un movimento)
+  await b.valuta(`(() => { window.mossaFrase = 0; const anima = Element.prototype.animate;
+    Element.prototype.animate = function (...a) { if (this.classList.contains('adesso-testo')) window.mossaFrase += 1; return anima.apply(this, a); }; })()`);
   const decisione = dati.leggiDecisioni()[0];
   await b.clic(`[data-azione="decisione-si"][data-id="${decisione.id}"]`);
   await b.aspetta(`!${b.q('#contenuto')}.innerText.includes('Chiara Fontana si sta raffreddando. Preparo')`, 'la domanda sparisce');
   await b.aspetta(`${b.q('#chat-messaggi')}.innerText.includes('Bozza per riallacciare con Chiara Fontana pronta')`, 'Jarvis dice che la bozza è pronta');
   assert.equal(dati.leggiDecisioni()[0].stato, 'si');
   assert.ok(dati.leggiBozze().some((x) => x.motivo === 'riallaccio' && x.persona.nome === 'Chiara Fontana'));
+  await b.aspetta(`!${b.q('#contenuto .adesso')}.innerText.includes('Prima rispondi') && window.mossaFrase > 0`, 'la frase cambia e si vede');
 
   // 4. Da rispondere: la prima bozza è aperta, le altre chiuse; ritocco una bozza, salvo, e dico che l'ho inviata
   await b.clic('#barra a[href="#rispondere"]');
