@@ -318,6 +318,7 @@ class Vista : Form
         core.NewWindowRequested += NuovaFinestra;
         core.NavigationCompleted += Arrivata;
         core.WindowCloseRequested += ChiusuraChiesta;
+        core.SourceChanged += IndirizzoCambiato;
         core.Navigate(indirizzo);
     }
 
@@ -361,6 +362,15 @@ class Vista : Form
     void ChiusuraChiesta(object mittente, object e)
     {
         if (Nostro(pagina.CoreWebView2.Source)) BeginInvoke(new Action(Close));
+    }
+
+    // Dopo «Spegni» la pagina va su «#chiudi-finestra»: il motore della finestra ignora window.close() quando nella
+    // cronologia ci sono più pagine (i cambi di vista con «#»), così la finestra si chiude da qui. Solo per la pagina
+    // dell'assistente, e senza aprire altri canali fra la pagina e il programma.
+    void IndirizzoCambiato(object mittente, CoreWebView2SourceChangedEventArgs e)
+    {
+        string dove = pagina.CoreWebView2.Source;
+        if (Nostro(dove) && dove.EndsWith("#chiudi-finestra", StringComparison.Ordinal)) BeginInvoke(new Action(Close));
     }
 
     // Il pannello non risponde (spento mentre la finestra era aperta): una pagina nostra, che riprova da sola.

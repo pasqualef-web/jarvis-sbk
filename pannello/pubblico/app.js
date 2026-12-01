@@ -1234,7 +1234,12 @@ async function spegni() {
   segnala(null);
   disegna();
   perId('spento-titolo')?.focus({ preventScroll: true });
+  // la finestra dell'assistente si chiude quando la pagina va su «#chiudi-finestra» (window.close() il motore della
+  // finestra lo ignora, perché i cambi di vista con «#» allungano la cronologia); in una scheda del browser non fa niente
   window.close();
+  setTimeout(() => {
+    window.location.hash = 'chiudi-finestra';
+  }, 1200);
 }
 
 function alClic(evento) {

@@ -130,6 +130,11 @@ test('la finestra: l\'assistente si apre in una finestra sua, mai in una scheda 
   assert.match(finestra, /new FileSystemWatcher\(casa, "assistente\.ico"\)/);
   // dopo «Spegni» la pagina chiede di chiudere la finestra (window.close()): si chiude, solo per la pagina dell'assistente
   assert.match(finestra, /core\.WindowCloseRequested \+= ChiusuraChiesta;/);
+  // …e siccome il motore della finestra ignora window.close() quando la cronologia è lunga, la pagina va su
+  // «#chiudi-finestra» e la finestra si chiude da sé (provato nella finestra vera: README, «L'installabile per Windows»)
+  assert.match(finestra, /core\.SourceChanged \+= IndirizzoCambiato;/);
+  assert.match(finestra, /if \(Nostro\(dove\) && dove\.EndsWith\("#chiudi-finestra", StringComparison\.Ordinal\)\) BeginInvoke\(new Action\(Close\)\);/);
+  assert.match(fs.readFileSync(path.join(RADICE, 'pannello', 'pubblico', 'app.js'), 'utf8'), /window\.location\.hash = 'chiudi-finestra';/);
   assert.match(finestra, /void ChiusuraChiesta\(object mittente, object e\)\s+\{\s+if \(Nostro\(pagina\.CoreWebView2\.Source\)\) BeginInvoke\(new Action\(Close\)\);\s+\}/);
 });
 
