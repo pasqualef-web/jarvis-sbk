@@ -664,6 +664,12 @@ ultime 4 settimane) e mostra l'avanzamento. Dopo rilegge da sola l'ultima settim
 | Posta | server IMAP, porta, indirizzo e una «password per le app» (con Gmail: verifica in due passaggi, poi la password per le app) | mittenti, destinatari, oggetto e data: mai il testo |
 | Calendario | l'indirizzo segreto in formato iCal (Google: «Indirizzo segreto in formato iCal»; Outlook: il link ICS di «Pubblica un calendario») | chi, quando e il titolo: mai descrizioni o luoghi |
 
+Posta e calendario si collegano **solo a server su internet**: un nome o un indirizzo che porta a questo computer o
+alla rete interna (privati, link-local come 169.254.169.254, CGNAT, anche scritti come 127.1 o dentro un IPv6) si
+rifiuta prima di collegarsi, anche quando ci si arriva da un rimando del calendario. Il nome si risolve una volta sola
+e la connessione va proprio a quell'indirizzo (`lib/collega/indirizzi.mjs`). La posta solo sulla porta 993 (IMAP con
+TLS).
+
 Quello che legge va nel registro per SBK (`sbk-ingresso/`, come lo storico letto dal cervello). Da lì:
 
 - **«Cosa ho capito di te»**, nel benvenuto e in Collega: le persone con cui lavori di più (tu escluso) e di cosa ti

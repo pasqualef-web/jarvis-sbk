@@ -2,11 +2,13 @@
 // quando, oggetto), le cartelle si aprono in sola lettura e i comandi che cambiano la casella non partono mai.
 //
 // Persone, aziende e caselle sono INVENTATE. Il «server della posta» è un piccolo server IMAP finto su 127.0.0.1,
-// senza TLS (la connessione si passa con `connetti`): nessuna prova esce da questo computer.
+// senza TLS (la connessione si passa con `connetti`): nessuna prova esce da questo computer. Il DNS è finto
+// (`risolvi`): un nome «su internet» non si raggiunge mai davvero.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import net from 'node:net';
+import tls from 'node:tls';
 import { ClienteImap, COMANDI_PERMESSI, decodificaParole, fineRisposta, leggiPosta, LettoreImap, provaPosta } from '../lib/collega/posta.mjs';
 import { ErroreJarvis } from '../lib/errori.mjs';
 import { normalizzaStorico } from '../lib/sbk/ingresso.mjs';
@@ -358,8 +360,134 @@ test('gli errori della posta dicono cosa fare, senza mai utente e password dentr
   await new Promise((risolvi) => spento.close(risolvi));
   await assert.rejects(() => provaPosta({ server: 'imap.gmail.com', utente: UTENTE, password: PASSWORD, connetti: () => net.connect({ host: '127.0.0.1', port: porta }) }), pulito(/non risponde/));
 
-  // di base la connessione è TLS con la verifica del certificato: un server senza TLS non passa, e non riceve niente
+  // un server su questo computer, con la connessione di base: si rifiuta prima ancora di collegarsi, e non riceve niente
+  // (che la connessione di base sia TLS con la verifica del certificato lo prova «un nome che porta a internet»)
   const comandiPrima = finto.comandi.length;
-  await assert.rejects(() => provaPosta({ server: '127.0.0.1', porta: finto.porta, utente: UTENTE, password: PASSWORD, tempoMs: 5000 }), pulito(/collegamento sicuro \(TLS\)/));
+  await assert.rejects(() => provaPosta({ server: '127.0.0.1', porta: finto.porta, utente: UTENTE, password: PASSWORD, tempoMs: 5000 }), pulito(/deve essere su internet/));
+  assert.equal(finto.comandi.length, comandiPrima, 'al server su questo computer non è arrivato niente');
+});
+
+// ----- solo server su internet, solo la porta 993 --------------------------------------------------------------
+
+const RETE_INTERNA = /deve essere su internet[\s\S]*rete interna/;
+const SOLO_993 = /solo con IMAP con TLS, sulla porta 993/;
+const pulita = (re) => (e) => e instanceof ErroreJarvis && re.test(e.message) && !e.message.includes(PASSWORD) && !e.message.includes('segreta') && !e.message.includes(UTENTE);
+
+/** Una connessione che non deve partire: conta le volte che la si chiama. */
+function connessioneVietata() {
+  const spia = { volte: 0 };
+  spia.connetti = () => {
+    spia.volte += 1;
+    throw new Error('non doveva collegarsi');
+  };
+  return spia;
+}
+
+/** Il DNS finto: dà sempre questi indirizzi e tiene le domande. */
+function dnsFinto(...indirizzi) {
+  const domande = [];
+  return {
+    domande,
+    risolvi: async (nome) => {
+      domande.push(nome);
+      return indirizzi.map((address) => ({ address, family: net.isIP(address) }));
+    },
+  };
+}
+
+/** Sorveglia `tls.connect` (quello vero): le connessioni aperte e i tentativi di collegarsi a un indirizzo. */
+function sorvegliaTls(t) {
+  const vera = tls.connect;
+  const sorveglianza = { aperte: 0, tentativi: [] };
+  t.mock.method(tls, 'connect', (...argomenti) => {
+    sorveglianza.aperte += 1;
+    const socket = vera.apply(tls, argomenti);
+    socket.on('connectionAttempt', (ip, porta) => sorveglianza.tentativi.push(`${ip}:${porta}`));
+    return socket;
+  });
+  return sorveglianza;
+}
+
+test('la posta non si collega a questo computer né alla rete interna: gli IP si rifiutano prima di collegarsi', async (t) => {
+  const vietata = connessioneVietata();
+  const casi = [
+    ['127.0.0.1', 22], ['10.0.0.5', 445], ['192.168.1.1', 993], ['169.254.169.254', 993], ['172.16.0.1', 993], ['100.64.0.1', 993],
+    ['0.0.0.0', 993], ['127.1', 993], ['0x7f.0.0.1', 993], ['192.0.2.10', 993], ['224.0.0.1', 993],
+  ];
+  for (const [server, porta] of casi) {
+    await assert.rejects(() => provaPosta({ server, porta, utente: UTENTE, password: PASSWORD, connetti: vietata.connetti }), pulita(RETE_INTERNA), `${server}:${porta}`);
+    await assert.rejects(() => leggiPosta({ server, porta, utente: UTENTE, password: PASSWORD, adesso: ADESSO, connetti: vietata.connetti }), pulita(RETE_INTERNA), `${server}:${porta}`);
+  }
+  assert.equal(vietata.volte, 0, 'connetti non è mai stato chiamato');
+
+  // anche con la connessione di base: nessuna connessione aperta, nessuna domanda al DNS
+  const sorveglianza = sorvegliaTls(t);
+  const dns = dnsFinto('203.0.114.10');
+  await assert.rejects(() => provaPosta({ server: '192.168.1.1', utente: UTENTE, password: PASSWORD, risolvi: dns.risolvi }), pulita(RETE_INTERNA));
+  assert.deepEqual([sorveglianza.aperte, dns.domande.length], [0, 0]);
+});
+
+test('la posta si legge solo sulla porta 993; un IP di internet sulla 993 passa', async (t) => {
+  const vietata = connessioneVietata();
+  for (const porta of [143, 995, 465, 587, 1993, 22, 0, 65536, '993', 993.5, null]) {
+    await assert.rejects(() => provaPosta({ server: 'imap.gmail.com', porta, utente: UTENTE, password: PASSWORD, connetti: vietata.connetti }), pulita(SOLO_993), String(porta));
+  }
+  assert.equal(vietata.volte, 0);
+
+  const finto = await serverImap(t, { cartelle: CARTELLE_GMAIL, caselle: caselleGmail() });
+  const chiamate = [];
+  const connetti = (opzioni) => {
+    chiamate.push({ host: opzioni.host, port: opzioni.port, servername: opzioni.servername });
+    return finto.connetti();
+  };
+  assert.equal((await provaPosta({ server: '8.8.8.8', utente: UTENTE, password: PASSWORD, connetti })).ok, true);
+  assert.deepEqual(chiamate, [{ host: '8.8.8.8', port: 993, servername: undefined }]);
+});
+
+test('un nome che porta alla rete interna si rifiuta senza collegarsi; il nome si risolve una volta sola', async (t) => {
+  const sorveglianza = sorvegliaTls(t);
+  for (const indirizzi of [['10.0.0.5'], ['127.0.0.1'], ['::1'], ['203.0.114.10', '192.168.1.1'], ['::ffff:169.254.169.254'], ['fd00::5']]) {
+    const dns = dnsFinto(...indirizzi);
+    await assert.rejects(() => provaPosta({ server: 'imap.finto.example', utente: UTENTE, password: PASSWORD, risolvi: dns.risolvi, tempoMs: 5000 }), pulita(RETE_INTERNA), indirizzi.join(' '));
+    assert.deepEqual(dns.domande, ['imap.finto.example'], 'una domanda sola al DNS');
+  }
+  assert.deepEqual(sorveglianza.tentativi, [], 'nessun tentativo di collegarsi a un indirizzo');
+
+  // un nome che non c'è: l'errore di oggi
+  const sparito = async () => {
+    throw Object.assign(new Error('getaddrinfo ENOTFOUND'), { code: 'ENOTFOUND' });
+  };
+  await assert.rejects(() => leggiPosta({ server: 'imap.finto.example', utente: UTENTE, password: PASSWORD, adesso: ADESSO, risolvi: sparito, tempoMs: 5000 }), pulita(/Non trovo il server della posta/));
+  assert.deepEqual(sorveglianza.tentativi, []);
+});
+
+test('un nome che porta a internet: la connessione è TLS con il certificato verificato, e va proprio all\'indirizzo controllato', async (t) => {
+  // il server IMAP finto è su 127.0.0.1 e senza TLS. La connessione di base è quella vera (tls.connect); qui la si
+  // porta sul server finto senza toccare la lookup di posta.mjs: la si chiama, si tiene cosa dà, e poi si va su 127.0.0.1
+  const finto = await serverImap(t, { cartelle: CARTELLE_GMAIL, caselle: caselleGmail() });
+  const vera = tls.connect;
+  const visto = { opzioni: [], date: [], tentativi: [] };
+  t.mock.method(tls, 'connect', (opzioni) => {
+    visto.opzioni.push(opzioni);
+    const lookup = (host, o, richiama) => opzioni.lookup(host, o, (errore, indirizzi, famiglia) => {
+      visto.date.push(errore ? errore.code : o.all ? indirizzi : [{ address: indirizzi, family: famiglia }]);
+      if (errore) richiama(errore);
+      else if (o.all) richiama(null, [{ address: '127.0.0.1', family: 4 }]);
+      else richiama(null, '127.0.0.1', 4);
+    });
+    const socket = vera.call(tls, { ...opzioni, port: finto.porta, lookup });
+    socket.on('connectionAttempt', (ip, porta) => visto.tentativi.push(`${ip}:${porta === finto.porta ? 'server finto' : porta}`));
+    return socket;
+  });
+  const dns = dnsFinto('203.0.114.10', '2001:db9::10');
+  const comandiPrima = finto.comandi.length;
+  await assert.rejects(() => provaPosta({ server: 'imap.finto.example', utente: UTENTE, password: PASSWORD, risolvi: dns.risolvi, tempoMs: 5000 }), pulita(/collegamento sicuro \(TLS\)/));
+
+  assert.equal(visto.opzioni.length, 1);
+  const [o] = visto.opzioni;
+  assert.deepEqual([o.host, o.port, o.servername, o.rejectUnauthorized, o.minVersion, typeof o.lookup], ['imap.finto.example', 993, 'imap.finto.example', true, 'TLSv1.2', 'function']);
+  assert.deepEqual(dns.domande, ['imap.finto.example'], 'il nome si è risolto una volta sola');
+  assert.deepEqual(visto.date, [[{ address: '203.0.114.10', family: 4 }, { address: '2001:db9::10', family: 6 }]], 'la connessione ha avuto proprio gli indirizzi controllati');
+  assert.deepEqual(visto.tentativi, ['127.0.0.1:server finto']);
   assert.equal(finto.comandi.slice(comandiPrima).includes('LOGIN'), false, 'le credenziali non sono partite verso il server senza TLS');
 });

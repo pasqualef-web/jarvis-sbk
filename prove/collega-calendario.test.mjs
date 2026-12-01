@@ -2,11 +2,13 @@
 // chi, quando e il titolo. Le ripetizioni, i fusi orari, le eccezioni e gli eventi annullati si contano bene.
 //
 // Persone, aziende e calendari sono INVENTATI. Il «calendario» è un piccolo server su 127.0.0.1: nessuna prova esce
-// da questo computer.
+// da questo computer. Il DNS è finto (`risolvi`): un nome «su internet» non si raggiunge mai davvero.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import https from 'node:https';
+import net from 'node:net';
 import { indirizzoCalendario, leggiCalendario, leggiIcs, provaCalendario } from '../lib/collega/calendario.mjs';
 import { ErroreJarvis } from '../lib/errori.mjs';
 import { normalizzaStorico } from '../lib/sbk/ingresso.mjs';
@@ -364,4 +366,173 @@ test('gli errori del calendario dicono cosa fare, senza mai l\'indirizzo dentro'
   const porta = spento.address().port;
   await new Promise((risolvi) => spento.close(risolvi));
   await assert.rejects(() => provaCalendario({ indirizzo: `http://127.0.0.1:${porta}/${PEZZO_SEGRETO}.ics`, perProva: true }), senzaSegreto(/non risponde/));
+});
+
+// ----- solo calendari su internet: mai questo computer né la rete interna --------------------------------------
+
+const RETE_INTERNA = /porta a questo computer o alla rete interna/;
+const RIMANDO = /rimanda a una pagina non sicura/;
+/** L'errore giusto, senza l'indirizzo segreto, senza nomi e senza IP dentro. */
+const pulito = (re) => (e) => e instanceof ErroreJarvis && re.test(e.message) && !e.message.includes(PEZZO_SEGRETO) && !/finto\.example|127\.0\.0\.1|10\.0\.0|192\.168|169\.254/.test(e.message);
+
+/** Un DNS finto: per ogni nome i suoi indirizzi; un nome che non c'è dà ENOTFOUND. Tiene le domande. */
+function dnsFinto(mappa) {
+  const domande = [];
+  const risolvi = async (nome) => {
+    domande.push(nome);
+    if (!Object.hasOwn(mappa, nome)) throw Object.assign(new Error('getaddrinfo ENOTFOUND'), { code: 'ENOTFOUND' });
+    return mappa[nome].map((address) => ({ address, family: net.isIP(address) }));
+  };
+  return { risolvi, domande };
+}
+
+const DNS = {
+  'calendario.finto.example': ['203.0.114.10', '2001:db9::10'],
+  'altro.finto.example': ['198.51.101.20'],
+  'interno.finto.example': ['10.0.0.7'],
+  'mezzo.finto.example': ['203.0.114.11', '169.254.169.254'],
+};
+
+test('l\'indirizzo del calendario: niente IP di questo computer o della rete interna, in nessuna forma', () => {
+  for (const interno of [
+    'https://127.0.0.1:8443/calendario.ics', 'https://169.254.169.254/latest', 'webcal://10.0.0.1/privato/basic.ics', 'https://192.168.1.10/admin',
+    'https://172.16.5.4/x.ics', 'https://100.64.0.1/x.ics', 'https://0.0.0.0/x.ics', 'https://127.1/x.ics', 'https://0x7f000001/x.ics', 'https://2130706433/x.ics',
+    'https://0177.0.0.1/x.ics', 'https://127.0.0.1./x.ics', 'https://[::1]/x.ics', 'https://[::ffff:127.0.0.1]/x.ics', 'https://[::ffff:a9fe:a9fe]/latest',
+    'https://[fe80::1]/x.ics', 'https://[fd00::1]/x.ics', 'https://[64:ff9b::a00:1]/x.ics', 'https://[2001:db8::1]/x.ics', 'https://198.51.100.1/x.ics',
+    'webcals://192.168.0.1/x.ics',
+  ]) {
+    const conSegreto = `${interno}${interno.includes('?') ? '&' : '?'}k=${PEZZO_SEGRETO}`;
+    assert.throws(() => indirizzoCalendario(conSegreto), (e) => e instanceof ErroreJarvis && RETE_INTERNA.test(e.message) && !e.message.includes(PEZZO_SEGRETO), interno);
+    // l'eccezione delle prove resta solo per http://127.0.0.1
+    assert.throws(() => indirizzoCalendario(conSegreto, { perProva: true }), ErroreJarvis, `${interno} con perProva`);
+  }
+  for (const altro of ['http://10.0.0.1/x.ics', 'http://[::1]/x.ics', 'http://127.0.0.2/x.ics']) assert.throws(() => indirizzoCalendario(altro, { perProva: true }), ErroreJarvis, altro);
+  // gli IP di internet e i nomi passano: i nomi si controllano quando ci si collega
+  assert.equal(indirizzoCalendario('https://8.8.8.8/x.ics'), 'https://8.8.8.8/x.ics');
+  assert.equal(indirizzoCalendario('https://[2606:4700:4700::1111]/x.ics'), 'https://[2606:4700:4700::1111]/x.ics');
+  assert.equal(indirizzoCalendario('webcal://interno.finto.example/x.ics'), 'https://interno.finto.example/x.ics');
+});
+
+test('con un fetch finto: gli IP scritti si controllano anche nei rimandi, i nomi non si risolvono', async () => {
+  const chiamate = [];
+  const dns = dnsFinto(DNS);
+  const fetchFinto = (rimandi) => async (url) => {
+    chiamate.push(url);
+    const dove = rimandi[url];
+    return dove ? new Response(null, { status: 302, headers: { location: dove } }) : new Response(ICS, { status: 200, headers: { 'content-type': 'text/calendar' } });
+  };
+  const prova = (indirizzo, rimandi = {}) => provaCalendario({ indirizzo, adesso: ADESSO, fetch: fetchFinto(rimandi), risolvi: dns.risolvi });
+
+  // l'indirizzo incollato: il fetch non parte nemmeno
+  for (const indirizzo of ['https://127.0.0.1:8443/x.ics', 'https://169.254.169.254/latest', 'webcal://10.0.0.1/x.ics']) await assert.rejects(() => prova(indirizzo), pulito(RETE_INTERNA), indirizzo);
+  assert.deepEqual(chiamate, []);
+
+  // un rimando verso un IP della rete interna non si segue
+  const partenza = `https://calendario.finto.example/${PEZZO_SEGRETO}/basic.ics`;
+  for (const dove of ['https://192.168.1.10/admin', 'https://[::ffff:a9fe:a9fe]/latest', 'https://0x7f000001/x.ics', 'webcal://10.0.0.1/x.ics', 'http://127.0.0.1/x.ics']) {
+    chiamate.length = 0;
+    await assert.rejects(() => prova(partenza, { [partenza]: dove }), pulito(RIMANDO), dove);
+    assert.deepEqual(chiamate, [partenza], `${dove}: non si segue`);
+  }
+
+  // un rimando verso un nome: con un fetch finto si segue, e il DNS non si usa
+  chiamate.length = 0;
+  assert.equal((await prova(partenza, { [partenza]: 'https://interno.finto.example/x.ics' })).ok, true);
+  assert.deepEqual(chiamate, [partenza, 'https://interno.finto.example/x.ics']);
+  assert.deepEqual(dns.domande, []);
+});
+
+/** Il calendario «su internet»: un server http su 127.0.0.1 che risponde per qualunque nome. */
+async function calendarioSuInternet(t) {
+  const chiamate = [];
+  const server = http.createServer((req, res) => {
+    chiamate.push(`${String(req.headers.host).replace(/:\d+$/, '')} ${req.method} ${req.url}`);
+    const rimandi = {
+      '/rimanda-altro': `https://altro.finto.example/${PEZZO_SEGRETO}/basic.ics`,
+      '/rimanda-interno': 'https://interno.finto.example/admin',
+      '/rimanda-mezzo': 'https://mezzo.finto.example/admin',
+      '/rimanda-ip': 'https://192.168.1.10/admin',
+    };
+    if (req.url === `/${PEZZO_SEGRETO}/basic.ics`) {
+      res.writeHead(200, { 'content-type': 'text/calendar; charset=utf-8' });
+      res.end(ICS);
+    } else if (rimandi[req.url]) {
+      res.writeHead(302, { location: rimandi[req.url] });
+      res.end();
+    } else {
+      res.writeHead(404);
+      res.end();
+    }
+  });
+  await new Promise((risolvi) => server.listen(0, '127.0.0.1', risolvi));
+  t.after(() => new Promise((risolvi) => {
+    server.closeAllConnections();
+    server.close(risolvi);
+  }));
+  const porta = server.address().port;
+
+  // la richiesta vera di calendario.mjs (https.request) si porta sul server qui, in http: la lookup di calendario.mjs
+  // si chiama davvero, si tiene cosa dà alla connessione, e poi la connessione va su 127.0.0.1
+  const vista = { richieste: [], date: [] };
+  t.mock.method(https, 'request', (url, opzioni, richiama) => {
+    vista.richieste.push({ url: String(url), metodo: opzioni.method, agent: opzioni.agent, lookup: typeof opzioni.lookup });
+    const qui = new URL(url);
+    qui.protocol = 'http:';
+    qui.port = String(porta);
+    const lookup = (host, o, cb) => opzioni.lookup(host, o, (errore, indirizzi, famiglia) => {
+      vista.date.push(errore ? errore.code : o.all ? indirizzi : [{ address: indirizzi, family: famiglia }]);
+      if (errore) cb(errore);
+      else if (o.all) cb(null, [{ address: '127.0.0.1', family: 4 }]);
+      else cb(null, '127.0.0.1', 4);
+    });
+    return http.request(qui, { ...opzioni, lookup }, richiama);
+  });
+  return { chiamate, vista };
+}
+
+test('la strada vera: https con la lookup controllata, il nome risolto una volta e la connessione agli indirizzi controllati', async (t) => {
+  const { chiamate, vista } = await calendarioSuInternet(t);
+  const dns = dnsFinto(DNS);
+  const indirizzo = `https://calendario.finto.example/${PEZZO_SEGRETO}/basic.ics`;
+  assert.deepEqual(await provaCalendario({ indirizzo, adesso: ADESSO, risolvi: dns.risolvi }), { ok: true, eventi: 26, nome: 'anna.verdi@studio.example' });
+  assert.deepEqual(vista.richieste, [{ url: indirizzo, metodo: 'GET', agent: false, lookup: 'function' }]);
+  assert.deepEqual(dns.domande, ['calendario.finto.example'], 'il nome si è risolto una volta sola');
+  assert.deepEqual(vista.date, [[{ address: '203.0.114.10', family: 4 }, { address: '2001:db9::10', family: 6 }]], 'la connessione ha avuto proprio gli indirizzi controllati');
+  assert.deepEqual(chiamate, [`calendario.finto.example GET /${PEZZO_SEGRETO}/basic.ics`]);
+
+  // un rimando verso un altro nome di internet: si segue, e anche quel nome si risolve e si controlla
+  const letto = await leggiCalendario({ indirizzo: 'https://calendario.finto.example/rimanda-altro', adesso: ADESSO, risolvi: dns.risolvi });
+  assert.equal(letto.riunioni.length, 26);
+  assert.deepEqual(dns.domande.slice(1), ['calendario.finto.example', 'altro.finto.example']);
+  assert.deepEqual(vista.date.slice(1), [[{ address: '203.0.114.10', family: 4 }, { address: '2001:db9::10', family: 6 }], [{ address: '198.51.101.20', family: 4 }]]);
+  assert.deepEqual(chiamate.slice(1), ['calendario.finto.example GET /rimanda-altro', `altro.finto.example GET /${PEZZO_SEGRETO}/basic.ics`]);
+});
+
+test('la strada vera: un nome che porta alla rete interna si rifiuta senza collegarsi, anche in un rimando', async (t) => {
+  const { chiamate, vista } = await calendarioSuInternet(t);
+  const dns = dnsFinto(DNS);
+  const prova = (indirizzo) => provaCalendario({ indirizzo, adesso: ADESSO, risolvi: dns.risolvi, tempoMs: 5000 });
+
+  // l'indirizzo incollato porta alla rete interna (anche con un solo indirizzo su due): al server non arriva niente
+  await assert.rejects(() => prova(`https://interno.finto.example/${PEZZO_SEGRETO}/basic.ics`), pulito(RETE_INTERNA));
+  await assert.rejects(() => prova(`https://mezzo.finto.example/${PEZZO_SEGRETO}/basic.ics`), pulito(RETE_INTERNA));
+  assert.deepEqual(chiamate, []);
+  assert.deepEqual(vista.date, ['ERR_JARVIS_INDIRIZZO_INTERNO', 'ERR_JARVIS_INDIRIZZO_INTERNO']);
+  assert.deepEqual(dns.domande, ['interno.finto.example', 'mezzo.finto.example']);
+
+  // un rimando verso un nome della rete interna: la prima richiesta sì, la seconda non si collega
+  for (const percorso of ['/rimanda-interno', '/rimanda-mezzo']) {
+    chiamate.length = 0;
+    await assert.rejects(() => prova(`https://calendario.finto.example${percorso}`), pulito(RIMANDO), percorso);
+    assert.deepEqual(chiamate, [`calendario.finto.example GET ${percorso}`], percorso);
+    assert.equal(vista.date.at(-1), 'ERR_JARVIS_INDIRIZZO_INTERNO');
+  }
+
+  // un rimando verso un IP della rete interna: la richiesta non parte nemmeno
+  const richiestePrima = vista.richieste.length;
+  await assert.rejects(() => prova('https://calendario.finto.example/rimanda-ip'), pulito(RIMANDO));
+  assert.deepEqual(vista.richieste.slice(richiestePrima).map((r) => r.url), ['https://calendario.finto.example/rimanda-ip']);
+
+  // un nome che non c'è: l'errore di oggi
+  await assert.rejects(() => prova(`https://sparito.finto.example/${PEZZO_SEGRETO}/basic.ics`), pulito(/Il calendario non risponde/));
 });
