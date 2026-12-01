@@ -29,6 +29,23 @@ function Trova([string]$nome, [string[]]$candidati) {
     if ($comando) { return $comando.Source }
     throw "Non trovo ${nome}: installalo dal suo sito ufficiale (vedi README, «L'installabile per Windows»)."
 }
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+# Da uno zip si prendono solo i file che servono (percorso nello zip → file di arrivo), senza scompattare tutto: così
+# non si superano i 260 caratteri dei percorsi di Windows anche se il progetto sta in una cartella profonda.
+function Estrai([string]$zip, [hashtable]$voci) {
+    $archivio = [IO.Compression.ZipFile]::OpenRead($zip)
+    try {
+        foreach ($nome in $voci.Keys) {
+            $voce = $archivio.Entries | Where-Object { $_.FullName -eq $nome } | Select-Object -First 1
+            if (-not $voce) { throw "Nello zip $(Split-Path $zip -Leaf) manca $nome." }
+            New-Item -ItemType Directory -Force (Split-Path $voci[$nome] -Parent) | Out-Null
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($voce, $voci[$nome], $true)
+        }
+    } finally {
+        $archivio.Dispose()
+    }
+}
+
 $iscc = Trova 'ISCC' @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe")
 $csc = Trova 'csc' @("$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe", "$env:WINDIR\Microsoft.NET\Framework\v4.0.30319\csc.exe")
 
@@ -51,13 +68,8 @@ if ($calcolata -ne $impronta.ToLowerInvariant()) {
     Remove-Item $fileZip
     throw "L'impronta di $zip non è quella pubblicata dal sito di Node: non lo uso."
 }
-$estratto = Join-Path $build 'node-zip'
-Expand-Archive $fileZip -DestinationPath $estratto
-$cartellaNode = Get-ChildItem $estratto -Directory | Select-Object -First 1
-New-Item -ItemType Directory -Force (Join-Path $app 'node') | Out-Null
-Copy-Item (Join-Path $cartellaNode.FullName 'node.exe') (Join-Path $app 'node')
-Copy-Item (Join-Path $cartellaNode.FullName 'LICENSE') (Join-Path $app 'node\LICENSE.txt')
-Remove-Item -Recurse -Force $estratto
+$dentroZip = [IO.Path]::GetFileNameWithoutExtension($zip)
+Estrai $fileZip @{ "$dentroZip/node.exe" = (Join-Path $app 'node\node.exe'); "$dentroZip/LICENSE" = (Join-Path $app 'node\LICENSE.txt') }
 Write-Host "Node: $zip (impronta controllata)"
 
 # 1b. WebView2, per la finestra: il pacchetto ufficiale da nuget.org, con l'impronta fissata sopra; dentro, le tre
@@ -70,19 +82,14 @@ if ((Get-FileHash $pacchetto -Algorithm SHA256).Hash.ToLowerInvariant() -ne $Web
     Remove-Item $pacchetto
     throw "L'impronta del pacchetto WebView2 $WebView2 non è quella attesa: non lo uso."
 }
-$wvZip = Join-Path $build 'webview2.zip'
-$wvEstratto = Join-Path $build 'webview2'
-Copy-Item $pacchetto $wvZip
-Expand-Archive $wvZip -DestinationPath $wvEstratto
-$librerie = @('lib\net462\Microsoft.Web.WebView2.Core.dll', 'lib\net462\Microsoft.Web.WebView2.WinForms.dll', 'runtimes\win-x64\native\WebView2Loader.dll')
+$librerie = @('lib/net462/Microsoft.Web.WebView2.Core.dll', 'lib/net462/Microsoft.Web.WebView2.WinForms.dll', 'runtimes/win-x64/native/WebView2Loader.dll')
+$voci = @{ 'LICENSE.txt' = (Join-Path $app 'WebView2-LICENSE.txt') }
+foreach ($l in $librerie) { $voci[$l] = Join-Path $app (Split-Path $l -Leaf) }
+Estrai $pacchetto $voci
 foreach ($l in $librerie) {
-    $file = Join-Path $wvEstratto $l
-    $firma = Get-AuthenticodeSignature $file
+    $firma = Get-AuthenticodeSignature (Join-Path $app (Split-Path $l -Leaf))
     if ($firma.Status -ne 'Valid' -or $firma.SignerCertificate.Subject -notmatch '^CN=Microsoft Corporation,') { throw "$l non è firmata da Microsoft: non la uso." }
-    Copy-Item $file $app
 }
-Copy-Item (Join-Path $wvEstratto 'LICENSE.txt') (Join-Path $app 'WebView2-LICENSE.txt')
-Remove-Item -Recurse -Force $wvEstratto, $wvZip
 Write-Host "WebView2: $WebView2 (impronta e firme controllate)"
 
 # 2. il kit
