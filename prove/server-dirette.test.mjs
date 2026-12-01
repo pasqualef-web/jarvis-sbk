@@ -7,11 +7,16 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import { usaCassaforte } from '../lib/cassaforte.mjs';
 import { apriDati } from '../lib/dati.mjs';
 import { normalizzaConfig } from '../lib/config.mjs';
 import { avviaServer } from '../pannello/server.mjs';
 import { cartellaTemporanea, orologioFinto } from './aiuti.mjs';
+import { cassaforteFinta } from './finti/cassaforte-finta.mjs';
 import { INDIRIZZO, PEZZO_CAL, TOKEN, fetchFinto } from './finti/dirette-finte.mjs';
+
+// le credenziali nel file sono cifrate, come su Windows (qui con una cassaforte finta che non lancia programmi)
+usaCassaforte(cassaforteFinta());
 
 const ADESSO = '2026-03-12T09:00:00Z';
 const SEMPRE = { giorni: [1, 2, 3, 4, 5, 6, 7], dalle: '00:00', alle: '23:59' };
@@ -102,7 +107,11 @@ test('collegare Slack dal pannello: la prova vera, la lettura in sottofondo, i m
   assert.equal(dopo.capito.provvisorio, true);
   // il codice non esce mai: né nello stato, né nella pagina, né nelle risposte
   for (const testo of [JSON.stringify(dopo), si.testo, no.testo]) assert.ok(!testo.includes(TOKEN));
-  assert.ok(fs.readFileSync(path.join(config.cartellaDati, 'collegate.json'), 'utf8').includes(TOKEN), 'il codice sta solo nel file della cartella dati');
+  // nel file il codice c'è, ma cifrato: in chiaro non c'è, e il pannello l'ha usato lo stesso per leggere (Slack finto
+  // risponde solo al codice giusto)
+  const file = JSON.parse(fs.readFileSync(path.join(config.cartellaDati, 'collegate.json'), 'utf8'));
+  assert.match(file.slack.credenziali, /^finta1:/);
+  assert.ok(!JSON.stringify(file).includes(TOKEN) && !JSON.stringify(file).includes('xoxp-'), 'il codice in chiaro non c\'è');
 
   // rileggi e scollega
   assert.match((await chiedi('/api/diretta', { azione: 'rileggi', id: 'slack' })).json.messaggio, /Rileggo l'ultima settimana/);
@@ -119,7 +128,7 @@ test('collegare Slack dal pannello: la prova vera, la lettura in sottofondo, i m
 });
 
 test('collegare il calendario: le riunioni vicine arrivano in Oggi; l\'indirizzo segreto non esce mai', async (t) => {
-  const { chiedi, tutto, finita } = await accendi(t);
+  const { config, chiedi, tutto, finita } = await accendi(t);
   // l'indirizzo segreto: il calendario finto risponde solo da qui (le prove non escono dal computer)
   const si = await chiedi('/api/diretta', { azione: 'prova', id: 'calendario', campi: { indirizzo: INDIRIZZO } });
   assert.equal(si.codice, 200, si.testo);
@@ -129,6 +138,7 @@ test('collegare il calendario: le riunioni vicine arrivano in Oggi; l\'indirizzo
   assert.deepEqual(s.riunioni.map((r) => [r.titolo, r.traMinuti]), [['Revisione progetto alfa', 120]]);
   assert.ok(!JSON.stringify(s).includes(PEZZO_CAL));
   assert.ok(!si.testo.includes(PEZZO_CAL));
+  assert.ok(!fs.readFileSync(path.join(config.cartellaDati, 'collegate.json'), 'utf8').includes(PEZZO_CAL), 'l\'indirizzo segreto nel file è cifrato');
 });
 
 test('con i dati di esempio non si collega niente di vero: la rotta lo dice e non prova nemmeno', async (t) => {

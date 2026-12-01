@@ -655,7 +655,21 @@ Quello che legge va nel registro per SBK (`sbk-ingresso/`, come lo storico letto
 - senza SBK, il riquadro **Persone** mostra le persone con cui lavori di più, da quello che ha letto.
 
 Le credenziali stanno in `collegate.json` nella cartella dati (che il cervello non può leggere), mai nella pagina, nei
-messaggi d'errore o nei log; «Scollega» le toglie (quello già letto resta). Con i dati di esempio non si collega niente
+messaggi d'errore o nei log; «Scollega» le toglie (quello già letto resta).
+
+- **Su Windows sono cifrate** con DPAPI per il tuo utente di Windows: le riapre solo il tuo utente, su questo computer.
+  Una copia del file (su un altro PC, in un'altra utenza, in una copia di sicurezza) non si apre. Nell'assistente
+  installato cifra l'avviatore (`AssistenteAI.exe /cifra`), nel kit da terminale PowerShell: niente da installare. Un
+  file in chiaro di una versione di prima si cifra alla prima lettura. Se le credenziali salvate non si aprono più (il
+  file viene da un altro computer o utente), la fonte resta collegata con un errore che dice di scollegarla e
+  ricollegarla.
+- **Su Mac e Linux restano in chiaro**, con il permesso 600: il file lo legge solo il tuo utente (lì il permesso
+  funziona). Lo legge però qualunque programma che gira come te.
+- In tutti e due i casi le credenziali danno più di quanto il pannello usa: la password per le app di Gmail apre tutta
+  la casella (anche per scrivere e cancellare), la chiave di Slack legge i messaggi. La sola lettura la garantisce il
+  pannello, non la credenziale. Per questo vanno create apposta e si revocano quando non servono più (vedi sotto).
+
+Con i dati di esempio non si collega niente
 di vero. Gli altri servizi (repo di codice, Clarity, Sentry, PostHog, CloudWatch) sono elencati in Collega come **«in
 arrivo»**, non cliccabili: arrivano uno alla volta, quando funzionano dall'inizio alla fine. La posta di Outlook.com non
 si legge con una password per le app: per ora no.
@@ -844,6 +858,9 @@ node --test "prove/*.test.mjs"
 Usano cartelle temporanee, una porta scelta dal sistema e il sostituto di SBK. Non aprono browser né finestre di
 terminale (al posto della finestra del login c'è un finto), non avviano sessioni di Claude Code, non toccano niente
 fuori dalla loro cartella temporanea.
+
+Le credenziali delle fonti si provano con una cassaforte finta; su Windows `prove/cassaforte.test.mjs` prova anche DPAPI
+vero, con l'avviatore compilato al volo in una cartella temporanea e con PowerShell.
 
 C'è anche una prova nel browser vero (`prove/browser.test.mjs`, due prove: con i dati di esempio, e con i dati veri e
 Slack e calendario finti), che di base si salta. Guida un Chrome o un Edge

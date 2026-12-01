@@ -70,7 +70,7 @@ $nodeExe = Join-Path $app 'node\node.exe'
 & $nodeExe (Join-Path $qui 'icona.mjs') (Join-Path $build 'assistente.ico')
 if ($LASTEXITCODE -ne 0) { throw 'icona non disegnata' }
 Copy-Item (Join-Path $build 'assistente.ico') (Join-Path $app 'assistente.ico')
-& $csc /nologo /target:winexe /optimize+ "/out:$(Join-Path $app 'AssistenteAI.exe')" "/win32icon:$(Join-Path $build 'assistente.ico')" (Join-Path $qui 'Avviatore.cs')
+& $csc /nologo /target:winexe /optimize+ /reference:System.Security.dll "/out:$(Join-Path $app 'AssistenteAI.exe')" "/win32icon:$(Join-Path $build 'assistente.ico')" (Join-Path $qui 'Avviatore.cs')
 if ($LASTEXITCODE -ne 0) { throw 'avviatore non compilato' }
 
 # 4. l'installabile

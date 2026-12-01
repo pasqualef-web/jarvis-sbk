@@ -2,6 +2,8 @@
 // se il pannello non è acceso lo accende (Node e il kit stanno dentro l'installazione, nessuna finestra nera) e poi
 // apre la pagina nel browser. Con /ferma spegne il pannello: lo usa la disinstallazione prima di togliere i file.
 // Con /senza-browser accende senza aprire la pagina: serve alle prove.
+// Con /cifra e /decifra fa da cassaforte per il pannello (lib/cassaforte.mjs): legge base64 dal canale d'ingresso e
+// scrive base64, cifrato o decifrato con DPAPI per l'utente corrente di Windows. Non accende niente.
 //
 // Configurazione e dati stanno in %LOCALAPPDATA%\Assistente AI (oppure nella cartella in JARVIS_SBK_CASA, se c'è).
 // Si compila con il compilatore C# che c'è in ogni Windows (.NET Framework 4): vedi costruisci.ps1.
@@ -11,6 +13,8 @@ using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 
@@ -84,9 +88,37 @@ static class Avviatore
         return false;
     }
 
+    // Lo stesso pezzo in più che usa lib/cassaforte.mjs (ENTROPIA): un sigillo si apre sia qui sia con PowerShell.
+    const string Entropia = "Assistente AI - credenziali - 1";
+
+    // DPAPI per l'utente corrente: base64 dentro, base64 fuori. 0 se riesce, 2 se no (e niente in uscita).
+    static int Cassaforte(bool cifra)
+    {
+        try
+        {
+            string dentro;
+            using (StreamReader lettore = new StreamReader(Console.OpenStandardInput(), Encoding.ASCII)) dentro = lettore.ReadToEnd().Trim();
+            byte[] dati = Convert.FromBase64String(dentro);
+            byte[] entropia = Encoding.UTF8.GetBytes(Entropia);
+            byte[] fuori = cifra
+                ? ProtectedData.Protect(dati, entropia, DataProtectionScope.CurrentUser)
+                : ProtectedData.Unprotect(dati, entropia, DataProtectionScope.CurrentUser);
+            byte[] testo = Encoding.ASCII.GetBytes(Convert.ToBase64String(fuori));
+            using (Stream uscita = Console.OpenStandardOutput()) uscita.Write(testo, 0, testo.Length);
+            return 0;
+        }
+        catch (Exception)
+        {
+            return 2;
+        }
+    }
+
     [STAThread]
     static int Main(string[] argomenti)
     {
+        if (Opzione(argomenti, "/cifra")) return Cassaforte(true);
+        if (Opzione(argomenti, "/decifra")) return Cassaforte(false);
+
         string app = AppDomain.CurrentDomain.BaseDirectory;
         string kit = Path.Combine(app, "kit");
         string casa = Casa();

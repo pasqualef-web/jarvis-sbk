@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
+import { usaCassaforte } from '../lib/cassaforte.mjs';
 import { apriDati } from '../lib/dati.mjs';
 import { ErroreJarvis } from '../lib/errori.mjs';
 import { capito, creaLettoreDiretto, DIRETTE, ioDalleDirette, provaDiretta, scollegaDiretta, statoDirette } from '../lib/collega/dirette.mjs';
@@ -17,6 +18,10 @@ import { COMANDI_PERMESSI } from '../lib/collega/posta.mjs';
 import { PERMESSI_SLACK } from '../lib/collega/slack.mjs';
 import { leggiRegistro } from '../lib/sbk/ingresso.mjs';
 import { cartellaTemporanea, configDiProva } from './aiuti.mjs';
+
+// qui si prova la logica delle fonti, con il file in chiaro come su Mac e Linux: la cifratura delle credenziali (DPAPI
+// su Windows) ha le sue prove in prove/cassaforte.test.mjs
+usaCassaforte(null);
 
 const ADESSO = new Date('2026-03-12T10:00:00Z');
 const GIORNO = 86400000;
