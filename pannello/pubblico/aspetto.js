@@ -114,7 +114,11 @@ export function immagineBuona(valore) {
 
 // ───────────────────────────── la home a riquadri ─────────────────────────────
 
-/** Le misure di un riquadro sulla griglia: poche, così il risultato è sempre ordinato. */
+/**
+ * Le misure con un nome, quelle dei riquadri della 0.1.1 e del catalogo. Ogni riquadro ora può avere qualunque
+ * larghezza e altezza, a caselle intere; il nome della misura serve solo a scegliere come mostrare il contenuto
+ * (`misuraDi`) e a leggere le home salvate prima.
+ */
 export const MISURE = [
   { id: 'piccolo', nome: 'Quadrato piccolo', larghezza: 1, altezza: 1 },
   { id: 'largo', nome: 'Rettangolo largo', larghezza: 2, altezza: 1 },
@@ -122,34 +126,41 @@ export const MISURE = [
   { id: 'grande', nome: 'Grande', larghezza: 2, altezza: 2 },
 ];
 
+/** La griglia della home: 4 colonne; le righe crescono verso il basso fino a `RIGHE_MASSIME`. */
+export const COLONNE = 4;
+export const RIGHE_MASSIME = 30;
+/** Il riquadro più alto che si può fare, in righe (il più largo è tutta la griglia). */
+export const ALTEZZA_MASSIMA = 6;
+
 /**
  * I riquadri che si possono mettere nella home: tutto quello che il pannello sa far vedere. `misura` è quella con
- * cui entra; dopo si cambia. `nome` può contenere {nome}, il nome dell'assistente.
+ * cui entra; `minimo` la misura più piccola in cui il suo contenuto si legge ancora ([larghezza, altezza], in
+ * caselle). `nome` può contenere {nome}, il nome dell'assistente.
  */
 export const RIQUADRI = [
-  { id: 'frase', nome: 'Cosa tocca a te', serve: 'In una frase: la cosa di adesso e cosa viene dopo.', misura: 'largo' },
-  { id: 'chat', nome: 'Chat con {nome}', serve: 'Scrivi un ordine o una domanda, leggi le risposte.', misura: 'alto' },
-  { id: 'riunioni', nome: 'Riunioni', serve: 'Le riunioni di oggi e domani, con il brief prima che comincino.', misura: 'alto' },
-  { id: 'decidere', nome: 'Da decidere', serve: 'Le domande a cui rispondere Sì o No.', misura: 'largo' },
-  { id: 'urgenze', nome: 'Urgenze', serve: 'Quello che non può aspettare, con cosa fare.', misura: 'largo' },
-  { id: 'avvisi', nome: 'Avvisi', serve: 'Impegni in scadenza e cose da sistemare.', misura: 'largo' },
-  { id: 'risposte', nome: 'Risposte da dare', serve: 'Chi aspetta una tua risposta, con la bozza già pronta.', misura: 'alto' },
-  { id: 'task', nome: 'Task', serve: 'I task che aspettano te, con la scadenza.', misura: 'alto' },
-  { id: 'slack', nome: 'Messaggi di Slack', serve: 'I messaggi di Slack che aspettano una tua risposta.', misura: 'alto' },
-  { id: 'persone', nome: 'Persone', serve: 'Con chi lavori di più, dalle tue fonti.', misura: 'alto' },
-  { id: 'rete', nome: 'Rete', serve: 'Chi si conosce con chi: gruppi e chi fa da ponte.', misura: 'piccolo' },
-  { id: 'fonti', nome: 'Le tue fonti', serve: 'Quali fonti sono collegate e cosa manca.', misura: 'piccolo' },
-  { id: 'giorno', nome: 'Il giorno', serve: 'Il riassunto del giorno e le storie, in poche righe.', misura: 'largo' },
-  { id: 'raffreddano', nome: 'Si raffreddano', serve: 'Le persone che stai perdendo di vista.', misura: 'piccolo' },
-  { id: 'pr', nome: 'Le tue PR', serve: 'Le pull request aperte, con i controlli.', misura: 'largo' },
+  { id: 'frase', nome: 'Cosa tocca a te', serve: 'In una frase: la cosa di adesso e cosa viene dopo.', misura: 'largo', minimo: [2, 1] },
+  { id: 'chat', nome: 'Chat con {nome}', serve: 'Scrivi un ordine o una domanda, leggi le risposte.', misura: 'alto', minimo: [1, 2] },
+  { id: 'riunioni', nome: 'Riunioni', serve: 'Le riunioni di oggi e domani, con il brief prima che comincino.', misura: 'alto', minimo: [1, 1] },
+  { id: 'decidere', nome: 'Da decidere', serve: 'Le domande a cui rispondere Sì o No.', misura: 'largo', minimo: [1, 1] },
+  { id: 'urgenze', nome: 'Urgenze', serve: 'Quello che non può aspettare, con cosa fare.', misura: 'largo', minimo: [1, 1] },
+  { id: 'avvisi', nome: 'Avvisi', serve: 'Impegni in scadenza e cose da sistemare.', misura: 'largo', minimo: [1, 1] },
+  { id: 'risposte', nome: 'Risposte da dare', serve: 'Chi aspetta una tua risposta, con la bozza già pronta.', misura: 'alto', minimo: [1, 1] },
+  { id: 'task', nome: 'Task', serve: 'I task che aspettano te, con la scadenza.', misura: 'alto', minimo: [1, 1] },
+  { id: 'slack', nome: 'Messaggi di Slack', serve: 'I messaggi di Slack che aspettano una tua risposta.', misura: 'alto', minimo: [1, 1] },
+  { id: 'persone', nome: 'Persone', serve: 'Con chi lavori di più, dalle tue fonti.', misura: 'alto', minimo: [1, 1] },
+  { id: 'rete', nome: 'Rete', serve: 'Chi si conosce con chi: gruppi e chi fa da ponte.', misura: 'piccolo', minimo: [1, 1] },
+  { id: 'fonti', nome: 'Le tue fonti', serve: 'Quali fonti sono collegate e cosa manca.', misura: 'piccolo', minimo: [1, 1] },
+  { id: 'giorno', nome: 'Il giorno', serve: 'Il riassunto del giorno e le storie, in poche righe.', misura: 'largo', minimo: [2, 1] },
+  { id: 'raffreddano', nome: 'Si raffreddano', serve: 'Le persone che stai perdendo di vista.', misura: 'piccolo', minimo: [1, 1] },
+  { id: 'pr', nome: 'Le tue PR', serve: 'Le pull request aperte, con i controlli.', misura: 'largo', minimo: [1, 1] },
 ];
 
 /** Il punto di partenza per chi non vuole comporre da zero: una proposta, che si cambia come tutto il resto. */
 export const PROPOSTA = [
-  { tipo: 'frase', misura: 'largo' },
-  { tipo: 'riunioni', misura: 'alto' },
-  { tipo: 'chat', misura: 'alto' },
-  { tipo: 'decidere', misura: 'largo' },
+  { tipo: 'frase', colonna: 1, riga: 1, larghezza: 2, altezza: 1 },
+  { tipo: 'decidere', colonna: 3, riga: 1, larghezza: 2, altezza: 1 },
+  { tipo: 'riunioni', colonna: 1, riga: 2, larghezza: 2, altezza: 2 },
+  { tipo: 'chat', colonna: 3, riga: 2, larghezza: 2, altezza: 2 },
 ];
 
 export const MASSIMO_RIQUADRI = 16;
@@ -160,36 +171,75 @@ export function nomeRiquadro(tipo, nomeAssistente = 'l\'assistente') {
   return voce ? voce.nome.replace('{nome}', nomeAssistente) : tipo;
 }
 
+/** La misura più piccola di un riquadro, in caselle. */
+export function minimoDi(tipo) {
+  const voce = RIQUADRI.find((r) => r.id === tipo);
+  const [larghezza, altezza] = voce?.minimo ?? [1, 1];
+  return { larghezza, altezza };
+}
+
+/** La misura con cui un riquadro entra nella home, in caselle. */
+export function misuraIniziale(tipo) {
+  const m = MISURE.find((x) => x.id === RIQUADRI.find((r) => r.id === tipo)?.misura) ?? MISURE[0];
+  return { larghezza: m.larghezza, altezza: m.altezza };
+}
+
 /**
- * Dove sta ogni riquadro sulla griglia di `colonne` colonne. Ognuno va nel primo posto libero DOPO quello di chi lo
- * precede, da sinistra a destra e dall'alto in basso: così l'ordine dell'elenco è l'ordine in cui si leggono (e quello
- * della tastiera), e spostare un riquadro prima o dopo si vede sempre. Un posto rimasto vuoto resta vuoto (in modifica
- * diventa una zona con il «+»). Un riquadro più largo della griglia si stringe alla griglia.
+ * Come mostrare il contenuto di un riquadro di queste caselle: piccolo (il numero e la cosa più importante), largo o
+ * alto (l'elenco), grande (tutto).
+ */
+export function misuraDi(larghezza, altezza) {
+  if (larghezza >= 2 && altezza >= 2) return 'grande';
+  if (larghezza >= 2) return 'largo';
+  if (altezza >= 2) return 'alto';
+  return 'piccolo';
+}
+
+const intero = (v) => Number.isInteger(v);
+
+/** Vero se il riquadro `q` sta dentro la griglia e non tocca nessuno degli `altri` (quelli di un altro tipo). */
+export function staBene(q, altri, colonne = COLONNE) {
+  if (![q.colonna, q.riga, q.larghezza, q.altezza].every(intero)) return false;
+  if (q.colonna < 1 || q.riga < 1 || q.larghezza < 1 || q.altezza < 1) return false;
+  if (q.colonna + q.larghezza - 1 > colonne || q.riga + q.altezza - 1 > RIGHE_MASSIME || q.altezza > ALTEZZA_MASSIMA) return false;
+  return !altri.some((o) => o.tipo !== q.tipo
+    && q.colonna < o.colonna + o.larghezza && o.colonna < q.colonna + q.larghezza
+    && q.riga < o.riga + o.altezza && o.riga < q.riga + q.altezza);
+}
+
+/**
+ * Il primo posto libero per un riquadro di queste caselle, in ordine di lettura (da sinistra a destra, dall'alto in
+ * basso) a partire da `da` (riga e colonna). `null` se non c'è posto nella griglia.
+ */
+export function primoPosto(altri, { tipo = '', larghezza, altezza }, { da = { riga: 1, colonna: 1 }, colonne = COLONNE } = {}) {
+  const l = Math.min(larghezza, colonne);
+  for (let casella = (da.riga - 1) * colonne + (da.colonna - 1); casella < RIGHE_MASSIME * colonne; casella += 1) {
+    const prova = { tipo, colonna: (casella % colonne) + 1, riga: Math.floor(casella / colonne) + 1, larghezza: l, altezza };
+    if (staBene(prova, altri, colonne)) return prova;
+  }
+  return null;
+}
+
+/**
+ * Dove sta ogni riquadro sulla griglia. Con 4 colonne ognuno sta dove la persona lo ha messo, con la sua misura (anche
+ * con caselle vuote in mezzo). Con 2 colonne (finestra stretta) i riquadri si mettono uno dopo l'altro nell'ordine in
+ * cui si leggono con 4 colonne, stretti a 2 colonne: lì non si spostano. Per ogni riquadro anche `misura`, il nome di
+ * come mostrare il contenuto (`misuraDi`), e `posto`, l'ordine di lettura (quello della tastiera).
  * @returns {{ tipo: string, misura: string, riga: number, colonna: number, larghezza: number, altezza: number, posto: number }[]}
  */
-export function posiziona(riquadri, colonne = 4) {
-  const occupato = [];
-  const libero = (r, c, l, a) => {
-    for (let y = r; y < r + a; y += 1) for (let x = c; x < c + l; x += 1) if (occupato[y]?.[x]) return false;
-    return c + l <= colonne;
-  };
-  let da = 0; // la casella (in ordine di lettura) da cui comincia a cercare il prossimo riquadro
-  return (Array.isArray(riquadri) ? riquadri : []).map((q, posto) => {
-    const m = MISURE.find((x) => x.id === q.misura) ?? MISURE[0];
-    const larghezza = Math.min(m.larghezza, colonne);
-    const altezza = m.altezza;
-    for (let casella = da; ; casella += 1) {
-      const riga = Math.floor(casella / colonne);
-      const colonna = casella % colonne;
-      if (!libero(riga, colonna, larghezza, altezza)) continue;
-      for (let y = riga; y < riga + altezza; y += 1) {
-        occupato[y] = occupato[y] ?? [];
-        for (let x = colonna; x < colonna + larghezza; x += 1) occupato[y][x] = true;
-      }
-      da = casella + 1;
-      return { ...q, riga: riga + 1, colonna: colonna + 1, larghezza, altezza, posto };
-    }
-  });
+export function posiziona(riquadri, colonne = COLONNE) {
+  const elenco = (Array.isArray(riquadri) ? riquadri : []).slice().sort((a, b) => a.riga - b.riga || a.colonna - b.colonna);
+  if (colonne >= COLONNE) return elenco.map((q, posto) => ({ ...q, misura: misuraDi(q.larghezza, q.altezza), posto }));
+  const messi = [];
+  let da = { riga: 1, colonna: 1 };
+  for (const q of elenco) {
+    const posto = primoPosto(messi, { tipo: q.tipo, larghezza: Math.min(q.larghezza, colonne), altezza: q.altezza }, { da, colonne });
+    if (!posto) break;
+    messi.push({ ...q, ...posto });
+    const dopo = (posto.riga - 1) * colonne + posto.colonna; // la casella dopo quella in alto a sinistra
+    da = { riga: Math.floor(dopo / colonne) + 1, colonna: (dopo % colonne) + 1 };
+  }
+  return messi.map((q, posto) => ({ ...q, misura: misuraDi(q.larghezza, q.altezza), posto }));
 }
 
 /** Le caselle vuote della griglia fino a `righe` righe (per i «+» quando si compone la home). */
@@ -217,19 +267,77 @@ export function nomePulito(valore) {
   return NOME.test(t) ? t : '';
 }
 
-/** La home controllata: solo riquadri conosciuti, una volta sola ciascuno, con una misura che c'è. */
+const limita = (v, min, max) => Math.min(Math.max(v, min), max);
+const haPosto = (q) => [q?.colonna, q?.riga, q?.larghezza, q?.altezza].every(intero);
+
+/**
+ * La home controllata: solo riquadri conosciuti, una volta sola ciascuno, ognuno con colonna, riga, larghezza e altezza
+ * (in caselle, almeno il suo minimo), dentro la griglia e senza toccarsi. Funzione pura, non lancia mai: quello che
+ * non va si sistema. Un riquadro che si sovrappone o esce dalla griglia va nel primo posto libero. Una home salvata
+ * dalla 0.1.1 (solo `tipo` e `misura`, in ordine) si mette sulla griglia come la mostrava la 0.1.1: ognuno nel primo
+ * posto libero dopo quello di prima.
+ * @returns {{ tipo: string, colonna: number, riga: number, larghezza: number, altezza: number }[]}
+ */
 export function homePulita(valore) {
   const visti = new Set();
-  const riquadri = [];
+  const messi = [];
+  const daMettere = [];
   for (const q of Array.isArray(valore) ? valore : []) {
     const tipo = typeof q?.tipo === 'string' ? q.tipo : '';
     if (!RIQUADRI.some((r) => r.id === tipo) || visti.has(tipo)) continue;
     visti.add(tipo);
-    const misura = MISURE.some((m) => m.id === q.misura) ? q.misura : RIQUADRI.find((r) => r.id === tipo).misura;
-    riquadri.push({ tipo, misura });
-    if (riquadri.length >= MASSIMO_RIQUADRI) break;
+    const min = minimoDi(tipo);
+    if (haPosto(q)) {
+      const prova = { tipo, colonna: q.colonna, riga: q.riga, larghezza: limita(q.larghezza, min.larghezza, COLONNE), altezza: limita(q.altezza, min.altezza, ALTEZZA_MASSIMA) };
+      if (staBene(prova, messi)) messi.push(prova);
+      else daMettere.push({ tipo, larghezza: prova.larghezza, altezza: prova.altezza, inOrdine: false });
+    } else {
+      const m = MISURE.find((x) => x.id === q?.misura) ?? misuraIniziale(tipo);
+      daMettere.push({ tipo, larghezza: Math.max(m.larghezza, min.larghezza), altezza: Math.max(m.altezza, min.altezza), inOrdine: true });
+    }
+    if (messi.length + daMettere.length >= MASSIMO_RIQUADRI) break;
   }
-  return riquadri;
+  let da = { riga: 1, colonna: 1 };
+  for (const q of daMettere) {
+    const posto = primoPosto(messi, q, { da: q.inOrdine ? da : { riga: 1, colonna: 1 } });
+    if (!posto) continue;
+    messi.push(posto);
+    if (q.inOrdine) {
+      const dopo = (posto.riga - 1) * COLONNE + posto.colonna;
+      da = { riga: Math.floor(dopo / COLONNE) + 1, colonna: (dopo % COLONNE) + 1 };
+    }
+  }
+  return messi;
+}
+
+/**
+ * Il controllo severo della home mandata dalla pagina (il server lo usa prima di salvare): `null` se va bene,
+ * altrimenti la frase che dice cosa non va. Va bene anche una home nel modo della 0.1.1 (`tipo` e `misura`), che
+ * `homePulita` mette sulla griglia.
+ */
+export function erroreHome(riquadri) {
+  if (!Array.isArray(riquadri)) return 'La home deve avere l\'elenco dei riquadri.';
+  if (riquadri.length > MASSIMO_RIQUADRI) return `Nella home ci stanno al massimo ${MASSIMO_RIQUADRI} riquadri.`;
+  const visti = new Set();
+  const messi = [];
+  for (const q of riquadri) {
+    if (!q || typeof q !== 'object' || !RIQUADRI.some((r) => r.id === q.tipo)) return 'Uno dei riquadri non lo conosco.';
+    if (visti.has(q.tipo)) return 'Ogni riquadro sta nella home una volta sola.';
+    visti.add(q.tipo);
+    if (!haPosto(q)) {
+      if (q.colonna === undefined && MISURE.some((m) => m.id === q.misura)) continue;
+      return 'Ogni riquadro ha colonna, riga, larghezza e altezza, in caselle intere.';
+    }
+    const min = minimoDi(q.tipo);
+    if (q.larghezza < min.larghezza || q.altezza < min.altezza) {
+      return `«${nomeRiquadro(q.tipo)}» non può essere più piccolo di ${min.larghezza} ${min.larghezza === 1 ? 'casella' : 'caselle'} di larghezza e ${min.altezza} di altezza.`;
+    }
+    const p = { tipo: q.tipo, colonna: q.colonna, riga: q.riga, larghezza: q.larghezza, altezza: q.altezza };
+    if (!staBene(p, [])) return `Un riquadro esce dalla griglia: ${COLONNE} colonne, ${RIGHE_MASSIME} righe, alto al massimo ${ALTEZZA_MASSIMA}.`;
+    if (!staBene(p, messi)) return 'Due riquadri non possono stare nella stessa casella.';
+    messi.push(p);
+  }
+  return null;
 }
 
 /**

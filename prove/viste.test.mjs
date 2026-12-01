@@ -433,7 +433,8 @@ test('Oggi: la home a riquadri, con dentro la frase e tutto quello che chiede un
     `Poi 1 urgenza , 4 risposte da dare e 3 task che aspettano te \\. Più tardi un'altra riunione , alle ${V.ora(d.riunioni[1].inizio)}\\. Da decidere `));
   assert.ok(html.startsWith('<header class="testata testata-home"><h1>Oggi</h1><p class="testata-sotto">giovedì 12 marzo</p><span class="testata-azioni">' +
     '<button type="button" class="bottone" data-k="modifica" data-azione="home-modifica">'));
-  assert.ok(html.includes('<section class="riquadro q-frase m-grande r-1 c-1 l-2 a-2" id="riquadro-frase" data-k="q-frase" aria-labelledby="titolo-frase">' +
+  assert.ok(html.includes('<section class="riquadro q-frase m-grande r-1 c-1 l-2 a-2" id="riquadro-frase" data-k="q-frase" aria-labelledby="titolo-frase" ' +
+    'data-colonna="1" data-riga="1" data-larghezza="2" data-altezza="2">' +
     '<header class="riquadro-testa"><h2 class="riquadro-titolo" id="titolo-frase">Cosa tocca a te</h2></header><div class="riquadro-corpo">' +
     '<section class="adesso adesso-piena" data-k="adesso" data-chiave="riunione:evt_5521:1:brief|decidere:1|urgenze:1|risposte:4|task:3|dopo:evt_5530:1" ' +
     'aria-label="Cosa tocca a te"><span class="adesso-segno" aria-hidden="true"><svg class="segno-forma"'));
@@ -457,8 +458,10 @@ test('Oggi: la home a riquadri, con dentro la frase e tutto quello che chiede un
 
   // I riquadri stanno nell'ordine scelto, ognuno al suo posto sulla griglia (grandi: due colonne e due righe).
   assert.deepEqual([...html.matchAll(/<section class="riquadro q-([a-z]+) m-grande (r-\d+ c-\d+)/g)].map((m) => `${m[1]} ${m[2]}`),
-    ['frase r-1 c-1', 'decidere r-1 c-3', 'riunioni r-3 c-1', 'urgenze r-3 c-3', 'avvisi r-5 c-1', 'giorno r-5 c-3', 'raffreddano r-7 c-1', 'risposte r-7 c-3', 'task r-9 c-1']);
-  // il riquadro delle PR c'era nella scelta, ma in modalità esempio senza PR non c'è da dove leggerle: non si mostra
+    ['frase r-1 c-1', 'decidere r-1 c-3', 'riunioni r-3 c-1', 'urgenze r-3 c-3', 'avvisi r-5 c-1', 'giorno r-5 c-3', 'raffreddano r-7 c-1', 'risposte r-9 c-1', 'task r-9 c-3']);
+  // (una home salvata dalla 0.1.1, solo tipo e misura in ordine, si mette sulla griglia come la mostrava la 0.1.1)
+  // il riquadro delle PR c'era nella scelta (in r-7 c-3), ma in modalità esempio senza PR non c'è da dove leggerle: non
+  // si mostra, e il suo posto resta suo, vuoto, pronto per quando le PR si leggono
   assert.doesNotMatch(html, /q-pr|Le tue PR/);
   // Niente nasce aperto: il brief e le altre voci del giorno si aprono con un clic.
   assert.doesNotMatch(html, /<details[^>]* open/);
@@ -648,30 +651,33 @@ test('Oggi: riunione già cominciata, sezione «altro», riga stabile', () => {
 });
 
 test('la home a misura piccola: in ogni riquadro il numero e la cosa più importante, mai un testo tagliato', () => {
-  const tipi = ['frase', 'decidere', 'riunioni', 'urgenze', 'giorno', 'raffreddano', 'risposte', 'task', 'persone', 'fonti', 'slack', 'chat'];
+  // la frase, il giorno e la chat hanno un minimo più grande di una casella: si provano a parte, qui sotto
+  const tipi = ['decidere', 'riunioni', 'urgenze', 'raffreddano', 'risposte', 'task', 'persone', 'fonti', 'slack'];
   const html = V.vistaOggi(conHome(tutto(), tipi, 'piccolo'), ADESSO);
   const t = leggibile(html);
   for (const atteso of [
-    'Cosa tocca a te Tra 12 minuti c\'è « Globex call »: il brief è pronto. Da decidere',
     'Da decidere 1 domanda per te su Chiara Fontana Rispondi',
     'Riunioni tra 12 min Globex call poi un\'altra',
     'Urgenze 1 urgenza Globex terms',
-    'Il giorno 5 cose da sapere oggi aggiornato 1 min fa',
     'Si raffreddano 3 si raffreddano 1 freddo: Chiara Fontana',
     'Risposte da dare 4 risposte da dare Giulia Conti e altri 3',
     'Task 3 task aspettano te il primo: scade oggi',
     'Le tue fonti 2/5 fonti collegate',
     'Messaggi di Slack Slack non è ancora collegato.',
   ]) assert.ok(t.includes(atteso), atteso);
-  // piccola, la frase dice solo la cosa di adesso; niente testi tagliati da «mostra tutto»
-  assert.match(html, /<section class="adesso adesso-piccola"/);
-  assert.doesNotMatch(html, /adesso-poi|taglia|mostra tutto/);
+  // niente testi tagliati da «mostra tutto»
+  assert.doesNotMatch(html, /taglia|mostra tutto/);
+  // la frase e il giorno non stanno in una casella (almeno 2 × 1), la chat nemmeno (almeno 1 × 2): una home salvata
+  // più piccola li porta al loro minimo
+  const minimi = V.vistaOggi(conHome(tutto(), ['frase', 'giorno', 'chat'], 'piccolo'), ADESSO);
+  assert.deepEqual([...minimi.matchAll(/<section class="riquadro q-([a-z]+) m-([a-z]+) r-\d+ c-\d+ l-(\d) a-(\d)"/g)].map((m) => m.slice(1).join(' ')),
+    ['frase largo 2 1', 'giorno largo 2 1', 'chat alto 1 2']);
   // i numeri hanno il colore della cosa: ambra quello che aspetta te, rosso le urgenze, l'accento la riunione vicina
   assert.match(html, /<div class="q-piccolo q-ambra"><p class="q-cifra num">1<\/p><p class="q-cosa">domanda per te<\/p>/);
   assert.match(html, /<div class="q-piccolo q-rosso"><p class="q-cifra num">1<\/p><p class="q-cosa">urgenza<\/p>/);
   assert.match(html, /<div class="q-piccolo q-accento"><p class="q-cifra num">tra 12 min<\/p>/);
   // la chat ha il suo posto: la riempie app.js con la chat vera, che è una sola nella pagina
-  assert.match(html, /<div class="posto-chat posto-piccola" data-posto="chat" data-esterno="1"><\/div>/);
+  assert.match(minimi, /<div class="posto-chat posto-elenco" data-posto="chat" data-esterno="1"><\/div>/);
   // Slack: niente «tempo reale» promesso, dice ogni quanto si aggiorna; con un messaggio da Slack lo mostra
   assert.match(t, /Si aggiorna ogni 5 minuti, a ogni lettura delle fonti\. In tempo reale: in arrivo\./);
   const conSlack = tutto();
@@ -682,27 +688,41 @@ test('la home a misura piccola: in ogni riquadro il numero e la cosa più import
 test('la home vuota chiede cosa mettere, con le zone e la proposta; in modifica ogni riquadro ha i suoi comandi', () => {
   const vuota = V.vistaOggi(conHome(tutto(), []), ADESSO);
   const t = leggibile(vuota);
-  assert.match(t, /^ Oggi giovedì 12 marzo Cosa vuoi avere sotto controllo nella home\? Premi un «\+» e scegli un riquadro\. Lo puoi spostare, ingrandire o togliere quando vuoi\. Parti da una proposta: 4 riquadri/);
+  assert.match(t, /^ Oggi giovedì 12 marzo Cosa vuoi avere sotto controllo nella home\? Premi un «\+» e scegli un riquadro: va proprio in quella casella\. Poi lo puoi spostare dove vuoi, ingrandire o togliere\. Parti da una proposta: 4 riquadri/);
+  // ogni «+» sa la sua casella: il riquadro scelto va lì
+  assert.match(vuota, /data-k="zona-2-3" data-azione="home-aggiungi" data-riga="2" data-colonna="3">/);
   assert.equal(conta(vuota, 'data-azione="home-aggiungi"'), 8, 'due righe di zone con il +, su quattro colonne');
   assert.equal(conta(V.vistaOggi(conHome(tutto(), []), ADESSO, { colonne: 2 }), 'data-azione="home-aggiungi"'), 4, 'su due colonne');
   assert.match(vuota, /data-azione="home-proposta"/);
   assert.doesNotMatch(vuota, /class="riquadro /);
   // Un server di prima non manda l'aspetto: si vede la proposta, mai una home vuota per sbaglio.
   assert.deepEqual([...V.vistaOggi(tutto(), ADESSO).matchAll(/<section class="riquadro q-([a-z]+) m-([a-z]+)/g)].map((m) => `${m[1]}:${m[2]}`),
-    ['frase:largo', 'riunioni:alto', 'chat:alto', 'decidere:largo']);
+    ['frase:largo', 'decidere:largo', 'riunioni:grande', 'chat:grande']);
 
-  // In modifica: i riquadri si trascinano, hanno le quattro misure (quella scelta è premuta), prima, dopo e togli;
-  // il contenuto resta visibile ma fermo; le caselle vuote diventano zone con il +.
-  const home = conHome(tutto(), ['frase', 'riunioni', 'decidere'], 'largo');
-  home.aspetto.home.riquadri[1].misura = 'alto';
+  // In modifica: ogni riquadro sta dove la persona lo ha messo, si prende con il puntatore o con la tastiera, ha le
+  // maniglie per la misura e «togli»; il contenuto resta visibile ma fermo; ogni casella vuota ha il suo «+».
+  const home = { ...tutto(), aspetto: { home: { riquadri: [
+    { tipo: 'frase', colonna: 1, riga: 1, larghezza: 2, altezza: 1 },
+    { tipo: 'riunioni', colonna: 4, riga: 1, larghezza: 1, altezza: 3 },
+    { tipo: 'decidere', colonna: 2, riga: 3, larghezza: 2, altezza: 1 },
+  ] } } };
   const mod = V.vistaOggi(home, ADESSO, { modifica: true });
-  assert.match(mod, /<section class="riquadro q-frase m-largo r-1 c-1 l-2 a-1" id="riquadro-frase" data-k="q-frase" aria-labelledby="titolo-frase" draggable="true" data-trascina="frase">/);
+  assert.match(mod, /<section class="riquadro q-frase m-largo r-1 c-1 l-2 a-1" id="riquadro-frase" data-k="q-frase" aria-labelledby="titolo-frase" data-colonna="1" data-riga="1" data-larghezza="2" data-altezza="1" data-sposta="frase" tabindex="0" aria-roledescription="riquadro spostabile" aria-describedby="home-istruzioni" aria-label="Cosa tocca a te: colonna 1, riga 1, 2 × 1 caselle">/);
+  assert.match(mod, /<section class="riquadro q-riunioni m-alto r-1 c-4 l-1 a-3"/, 'alto tre caselle, nell\'ultima colonna');
+  assert.match(mod, /<section class="riquadro q-decidere m-largo r-3 c-2 l-2 a-1"/, 'con caselle vuote prima e dopo');
   assert.equal(conta(mod, ' inert>'), 3);
-  assert.deepEqual([...mod.matchAll(/data-k="q-riunioni"[\s\S]*?<\/section>/g)][0][0].match(/data-misura="([a-z]+)" aria-pressed="(true|false)"/g),
-    ['data-misura="piccolo" aria-pressed="false"', 'data-misura="largo" aria-pressed="false"', 'data-misura="alto" aria-pressed="true"', 'data-misura="grande" aria-pressed="false"']);
-  assert.match(mod, /data-k="prima" data-azione="home-sposta" data-id="frase" data-verso="-1" disabled/);
-  assert.match(mod, /data-k="dopo" data-azione="home-sposta" data-id="decidere" data-verso="1" disabled/);
+  for (const verso of ['destra', 'basso', 'angolo']) assert.equal(conta(mod, `data-misura-verso="${verso}"`), 3, verso);
+  assert.doesNotMatch(mod, /draggable|data-azione="home-misura"|data-azione="home-sposta"/, 'niente trascinamento del browser, niente misure fisse');
   assert.match(leggibile(mod), /Togli Da decidere dalla home/);
+  assert.match(leggibile(mod), /Prendi un riquadro e portalo in qualunque casella: un'ombra mostra dove cadrà\. Per la misura tira il bordo destro, quello in basso o l'angolo\. Da tastiera: Tab fino al riquadro, le frecce lo spostano, Maiuscolo e le frecce cambiano la misura\./);
+  // le caselle vuote, fino a una riga sotto l'ultimo riquadro: 4 × 4 = 16, meno le 2 + 3 + 2 occupate
+  assert.equal(conta(mod, 'data-azione="home-aggiungi"'), 9);
+  for (const piena of ['zona-1-1', 'zona-1-2', 'zona-2-4', 'zona-3-2', 'zona-3-3']) assert.ok(!mod.includes(`data-k="${piena}"`), piena);
+  assert.ok(mod.includes('data-k="zona-2-1"') && mod.includes('data-k="zona-4-4"'));
+  // con due colonne (finestra stretta) si aggiunge e si toglie, ma non si sposta: lo dice
+  const stretta = V.vistaOggi(home, ADESSO, { modifica: true, colonne: 2 });
+  assert.doesNotMatch(stretta, /data-sposta|data-misura-verso/);
+  assert.match(leggibile(stretta), /Per spostare i riquadri e cambiarne la misura allarga la finestra: servono quattro colonne\./);
   assert.match(mod, /data-azione="home-fatto"/);
   assert.ok(conta(mod, 'data-azione="home-aggiungi"') >= 1);
   // Il catalogo: nome, a cosa serve, un'anteprima con i dati veri (che non si tocca), «Aggiungi»; solo quello che manca.
@@ -3074,7 +3094,9 @@ test('app.js e index.html: la modalità sul <body>, la frase del server per la s
   assert.match(app, /stato\.bersaglio = V\.bersaglioOggi\(parametro\);/);
   // Gli stili non si mettono mai come attributo: solo classi, e le due proprietà del colore d'accento.
   assert.doesNotMatch(app, /\.style\.(?!setProperty\('--)|cssText|setAttribute\(\s*'style'/);
-  assert.equal(conta(app, ".style.setProperty('--"), 2);
+  // le due proprietà del colore d'accento, e le due dello spostamento di un riquadro (mentre lo si porta e per rimetterlo)
+  assert.equal(conta(app, ".style.setProperty('--"), 6);
+  assert.equal(conta(app, ".style.setProperty('--sposta-"), 4);
 
   // Ogni azione che le viste mettono su un pulsante (nei due stati) ha il suo caso in app.js.
   const azioni = new Set();

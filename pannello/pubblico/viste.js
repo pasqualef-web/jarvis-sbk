@@ -21,7 +21,7 @@
 // della persona e senza SBK. Se il server non dice niente la pagina si comporta come in «esempio».
 
 import {
-  FORME, MISURE, PALETTE, PROPOSTA, RIQUADRI, TEMI, caselleVuote, homePulita, nomeRiquadro, posiziona, svgForma,
+  COLONNE, FORME, PALETTE, PROPOSTA, RIQUADRI, TEMI, caselleVuote, homePulita, nomeRiquadro, posiziona, svgForma,
 } from './aspetto.js';
 
 export const ACCENTO_BASE = '#22c55e';
@@ -1390,9 +1390,10 @@ export function fraseOggi(dati, adesso, tipi = null) {
 //
 // La vista «Oggi» è la home della persona: una griglia regolare di riquadri che ognuno compone da sé, partendo dal
 // vuoto. Ogni riquadro è una cosa che il pannello sa far vedere (la frase, la chat, le riunioni, le domande…) e ha una
-// misura fra quattro (piccolo, largo, alto, grande). Alla misura piccola un riquadro mostra il numero e la cosa più
+// misura sua, in caselle (almeno il minimo del suo tipo). Alla misura piccola un riquadro mostra il numero e la cosa più
 // importante; più grande, l'elenco; grande, tutto. Quello che non è nella home resta nelle sue viste. La posizione la
-// calcola `posiziona` (aspetto.js): l'ordine in cui si leggono è l'ordine della tastiera.
+// sceglie la persona, casella per casella, anche con caselle vuote in mezzo (`posiziona` in aspetto.js); l'ordine di
+// lettura (riga per riga) è quello della tastiera.
 
 // I riquadri che hanno una vista tutta loro: «Apri» porta lì. Gli altri si aprono nella pagina «dettaglio».
 const VISTA_DEL_RIQUADRO = { chat: '#chat', risposte: '#rispondere', task: '#task', persone: '#persone', rete: '#rete', fonti: '#fonti' };
@@ -1730,36 +1731,34 @@ export function contenutoRiquadro(tipo, misura, dati, adesso, ui = null, { tipi 
 // Le ancore a cui portano la frase e gli indirizzi #oggi/<…>: l'id del riquadro.
 const ANCORA_DEL_RIQUADRO = { decidere: 'oggi-decidere', urgenze: 'oggi-urgenze', avvisi: 'oggi-avvisi', riunioni: 'oggi-riunioni' };
 
-// Il disegno di una misura, per i pulsanti che la scelgono: il rettangolo nella sua forma.
-function disegnoMisura(m) {
-  const w = m.larghezza === 2 ? 16 : 8;
-  const h = m.altezza === 2 ? 16 : 8;
-  return `<svg class="icona icona-misura" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false">` +
-    `<rect x="${(20 - w) / 2}" y="${(20 - h) / 2}" width="${w}" height="${h}" rx="2" fill="currentColor"/></svg>`;
+// In modifica, sotto ogni riquadro: la maniglia, quante caselle occupa e «togli». Con quattro colonne il riquadro si
+// prende con il puntatore (o con la tastiera) e ha le maniglie per la misura sul bordo destro, in basso e nell'angolo.
+function comandiRiquadro(q, nome, libero) {
+  return `<div class="riquadro-comandi" role="group" aria-label="${esc(`Riquadro ${nome}: posto, misura, togli`)}" data-k="comandi">` +
+    (libero ? `<span class="maniglia" aria-hidden="true" title="Trascina per spostare">${icona('maniglia')}</span>` : '') +
+    `<span class="misura-caselle" data-k="caselle">${q.larghezza} × ${q.altezza}</span>` +
+    `<button type="button" class="comando comando-togli" data-k="togli" data-azione="home-togli" data-id="${q.tipo}" title="Togli dalla home">${icona('chiudi')}<span class="solo-lettori">Togli ${esc(nome)} dalla home</span></button></div>` +
+    (libero
+      ? '<span class="maniglia-misura maniglia-destra" data-misura-verso="destra" aria-hidden="true" title="Tira per allargare o stringere"></span>' +
+        '<span class="maniglia-misura maniglia-basso" data-misura-verso="basso" aria-hidden="true" title="Tira per allungare o accorciare"></span>' +
+        '<span class="maniglia-misura maniglia-angolo" data-misura-verso="angolo" aria-hidden="true" title="Tira per cambiare la misura"></span>'
+      : '');
 }
 
-function comandiRiquadro(q, nome, primo, ultimo) {
-  const misure = MISURE.map((m) => `<button type="button" class="comando comando-misura" data-k="misura-${m.id}" data-azione="home-misura" ` +
-    `data-id="${q.tipo}" data-misura="${m.id}" aria-pressed="${m.id === q.misura}" title="${esc(m.nome)}">${disegnoMisura(m)}` +
-    `<span class="solo-lettori">${esc(m.nome)}</span></button>`).join('');
-  return `<div class="riquadro-comandi" role="group" aria-label="${esc(`Riquadro ${nome}: misura, posto, togli`)}" data-k="comandi">` +
-    `<span class="maniglia" aria-hidden="true" title="Trascina per spostare">${icona('maniglia')}</span>` +
-    `<span class="misure" role="group" aria-label="Misura">${misure}</span>` +
-    `<button type="button" class="comando" data-k="prima" data-azione="home-sposta" data-id="${q.tipo}" data-verso="-1"${primo ? ' disabled' : ''} title="Sposta prima">${icona('indietro-freccia')}<span class="solo-lettori">Sposta prima</span></button>` +
-    `<button type="button" class="comando" data-k="dopo" data-azione="home-sposta" data-id="${q.tipo}" data-verso="1"${ultimo ? ' disabled' : ''} title="Sposta dopo">${icona('freccia')}<span class="solo-lettori">Sposta dopo</span></button>` +
-    `<button type="button" class="comando comando-togli" data-k="togli" data-azione="home-togli" data-id="${q.tipo}" title="Togli dalla home">${icona('chiudi')}<span class="solo-lettori">Togli ${esc(nome)} dalla home</span></button></div>`;
-}
-
-function riquadro(q, dati, adesso, u, { modifica, tipi, primo, ultimo }) {
+function riquadro(q, dati, adesso, u, { modifica, tipi, libero }) {
   const nome = nomeRiquadro(q.tipo, nomeAssistente(dati));
   const id = ANCORA_DEL_RIQUADRO[q.tipo] ?? `riquadro-${q.tipo}`;
   const classi = `riquadro q-${q.tipo} m-${q.misura} r-${q.riga} c-${q.colonna} l-${q.larghezza} a-${q.altezza}`;
   const apri = q.tipo === 'frase' ? '' : `<a class="riquadro-apri" href="${esc(hrefRiquadro(q.tipo))}">Apri<span class="solo-lettori"> ${esc(nome)}</span></a>`;
-  return `<section class="${classi}" id="${id}" data-k="q-${q.tipo}" aria-labelledby="titolo-${q.tipo}"` +
-    `${modifica ? ` draggable="true" data-trascina="${q.tipo}"` : ''}>` +
+  const posto = `colonna ${q.colonna}, riga ${q.riga}, ${q.larghezza} × ${q.altezza} caselle`;
+  const mano = modifica && libero
+    ? ` data-sposta="${q.tipo}" tabindex="0" aria-roledescription="riquadro spostabile" aria-describedby="home-istruzioni" aria-label="${esc(`${nome}: ${posto}`)}"`
+    : '';
+  return `<section class="${classi}" id="${id}" data-k="q-${q.tipo}" aria-labelledby="titolo-${q.tipo}" data-colonna="${q.colonna}" data-riga="${q.riga}" ` +
+    `data-larghezza="${q.larghezza}" data-altezza="${q.altezza}"${mano}>` +
     `<header class="riquadro-testa"><h2 class="riquadro-titolo" id="titolo-${q.tipo}">${esc(nome)}</h2>${modifica ? '' : apri}</header>` +
     `<div class="riquadro-corpo"${modifica ? ' inert' : ''}>${contenutoRiquadro(q.tipo, q.misura, dati, adesso, u, { tipi })}</div>` +
-    (modifica ? comandiRiquadro(q, nome, primo, ultimo) : '') + '</section>';
+    (modifica ? comandiRiquadro(q, nome, libero) : '') + '</section>';
 }
 
 // Il catalogo dei riquadri da aggiungere: nome, a cosa serve, un'anteprima con i dati veri, e «Aggiungi».
@@ -1804,21 +1803,28 @@ export function vistaOggi(dati, adesso, ui = null) {
         : `<span class="testata-azioni"><button type="button" class="bottone" data-k="modifica" data-azione="home-modifica">${icona('personalizza')}<span>Modifica la home</span></button></span>`)
       : '') + '</header>';
 
+  // con quattro colonne ogni riquadro si mette dove vuoi e della misura che vuoi; con due (finestra stretta) si
+  // aggiungono e si tolgono, ma per spostarli e cambiarne la misura serve la finestra più larga
+  const libero = colonne === COLONNE;
+  const istruzioni = libero
+    ? 'Prendi un riquadro e portalo in qualunque casella: un\'ombra mostra dove cadrà. Per la misura tira il bordo destro, quello in basso o l\'angolo. Da tastiera: Tab fino al riquadro, le frecce lo spostano, Maiuscolo e le frecce cambiano la misura. Il «+» nelle caselle vuote aggiunge un riquadro proprio lì.'
+    : 'Per spostare i riquadri e cambiarne la misura allarga la finestra: servono quattro colonne. Da qui puoi aggiungerli con il «+» e toglierli.';
   const domanda = vuota
     ? '<div class="componi" data-k="componi"><h2 class="componi-domanda">Cosa vuoi avere sotto controllo nella home?</h2>' +
-      '<p class="componi-sotto">Premi un «+» e scegli un riquadro. Lo puoi spostare, ingrandire o togliere quando vuoi.</p>' +
+      '<p class="componi-sotto">Premi un «+» e scegli un riquadro: va proprio in quella casella. Poi lo puoi spostare dove vuoi, ingrandire o togliere.</p>' +
       `<button type="button" class="bottone" data-k="proposta" data-azione="home-proposta">${icona('scintilla')}<span>Parti da una proposta: 4 riquadri</span></button></div>`
     : u.modifica
-      ? '<div class="modifica-barra" data-k="modifica-barra" role="note"><p>Trascina un riquadro per spostarlo, oppure usa le frecce. Scegli la misura, togli quello che non ti serve, aggiungi con il «+».</p>' +
+      ? `<div class="modifica-barra" data-k="modifica-barra" role="note"><p id="home-istruzioni">${esc(istruzioni)}</p>` +
         `<button type="button" class="bottone bottone-quieto" data-k="proposta" data-azione="home-proposta">Rimetti la proposta</button></div>`
       : '';
 
-  const vuote = modifica ? caselleVuote(posti, colonne, vuota ? 2 : 1).slice(0, colonne * 3) : [];
-  const zone = vuote.map((v) => `<button type="button" class="zona r-${v.riga} c-${v.colonna}" data-k="zona-${v.riga}-${v.colonna}" data-azione="home-aggiungi">` +
-    `${icona('piu')}<span class="solo-lettori">Aggiungi un riquadro</span></button>`).join('');
+  // un «+» in ogni casella vuota, fino a una riga sotto l'ultimo riquadro (due righe se la home è vuota)
+  const vuote = modifica ? caselleVuote(posti, colonne, vuota ? 2 : 1) : [];
+  const zone = vuote.map((v) => `<button type="button" class="zona r-${v.riga} c-${v.colonna}" data-k="zona-${v.riga}-${v.colonna}" data-azione="home-aggiungi" ` +
+    `data-riga="${v.riga}" data-colonna="${v.colonna}">${icona('piu')}<span class="solo-lettori">Aggiungi un riquadro nella colonna ${v.colonna}, riga ${v.riga}</span></button>`).join('');
 
-  const griglia = `<div class="home${modifica ? ' home-modifica' : ''}${vuota ? ' home-vuota' : ''} colonne-${colonne}" data-k="home">` +
-    posti.map((q, i) => riquadro(q, dati, adesso, u, { modifica, tipi, primo: i === 0, ultimo: i === posti.length - 1 })).join('') + zone + '</div>';
+  const griglia = `<div class="home${modifica ? ' home-modifica' : ''}${vuota ? ' home-vuota' : ''} colonne-${colonne}" data-k="home" data-colonne="${colonne}">` +
+    posti.map((q) => riquadro(q, dati, adesso, u, { modifica, tipi, libero })).join('') + zone + '</div>';
 
   return testa + sezionePrimoAvvio(dati?.primoAvvio) + domanda + griglia + (u.catalogo ? catalogo(dati, adesso, u, tipi) : '');
 }

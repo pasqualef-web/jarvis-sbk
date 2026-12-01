@@ -147,6 +147,30 @@ async function collega(processo, chiudi, tieni) {
       await pagina('Input.dispatchMouseEvent', { type, x: punto.x, y: punto.y, button: 'left', clickCount: 1 });
     }
   }
+  /**
+   * Un trascinamento vero con il puntatore del browser: si porta sopra il punto `da`, preme il tasto sinistro, si
+   * muove a piccoli passi fino ad `a` tenendolo premuto, e lo rilascia. Sono gli eventi del mouse che arrivano alla
+   * pagina come quelli di una persona (pointerdown, pointermove, pointerup), non chiamate alle sue funzioni.
+   * `aMeta` si chiama arrivati sopra `a`, con il tasto ancora premuto (per vedere e fotografare l'ombra).
+   */
+  async function trascina(da, a, { passi = 14, aMeta = null } = {}) {
+    await pagina('Input.dispatchMouseEvent', { type: 'mouseMoved', x: da.x, y: da.y, button: 'none', buttons: 0 });
+    await pagina('Input.dispatchMouseEvent', { type: 'mousePressed', x: da.x, y: da.y, button: 'left', buttons: 1, clickCount: 1 });
+    for (let i = 1; i <= passi; i += 1) {
+      const x = da.x + ((a.x - da.x) * i) / passi;
+      const y = da.y + ((a.y - da.y) * i) / passi;
+      await pagina('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'left', buttons: 1 });
+      if (aMeta && i === passi) await aMeta();
+    }
+    await pagina('Input.dispatchMouseEvent', { type: 'mouseReleased', x: a.x, y: a.y, button: 'left', buttons: 0, clickCount: 1 });
+  }
+  /** Un tasto, con Maiuscolo se serve (le frecce per spostare e ridimensionare i riquadri). */
+  async function tasto(nome, { maiuscolo = false } = {}) {
+    const codici = { ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 };
+    const t = { key: nome, code: nome, windowsVirtualKeyCode: codici[nome] ?? 0, nativeVirtualKeyCode: codici[nome] ?? 0, modifiers: maiuscolo ? 8 : 0 };
+    await pagina('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...t });
+    await pagina('Input.dispatchKeyEvent', { type: 'keyUp', ...t });
+  }
   /** Scrive in una casella come dalla tastiera, dopo averci cliccato dentro. */
   async function scrivi(selettore, testo, { svuota = false } = {}) {
     await clic(selettore);
@@ -166,7 +190,7 @@ async function collega(processo, chiudi, tieni) {
   }
   /** Cambia la misura della finestra (per provare la pagina stretta o bassa). */
   const misura = (larghezza, altezza) => pagina('Emulation.setDeviceMetricsOverride', { width: larghezza, height: altezza, deviceScaleFactor: 1, mobile: false });
-  return { vai: (url) => pagina('Page.navigate', { url }), valuta, aspetta, clic, scrivi, invio, foto, misura, problemi, q, chiudi };
+  return { vai: (url) => pagina('Page.navigate', { url }), valuta, aspetta, clic, scrivi, invio, foto, misura, trascina, tasto, problemi, q, chiudi };
 }
 
 test('nel browser vero: la pagina si carica senza errori e ogni azione arriva fino ai dati', { skip: !BROWSER && 'serve JARVIS_SBK_BROWSER con il percorso di Chrome o Edge', timeout: 180000 }, async (t) => {
@@ -374,18 +398,9 @@ async function passi({ b, acceso, dati, config }) {
     // la pagina porta il fuoco (e la vista) sul riquadro nuovo: il prossimo «+» si cerca dopo, quando è fermo
     await b.aspetta(`document.activeElement?.closest('[data-k="q-${tipo}"]') !== null`, `il fuoco su «${tipo}»`);
   }
-  await b.clic('[data-k="q-riunioni"] [data-misura="grande"]');
-  await b.aspetta(`${b.q('[data-k="q-riunioni"]')}.classList.contains('m-grande')`, 'le riunioni in grande');
-  // «Sposta prima» con Invio: le riunioni passano davanti a «Da decidere»… e poi tornano dopo, con la tastiera
-  await b.valuta(`${b.q('[data-k="q-decidere"] [data-k="prima"]')}.focus()`);
-  await b.invio();
-  const ordineHome = () => b.valuta(`[...document.querySelectorAll('#contenuto .home .riquadro')].map((x) => x.dataset.k.slice(2))`);
-  await b.aspetta(`[...document.querySelectorAll('#contenuto .home .riquadro')].map((x) => x.dataset.k).indexOf('q-decidere') === 1`, 'Da decidere spostato prima');
-  assert.deepEqual(await ordineHome(), ['frase', 'decidere', 'riunioni', 'urgenze', 'avvisi', 'giorno', 'raffreddano', 'risposte', 'task', 'chat']);
-  await b.foto('1a-home-in-modifica');
+  await spostaERidimensiona(b, config, acceso.indirizzo);
   await b.clic('[data-azione="home-fatto"]');
   await b.aspetta(`!${b.q('.home-modifica')} && ${b.q('#contenuto')}?.innerText.includes('Globex call')`, 'la home composta, con la riunione');
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(config.cartellaDati, 'aspetto.json'), 'utf8')).home.riquadri.map((x) => x.tipo), await ordineHome());
 
   const oggi = await testo('#contenuto');
   // nel primo riquadro la frase di quello che tocca a te; poi i riquadri, nell'ordine scelto
@@ -398,7 +413,8 @@ async function passi({ b, acceso, dati, config }) {
   assert.doesNotMatch(oggi, /Con Giulia Conti, Marco Ferri/, 'la riga «Con …» lascia il posto al blocco di SBK');
   assert.match(oggi, /Globex terms/);
   // gli avvisi di SBK: qui gli impegni del sostituto che scadono oggi o domani
-  assert.match(await testo('#oggi-avvisi'), /\d+ impegn[oi] entro domani\s+[^\n]*entro (oggi|domani)/i);
+  // (il riquadro è entrato in una casella sola, quella del «+» premuto: a quella misura dice quanti sono)
+  assert.match(await testo('#oggi-avvisi'), /\d+ impegn[oi] entro domani/i);
   // del brief si vede la riga che dice cosa c'è dentro («punti aperti», in minuscolo); il titolo «Punti aperti» sta dentro.
   // La riunione più tardi, nel riquadro grande, si vede subito.
   assert.match(oggi, /Brief\s+2 persone · \d promess[ae] apert[ae] · punti aperti/);
@@ -668,4 +684,81 @@ async function passi({ b, acceso, dati, config }) {
   // per tutta la prova: nessun errore di script e nessuna violazione della CSP. L'unica riga attesa nel registro
   // del browser è il 404 della persona che non esiste, cercata apposta al passo 6.
   assert.deepEqual(b.problemi, ['network: Failed to load resource: the server responded with a status of 404 (Not Found) (/api/persona)']);
+}
+
+/** Dove sta un riquadro sulla griglia, letto dalla pagina. */
+function postoDi(b, tipo) {
+  return b.valuta(`(() => { const e = ${b.q(`#contenuto [data-k="q-${tipo}"]`)}; return e ? ['colonna', 'riga', 'larghezza', 'altezza'].map((k) => Number(e.dataset[k])) : null; })()`);
+}
+
+/**
+ * La home a posizione e misura libere, con il puntatore vero del browser: un riquadro portato in una casella lontana
+ * (con l'ombra che mostra dove cadrà), poi allungato e allargato tirando l'angolo, poi spostato da tastiera; dopo aver
+ * ricaricato la pagina tutto è dove l'ho lasciato, anche nel file delle scelte.
+ */
+async function spostaERidimensiona(b, config, indirizzo) {
+  const salvato = (tipo) => JSON.parse(fs.readFileSync(path.join(config.cartellaDati, 'aspetto.json'), 'utf8')).home.riquadri.find((x) => x.tipo === tipo);
+  const tieni = async (tipo, atteso, cosa) => {
+    await b.aspetta(`JSON.stringify(['colonna', 'riga', 'larghezza', 'altezza'].map((k) => Number(${b.q(`#contenuto [data-k="q-${tipo}"]`)}?.dataset[k]))) === ${JSON.stringify(JSON.stringify(atteso))}`, cosa);
+    // e il server l'ha salvato
+    const fine = Date.now() + 10000;
+    for (;;) {
+      const s = salvato(tipo);
+      if (s && JSON.stringify([s.colonna, s.riga, s.larghezza, s.altezza]) === JSON.stringify(atteso)) return;
+      if (Date.now() > fine) throw new Error(`non salvato: ${cosa} (${JSON.stringify(s)})`);
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  };
+  // una finestra alta, così il riquadro da prendere e la casella dove portarlo si vedono insieme
+  await b.misura(1500, 2300);
+  await b.valuta('document.querySelector("#contenuto").scrollTop = 0');
+  await b.foto('2a-griglia-prima');
+  // 1. «Riunioni» in una casella lontana e vuota: la prima colonna, nella riga sotto tutti gli altri
+  const prima = await postoDi(b, 'riunioni');
+  const meta = await b.valuta(`(() => { const z = [...document.querySelectorAll('#contenuto .zona')].filter((x) => x.dataset.colonna === '1').pop(); return { riga: Number(z.dataset.riga), colonna: 1 }; })()`);
+  const da = await b.valuta(`(() => { const r = ${b.q('#contenuto [data-k="q-riunioni"] .riquadro-titolo')}.getBoundingClientRect(); return { x: r.left + 8, y: r.top + r.height / 2 }; })()`);
+  const a = await b.valuta(`(() => { const r = ${b.q(`#contenuto [data-k="zona-${meta.riga}-1"]`)}.getBoundingClientRect(); return { x: r.left + 8 + (${JSON.stringify(da)}.x - ${b.q('#contenuto [data-k="q-riunioni"]')}.getBoundingClientRect().left) - 8, y: r.top + (${JSON.stringify(da)}.y - ${b.q('#contenuto [data-k="q-riunioni"]')}.getBoundingClientRect().top) }; })()`);
+  let ombra = null;
+  await b.trascina(da, a, {
+    aMeta: async () => {
+      ombra = await b.valuta(`(() => { const o = ${b.q('#contenuto .ombra')}; return o ? { colonna: Number(o.dataset.colonna), riga: Number(o.dataset.riga), no: o.classList.contains('ombra-no') } : null; })()`);
+      await b.foto('2b-griglia-ombra');
+    },
+  });
+  assert.ok(ombra, 'mentre trascino c\'è l\'ombra che mostra dove cadrà');
+  const larghezza = prima[2];
+  const colonna = 1;
+  await tieni('riunioni', [colonna, meta.riga, larghezza, prima[3]], 'Le riunioni nella casella lontana');
+  assert.notDeepEqual(await postoDi(b, 'riunioni'), prima);
+  // 2. allungato e allargato tirando l'angolo in basso a destra: una riga in più e due colonne in più (3 × 3)
+  const angolo = await b.valuta(`(() => { const r = ${b.q('#contenuto [data-k="q-riunioni"] .maniglia-angolo')}.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+  const passo = await b.valuta(`(() => { const g = ${b.q('#contenuto .home')}; const s = getComputedStyle(g); return { x: (g.getBoundingClientRect().width - 3 * parseFloat(s.columnGap)) / 4 + parseFloat(s.columnGap), y: parseFloat(s.gridAutoRows) + parseFloat(s.rowGap) }; })()`);
+  const nuovaLarghezza = 3;
+  await b.trascina(angolo, { x: angolo.x + (nuovaLarghezza - larghezza) * passo.x, y: angolo.y + passo.y });
+  await tieni('riunioni', [colonna, meta.riga, nuovaLarghezza, prima[3] + 1], 'Le riunioni più grande, dall\'angolo');
+  await b.foto('2c-griglia-dopo');
+  // 3. da tastiera: il fuoco sul riquadro, la freccia in giù lo sposta di una casella, Maiuscolo e freccia in su lo
+  //    riaccorcia
+  await b.valuta(`${b.q('#contenuto [data-k="q-riunioni"]')}.focus()`);
+  await b.tasto('ArrowDown');
+  await tieni('riunioni', [colonna, meta.riga + 1, nuovaLarghezza, prima[3] + 1], 'Le riunioni giù di una riga, con la freccia');
+  await b.tasto('ArrowUp', { maiuscolo: true });
+  await tieni('riunioni', [colonna, meta.riga + 1, nuovaLarghezza, prima[3]], 'Le riunioni accorciato, con Maiuscolo e freccia');
+  // 3b. «Da decidere» era entrato in una casella sola: le riunioni hanno lasciato libero il posto accanto, lo porto lì
+  //     con la freccia a sinistra e lo allargo con Maiuscolo e freccia a destra (così mostra le domande con Sì e No)
+  const decidere = await postoDi(b, 'decidere');
+  await b.valuta(`${b.q('#contenuto [data-k="q-decidere"]')}.focus()`);
+  await b.tasto('ArrowLeft');
+  await tieni('decidere', [decidere[0] - 1, decidere[1], decidere[2], decidere[3]], 'Da decidere a sinistra di una casella');
+  await b.tasto('ArrowRight', { maiuscolo: true });
+  await tieni('decidere', [decidere[0] - 1, decidere[1], decidere[2] + 1, decidere[3]], 'Da decidere più largo');
+  // 4. ricaricata la pagina, tutto è dove l'ho lasciato
+  const tutti = await b.valuta(`[...document.querySelectorAll('#contenuto .home .riquadro')].map((x) => [x.dataset.k, x.dataset.colonna, x.dataset.riga, x.dataset.larghezza, x.dataset.altezza].join(' '))`);
+  // (un cambio del solo «#» non ricarica: si ricarica la pagina davvero)
+  await b.valuta('location.reload()');
+  await b.aspetta(`Boolean(${b.q('#contenuto .home .riquadro')}) && !${b.q('.home-modifica')}`, 'la home dopo aver ricaricato');
+  assert.deepEqual(await b.valuta(`[...document.querySelectorAll('#contenuto .home .riquadro')].map((x) => [x.dataset.k, x.dataset.colonna, x.dataset.riga, x.dataset.larghezza, x.dataset.altezza].join(' '))`), tutti);
+  await b.misura(1500, 1100);
+  await b.clic('[data-azione="home-modifica"]');
+  await b.aspetta(`Boolean(${b.q('.home-modifica')})`, 'di nuovo in modifica');
 }

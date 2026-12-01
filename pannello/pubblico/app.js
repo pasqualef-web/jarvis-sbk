@@ -105,6 +105,8 @@ async function api(percorso, corpo, attesa = 15000) {
 // ───────────────────────────── aggiornamento ─────────────────────────────
 
 let orologio = null;
+// il riquadro della home che si sta spostando o ridimensionando con il puntatore (vedi «spostare e ridimensionare»)
+let gesto = null;
 let inVolo = null;
 let inCoda = null;
 
@@ -475,7 +477,8 @@ function disegna() {
   const ora = adesso();
   const vistaCentro = stato.vista;
   applica('barra', nodi.barra, V.barra(stato.dati, ora, vistaCentro, stato.ui));
-  if (applica('contenuto', nodi.contenuto, V.vista(vistaCentro, stato.dati, ora, stato.ui))) guardaFrase(vistaCentro);
+  // mentre si sposta un riquadro il contenuto non si ridisegna: lo si ridisegna appena lo si lascia
+  if (!gesto && applica('contenuto', nodi.contenuto, V.vista(vistaCentro, stato.dati, ora, stato.ui))) guardaFrase(vistaCentro);
   mettiChat();
   applica('sopra', nodi.sopra, stato.spento ? V.spento(stato.dati) : V.benvenuto(stato.dati, ora, stato.ui));
   // con il benvenuto aperto (tranne il passo della home, che si fa nella home vera) il resto della pagina è fermo;
@@ -600,6 +603,8 @@ function azioneHome(azione, bersaglio) {
       rimettiFuoco('[data-azione="home-modifica"]');
       return;
     case 'home-aggiungi':
+      // il «+» di una casella: il riquadro scelto andrà proprio lì
+      stato.ui.dove = { riga: Number(bersaglio.dataset.riga) || 1, colonna: Number(bersaglio.dataset.colonna) || 1 };
       stato.ui.catalogo = 'fuoco';
       disegna();
       return;
@@ -608,25 +613,19 @@ function azioneHome(azione, bersaglio) {
       disegna();
       rimettiFuoco('.zona');
       return;
-    case 'home-scegli':
+    case 'home-scegli': {
       if (home.some((q) => q.tipo === tipo) || !A.RIQUADRI.some((r) => r.id === tipo)) return;
+      const nuovo = postoPerNuovo(home, tipo, stato.ui.dove);
       stato.ui.catalogo = false;
+      stato.ui.dove = null;
       stato.ui.modifica = true;
-      cambiaHome([...home, { tipo, misura: A.RIQUADRI.find((r) => r.id === tipo).misura }]);
-      rimettiFuoco(`[data-k="q-${tipo}"] .comando-misura[aria-pressed="true"]`);
-      return;
-    case 'home-misura':
-      if (i < 0) return;
-      home[i].misura = bersaglio.dataset.misura;
-      cambiaHome(home);
-      rimettiFuoco(`[data-k="q-${tipo}"] [data-misura="${bersaglio.dataset.misura}"]`);
-      return;
-    case 'home-sposta': {
-      const j = i + Number(bersaglio.dataset.verso);
-      if (i < 0 || j < 0 || j >= home.length) return;
-      [home[i], home[j]] = [home[j], home[i]];
-      cambiaHome(home);
-      rimettiFuoco(`[data-k="q-${tipo}"] [data-k="${bersaglio.dataset.verso === '-1' ? 'prima' : 'dopo'}"]:not([disabled])`);
+      if (!nuovo) {
+        stato.ui.errori.aspetto = 'Nella home non c\'è più posto: togli un riquadro o rimpiccioliscine uno.';
+        disegna();
+        return;
+      }
+      cambiaHome([...home, nuovo]);
+      rimettiFuoco(`[data-k="q-${tipo}"]`);
       return;
     }
     case 'home-togli':
@@ -643,47 +642,200 @@ function azioneHome(azione, bersaglio) {
   }
 }
 
-// Trascinare un riquadro sopra un altro lo mette al suo posto (in modifica). Con la tastiera si fa con le frecce.
-let trascinato = '';
-
-function inizioTrascina(evento) {
-  const riquadro = evento.target instanceof Element ? evento.target.closest('[data-trascina]') : null;
-  if (!riquadro) return;
-  trascinato = riquadro.dataset.trascina;
-  riquadro.classList.add('trascinato');
-  evento.dataTransfer.effectAllowed = 'move';
-  evento.dataTransfer.setData('text/plain', trascinato);
+// Dove va un riquadro nuovo scelto dal catalogo: nella casella del «+» premuto, con la misura con cui entra; se lì non
+// ci sta, con la sua misura più piccola; se nemmeno, nel primo posto libero da lì in avanti (poi dall'inizio).
+function postoPerNuovo(home, tipo, dove) {
+  const da = dove && dove.riga >= 1 && dove.colonna >= 1 ? dove : { riga: 1, colonna: 1 };
+  const minimo = A.minimoDi(tipo);
+  const iniziale = A.misuraIniziale(tipo);
+  const misura = { larghezza: Math.max(iniziale.larghezza, minimo.larghezza), altezza: Math.max(iniziale.altezza, minimo.altezza) };
+  for (const m of [misura, minimo]) {
+    const qui = { tipo, colonna: da.colonna, riga: da.riga, ...m };
+    if (A.staBene(qui, home)) return qui;
+  }
+  return A.primoPosto(home, { tipo, ...minimo }, { da }) ?? A.primoPosto(home, { tipo, ...minimo });
 }
 
-function sopraTrascina(evento) {
-  if (!trascinato) return;
-  const sotto = evento.target instanceof Element ? evento.target.closest('[data-trascina], .zona') : null;
-  if (!sotto) return;
+function annuncia(frase) {
+  const zona = perId('annuncio');
+  if (zona) zona.textContent = frase;
+}
+
+// ───────────── spostare e ridimensionare i riquadri, con il puntatore ─────────────
+//
+// In modifica (con quattro colonne) un riquadro si prende in qualunque punto e si porta in qualunque casella; le
+// maniglie sul bordo destro, in basso e nell'angolo cambiano la misura, a caselle intere. Sono eventi del puntatore
+// (mouse, penna, dito), non il trascinamento del browser: funzionano allo stesso modo nel browser e nella finestra
+// dell'assistente installato. Un'ombra mostra dove cadrà; rossa se lì c'è già un altro riquadro (allora non si muove
+// niente). Mentre si trascina la pagina non si ridisegna. Esc annulla.
+
+const SOGLIA_PX = 4;
+
+function misureGriglia(griglia) {
+  const stile = getComputedStyle(griglia);
+  const scatola = griglia.getBoundingClientRect();
+  const spazioX = parseFloat(stile.columnGap) || 0;
+  const spazioY = parseFloat(stile.rowGap) || 0;
+  const colonne = Number(griglia.dataset.colonne) || A.COLONNE;
+  const larga = (scatola.width - spazioX * (colonne - 1)) / colonne;
+  const alta = parseFloat(stile.gridAutoRows) || 196;
+  return { scatola, spazioX, spazioY, colonne, larga, alta };
+}
+
+/** La casella sotto un punto dello schermo (colonna e riga da 1), anche fuori dalla griglia (allora al bordo). */
+function casellaSotto(m, x, y) {
+  const colonna = Math.floor((x - m.scatola.left + m.spazioX / 2) / (m.larga + m.spazioX)) + 1;
+  const riga = Math.floor((y - m.scatola.top + m.spazioY / 2) / (m.alta + m.spazioY)) + 1;
+  return { colonna: Math.min(Math.max(colonna, 1), m.colonne), riga: Math.min(Math.max(riga, 1), A.RIGHE_MASSIME) };
+}
+
+function inizioGesto(evento) {
+  if (evento.button !== 0 || gesto) return;
+  const nodo = evento.target instanceof Element ? evento.target.closest('[data-sposta]') : null;
+  if (!nodo || evento.target.closest('button, a, input, textarea, select')) return;
+  const griglia = nodo.closest('.home');
+  const q = homeAttuale().find((x) => x.tipo === nodo.dataset.sposta);
+  if (!griglia || !q) return;
+  const maniglia = evento.target.closest('[data-misura-verso]');
+  const m = misureGriglia(griglia);
+  const sotto = casellaSotto(m, evento.clientX, evento.clientY);
+  gesto = {
+    tipo: q.tipo,
+    modo: maniglia ? 'misura' : 'sposta',
+    verso: maniglia?.dataset.misuraVerso ?? '',
+    nodo,
+    griglia,
+    m,
+    id: evento.pointerId,
+    x: evento.clientX,
+    y: evento.clientY,
+    origine: { colonna: q.colonna, riga: q.riga, larghezza: q.larghezza, altezza: q.altezza },
+    presa: { colonna: sotto.colonna - q.colonna, riga: sotto.riga - q.riga },
+    proposta: null,
+    partito: false,
+    ombra: null,
+  };
+  try {
+    nodo.setPointerCapture(evento.pointerId);
+  } catch {
+    // il puntatore non si cattura (raro): il gesto va lo stesso finché resta sopra la pagina
+  }
   evento.preventDefault();
-  evento.dataTransfer.dropEffect = 'move';
-  for (const n of nodi.contenuto.querySelectorAll('.bersaglio')) if (n !== sotto) n.classList.remove('bersaglio');
-  sotto.classList.add('bersaglio');
 }
 
-function rilascia(evento) {
-  if (!trascinato) return;
-  const sotto = evento.target instanceof Element ? evento.target.closest('[data-trascina], .zona') : null;
+function propostaDi(g, x, y) {
+  const sotto = casellaSotto(g.m, x, y);
+  const o = g.origine;
+  const minimo = A.minimoDi(g.tipo);
+  if (g.modo === 'sposta') {
+    const larghezza = Math.min(o.larghezza, g.m.colonne);
+    return {
+      tipo: g.tipo,
+      colonna: Math.min(Math.max(sotto.colonna - g.presa.colonna, 1), g.m.colonne - larghezza + 1),
+      riga: Math.min(Math.max(sotto.riga - g.presa.riga, 1), A.RIGHE_MASSIME - o.altezza + 1),
+      larghezza,
+      altezza: o.altezza,
+    };
+  }
+  const larghezza = g.verso === 'basso' ? o.larghezza : Math.min(Math.max(sotto.colonna - o.colonna + 1, minimo.larghezza), g.m.colonne - o.colonna + 1);
+  const altezza = g.verso === 'destra' ? o.altezza : Math.min(Math.max(sotto.riga - o.riga + 1, minimo.altezza), A.ALTEZZA_MASSIMA);
+  return { tipo: g.tipo, colonna: o.colonna, riga: o.riga, larghezza, altezza };
+}
+
+function muoviGesto(evento) {
+  const g = gesto;
+  if (!g || evento.pointerId !== g.id) return;
+  if (!g.partito) {
+    if (Math.abs(evento.clientX - g.x) < SOGLIA_PX && Math.abs(evento.clientY - g.y) < SOGLIA_PX) return;
+    g.partito = true;
+    g.nodo.classList.add('in-mano');
+    g.ombra = document.createElement('div');
+    g.ombra.setAttribute('aria-hidden', 'true');
+    g.ombra.dataset.k = 'ombra';
+    g.griglia.appendChild(g.ombra);
+  }
+  // scorre la pagina quando si arriva al bordo, per portare un riquadro più in basso
+  const vista = nodi.contenuto.getBoundingClientRect();
+  if (evento.clientY > vista.bottom - 40) nodi.contenuto.scrollTop += 16;
+  else if (evento.clientY < vista.top + 40) nodi.contenuto.scrollTop -= 16;
+  g.m = misureGriglia(g.griglia);
+  // il riquadro segue il puntatore; l'ombra sta sulle caselle dove cadrà
+  if (g.modo === 'sposta') {
+    g.nodo.style.setProperty('--sposta-x', `${evento.clientX - g.x}px`);
+    g.nodo.style.setProperty('--sposta-y', `${evento.clientY - g.y}px`);
+  }
+  const p = propostaDi(g, evento.clientX, evento.clientY);
+  const altri = homeAttuale();
+  const va = A.staBene(p, altri);
+  g.proposta = va ? p : null;
+  g.ombra.className = `ombra r-${p.riga} c-${p.colonna} l-${p.larghezza} a-${p.altezza}${va ? '' : ' ombra-no'}`;
+  g.ombra.dataset.colonna = String(p.colonna);
+  g.ombra.dataset.riga = String(p.riga);
+  g.ombra.dataset.larghezza = String(p.larghezza);
+  g.ombra.dataset.altezza = String(p.altezza);
+}
+
+function chiudiGesto(conferma) {
+  const g = gesto;
+  if (!g) return;
+  gesto = null;
+  g.nodo.classList.remove('in-mano');
+  g.nodo.style.setProperty('--sposta-x', '0px');
+  g.nodo.style.setProperty('--sposta-y', '0px');
+  g.ombra?.remove();
+  try {
+    g.nodo.releasePointerCapture(g.id);
+  } catch {
+    // già lasciato
+  }
+  const p = g.proposta;
+  const o = g.origine;
+  const cambiato = p && (p.colonna !== o.colonna || p.riga !== o.riga || p.larghezza !== o.larghezza || p.altezza !== o.altezza);
+  if (conferma && g.partito && cambiato) {
+    cambiaHome(homeAttuale().map((q) => (q.tipo === g.tipo ? { ...q, colonna: p.colonna, riga: p.riga, larghezza: p.larghezza, altezza: p.altezza } : q)));
+    annuncia(`${A.nomeRiquadro(g.tipo, V.nomeAssistente(stato.dati))}: colonna ${p.colonna}, riga ${p.riga}, ${p.larghezza} × ${p.altezza} caselle.`);
+  } else {
+    if (conferma && g.partito && !p) annuncia('Lì c\'è già un altro riquadro: non l\'ho spostato.');
+    disegna();
+  }
+  if (g.partito) rimettiFuoco(`[data-k="q-${g.tipo}"]`);
+}
+
+function fineGesto(evento) {
+  if (!gesto || evento.pointerId !== gesto.id) return;
+  chiudiGesto(evento.type === 'pointerup');
+}
+
+// Da tastiera, sul riquadro che ha il fuoco: le frecce lo spostano di una casella, Maiuscolo e le frecce cambiano la
+// misura (destra e giù la ingrandiscono). Se lì c'è un altro riquadro, o è già al minimo, non cambia e lo dice.
+const FRECCE = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+
+function frecciaSulRiquadro(evento) {
+  const nodo = evento.target instanceof Element ? evento.target.closest('[data-sposta]') : null;
+  const passo = FRECCE[evento.key];
+  if (!nodo || nodo !== evento.target || !passo || evento.altKey || evento.ctrlKey || evento.metaKey) return false;
   evento.preventDefault();
   const home = homeAttuale();
-  const da = home.findIndex((q) => q.tipo === trascinato);
-  if (sotto && da >= 0) {
-    const [preso] = home.splice(da, 1);
-    // sopra un altro riquadro prende il suo posto; su una zona vuota va in fondo
-    const a = sotto.dataset.trascina ? home.findIndex((q) => q.tipo === sotto.dataset.trascina) : home.length;
-    home.splice(a < 0 ? home.length : a + (sotto.dataset.trascina && a >= da ? 1 : 0), 0, preso);
-    cambiaHome(home);
+  const q = home.find((x) => x.tipo === nodo.dataset.sposta);
+  if (!q) return true;
+  const [dx, dy] = passo;
+  const p = evento.shiftKey
+    ? { ...q, larghezza: q.larghezza + dx, altezza: q.altezza + dy }
+    : { ...q, colonna: q.colonna + dx, riga: q.riga + dy };
+  const minimo = A.minimoDi(q.tipo);
+  const nome = A.nomeRiquadro(q.tipo, V.nomeAssistente(stato.dati));
+  if (p.larghezza < minimo.larghezza || p.altezza < minimo.altezza) {
+    annuncia(`${nome} è già alla misura più piccola.`);
+    return true;
   }
-  fineTrascina();
-}
-
-function fineTrascina() {
-  trascinato = '';
-  for (const n of nodi.contenuto.querySelectorAll('.trascinato, .bersaglio')) n.classList.remove('trascinato', 'bersaglio');
+  if (!A.staBene(p, home)) {
+    annuncia(p.colonna < 1 || p.riga < 1 || p.colonna + p.larghezza - 1 > A.COLONNE ? `${nome} è già al bordo.` : 'Lì c\'è già un altro riquadro.');
+    return true;
+  }
+  cambiaHome(home.map((x) => (x.tipo === q.tipo ? p : x)));
+  annuncia(`${nome}: colonna ${p.colonna}, riga ${p.riga}, ${p.larghezza} × ${p.altezza} caselle.`);
+  rimettiFuoco(`[data-k="q-${q.tipo}"]`);
+  return true;
 }
 
 // Quante colonne ha la griglia: 4 se il contenuto è largo, 2 se è stretto. Cambia solo passando la soglia.
@@ -1202,9 +1354,14 @@ function allaScrittura(evento) {
 }
 
 function alTasto(evento) {
-  // Esc chiude quello che sta sopra: il catalogo dei riquadri, poi il benvenuto (che si riprende da Personalizza)
+  if (frecciaSulRiquadro(evento)) return;
+  // Esc annulla lo spostamento in corso; poi chiude quello che sta sopra: il catalogo dei riquadri, poi il benvenuto
+  // (che si riprende da Personalizza)
   if (evento.key === 'Escape') {
-    if (stato.ui.catalogo) {
+    if (gesto) {
+      evento.preventDefault();
+      chiudiGesto(false);
+    } else if (stato.ui.catalogo) {
       evento.preventDefault();
       azioneHome('home-catalogo-chiudi', evento.target);
     } else if (stato.ui.benvenuto) {
@@ -1241,10 +1398,10 @@ document.addEventListener('keydown', alTasto);
 document.addEventListener('change', (evento) => {
   if (evento.target instanceof HTMLInputElement && evento.target.dataset.azioneFile === 'aspetto-immagine') sceltaImmagine(evento.target);
 });
-nodi.contenuto.addEventListener('dragstart', inizioTrascina);
-nodi.contenuto.addEventListener('dragover', sopraTrascina);
-nodi.contenuto.addEventListener('drop', rilascia);
-nodi.contenuto.addEventListener('dragend', fineTrascina);
+nodi.contenuto.addEventListener('pointerdown', inizioGesto);
+document.addEventListener('pointermove', muoviGesto);
+document.addEventListener('pointerup', fineGesto);
+document.addEventListener('pointercancel', fineGesto);
 nodi.chatInvia.addEventListener('click', inviaMessaggio);
 if (typeof ResizeObserver === 'function') new ResizeObserver(guardaLarghezza).observe(nodi.contenuto);
 

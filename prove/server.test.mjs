@@ -231,7 +231,8 @@ test('le scelte della persona: nella cartella dati, il nome cambia dappertutto, 
   const { chiedi, config } = await accendi(t);
   const manda = (corpo) => chiedi('/api/aspetto', { metodo: 'POST', corpo });
   const file = path.join(config.cartellaDati, 'aspetto.json');
-  const home = { riquadri: [{ tipo: 'frase', misura: 'largo' }, { tipo: 'chat', misura: 'alto' }] };
+  // ogni riquadro con la sua casella e la sua misura, anche lontano e con caselle vuote in mezzo
+  const home = { riquadri: [{ tipo: 'frase', colonna: 2, riga: 1, larghezza: 3, altezza: 1 }, { tipo: 'chat', colonna: 4, riga: 4, larghezza: 1, altezza: 3 }] };
   const r = await manda({ assistente: 'Orsa', persona: 'Marta', tema: 'chiaro', accento: 'azzurro', icona: { forma: 'rombo' }, home, benvenuto: { fatto: true } });
   assert.equal(r.codice, 200);
   assert.equal(r.json.ok, true);
@@ -252,7 +253,10 @@ test('le scelte della persona: nella cartella dati, il nome cambia dappertutto, 
     [{ accento: '#ff0000' }, /Il colore può essere uno di questi: verde, turchese/],
     [{ assistente: '<b>Orsa</b>' }, /Un nome può avere lettere/],
     [{ persona: 'x'.repeat(31) }, /al massimo 30 caratteri/],
-    [{ home: { riquadri: [{ tipo: 'frase', misura: 'enorme' }] } }, /La misura di un riquadro/],
+    [{ home: { riquadri: [{ tipo: 'frase', misura: 'enorme' }] } }, /colonna, riga, larghezza e altezza/],
+    [{ home: { riquadri: [{ tipo: 'chat', colonna: 1, riga: 1, larghezza: 1, altezza: 1 }] } }, /non può essere più piccolo/],
+    [{ home: { riquadri: [{ tipo: 'rete', colonna: 4, riga: 1, larghezza: 2, altezza: 1 }] } }, /esce dalla griglia/],
+    [{ home: { riquadri: [{ tipo: 'rete', colonna: 1, riga: 1, larghezza: 2, altezza: 2 }, { tipo: 'fonti', colonna: 2, riga: 2, larghezza: 1, altezza: 1 }] } }, /stessa casella/],
     [{ home: { riquadri: [{ tipo: 'frase', misura: 'largo' }, { tipo: 'frase', misura: 'alto' }] } }, /una volta sola/],
     [{ home: { riquadri: [{ tipo: '__proto__', misura: 'largo' }] } }, /Uno dei riquadri non lo conosco/],
     [{ home: { riquadri: Array.from({ length: 17 }, () => ({ tipo: 'frase', misura: 'piccolo' })) } }, /al massimo 16 riquadri/],

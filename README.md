@@ -751,11 +751,23 @@ che Slack, posta e calendario li rilegge il pannello. Il riquadro «Le tue PR» 
 2. **Oggi, la home a riquadri**: la componi tu. Vuota, chiede «Cosa vuoi avere sotto controllo nella home?» e mostra
    delle zone con il «+»: premi un «+» e scegli dal catalogo (ogni riquadro ha il nome, una riga che dice a cosa serve
    e un'anteprima). Chi non vuole partire da zero ha «Parti da una proposta»: quattro riquadri, dichiarati come
-   proposta, che si cambiano come tutto il resto. Con **«Modifica la home»** ogni riquadro si sposta (trascinandolo,
-   oppure con «prima» e «dopo», anche da tastiera), cambia misura (quadrato piccolo, rettangolo largo, rettangolo
-   alto, grande) o si toglie. La griglia ha quattro colonne, due quando la finestra è stretta; l'ordine dei riquadri è
-   l'ordine in cui si leggono. Un riquadro piccolo dice il numero e la cosa più importante, senza testi tagliati; uno
-   grande mostra tutto, e «Apri» porta alla sua pagina. I riquadri:
+   proposta, che si cambiano come tutto il resto. Il «+» di una casella mette il riquadro scelto **proprio lì** (con la
+   sua misura, o più piccolo se lì non ci sta). Con **«Modifica la home»**:
+   - **posizione libera**: ogni riquadro si prende con il mouse (o con il dito) e si porta in **qualunque casella**,
+     anche lontano e con caselle vuote in mezzo; mentre lo trascini un'ombra mostra dove cadrà (rossa se lì c'è già un
+     altro riquadro: allora non si muove niente). Esc annulla;
+   - **misura libera**: si tira il bordo destro, quello in basso o l'angolo, a scatti di casella, in larghezza (fino a
+     4 colonne) e in altezza (fino a 6 righe). Ogni tipo ha un minimo: la frase e «Il giorno» almeno 2 × 1, la chat
+     almeno 1 × 2, gli altri una casella;
+   - **da tastiera**: Tab fino al riquadro, le frecce lo spostano di una casella, Maiuscolo e le frecce cambiano la misura;
+   - ogni casella vuota ha il suo «+»; «togli» toglie un riquadro.
+
+   Sono eventi del puntatore, non il trascinamento del browser: vanno allo stesso modo nel browser e nella finestra
+   dell'assistente installato. Le scelte si salvano subito (`aspetto.json`, colonna, riga, larghezza e altezza di ogni
+   riquadro) e restano dopo la chiusura. Una home salvata dalla 0.1.1 si mette sulla griglia come la mostrava la 0.1.1.
+   La griglia ha quattro colonne; quando la finestra è stretta due, e lì i riquadri si mettono uno dopo l'altro (per
+   spostarli e cambiarne la misura si allarga la finestra). Un riquadro piccolo dice il numero e la cosa più
+   importante, senza testi tagliati; uno grande mostra tutto, e «Apri» porta alla sua pagina. I riquadri:
    - **Cosa tocca a te**: in una frase la cosa di adesso e cosa viene dopo: «Tra 12 minuti c'è «Globex call»: il brief
      è pronto. Prima rispondi a una domanda. Poi 1 urgenza, 1 avviso di SBK, 3 risposte da dare e 5 task che aspettano
      te. Più tardi un'altra riunione, alle 10:34.» Conta solo quello che ha un riquadro nella tua home. Quando la

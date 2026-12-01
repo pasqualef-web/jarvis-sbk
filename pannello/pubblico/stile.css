@@ -1631,6 +1631,14 @@ a.fonte-link[aria-current="true"] {
   grid-column-end: span 2;
 }
 
+.l-3 {
+  grid-column-end: span 3;
+}
+
+.l-4 {
+  grid-column-end: span 4;
+}
+
 .r-1 {
   grid-row-start: 1;
 }
@@ -1797,6 +1805,22 @@ a.fonte-link[aria-current="true"] {
 
 .a-2 {
   grid-row-end: span 2;
+}
+
+.a-3 {
+  grid-row-end: span 3;
+}
+
+.a-4 {
+  grid-row-end: span 4;
+}
+
+.a-5 {
+  grid-row-end: span 5;
+}
+
+.a-6 {
+  grid-row-end: span 6;
 }
 
 .testata-home {
@@ -2141,8 +2165,86 @@ a.fonte-link[aria-current="true"] {
   opacity: 0.78;
 }
 
-.home-modifica .riquadro[draggable="true"] {
+/* In modifica (con quattro colonne) un riquadro si prende con il puntatore e si porta in qualunque casella; i bordi
+   destro e in basso e l'angolo cambiano la misura. Niente scorrimento del tocco mentre si trascina. */
+.home-modifica .riquadro[data-sposta] {
+  position: relative;
   cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.home-modifica .riquadro[data-sposta]:focus-visible {
+  outline: 2px solid var(--accento);
+  outline-offset: 2px;
+}
+
+.riquadro.in-mano {
+  z-index: 5;
+  transform: translate(var(--sposta-x, 0px), var(--sposta-y, 0px));
+  cursor: grabbing;
+  opacity: 0.92;
+  box-shadow: var(--ombra);
+}
+
+/* L'ombra: dove cadrà il riquadro, a caselle intere. Rossa se lì c'è già un altro riquadro. */
+.ombra {
+  z-index: 4;
+  border: 2px dashed var(--accento);
+  border-radius: var(--raggio);
+  background: var(--accento-tenue);
+  pointer-events: none;
+}
+
+.ombra-no {
+  border-color: var(--rosso);
+  background: color-mix(in srgb, var(--rosso) 10%, transparent);
+}
+
+.maniglia-misura {
+  position: absolute;
+  z-index: 2;
+  touch-action: none;
+}
+
+.maniglia-destra {
+  top: 12px;
+  right: 0;
+  bottom: 12px;
+  width: 10px;
+  cursor: ew-resize;
+}
+
+.maniglia-basso {
+  right: 12px;
+  bottom: 0;
+  left: 12px;
+  height: 10px;
+  cursor: ns-resize;
+}
+
+.maniglia-angolo {
+  right: 0;
+  bottom: 0;
+  width: 22px;
+  height: 22px;
+  border-right: 3px solid var(--accento);
+  border-bottom: 3px solid var(--accento);
+  border-bottom-right-radius: var(--raggio);
+  cursor: nwse-resize;
+}
+
+/* i comandi stanno lontano dalle maniglie del bordo in basso e dell'angolo */
+.home-modifica .riquadro[data-sposta] .riquadro-comandi {
+  padding-right: 30px;
+  padding-bottom: 12px;
+}
+
+.misura-caselle {
+  margin-left: 6px;
+  color: var(--testo-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 .riquadro-comandi {
@@ -4645,6 +4747,11 @@ a.pr-mini:hover {
 
 .posto-elenco .chat-tasti {
   display: none;
+}
+
+/* Nel riquadro grande la chat c'è tutta, come nella sua pagina: occupa il riquadro senza uscirne. */
+.posto-piena .chat {
+  min-height: 0;
 }
 
 .chat-casella {
