@@ -10,7 +10,7 @@
 ; costruisci.ps1 -Prova passa nome, AppId, cartella e uscita della variante di prova.
 
 #ifndef AppVersion
-  #define AppVersion "0.1.2"
+  #define AppVersion "0.1.3"
 #endif
 #ifndef AppName
   #define AppName "Assistente AI"
@@ -112,5 +112,6 @@ begin
       '- Slack: su api.slack.com/apps apri l''app dell''assistente e, in fondo a «Basic Information», premi «Delete App».' + #13#10 + #13#10 +
       '- Posta: con Gmail, su myaccount.google.com/apppasswords elimina la password per le app creata per l''assistente; con iCloud, su account.apple.com, «Password specifiche per le app».' + #13#10 + #13#10 +
       '- Calendario: con Google Calendar, nelle impostazioni del calendario, accanto a «Indirizzo segreto in formato iCal», premi «Reimposta»; con Outlook, in «Pubblica un calendario», «Reimposta i collegamenti».' + #13#10 + #13#10 +
+      '- Strumenti di lavoro: cancella il token o la chiave creata per l''assistente. GitHub: «Developer settings», «Fine-grained tokens»; Clarity: «Settings», «Data Export»; Sentry: «User settings», «Personal Tokens»; PostHog: «Settings», «Personal API keys»; AWS: in IAM, l''utente, «Security credentials», «Access keys».' + #13#10 + #13#10 +
       'Per una fonte che non avevi collegato non serve niente.', mbInformation, MB_OK);
 end;

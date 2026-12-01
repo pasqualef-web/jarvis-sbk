@@ -153,6 +153,10 @@ export const RIQUADRI = [
   { id: 'giorno', nome: 'Il giorno', serve: 'Il riassunto del giorno e le storie, in poche righe.', misura: 'largo', minimo: [2, 1] },
   { id: 'raffreddano', nome: 'Si raffreddano', serve: 'Le persone che stai perdendo di vista.', misura: 'piccolo', minimo: [1, 1] },
   { id: 'pr', nome: 'Le tue PR', serve: 'Le pull request aperte, con i controlli.', misura: 'largo', minimo: [1, 1] },
+  { id: 'sentry', nome: 'Errori di Sentry', serve: 'I problemi aperti del tuo prodotto e quelli nuovi delle ultime 24 ore.', misura: 'largo', minimo: [1, 1] },
+  { id: 'posthog', nome: 'Numeri di PostHog', serve: 'Quante persone usano il prodotto, le pagine viste e gli eventi degli ultimi 7 giorni.', misura: 'alto', minimo: [1, 1] },
+  { id: 'clarity', nome: 'Il sito su Clarity', serve: 'Le visite delle ultime 24 ore, dove le persone si bloccano e le pagine più viste.', misura: 'alto', minimo: [1, 1] },
+  { id: 'cloudwatch', nome: 'Allarmi di CloudWatch', serve: 'Gli allarmi dei tuoi server che suonano adesso.', misura: 'largo', minimo: [1, 1] },
 ];
 
 /** Il punto di partenza per chi non vuole comporre da zero: una proposta, che si cambia come tutto il resto. */

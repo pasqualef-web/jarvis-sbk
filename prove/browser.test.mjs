@@ -17,7 +17,8 @@ import { RADICE, normalizzaConfig } from '../lib/config.mjs';
 import { apriDati } from '../lib/dati.mjs';
 import { avviaServer } from '../pannello/server.mjs';
 import { cartellaTemporanea, configDiProva } from './aiuti.mjs';
-import { INDIRIZZO, TOKEN, fetchFinto } from './finti/dirette-finte.mjs';
+import { INDIRIZZO, TOKEN } from './finti/dirette-finte.mjs';
+import { GH, SEGRETO, serviziFinti } from './finti/strumenti-finti.mjs';
 
 const BROWSER = process.env.JARVIS_SBK_BROWSER;
 const FOTO = process.env.JARVIS_SBK_FOTO; // facoltativa: una cartella dove salvare gli screenshot dei passi
@@ -224,7 +225,7 @@ test('nel browser vero: la pagina si carica senza errori e ogni azione arriva fi
   }
 });
 
-test('nel browser vero, con i dati veri: il benvenuto collega Slack e calendario (finti), legge e dice cosa ha capito', { skip: !BROWSER && 'serve JARVIS_SBK_BROWSER con il percorso di Chrome o Edge', timeout: 180000 }, async (t) => {
+test('nel browser vero, con i dati veri: il benvenuto collega Slack, calendario e GitHub (finti), legge e dice cosa ha capito', { skip: !BROWSER && 'serve JARVIS_SBK_BROWSER con il percorso di Chrome o Edge', timeout: 180000 }, async (t) => {
   const cartella = cartellaTemporanea(t);
   const config = normalizzaConfig({
     modo: 'vero',
@@ -237,8 +238,9 @@ test('nel browser vero, con i dati veri: il benvenuto collega Slack e calendario
     protetti: { cartelle: [], porte: [] },
   }, cartella);
   const dati = apriDati(config.cartellaDati);
-  // Slack e calendario finti: il server li chiama al posto di quelli veri, e nessuna richiesta esce dal computer
-  const server = await avviaServer({ config, dati, sbk: null, giro: null, info: () => ({}), collegamento: { dirette: fetchFinto().prove } });
+  // Slack, calendario, GitHub e Sentry finti: il server li chiama al posto di quelli veri, e nessuna richiesta esce
+  // dal computer
+  const server = await avviaServer({ config, dati, sbk: null, giro: null, info: () => ({}), collegamento: { dirette: serviziFinti().prove } });
   let b = null;
   try {
     b = await apriBrowser(path.join(cartella, 'profilo-browser'));
@@ -279,6 +281,13 @@ async function passiVeri({ b, indirizzo }) {
   await avanti();
   await passo('slack');
   assert.match(await testo('.benvenuto'), /Colleghiamo Slack[\s\S]*Copia le impostazioni dell'app/);
+  // a casella vuota «Prova il collegamento» è spento: si accende scrivendo, e si rispegne svuotando
+  const spento = (id) => b.valuta(`${b.q(`[data-azione="diretta-prova"][data-id="${id}"]`)}.disabled`);
+  assert.equal(await spento('slack'), true);
+  await b.scrivi('#benv-slack-token', 'x');
+  assert.equal(await spento('slack'), false);
+  await b.valuta(`(() => { const c = ${b.q('#benv-slack-token')}; c.value = ''; c.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  assert.equal(await spento('slack'), true);
   // un codice sbagliato: Slack dice di no, niente si collega e la casella segreta si svuota
   await b.scrivi('#benv-slack-token', 'xoxp-sbagliato-1111111111-2222');
   await b.clic('[data-azione="diretta-prova"][data-id="slack"]');
@@ -302,13 +311,28 @@ async function passiVeri({ b, indirizzo }) {
   await b.aspetta(`/letta/.test(${b.q('.benvenuto [data-k="conti"]')}?.innerText ?? '')`, 'la prima lettura del calendario finita');
   await avanti();
 
+  // gli strumenti di lavoro: facoltativi, ognuno in una piega. GitHub: il token, la prova, la prima lettura
+  await passo('altro');
+  assert.match(await testo('.benvenuto'), /Vuoi collegare anche altro\?[\s\S]*GitHub: da collegare[\s\S]*Avanti senza collegare altro/);
+  await b.clic('[data-k="strumento-github"] summary');
+  assert.equal(await spento('github'), true);
+  await b.scrivi('#benv-github-token', GH);
+  assert.equal(await spento('github'), false);
+  await b.clic('[data-azione="diretta-prova"][data-id="github"]');
+  await b.aspetta(`/Collegata: octo-anna/.test(${b.q('.benvenuto [data-diretta="github"]')}?.innerText ?? '')`, 'GitHub collegato');
+  await b.aspetta(`/1 PR aperta/.test(${b.q('.benvenuto [data-diretta="github"] [data-k="conti"]')}?.innerText ?? '')`, 'la prima lettura di GitHub finita');
+  const html = await b.valuta('document.documentElement.outerHTML');
+  assert.ok(!html.includes(GH) && !html.includes(SEGRETO), 'né il token né il testo della PR nella pagina');
+  await b.foto('v4-altro-github');
+  await avanti();
+
   // cosa ho capito: le persone con cui lavoro (io no) e di cosa mi occupo, provvisorio
   await passo('capito');
   await b.aspetta(`/Giulia Conti/.test(${b.q('.benvenuto')}.innerText)`, 'cosa ho capito');
   const capito = await testo('.benvenuto');
   assert.match(capito, /Ecco cosa ho capito di te, per ora\.[\s\S]*Giulia Conti[\s\S]*Marco Ferri[\s\S]*#progetto-alfa[\s\S]*provvisorio/i);
   assert.doesNotMatch(capito, /Anna Verdi/, 'io non sono fra le persone con cui lavoro');
-  await b.foto('v4-capito');
+  await b.foto('v5-capito');
   await avanti();
   await passo('cervello');
   await avanti();
@@ -319,16 +343,21 @@ async function passiVeri({ b, indirizzo }) {
   // in Oggi la riunione letta dal calendario; senza cervello nessuno promette il brief
   await b.aspetta(`/Revisione progetto alfa/.test(${b.q('#contenuto')}.innerText)`, 'la riunione del calendario in Oggi');
   assert.doesNotMatch(await testo('#contenuto'), /preparando il brief|il brief arriva/);
-  await b.foto('v5-oggi');
-  // la pagina Collega: Slack e calendario collegati, la posta da collegare, gli altri servizi in arrivo e non cliccabili
+  await b.foto('v6-oggi');
+  // GitHub collegato: le sue PR arrivano nel dettaglio «Le tue PR»
+  await b.vai(`${indirizzo}/#dettaglio/pr`);
+  await b.aspetta(`/Nuova pagina dei prezzi/.test(${b.q('#contenuto')}.innerText)`, 'la PR di GitHub in «Le tue PR»');
+  // la pagina Collega: Slack, calendario e GitHub collegati; la posta e gli altri strumenti da collegare
   await b.clic('#barra a[href="#collega"]');
-  await b.aspetta(`location.hash === '#collega' && Boolean(${b.q('#contenuto .sez-altri')})`, 'la pagina Collega');
+  await b.aspetta(`location.hash === '#collega' && Boolean(${b.q('#contenuto .sez-strumenti')})`, 'la pagina Collega');
   assert.match(await testo('#contenuto'), /Slack\s+collegata[\s\S]*Posta\s+da collegare[\s\S]*Calendario\s+collegata/i);
-  assert.equal(await b.valuta(`document.querySelectorAll('#contenuto .altri-servizi a, #contenuto .altri-servizi button').length`), 0);
+  assert.match(await testo('#contenuto [data-diretta="github"]'), /Collegata: octo-anna[\s\S]*1 PR aperta[\s\S]*Rileggi adesso[\s\S]*Scollega/);
+  assert.equal(await b.valuta(`document.querySelectorAll('#contenuto .sez-strumenti article.diretta').length`), 5);
+  for (const id of ['clarity', 'sentry', 'posthog', 'cloudwatch']) assert.equal(await spento(id), true, `${id}: a caselle vuote la prova è spenta`);
   // le caselle della posta sono alte una riga
   const alte = await b.valuta(`[...document.querySelectorAll('#contenuto .diretta-posta .casella')].map((c) => Math.round(c.getBoundingClientRect().height))`);
   assert.ok(alte.length === 4 && alte.every((h) => h >= 36 && h <= 48), JSON.stringify(alte));
-  await b.foto('v6-collega');
+  await b.foto('v7-collega');
   // nel registro del browser solo il no di Slack al codice sbagliato
   assert.deepEqual(b.problemi, ['network: Failed to load resource: the server responded with a status of 400 (Bad Request) (/api/diretta)']);
 }

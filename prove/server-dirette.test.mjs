@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { usaCassaforte } from '../lib/cassaforte.mjs';
+import { SERVIZI } from '../lib/collega/servizi.mjs';
 import { apriDati } from '../lib/dati.mjs';
 import { normalizzaConfig } from '../lib/config.mjs';
 import { avviaServer } from '../pannello/server.mjs';
@@ -74,7 +75,7 @@ async function accendi(t, { modo = 'vero' } = {}) {
 test('collegare Slack dal pannello: la prova vera, la lettura in sottofondo, i messaggi che aspettano, cosa ho capito; mai il codice', async (t) => {
   const { config, chiedi, tutto, finita } = await accendi(t);
   const prima = await tutto();
-  assert.deepEqual(Object.keys(prima.dirette), ['slack', 'posta', 'calendario']);
+  assert.deepEqual(Object.keys(prima.dirette), ['slack', 'posta', 'calendario', ...SERVIZI.map((x) => x.id)]);
   assert.equal(prima.dirette.slack.collegata, false);
   assert.equal(prima.capito, null);
   assert.equal(prima.prAttive, false);

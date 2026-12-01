@@ -77,7 +77,7 @@ test('un file in chiaro di una versione di prima si cifra alla prima lettura, e 
   fs.writeFileSync(file, JSON.stringify(prima, null, 2));
 
   const stato = statoDirette(cartellaDati);
-  assert.deepEqual(Object.values(stato).map((s) => s.collegata), [true, true, true]);
+  assert.deepEqual([stato.slack.collegata, stato.posta.collegata, stato.calendario.collegata], [true, true, true]);
   const dopo = JSON.parse(nelFile(file));
   for (const id of ['slack', 'posta', 'calendario']) assert.match(dopo[id].credenziali, /^finta1:/, id);
   assert.ok(senzaSegreti(nelFile(file)), 'convertito: niente più in chiaro, nemmeno la password');

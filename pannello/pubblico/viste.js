@@ -1407,7 +1407,8 @@ export function hrefRiquadro(tipo) {
 export function riquadriDisponibili(dati) {
   // le PR: se ce ne sono, oppure se il server dice che le legge da GitHub (un server di prima non lo dice: vale la modalità vero)
   const prAttive = typeof dati?.prAttive === 'boolean' ? dati.prAttive : modoDi(dati) === 'vero';
-  return RIQUADRI.filter((r) => r.id !== 'pr' || elenco(dati?.pr).length > 0 || prAttive);
+  // gli strumenti di lavoro: il loro riquadro solo quando sono collegati
+  return RIQUADRI.filter((r) => (r.id !== 'pr' || elenco(dati?.pr).length > 0 || prAttive) && (!RIQUADRI_STRUMENTI.includes(r.id) || statoDiretta(dati, r.id).collegata === true));
 }
 
 /**
@@ -1697,6 +1698,104 @@ function contenutoPr(dati, adesso, forma) {
   return `<ul class="pr-elenco">${pr.map((p) => rigaPr(p, dati, adesso)).join('')}</ul>`;
 }
 
+// ───────────── i riquadri degli strumenti di lavoro (Sentry, PostHog, Clarity, CloudWatch) ─────────────
+// Leggono il riassunto dell'ultima lettura (dati.dirette.<id>.riassunto, senza segreti: lo garantisce il server). Si
+// offrono nel catalogo solo quando lo strumento è collegato. GitHub ha il riquadro «Le tue PR».
+
+const RIQUADRI_STRUMENTI = ['sentry', 'posthog', 'clarity', 'cloudwatch'];
+
+function rigaStrumento(titolo, dettaglio, link = '') {
+  const collegato = linkEsterno(link, titolo);
+  return `<li class="strumento-voce"><span class="strumento-titolo">${collegato || esc(titolo)}</span>` +
+    (dettaglio ? `<span class="discreto">${esc(dettaglio)}</span>` : '') + '</li>';
+}
+
+function strumentoDaCollegare(dati, id, nome) {
+  const s = statoDiretta(dati, id);
+  if (s.collegata !== true) return vuotoQ(`${nome} non è collegato.`, '<a href="#collega">Collegalo</a>');
+  if (!s.riassunto) return vuotoQ(leggeAdesso(s) ? `Sto leggendo ${nome}…` : testo(s.errore) ? `L'ultima lettura di ${nome} non è riuscita.` : `Non ho ancora letto ${nome}.`);
+  return '';
+}
+
+function contenutoSentry(dati, adesso, forma) {
+  const prima = strumentoDaCollegare(dati, 'sentry', 'Sentry');
+  if (prima) return prima;
+  const r = statoDiretta(dati, 'sentry').riassunto;
+  const aperti = finito(r.nonRisolti) ? r.nonRisolti : 0;
+  const nuovi = finito(r.nuovi) ? r.nuovi : 0;
+  const problemi = elenco(r.problemi).filter((p) => testo(p?.titolo));
+  if (!aperti && !problemi.length) return vuotoQ('Nessun problema aperto su Sentry.');
+  if (forma === 'piccola') {
+    return piccolo({ cifra: `${aperti}${r.piuDi ? '+' : ''}`, cosa: plurale(aperti, 'problema aperto', 'problemi aperti'), tono: nuovi ? 'rosso' : '',
+      dettaglio: nuovi ? `${nuovi} ${plurale(nuovi, 'nuovo', 'nuovi')} nelle ultime 24 ore` : corto(problemi[0]?.titolo ?? '', 40), href: hrefRiquadro('sentry') });
+  }
+  const quanti = forma === 'piena' ? 10 : 4;
+  return `<p class="discreto">${esc(`${aperti}${r.piuDi ? '+' : ''} ${plurale(aperti, 'problema aperto', 'problemi aperti')}, ${nuovi} ${plurale(nuovi, 'nuovo', 'nuovi')} nelle ultime 24 ore`)}</p>` +
+    `<ul class="strumento-elenco">${problemi.slice(0, quanti).map((p) => rigaStrumento(corto(p.titolo, 70),
+      [testo(p.progetto), finito(Number(p.volte)) ? `${p.volte} volte` : '', finito(p.persone) && p.persone ? `${p.persone} persone` : '', testo(p.ultimaVolta) ? tempoFa(p.ultimaVolta, adesso) : ''].filter(Boolean).join(' · '),
+      p.link)).join('')}</ul>`;
+}
+
+const cifra = (v) => (finito(v) ? v.toLocaleString('it-IT') : '–');
+
+function contenutoPosthog(dati, adesso, forma) {
+  const prima = strumentoDaCollegare(dati, 'posthog', 'PostHog');
+  if (prima) return prima;
+  const r = statoDiretta(dati, 'posthog').riassunto;
+  const sett = r.settimana && typeof r.settimana === 'object' ? r.settimana : {};
+  const giorni = elenco(r.giorni).filter((g) => testo(g?.giorno));
+  const oggi = giorni[giorni.length - 1];
+  if (forma === 'piccola') {
+    return piccolo({ cifra: cifra(sett.utenti), cosa: 'persone in 7 giorni', dettaglio: oggi && finito(oggi.utenti) ? `${cifra(oggi.utenti)} oggi` : testo(r.progetto), href: hrefRiquadro('posthog') });
+  }
+  const righe = [
+    ['Persone', sett.utenti], ['Pagine viste', sett.pagine], ['Eventi', sett.eventi],
+  ].map(([cosa, v]) => `<li class="strumento-voce"><span class="strumento-titolo">${esc(cosa)}: <strong class="num">${esc(cifra(v))}</strong></span></li>`).join('');
+  const perGiorno = forma === 'piena' && giorni.length
+    ? `<ul class="strumento-elenco">${giorni.slice().reverse().map((g) => rigaStrumento(dataBreve(g.giorno), `${cifra(g.utenti)} persone · ${cifra(g.pagine)} pagine viste`)).join('')}</ul>`
+    : '';
+  return `<p class="discreto">${esc([testo(r.progetto), 'ultimi 7 giorni'].filter(Boolean).join(' · '))}</p><ul class="strumento-elenco">${righe}</ul>${perGiorno}`;
+}
+
+function contenutoClarity(dati, adesso, forma) {
+  const prima = strumentoDaCollegare(dati, 'clarity', 'Clarity');
+  if (prima) return prima;
+  const r = statoDiretta(dati, 'clarity').riassunto;
+  const s = r.segnali && typeof r.segnali === 'object' ? r.segnali : {};
+  const rabbia = finito(s.clicRabbia?.sessioni) ? s.clicRabbia.sessioni : null;
+  if (forma === 'piccola') {
+    return piccolo({ cifra: cifra(r.sessioni), cosa: 'visite nelle ultime 24 ore', tono: rabbia ? 'ambra' : '', dettaglio: rabbia ? `${cifra(rabbia)} con clic di rabbia` : (finito(r.utenti) ? `${cifra(r.utenti)} persone` : ''), href: hrefRiquadro('clarity') });
+  }
+  const segnali = [
+    ['Clic di rabbia', s.clicRabbia], ['Clic a vuoto', s.clicMorti], ['Ritorni rapidi', s.ritornoRapido], ['Errori nella pagina', s.erroriScript],
+  ].filter(([, v]) => finito(v?.sessioni)).map(([cosa, v]) => rigaStrumento(`${cosa}: ${cifra(v.sessioni)}`, finito(v.percentuale) ? `${v.percentuale}% delle visite` : ''));
+  const pagine = elenco(r.pagine).filter((p) => testo(p?.indirizzo)).slice(0, forma === 'piena' ? 10 : 3)
+    .map((p) => rigaStrumento(corto(p.indirizzo, 60), finito(p.visite) ? `${cifra(p.visite)} visite` : ''));
+  return `<p class="discreto">${esc(`${cifra(r.sessioni)} visite${finito(r.utenti) ? `, ${cifra(r.utenti)} persone` : ''} nelle ultime 24 ore`)}</p>` +
+    (segnali.length ? `<ul class="strumento-elenco">${segnali.join('')}</ul>` : '') +
+    (pagine.length ? `<p class="discreto">Le pagine più viste</p><ul class="strumento-elenco">${pagine.join('')}</ul>` : '');
+}
+
+function contenutoCloudwatch(dati, adesso, forma) {
+  const prima = strumentoDaCollegare(dati, 'cloudwatch', 'CloudWatch');
+  if (prima) return prima;
+  const r = statoDiretta(dati, 'cloudwatch').riassunto;
+  const inAllarme = finito(r.inAllarme) ? r.inAllarme : 0;
+  const allarmi = elenco(r.allarmi).filter((a) => testo(a?.nome));
+  const c = r.conteggi && typeof r.conteggi === 'object' ? r.conteggi : {};
+  const piu = r.completo === false ? '+' : '';
+  if (forma === 'piccola') {
+    return piccolo({ cifra: `${inAllarme}${inAllarme ? piu : ''}`, cosa: plurale(inAllarme, 'allarme suona', 'allarmi suonano'), tono: inAllarme ? 'rosso' : '',
+      dettaglio: inAllarme ? corto(allarmi[0]?.nome ?? '', 40) : `tutto a posto in ${testo(r.regione) || 'AWS'}`, href: hrefRiquadro('cloudwatch') });
+  }
+  if (!inAllarme) {
+    return vuotoQ(`Nessun allarme suona in ${testo(r.regione) || 'AWS'}.`, finito(c.tutti) ? esc(`${c.tutti} ${plurale(c.tutti, 'allarme controllato', 'allarmi controllati')}${finito(c.datiInsufficienti) && c.datiInsufficienti ? `, ${c.datiInsufficienti} senza dati sufficienti` : ''}.`) : '');
+  }
+  return `<p class="discreto">${esc(`${inAllarme}${piu} ${plurale(inAllarme, 'allarme suona', 'allarmi suonano')} in ${testo(r.regione) || 'AWS'}`)}</p>` +
+    `<ul class="strumento-elenco">${allarmi.slice(0, forma === 'piena' ? 10 : 4).map((a) => rigaStrumento(corto(a.nome, 70),
+      [testo(a.metrica), testo(a.dal) ? `scattato ${tempoFa(a.dal, adesso)}` : '', forma === 'piena' ? corto(a.motivo ?? '', 120) : ''].filter(Boolean).join(' · '))).join('')}</ul>`;
+}
+
 // La chat non si disegna qui: il riquadro ha il posto, e app.js ci sposta la chat vera (casella e messaggi), che è una
 // sola in tutta la pagina. Nell'anteprima del catalogo c'è un disegno finto.
 function contenutoChat(dati, forma, anteprima) {
@@ -1718,6 +1817,10 @@ export function contenutoRiquadro(tipo, misura, dati, adesso, ui = null, { tipi 
     case 'risposte': return contenutoRisposte(dati, adesso, forma);
     case 'task': return contenutoTask(dati, adesso, forma);
     case 'slack': return contenutoSlack(dati, adesso, forma);
+    case 'sentry': return contenutoSentry(dati, adesso, forma);
+    case 'posthog': return contenutoPosthog(dati, adesso, forma);
+    case 'clarity': return contenutoClarity(dati, adesso, forma);
+    case 'cloudwatch': return contenutoCloudwatch(dati, adesso, forma);
     case 'persone': return contenutoPersone(dati, adesso, forma);
     case 'rete': return contenutoRete(dati, forma);
     case 'fonti': return contenutoFonti(dati, adesso, forma);
@@ -2793,6 +2896,42 @@ export const REVOCHE = {
     ],
     link: LINK_PASSWORD_GOOGLE, linkTesto: 'Apri le password per le app (Google)',
   },
+  github: {
+    passi: [
+      'Su github.com clicca la tua foto, «Settings», poi «Developer settings» e, sotto «Personal access tokens», «Fine-grained tokens».',
+      'A destra del token dell\'assistente clicca «Delete» e conferma: da quel momento non vale più.',
+    ],
+    link: 'https://github.com/settings/personal-access-tokens', linkTesto: 'Apri i token di GitHub',
+  },
+  sentry: {
+    passi: [
+      'In Sentry apri il menu del tuo account, «User settings», poi «Personal Tokens».',
+      'Trova il token creato per l\'assistente e revocalo: da quel momento non vale più, per nessuno.',
+    ],
+    link: 'https://sentry.io/settings/account/api/auth-tokens/', linkTesto: 'Apri i token personali di Sentry',
+  },
+  clarity: {
+    passi: [
+      'Nel tuo progetto Clarity vai in «Settings», poi «Data Export».',
+      'Nell\'elenco dei token, accanto a quello dell\'assistente, premi l\'icona del cestino: da quel momento non vale più.',
+    ],
+    link: 'https://clarity.microsoft.com', linkTesto: 'Apri Clarity',
+  },
+  posthog: {
+    passi: [
+      'In PostHog vai in «Settings», poi «Personal API keys».',
+      'Nel menu «⋯» della riga della chiave dell\'assistente scegli «Delete» e conferma con «Permanently delete».',
+    ],
+    link: 'https://us.posthog.com/settings/user-api-keys', linkTesto: 'Apri le chiavi di PostHog (US)',
+  },
+  cloudwatch: {
+    passi: [
+      'Nella console di IAM apri «Users», l\'utente dell\'assistente e la scheda «Security credentials», sezione «Access keys».',
+      'Nel menu «Actions» della chiave scegli «Deactivate» e conferma; poi, sempre da «Actions», «Delete»: scrivi l\'ID della chiave e premi «Delete».',
+      'Se l\'utente serviva solo all\'assistente, puoi cancellare anche lui.',
+    ],
+    link: 'https://console.aws.amazon.com/iam/', linkTesto: 'Apri la console di IAM',
+  },
   calendario: {
     passi: [
       'Con Google Calendar: nelle impostazioni scegli il calendario a sinistra e, accanto a «Indirizzo segreto in formato iCal», premi «Reimposta». L\'indirizzo vecchio smette di funzionare.',
@@ -2810,7 +2949,7 @@ function bloccoRevoca(fonte, revoca) {
     ? '<strong>La chiave è stata revocata presso Slack: non vale più.</strong> Se non usi più l\'app, puoi toglierla del tutto:'
     : fonte.id === 'slack'
       ? '<strong>Non sono riuscito a revocare la chiave presso Slack.</strong> Vale ancora finché non la togli tu:'
-      : `<strong>Ho tolto le credenziali da questo computer.</strong> ${fonte.id === 'posta' ? 'La password per le app vale ancora finché non la togli' : 'L\'indirizzo segreto vale ancora finché non lo reimposti'}:`;
+      : `<strong>Ho tolto le credenziali da questo computer.</strong> ${fonte.id === 'posta' ? 'La password per le app vale ancora finché non la togli' : fonte.id === 'calendario' ? 'L\'indirizzo segreto vale ancora finché non lo reimposti' : `Presso ${fonte.nome} la credenziale vale ancora finché non la revochi`}:`;
   return `<div class="diretta-revoca" role="note" data-k="revoca"><p class="diretta-cosa">${testa}</p>` +
     `<ol class="fonte-passi">${r.passi.map((p) => `<li>${esc(p)}</li>`).join('')}</ol>` +
     (r.link ? `<div class="azioni">${linkEsterno(r.link, r.linkTesto, { classe: 'bottone', conIcona: true, chiave: 'link-revoca' })}</div>` : '') + '</div>';
@@ -2863,13 +3002,122 @@ export const FONTI_DIRETTE = [
 ];
 
 /** Gli altri servizi: si elencano con quello che daranno, ma finché non funzionano dall'inizio alla fine sono «in arrivo». */
-export const ALTRI_SERVIZI = [
-  { id: 'codice', nome: 'Repo di codice (GitHub)', serve: 'Le tue pull request e i controlli, nel riquadro «Le tue PR».' },
-  { id: 'clarity', nome: 'Clarity', serve: 'Come le persone usano il tuo sito: sessioni e punti dove si bloccano.' },
-  { id: 'sentry', nome: 'Sentry', serve: 'Gli errori nuovi del tuo prodotto, prima che te li segnali qualcuno.' },
-  { id: 'posthog', nome: 'PostHog', serve: 'I numeri di uso del prodotto: chi entra, cosa usa, dove si ferma.' },
-  { id: 'cloudwatch', nome: 'CloudWatch', serve: 'Gli allarmi e i log dei tuoi server.' },
+/**
+ * Gli strumenti di lavoro, accanto a Slack, posta e calendario: ognuno con la credenziale più semplice e in sola
+ * lettura. I passi e i nomi delle voci vengono dalla documentazione ufficiale di ciascun servizio (le fonti sono nella
+ * consegna e nei file dei connettori, lib/collega/<id>.mjs). `facoltativo`: il campo si può lasciare vuoto.
+ */
+export const STRUMENTI = [
+  {
+    id: 'github', nome: 'GitHub',
+    serve: 'Le tue modifiche al codice ancora aperte (le «pull request»), quelle che ti chiedono di rivedere, e se i controlli automatici sono passati. Vanno nel riquadro «Le tue PR».',
+    cosaServe: 'Un token «Fine-grained» in sola lettura: una chiave che crei tu su GitHub in due minuti, vale solo per i repository che scegli e la cancelli quando vuoi. Non scrive, non approva e non unisce niente.',
+    passi: [
+      'Su github.com, in alto a destra, clicca la tua foto e poi «Settings».',
+      'Nella colonna a sinistra clicca «Developer settings» (è in fondo), poi, sotto «Personal access tokens», «Fine-grained tokens».',
+      'Clicca «Generate new token». In «Token name» scrivi per esempio «Assistente (sola lettura)»; in «Expiration» scegli quando scade (quando scade ne crei uno nuovo).',
+      'In «Resource owner» scegli di chi sono i repository: il tuo account o l\'organizzazione. Se l\'organizzazione chiede un\'approvazione, finché non arriva il token vede solo i repository pubblici.',
+      'In «Repository access» scegli «Only select repositories» e, in «Selected repositories», i repository dove lavori.',
+      'In «Permissions», fra i permessi dei repository, metti in sola lettura («Read-only») solo questi: «Pull requests», «Commit statuses», «Actions» e «Metadata» (di solito c\'è già). Niente altro.',
+      'Clicca «Generate token», copia il token (comincia con github_pat_) e incollalo qui sotto: GitHub lo mostra una volta sola. Un token classico (ghp_) non va bene.',
+    ],
+    link: 'https://github.com/settings/personal-access-tokens', linkTesto: 'Apri i token di GitHub',
+    campi: [{ id: 'token', etichetta: 'Token di GitHub (fine-grained)', tipo: 'password', aiuto: 'Comincia con github_pat_. Resta su questo computer e va solo a GitHub.' }],
+  },
+  {
+    id: 'clarity', nome: 'Clarity',
+    serve: 'Come le persone usano il tuo sito: quante visite, dove cliccano più volte per la rabbia o a vuoto, e le pagine più viste. Non cambia niente nel progetto.',
+    cosaServe: 'Il token dell\'esportazione dei dati («Data Export») del tuo progetto Clarity: lo può creare solo chi amministra il progetto. Clarity concede 10 letture al giorno, quindi rileggo al massimo ogni 3 ore.',
+    passi: [
+      'Apri il tuo progetto su clarity.microsoft.com (il pulsante qui sotto).',
+      'Vai in «Settings», poi «Data Export», e premi «Generate new API token».',
+      'Dai un nome al token, per esempio assistente-lettura (da 4 a 32 caratteri, senza spazi), e premi «Add».',
+      'Premi «Copy token» e incollalo qui sotto: Clarity lo mostra una volta sola.',
+      'Se non vedi «Data Export», non sei amministratore del progetto: chiedi a chi lo è di creare il token.',
+    ],
+    link: 'https://clarity.microsoft.com', linkTesto: 'Apri Clarity',
+    campi: [{ id: 'token', etichetta: 'Token di Clarity («Data Export»)', tipo: 'password', aiuto: 'Un testo lungo, con due punti in mezzo. Resta su questo computer e va solo a Clarity.' }],
+  },
+  {
+    id: 'sentry', nome: 'Sentry',
+    serve: 'Gli errori del tuo prodotto: quanti problemi sono aperti, quanti nuovi nelle ultime 24 ore, e i più frequenti. Non chiude e non assegna niente.',
+    cosaServe: 'Un token personale di Sentry con i soli permessi di lettura, lo slug della tua organizzazione e, solo se non usi sentry.io, il server.',
+    passi: [
+      'Entra in Sentry con il tuo account. In alto a sinistra apri il menu del tuo account, «User settings», poi «Personal Tokens» (su sentry.io si arriva anche dal pulsante qui sotto).',
+      'Crea un token nuovo e scegli solo i permessi di lettura: «org:read», «project:read» ed «event:read». Niente altro: i permessi si scelgono adesso e dopo non si cambiano.',
+      'Copia il token (comincia con sntryu_) e incollalo qui sotto. Un token dell\'organizzazione (sntrys_) non va bene: non legge i problemi.',
+      'Lo slug dell\'organizzazione è il suo nome breve nell\'indirizzo di Sentry: in acme.sentry.io è «acme».',
+      'Il server lascialo vuoto se usi sentry.io; scrivi de.sentry.io per la regione europea, o il nome del tuo Sentry (solo il nome, senza https://).',
+    ],
+    link: 'https://sentry.io/settings/account/api/auth-tokens/', linkTesto: 'Apri i token personali di Sentry',
+    campi: [
+      { id: 'token', etichetta: 'Token personale di Sentry', tipo: 'password', aiuto: 'Comincia con sntryu_.' },
+      { id: 'organizzazione', etichetta: 'Slug dell\'organizzazione', tipo: 'text', segnaposto: 'acme' },
+      { id: 'host', etichetta: 'Server di Sentry (facoltativo)', tipo: 'text', segnaposto: 'sentry.io', facoltativo: true },
+    ],
+  },
+  {
+    id: 'posthog', nome: 'PostHog',
+    serve: 'I numeri del tuo prodotto o del tuo sito: quante persone lo usano, le pagine viste e gli eventi, giorno per giorno negli ultimi 7 giorni.',
+    cosaServe: 'Una chiave API personale di PostHog con i soli permessi di lettura su «Project» e «Query», l\'ID del progetto e dove sta il tuo PostHog (US cloud, EU cloud o un vostro server). Rileggo al massimo una volta all\'ora.',
+    passi: [
+      'Apri PostHog e vai in «Settings», poi «Personal API keys» (il pulsante qui sotto è per US cloud; per EU cloud l\'indirizzo è eu.posthog.com/settings/user-api-keys).',
+      'Premi «Create personal API key». In «Label» scrivi un nome che ti ricordi a cosa serve, per esempio «Assistente sola lettura».',
+      'In «Organization & project access» scegli «Projects» e spunta il progetto da leggere.',
+      'In «Scopes» metti «Read» su «Project» e su «Query», e lascia «No access» su tutto il resto.',
+      'Premi «Create key» e copia subito la chiave (comincia con phx_): dopo non la vedi più. La chiave del progetto (phc_) non va bene.',
+      'L\'ID del progetto è il numero dopo /project/ nell\'indirizzo di PostHog: in us.posthog.com/project/2/insights è 2.',
+      'Dove sta: scrivi us per US cloud, eu per EU cloud, oppure il nome del vostro server (per esempio posthog.miazienda.it).',
+    ],
+    link: 'https://us.posthog.com/settings/user-api-keys', linkTesto: 'Apri le chiavi di PostHog (US)',
+    campi: [
+      { id: 'chiave', etichetta: 'Chiave API personale', tipo: 'password', aiuto: 'Comincia con phx_.' },
+      { id: 'host', etichetta: 'Dove sta il tuo PostHog', tipo: 'text', segnaposto: 'eu', aiuto: 'us, eu, oppure il nome del vostro server.' },
+      { id: 'progetto', etichetta: 'ID del progetto', tipo: 'text', segnaposto: '12345' },
+    ],
+  },
+  {
+    id: 'cloudwatch', nome: 'CloudWatch',
+    serve: 'Gli allarmi dei tuoi server su AWS: quali stanno suonando adesso, da quando e perché. Non spegne e non cambia niente.',
+    cosaServe: 'Una chiave di accesso (l\'ID e la chiave segreta) di un utente IAM che ha solo la policy di sola lettura «CloudWatchReadOnlyAccess», e la regione dei tuoi allarmi (per esempio eu-west-1). Io uso solo la lettura degli allarmi.',
+    passi: [
+      'Entra nella console di IAM (il pulsante qui sotto), scegli «Users» e poi «Create user». Come «User name» scrivi per esempio assistente-lettura e premi «Next».',
+      'In «Set permissions» scegli «Attach policies directly», cerca e spunta «CloudWatchReadOnlyAccess», premi «Next» e poi «Create user».',
+      'Apri l\'utente, vai nella scheda «Security credentials» e, nella sezione «Access keys», premi «Create access key».',
+      'Scegli «Other», premi «Next» e poi «Create access key».',
+      'Nella pagina «Retrieve access key» premi «Show» e copia l\'«Access key ID» (comincia con AKIA) e la «Secret access key»: AWS le mostra una volta sola. Poi «Done».',
+      'La regione è quella dove hai creato gli allarmi, scritta come eu-west-1 o us-east-1.',
+    ],
+    link: 'https://console.aws.amazon.com/iam/', linkTesto: 'Apri la console di IAM',
+    campi: [
+      { id: 'idChiave', etichetta: 'Access key ID', tipo: 'password', aiuto: 'Comincia con AKIA. Una chiave temporanea (ASIA) non va bene.' },
+      { id: 'chiaveSegreta', etichetta: 'Secret access key', tipo: 'password', aiuto: 'Lunga 40 caratteri. Resta su questo computer e va solo ad AWS.' },
+      { id: 'regione', etichetta: 'Regione', tipo: 'text', segnaposto: 'eu-west-1' },
+    ],
+  },
 ];
+
+/** Una riga che dice cosa ha letto uno strumento di lavoro, per la sua scheda in Collega. */
+export function sintesiStrumento(id, riassunto) {
+  const r = riassunto && typeof riassunto === 'object' ? riassunto : null;
+  if (!r) return '';
+  const n = (v) => (finito(v) ? v : 0);
+  if (id === 'github') {
+    return `${plurale(n(r.totali?.mie), '1 PR aperta', `${n(r.totali?.mie)} PR aperte`)} · ${plurale(n(r.totali?.revisioni), '1 revisione chiesta a te', `${n(r.totali?.revisioni)} revisioni chieste a te`)}`;
+  }
+  if (id === 'sentry') {
+    return `${plurale(n(r.nonRisolti), '1 problema aperto', `${n(r.nonRisolti)}${r.piuDi ? '+' : ''} problemi aperti`)} · ${plurale(n(r.nuovi), '1 nuovo', `${n(r.nuovi)} nuovi`)} nelle ultime 24 ore`;
+  }
+  if (id === 'posthog') {
+    return `${n(r.settimana?.utenti)} ${plurale(n(r.settimana?.utenti), 'persona', 'persone')} e ${n(r.settimana?.pagine)} pagine viste in 7 giorni`;
+  }
+  if (id === 'clarity') return `${n(r.sessioni)} ${plurale(n(r.sessioni), 'visita', 'visite')} nelle ultime 24 ore`;
+  if (id === 'cloudwatch') {
+    const a = n(r.inAllarme);
+    return a ? `${a} ${plurale(a, 'allarme suona', 'allarmi suonano')} in ${testo(r.regione)}` : `nessun allarme suona in ${testo(r.regione)}`;
+  }
+  return '';
+}
 
 function statoDiretta(dati, id) {
   const s = dati?.dirette?.[id];
@@ -2922,7 +3170,10 @@ function schedaDiretta(fonte, dati, adesso, u, { dove = 'pagina' } = {}) {
     corpo += `<p class="diretta-chi" data-k="chi">${icona('spunta')}<span>Collegata${testo(s.chi) ? `: ${esc(s.chi)}` : ''}.</span></p>`;
     if (leggeAdesso(s)) corpo += avanzamentoLettura(s);
     else if (testo(s.errore)) corpo += `<p class="errore" role="alert" data-k="errore-lettura">${icona('avviso')}<span>L'ultima lettura non è riuscita: ${esc(s.errore)}</span></p>`;
-    const conti = contiLettura(s, adesso);
+    // uno strumento di lavoro dice cosa ha letto (il riassunto); le fonti quanti messaggi, riunioni e persone
+    const strumento = STRUMENTI.some((x) => x.id === fonte.id);
+    const sintesi = strumento ? [testo(s.letta) ? `letto ${tempoFa(s.letta, adesso)}` : '', sintesiStrumento(fonte.id, s.riassunto)].filter(Boolean).join(' · ') : '';
+    const conti = strumento ? sintesi : contiLettura(s, adesso);
     if (conti && !leggeAdesso(s)) corpo += `<p class="discreto" data-k="conti">${esc(conti)}</p>`;
     corpo += '<div class="azioni">' +
       bottone({ azione: 'diretta-rileggi', id: fonte.id, etichetta: 'Rileggi adesso', icona: 'giro', fermo: leggeAdesso(s) || Boolean(u.inCorso[chiave]) }) +
@@ -2943,13 +3194,16 @@ function schedaDiretta(fonte, dati, adesso, u, { dove = 'pagina' } = {}) {
     const campi = fonte.campi.map((c) => {
       const idCampo = `${dove}-${fonte.id}-${c.id}`;
       return `<div class="campo" data-k="campo-${c.id}"><label class="campo-etichetta" for="${idCampo}">${esc(c.etichetta)}</label>` +
-        `<input class="casella" id="${idCampo}" type="${c.tipo}" data-diretta-campo="${c.id}" autocomplete="off" spellcheck="false"` +
+        `<input class="casella" id="${idCampo}" type="${c.tipo}" data-diretta-campo="${c.id}"${c.facoltativo ? '' : ' data-serve="1"'} autocomplete="off" spellcheck="false"` +
         `${c.segnaposto ? ` placeholder="${esc(c.segnaposto)}"` : ''}${c.valore ? ` value="${esc(c.valore)}"` : ''}>` +
         (c.aiuto ? `<p class="campo-aiuto">${esc(c.aiuto)}</p>` : '') + '</div>';
     }).join('');
+    // «Prova il collegamento» resta spento finché un campo che serve è vuoto (lo riaccende app.js mentre scrivi): così
+    // non si legge un errore che sembra un guasto
+    const vuoti = fonte.campi.some((c) => !c.facoltativo && !c.valore);
     corpo += `<div class="diretta-campi" data-k="campi">${campi}</div>` +
-      '<div class="azioni">' + bottone({ azione: 'diretta-prova', id: fonte.id, etichetta: u.inCorso[chiave] ? 'Provo il collegamento…' : 'Prova il collegamento', icona: 'scudo', classe: 'bottone-pieno', fermo: Boolean(u.inCorso[chiave]) }) + '</div>' +
-      '<p class="campo-aiuto">Provo davvero a entrare, solo in lettura. Se va, comincio subito a leggere le ultime 4 settimane.</p>';
+      '<div class="azioni">' + bottone({ azione: 'diretta-prova', id: fonte.id, etichetta: u.inCorso[chiave] ? 'Provo il collegamento…' : 'Prova il collegamento', icona: 'scudo', classe: 'bottone-pieno', fermo: Boolean(u.inCorso[chiave]) || vuoti }) + '</div>' +
+      `<p class="campo-aiuto">Il pulsante si accende quando hai riempito i campi. Provo davvero a entrare, solo in lettura; se va, comincio subito ${STRUMENTI.some((x) => x.id === fonte.id) ? 'la prima lettura' : 'a leggere le ultime 4 settimane'}.</p>`;
   }
   const esito = u.esiti?.[chiave];
   return `<article class="diretta diretta-${fonte.id}" data-k="diretta-${fonte.id}" data-diretta="${fonte.id}" id="diretta-${fonte.id}">${testa}${corpo}` +
@@ -2982,23 +3236,21 @@ function bloccoCapito(dati, adesso) {
 export function vistaCollega(dati, adesso, ui = null) {
   const u = uiPiena(ui);
   const vero = modoDi(dati) === 'vero';
-  const altri = ALTRI_SERVIZI.map((a) => `<li class="altro-servizio" data-k="${a.id}"><span class="altro-nome">${esc(a.nome)}</span>` +
-    `<span class="discreto">${esc(a.serve)}</span><span class="etichetta">in arrivo</span></li>`).join('');
   return testata('Collega', 'Le fonti da cui leggo per capire con chi lavori e di cosa ti occupi. Sempre e solo in lettura.') +
-    (vero ? '' : '<p class="nota-riga" data-k="esempio">Qui i dati sono di esempio: Slack, posta e calendario si collegano nell\'assistente con i tuoi dati.</p>') +
+    (vero ? '' : '<p class="nota-riga" data-k="esempio">Qui i dati sono di esempio: Slack, posta, calendario e gli strumenti di lavoro si collegano nell\'assistente con i tuoi dati.</p>') +
     sezione('Slack, posta e calendario', FONTI_DIRETTE.map((f) => schedaDiretta(f, dati, adesso, u)).join(''), 'dirette') +
     (vero ? sezione('Cosa ho capito di te', bloccoCapito(dati, adesso), 'capito') : '') +
-    sezione('Gli altri servizi', `<p class="discreto">Arriveranno uno alla volta, ognuno con la sua prova: finché non funziona dall'inizio alla fine non si collega.</p>` +
-      `<ul class="altri-servizi">${altri}</ul>` +
-      (elenco(fontiDaCollegare(dati)?.voci).length ? '<p class="discreto">Le fonti già scritte nella tua configurazione stanno nel riquadro «Fonti», in basso a sinistra.</p>' : ''), 'altri');
+    sezione('Gli strumenti di lavoro', '<p class="discreto">Il codice, gli errori, i numeri del prodotto, il sito e i server: ognuno con una chiave in sola lettura, con un suo riquadro nella home.</p>' +
+      STRUMENTI.map((f) => schedaDiretta(f, dati, adesso, u)).join('') +
+      (elenco(fontiDaCollegare(dati)?.voci).length ? '<p class="discreto">Le fonti già scritte nella tua configurazione stanno nel riquadro «Fonti», in basso a sinistra.</p>' : ''), 'strumenti');
 }
 
 /**
  * I passi del benvenuto, in ordine. «home» si fa nella home vera, con la domanda in una striscia in alto. Dopo la home
  * le fonti: con i dati di esempio dopo «fonti» si va alla fine (`passoDopo`).
  */
-export const PASSI_BENVENUTO = ['ciao', 'nome', 'persona', 'colori', 'icona', 'home', 'fonti', 'slack', 'posta', 'calendario', 'capito', 'cervello', 'fine'];
-const PASSI_SOLO_VERO = ['slack', 'posta', 'calendario', 'capito'];
+export const PASSI_BENVENUTO = ['ciao', 'nome', 'persona', 'colori', 'icona', 'home', 'fonti', 'slack', 'posta', 'calendario', 'altro', 'capito', 'cervello', 'fine'];
+const PASSI_SOLO_VERO = ['slack', 'posta', 'calendario', 'altro', 'capito'];
 
 function passiDi(dati) {
   // «cervello» c'è se il server dice se Claude Code è su questo computer (un server di prima non lo dice)
@@ -3095,6 +3347,13 @@ export function benvenuto(dati, adesso, ui = null) {
         ? '<p class="benvenuto-sotto">Una alla volta, con le istruzioni. Puoi saltarne una e collegarla dopo dalla pagina «Collega».</p>'
         : '<p class="nota-riga" data-k="esempio">Qui i dati sono di esempio: le tue fonti si collegano nell\'assistente con i tuoi dati, dalla pagina «Collega».</p>') +
       sbaglio + azioniBenvenuto();
+  } else if (passo === 'altro') {
+    // gli strumenti di lavoro, tutti facoltativi: ognuno in una piega, con la sua scheda (passi, campi, prova)
+    const collegati = STRUMENTI.filter((f) => statoDiretta(dati, f.id).collegata === true).length;
+    corpo = '<h2 id="benvenuto-titolo" tabindex="-1">Vuoi collegare anche altro?</h2>' +
+      '<p class="benvenuto-sotto">Se lavori con il codice, gli errori o i numeri di un prodotto, collega i tuoi strumenti: ognuno con una chiave in sola lettura, e avrà il suo riquadro nella home. Puoi saltare e farlo dopo da «Collega».</p>' +
+      `<div class="benvenuto-strumenti" data-k="strumenti">${STRUMENTI.map((f) => piega(`${f.nome}: ${statoDiretta(dati, f.id).collegata === true ? 'collegato' : 'da collegare'}`, schedaDiretta(f, dati, adesso, u, { dove: 'benv' }), 'strumento', { chiave: `strumento-${f.id}` })).join('')}</div>` +
+      sbaglio + azioniBenvenuto({ avanti: collegati ? 'Avanti' : 'Avanti senza collegare altro' });
   } else if (PASSI_SOLO_VERO.includes(passo) && passo !== 'capito') {
     const fonte = FONTI_DIRETTE.find((f) => f.id === passo);
     const s = statoDiretta(dati, passo);

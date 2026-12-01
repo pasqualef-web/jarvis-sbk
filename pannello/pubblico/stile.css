@@ -878,6 +878,15 @@ a.fonte-link[aria-current="true"] {
   filter: brightness(1.1);
 }
 
+/* spento (per esempio «Prova il collegamento» a campi vuoti): grigio, che non sembri da premere */
+.bottone-pieno:disabled,
+.bottone-pieno:disabled:hover {
+  background: rgb(var(--inchiostro) / 0.08);
+  color: var(--testo-3);
+  filter: none;
+  opacity: 1;
+}
+
 .bottone-quieto {
   background: transparent;
   box-shadow: none;
@@ -5008,6 +5017,36 @@ a.pr-mini:hover {
   font-weight: 600;
 }
 
+/* I riquadri degli strumenti di lavoro (Sentry, PostHog, Clarity, CloudWatch): un elenco di voci di una riga. */
+.strumento-elenco {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.strumento-voce {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.strumento-titolo {
+  overflow: hidden;
+  color: var(--testo);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.strumento-titolo a {
+  color: inherit;
+}
+
 /* Dopo «Scollega»: i passi per togliere l'accesso anche presso il servizio. */
 .diretta-revoca {
   margin: 12px 0 0;
@@ -5083,6 +5122,18 @@ a.pr-mini:hover {
 
 .benvenuto .diretta-testa {
   display: none;
+}
+
+/* Il passo «Collega altro» del benvenuto: gli strumenti di lavoro, ognuno in una piega che si apre. */
+.benvenuto-strumenti {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.piega-strumento .diretta {
+  margin-top: 8px;
 }
 
 .benvenuto-elenco {

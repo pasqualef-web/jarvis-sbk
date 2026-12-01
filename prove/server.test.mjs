@@ -8,6 +8,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { aggiungiStorico } from '../lib/sbk/ingresso.mjs';
 import { schedaDaSbk } from '../lib/sbk/vero.mjs';
+import { SERVIZI } from '../lib/collega/servizi.mjs';
 import { apriDati } from '../lib/dati.mjs';
 import { ErroreJarvis } from '../lib/errori.mjs';
 import { creaGiro } from '../lib/giro.mjs';
@@ -158,7 +159,7 @@ test('/api/tutto ha la forma del contratto', async (t) => {
   const s = r.json;
   assert.deepEqual(Object.keys(s).sort(), ['accento', 'adesso', 'aggiornamento', 'aspetto', 'bozze', 'capito', 'cervello', 'chat', 'claudeCode', 'collegamenti', 'decisioni', 'dirette', 'fonti', 'giorno', 'avvisi', 'giro', 'manifestSlack', 'mattino', 'memoria', 'modo', 'nome', 'ordini', 'persona', 'persone', 'pr', 'prAttive', 'primoAvvio', 'raffreddamento', 'rete', 'riunioni', 'sbk', 'sessioni', 'task'].sort());
   // Slack, posta e calendario: niente collegato, e con i dati di esempio niente «cosa ho capito» né PR da GitHub
-  assert.deepEqual(Object.keys(s.dirette), ['slack', 'posta', 'calendario']);
+  assert.deepEqual(Object.keys(s.dirette), ['slack', 'posta', 'calendario', ...SERVIZI.map((x) => x.id)]);
   assert.ok(Object.values(s.dirette).every((d) => d.collegata === false));
   assert.deepEqual([s.capito, s.prAttive], [null, false]);
   // se Claude Code c'è dipende dal computer: si dice sempre con un sì o un no

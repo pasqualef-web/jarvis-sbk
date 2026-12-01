@@ -504,6 +504,7 @@ function disegna() {
     stato.chatInFondo = false;
   }
   cercaBersaglio();
+  aggiornaProve();
 }
 
 // ───────────────────────────── la frase che cambia ─────────────────────────────
@@ -1341,8 +1342,24 @@ function alClic(evento) {
   }
 }
 
+// «Prova il collegamento» si accende solo quando i campi che servono (`data-serve`) sono pieni: premuto a campi vuoti
+// darebbe un errore che sembra un guasto. Si ricalcola dopo ogni disegno e a ogni lettera scritta.
+function aggiornaProve() {
+  for (const pulsante of document.querySelectorAll('[data-azione="diretta-prova"]')) {
+    const scheda = pulsante.closest('[data-diretta]');
+    if (!scheda) continue;
+    const vuoti = [...scheda.querySelectorAll('[data-diretta-campo][data-serve]')].some((c) => !c.value.trim());
+    const spento = vuoti || Boolean(stato.ui.inCorso['diretta:' + (pulsante.dataset.id || '')]);
+    if (pulsante.disabled !== spento) pulsante.disabled = spento;
+  }
+}
+
 function allaScrittura(evento) {
   const casella = evento.target;
+  if (casella instanceof HTMLInputElement && casella.dataset.direttaCampo) {
+    aggiornaProve();
+    return;
+  }
   if (casella instanceof HTMLTextAreaElement && casella.dataset.bozza !== undefined) {
     const id = casella.dataset.bozza;
     const b = bozza(id);

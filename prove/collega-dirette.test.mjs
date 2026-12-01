@@ -15,6 +15,7 @@ import { apriDati } from '../lib/dati.mjs';
 import { ErroreJarvis } from '../lib/errori.mjs';
 import { capito, creaLettoreDiretto, DIRETTE, ioDalleDirette, provaDiretta, scollegaDiretta, statoDirette } from '../lib/collega/dirette.mjs';
 import { COMANDI_PERMESSI } from '../lib/collega/posta.mjs';
+import { SERVIZI } from '../lib/collega/servizi.mjs';
 import { PERMESSI_SLACK } from '../lib/collega/slack.mjs';
 import { leggiRegistro } from '../lib/sbk/ingresso.mjs';
 import { cartellaTemporanea, configDiProva } from './aiuti.mjs';
@@ -301,9 +302,11 @@ const vuota = { collegata: false, chi: null, dal: null, letta: null, lettura: nu
 
 // ----- le prove ---------------------------------------------------------------------------------------------------
 
-test('le tre fonti dirette, in ordine, con i campi da chiedere; un file rovinato vale come niente collegato', async (t) => {
-  assert.deepEqual(DIRETTE.map((d) => [d.id, d.nome]), [['slack', 'Slack'], ['posta', 'Posta'], ['calendario', 'Calendario']]);
-  assert.deepEqual(Object.fromEntries(DIRETTE.map((d) => [d.id, d.campi.map((c) => [c.id, c.segreto])])), {
+test('le fonti dirette, in ordine, con i campi da chiedere; un file rovinato vale come niente collegato', async (t) => {
+  // le tre fonti, poi gli strumenti di lavoro (lib/collega/servizi.mjs, con le loro prove)
+  assert.deepEqual(DIRETTE.slice(0, 3).map((d) => [d.id, d.nome]), [['slack', 'Slack'], ['posta', 'Posta'], ['calendario', 'Calendario']]);
+  assert.deepEqual(DIRETTE.slice(3).map((d) => d.id), SERVIZI.map((s) => s.id));
+  assert.deepEqual(Object.fromEntries(DIRETTE.slice(0, 3).map((d) => [d.id, d.campi.map((c) => [c.id, c.segreto])])), {
     slack: [['token', true]],
     posta: [['server', false], ['porta', false], ['utente', false], ['password', true]],
     calendario: [['indirizzo', true]],
@@ -314,7 +317,7 @@ test('le tre fonti dirette, in ordine, con i campi da chiedere; un file rovinato
   assert.ok(Object.isFrozen(DIRETTE) && Object.isFrozen(DIRETTE[0].campi) && Object.isFrozen(DIRETTE[0].campi[0]));
 
   const { cartellaDati, file } = prepara(t);
-  const niente = { slack: { ...vuota, attese: [] }, posta: vuota, calendario: vuota };
+  const niente = { slack: { ...vuota, attese: [] }, posta: vuota, calendario: vuota, ...Object.fromEntries(SERVIZI.map((s) => [s.id, { ...vuota, riassunto: null }])) };
   assert.deepEqual(statoDirette(cartellaDati), niente);
   const rovinati = [
     '{ non è json',
@@ -352,6 +355,7 @@ test('la prova riuscita salva le credenziali solo nel file; lo stato per la pagi
     slack: { collegata: true, chi: 'anna su Studio Esempio', dal, letta: null, lettura: null, errore: null, conti: null, attese: [] },
     posta: { collegata: true, chi: UTENTE, dal, letta: null, lettura: null, errore: null, conti: null },
     calendario: { collegata: true, chi: 'Lavoro', dal, letta: null, lettura: null, errore: null, conti: null },
+    ...Object.fromEntries(SERVIZI.map((s) => [s.id, { ...vuota, riassunto: null }])),
   });
   assert.ok(senza(JSON.stringify(stato)), 'nello stato niente chiave, password o indirizzo del calendario');
 
@@ -799,5 +803,5 @@ test('scollegare e revocare: Slack revoca la chiave (o dice che non ci è riusci
   assert.deepEqual(await scollegaDiretta({ cartellaDati, id: 'posta' }), { ok: true, revocata: null, messaggio: 'Posta scollegata. Quello che avevo già letto resta. La password per le app vale ancora finché non la togli: nella scheda ci sono i passi.' });
   assert.deepEqual(await scollegaDiretta({ cartellaDati, id: 'calendario' }), { ok: true, revocata: null, messaggio: 'Calendario scollegato. Quello che avevo già letto resta. L\'indirizzo segreto vale ancora finché non lo reimposti: nella scheda ci sono i passi.' });
   assert.ok(senza(fs.readFileSync(file, 'utf8')), 'nel file non resta niente');
-  assert.deepEqual(Object.values(statoDirette(cartellaDati)).map((x) => x.collegata), [false, false, false]);
+  assert.deepEqual(Object.values(statoDirette(cartellaDati)).map((x) => x.collegata), DIRETTE.map(() => false));
 });

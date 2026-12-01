@@ -1,5 +1,6 @@
 // Prove delle viste di «Collega»: Slack, posta e calendario nel benvenuto e nella loro pagina, quello che ho capito,
-// gli altri servizi «in arrivo», e i riquadri che leggono dalle fonti collegate. Funzioni pure, niente browser.
+// gli strumenti di lavoro (GitHub, Sentry, PostHog, Clarity, CloudWatch), e i riquadri che leggono dalle fonti
+// collegate. Funzioni pure, niente browser.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -63,7 +64,7 @@ test('Collega, dati veri: per ognuna cosa serve, come si fa, le caselle e la pro
   assert.equal(conta(posta, '<li>'), 4);
   assert.match(leggibile(posta), /Outlook\.com e Hotmail per ora no/);
   assert.deepEqual([...posta.matchAll(/data-diretta-campo="([a-z]+)"/g)].map((m) => m[1]), ['server', 'porta', 'utente', 'password']);
-  assert.match(posta, /<input class="casella" id="pagina-posta-password" type="password" data-diretta-campo="password" autocomplete="off"/);
+  assert.match(posta, /<input class="casella" id="pagina-posta-password" type="password" data-diretta-campo="password" data-serve="1" autocomplete="off"/);
   assert.match(posta, /<label class="campo-etichetta" for="pagina-posta-server">Server della posta \(IMAP\)<\/label>/);
   assert.match(posta, /data-azione="diretta-prova" data-id="posta"/);
   assert.match(posta, /<a class="bottone esterno" data-k="link" href="https:\/\/myaccount\.google\.com\/apppasswords" target="_blank" rel="noopener noreferrer">/);
@@ -71,12 +72,25 @@ test('Collega, dati veri: per ognuna cosa serve, come si fa, le caselle e la pro
   assert.match(leggibile(scheda(html, 'calendario')), /Calendario collegata .* Collegata: Lavoro\. letta 10 min fa · 31 riunioni, 12 persone Rileggi adesso Scollega/);
   // cosa ho capito: le persone, gli argomenti, provvisorio, e che sto ancora leggendo
   assert.match(t, /Cosa ho capito di te Le persone con cui lavori di più AB Ada Bianchi 14 contatti BV Bruno Verdi 9 contatti Di cosa ti occupi, a quanto vedo #progetto-alfa Revisione settimanale provvisorio L'ho capito da titoli, partecipanti e date, dal 12 feb 2026 al 12 mar 2026: si affina a ogni lettura\. Sto ancora leggendo\./);
-  // gli altri servizi: cosa daranno, «in arrivo», e niente da cliccare
-  const altri = html.slice(html.indexOf('<ul class="altri-servizi">'), html.indexOf('</ul>', html.indexOf('<ul class="altri-servizi">')));
-  assert.equal(conta(altri, '<li class="altro-servizio"'), 5);
-  assert.equal(conta(altri, 'in arrivo'), 5);
-  assert.doesNotMatch(altri, /<a |<button|data-azione/);
-  for (const nome of ['Repo di codice (GitHub)', 'Clarity', 'Sentry', 'PostHog', 'CloudWatch']) assert.ok(altri.includes(V.esc(nome)), nome);
+  // gli strumenti di lavoro: niente più «in arrivo», ognuno ha la sua scheda vera, con i passi, le caselle e la prova
+  assert.doesNotMatch(t, /in arrivo/);
+  assert.match(t, /Gli strumenti di lavoro Il codice, gli errori, i numeri del prodotto, il sito e i server/);
+  assert.deepEqual(V.STRUMENTI.map((s) => s.id).sort(), ['clarity', 'cloudwatch', 'github', 'posthog', 'sentry']);
+  for (const s of V.STRUMENTI) {
+    const sc = scheda(html, s.id);
+    assert.ok(sc, s.id);
+    assert.match(leggibile(sc), new RegExp(`Cosa ti serve\. `), s.id);
+    assert.ok(conta(sc, '<li>') >= 3, `${s.id}: i passi`);
+    assert.match(sc, new RegExp(`data-azione="diretta-prova" data-id="${s.id}"`), s.id);
+    // a campi vuoti la prova è spenta, e le caselle che servono lo dicono ad app.js
+    assert.match(sc, new RegExp(`data-azione="diretta-prova" data-id="${s.id}" disabled`), `${s.id}: spenta a campi vuoti`);
+    assert.equal(conta(sc, 'data-serve="1"'), s.campi.filter((c) => !c.facoltativo).length, s.id);
+    assert.ok(s.link.startsWith('https://'), s.id);
+    assert.ok(V.REVOCHE[s.id]?.passi.length >= 2, `${s.id}: i passi per revocare`);
+  }
+  // le credenziali segrete in caselle segrete
+  assert.match(scheda(html, 'github'), /type="password" data-diretta-campo="token" data-serve="1"/);
+  assert.match(scheda(html, 'sentry'), /data-diretta-campo="host" autocomplete="off"/, 'il server di Sentry si può lasciare vuoto');
 });
 
 test('Collega, Slack da collegare: le impostazioni dell\'app da copiare, la pagina di Slack, il codice in una casella segreta', () => {
@@ -143,11 +157,11 @@ test('Collega, dati di esempio: si legge a cosa servono, ma niente caselle né p
   const d = esempio();
   const html = V.vistaCollega(d, ADESSO, {});
   const t = leggibile(html);
-  assert.match(t, /Qui i dati sono di esempio: Slack, posta e calendario si collegano nell'assistente con i tuoi dati\./);
-  assert.equal(conta(html, '<article class="diretta '), 3);
+  assert.match(t, /Qui i dati sono di esempio: Slack, posta, calendario e gli strumenti di lavoro si collegano nell'assistente con i tuoi dati\./);
+  assert.equal(conta(html, '<article class="diretta '), 3 + V.STRUMENTI.length);
   assert.doesNotMatch(html, /data-diretta-campo|diretta-prova|diretta-rileggi|diretta-scollega|diretta-manifest/);
   assert.doesNotMatch(t, /Cosa ho capito/);
-  assert.equal(conta(t, 'Con i dati di esempio non si collega niente di vero'), 3);
+  assert.equal(conta(t, 'Con i dati di esempio non si collega niente di vero'), 3 + V.STRUMENTI.length);
 });
 
 test('cosa ho capito: mentre legge lo dice; senza niente dice di collegare una fonte', () => {
@@ -162,7 +176,7 @@ test('il benvenuto, dati veri: dopo la home le fonti, una per schermata, poi cos
   const d = collegate();
   const passi = [];
   for (let p = 'ciao'; p; p = V.passoDopo(p, d)) passi.push(p);
-  assert.deepEqual(passi, ['ciao', 'nome', 'persona', 'colori', 'icona', 'home', 'fonti', 'slack', 'posta', 'calendario', 'capito', 'fine']);
+  assert.deepEqual(passi, ['ciao', 'nome', 'persona', 'colori', 'icona', 'home', 'fonti', 'slack', 'posta', 'calendario', 'altro', 'capito', 'fine']);
   assert.equal(V.passoDopo('slack', d, -1), 'fonti');
   const diEsempio = [];
   for (let p = 'ciao'; p; p = V.passoDopo(p, esempio())) diEsempio.push(p);
@@ -171,28 +185,38 @@ test('il benvenuto, dati veri: dopo la home le fonti, una per schermata, poi cos
   assert.equal(V.benvenuto(esempio(), ADESSO, { benvenuto: { passo: 'slack' } }), '');
 
   const fonti = V.benvenuto(d, ADESSO, { benvenuto: { passo: 'fonti' } });
-  assert.match(leggibile(fonti), /Passo 7 di 12 Adesso fammi conoscere il tuo lavoro\. Per capire con chi lavori e di cosa ti occupi leggo tre cose\. Solo in lettura: non scrivo e non invio mai niente, e quello che leggo resta su questo computer\. Slack : Con chi parli/);
+  assert.match(leggibile(fonti), /Passo 7 di 13 Adesso fammi conoscere il tuo lavoro\. Per capire con chi lavori e di cosa ti occupi leggo tre cose\. Solo in lettura: non scrivo e non invio mai niente, e quello che leggo resta su questo computer\. Slack : Con chi parli/);
   assert.match(leggibile(fonti), /Puoi saltarne una e collegarla dopo dalla pagina «Collega»\./);
   assert.match(leggibile(V.benvenuto(esempio(), ADESSO, { benvenuto: { passo: 'fonti' } })), /Passo 7 di 8 .* Qui i dati sono di esempio: le tue fonti si collegano nell'assistente con i tuoi dati, dalla pagina «Collega»\./);
 
   // la posta da collegare: la stessa scheda della pagina, con caselle sue (id diversi) e «Avanti senza collegarla»
   const posta = V.benvenuto(d, ADESSO, { benvenuto: { passo: 'posta' } });
-  assert.match(leggibile(posta), /Passo 9 di 12 Colleghiamo la posta /);
+  assert.match(leggibile(posta), /Passo 9 di 13 Colleghiamo la posta /);
   assert.match(posta, /id="benv-posta-server"/);
   assert.match(posta, /data-azione="diretta-prova" data-id="posta"/);
   assert.match(leggibile(posta), /Indietro Salta Avanti senza collegarla $/);
   // Slack collegato: si va avanti normale, e la lettura si vede anche qui
   assert.match(leggibile(V.benvenuto(d, ADESSO, { benvenuto: { passo: 'slack' } })), /Colleghiamo Slack .* Sto leggendo i messaggi: 12 su 40 .* Indietro Salta Avanti $/);
   const capito = V.benvenuto(d, ADESSO, { benvenuto: { passo: 'capito' } });
-  assert.match(leggibile(capito), /Passo 11 di 12 Ecco cosa ho capito di te, per ora\. Le persone con cui lavori di più AB Ada Bianchi 14 contatti/);
+  assert.match(leggibile(capito), /Passo 12 di 13 Ecco cosa ho capito di te, per ora\. Le persone con cui lavori di più AB Ada Bianchi 14 contatti/);
   assert.doesNotMatch(capito, /benvenuto-salta/);
+  // «Collega altro»: facoltativo, gli strumenti di lavoro in pieghe, ognuno con la sua scheda (caselle con id suoi)
+  const altro = V.benvenuto(d, ADESSO, { benvenuto: { passo: 'altro' } });
+  assert.match(leggibile(altro), /Passo 11 di 13 Vuoi collegare anche altro\? .* Puoi saltare e farlo dopo da «Collega»\./);
+  assert.equal(conta(altro, '<details class="piega piega-strumento"'), V.STRUMENTI.length);
+  assert.match(altro, /id="benv-github-token"/);
+  assert.match(leggibile(altro), /GitHub: da collegare/);
+  assert.match(leggibile(altro), /Indietro Salta Avanti senza collegare altro $/);
+  const conGithub = structuredClone(d);
+  conGithub.dirette.github = { collegata: true, chi: 'marta (Marta)', riassunto: { totali: { mie: 2, revisioni: 1 } } };
+  assert.match(leggibile(V.benvenuto(conGithub, ADESSO, { benvenuto: { passo: 'altro' } })), /GitHub: collegato .* Indietro Salta Avanti $/);
   // ogni classe nuova ha la sua regola nel foglio di stile
   const css = leggi('../pannello/pubblico/stile.css');
   const tutteLeClassi = new Set();
-  for (const html of [V.vistaCollega(d, ADESSO, {}), V.vistaCollega({ ...d, dirette: { slack: { collegata: false } } }, ADESSO, {}), posta, capito, fonti]) {
+  for (const html of [V.vistaCollega(d, ADESSO, {}), V.vistaCollega({ ...d, dirette: { slack: { collegata: false } } }, ADESSO, {}), posta, capito, fonti, altro]) {
     for (const m of html.matchAll(/\sclass="([^"]*)"/g)) for (const c of m[1].split(/\s+/).filter(Boolean)) tutteLeClassi.add(c);
   }
-  const appigli = new Set(['diretta-slack', 'diretta-posta', 'diretta-calendario', 'sez-dirette', 'sez-capito', 'sez-altri', 'esterno', 'num']);
+  const appigli = new Set(['diretta-slack', 'diretta-posta', 'diretta-calendario', ...V.STRUMENTI.map((s) => `diretta-${s.id}`), 'sez-dirette', 'sez-capito', 'sez-strumenti', 'esterno', 'num']);
   const mancanti = [...tutteLeClassi].filter((c) => !appigli.has(c) && !new RegExp(`\\.${c}(?![A-Za-z0-9_-])`).test(css));
   assert.deepEqual(mancanti, []);
 });
@@ -206,7 +230,7 @@ test('il passo del cervello: cosa aggiunge Claude Code; se c\'è lo dice, se man
   assert.equal(V.passoDopo('cervello', con), 'fine');
   assert.equal(V.passoDopo('fonti', { ...esempio(), claudeCode: { trovato: false } }), 'cervello', 'anche con i dati di esempio');
   const c = leggibile(V.benvenuto(con, ADESSO, { benvenuto: { passo: 'cervello' } }));
-  assert.match(c, /Passo 12 di 13 Un'ultima cosa: il cervello\. Quello che hai visto finora lo faccio da solo\. Con Claude Code, il programma di Anthropic, faccio di più: preparo il brief prima delle riunioni, il riassunto del giorno e le bozze delle risposte\. Usa il tuo piano Claude\. Claude Code c'è su questo computer\. Accenderlo con un clic da qui è in arrivo/);
+  assert.match(c, /Passo 13 di 14 Un'ultima cosa: il cervello\. Quello che hai visto finora lo faccio da solo\. Con Claude Code, il programma di Anthropic, faccio di più: preparo il brief prima delle riunioni, il riassunto del giorno e le bozze delle risposte\. Usa il tuo piano Claude\. Claude Code c'è su questo computer\. Accenderlo con un clic da qui è in arrivo/);
   const senza = V.benvenuto({ ...d, claudeCode: { trovato: false } }, ADESSO, { benvenuto: { passo: 'cervello' } });
   assert.match(leggibile(senza), /Claude Code non c'è su questo computer\. Senza, tutto il resto funziona lo stesso\. Se lo vuoi: apri PowerShell, scrivi il comando qui sotto e premi Invio/);
   assert.match(senza, /<pre class="manifest comando-claude" data-k="comando">irm https:\/\/claude\.ai\/install\.ps1 \| iex<\/pre>/);

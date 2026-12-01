@@ -670,8 +670,9 @@ per schermata e ogni passo si può saltare (anche tutto il benvenuto, con «Salt
 6. la fine, che dice dove ritrovare tutto: **Personalizza**, nella barra, ha le stesse scelte, sempre raggiungibili, e
    «Rivedi il benvenuto».
 
-Dopo la home il benvenuto passa alle fonti (vedi sotto): Slack, la posta e il calendario, uno per schermata, e alla
-fine **«Ecco cosa ho capito di te, per ora»**. Con i dati di esempio il passo delle fonti dice solo a cosa servono e
+Dopo la home il benvenuto passa alle fonti (vedi sotto): Slack, la posta e il calendario, uno per schermata, poi
+**«Vuoi collegare anche altro?»** con gli strumenti di lavoro (facoltativo), e alla fine **«Ecco cosa ho capito di te,
+per ora»**. Con i dati di esempio il passo delle fonti dice solo a cosa servono e
 dove si collegano, e il benvenuto va alla fine.
 
 Le scelte stanno in `aspetto.json`, nella cartella dati di chi usa il pannello: non nel kit e non nella configurazione.
@@ -736,13 +737,58 @@ messaggi d'errore o nei log; «Scollega» le toglie (quello già letto resta).
 Dopo «Scollega» la scheda della fonte mostra questi passi. La disinstallazione dell'installabile per Windows toglie le
 credenziali dal computer e, alla fine, mostra gli stessi passi.
 
-Con i dati di esempio non si collega niente
-di vero. Gli altri servizi (repo di codice, Clarity, Sentry, PostHog, CloudWatch) sono elencati in Collega come **«in
-arrivo»**, non cliccabili: arrivano uno alla volta, quando funzionano dall'inizio alla fine. La posta di Outlook.com non
-si legge con una password per le app: per ora no.
+Con i dati di esempio non si collega niente di vero. La posta di Outlook.com non si legge con una password per le app:
+per ora no.
 
 A cervello spento la pagina non promette brief che nessuno prepara («sto preparando il brief» sparisce), e la barra dice
-che Slack, posta e calendario li rilegge il pannello. Il riquadro «Le tue PR» si offre solo se `fonti.github.attivo`.
+che Slack, posta e calendario li rilegge il pannello. Il riquadro «Le tue PR» si offre se `fonti.github.attivo` oppure
+se GitHub è collegato da Collega (vedi sotto).
+
+## Collegare gli strumenti di lavoro: GitHub, Clarity, Sentry, PostHog, CloudWatch
+
+Accanto alle tre fonti, in Collega c'è la sezione **«Gli strumenti di lavoro»**, e nel benvenuto, dopo il calendario,
+il passo facoltativo **«Vuoi collegare anche altro?»** (ogni strumento in una piega; si può saltare). Come per le fonti,
+la scheda dice a cosa serve, cosa serve e i passi (i nomi delle voci sono quelli della documentazione ufficiale di ogni
+servizio), poi fa una **prova vera**; se va, fa subito la prima lettura e mostra l'avanzamento. «Rileggi adesso»
+rilegge, «Scollega» toglie le credenziali e mostra come revocarle presso il servizio. Ogni strumento collegato ha il suo
+**riquadro nella home** (GitHub va in «Le tue PR»); finché non è collegato, il riquadro non si offre.
+
+| Strumento | Cosa serve | Cosa legge | Rilegge al massimo |
+|---|---|---|---|
+| GitHub | un token «Fine-grained» (`github_pat_…`) con, in sola lettura, «Pull requests», «Commit statuses», «Actions» e «Metadata», sui repository che scegli. Un token classico (`ghp_`) si rifiuta | le tue PR aperte, quelle in cui ti chiedono una revisione, e se i controlli (status e GitHub Actions) sono verdi, rossi o in corso. Il testo delle PR si scarta | ogni 15 minuti |
+| Clarity | il token dell'esportazione dei dati («Settings» → «Data Export»), che crea un amministratore del progetto | visite, persone, clic di rabbia e a vuoto, ritorni rapidi, errori nella pagina e le pagine più viste delle ultime 24 ore | ogni 3 ore: Clarity concede 10 chiamate al giorno per progetto |
+| Sentry | un token personale (`sntryu_…`) con `org:read`, `project:read`, `event:read`, lo slug dell'organizzazione e, se non usi sentry.io, il server | quanti problemi sono aperti, quanti nuovi nelle ultime 24 ore e i 10 più frequenti (titolo, progetto, volte, persone) | ogni 15 minuti |
+| PostHog | una chiave API personale (`phx_…`) con «Read» solo su «Project» e «Query», l'ID del progetto e dove sta (us, eu o il vostro server) | per ognuno degli ultimi 7 giorni: persone, pagine viste ed eventi | ogni ora |
+| CloudWatch | la chiave di accesso (ID `AKIA…` e chiave segreta) di un utente IAM con la sola policy «CloudWatchReadOnlyAccess», e la regione | gli allarmi che suonano adesso (nome, metrica, da quando, perché) e quanti allarmi ci sono in ogni stato | ogni 15 minuti |
+
+- **Solo letture**: ogni connettore (`lib/collega/<strumento>.mjs`) chiama solo i suoi indirizzi, con GET (CloudWatch:
+  solo `GetCallerIdentity` e `DescribeAlarms`, firmate a mano con AWS Signature Version 4; PostHog: una sola query di
+  soli totali). Anche qui la sola lettura la garantisce il pannello: per questo la scheda chiede credenziali con i soli
+  permessi di lettura. «CloudWatchReadOnlyAccess» legge anche i log e altro; chi vuole il minimo può dare all'utente
+  una policy sua con la sola azione `cloudwatch:DescribeAlarms`.
+- **Credenziali** nello stesso `collegate.json` cifrato delle fonti, mai nella pagina, negli errori o nei log. Quello
+  che la pagina vede è un riassunto piccolo dell'ultima lettura: se dentro ci fosse un pezzo di una credenziale, non si
+  tiene.
+- **Niente rete interna**: un server scelto da te (Sentry, PostHog) che porta a questo computer o alla rete interna si
+  rifiuta prima di collegarsi, come per posta e calendario. Le risposte non seguono rimandi e hanno un tetto di misura.
+- **I limiti dei servizi**: «Rileggi adesso» prima del tempo minimo della tabella dice fra quanti minuti si può.
+- **PostHog, da sapere**: la documentazione di PostHog chiede ai programmi che ripetono la stessa query di usare gli
+  «Endpoints» e scrive che i connettori fatti con `/query` possono essere rallentati o rifiutati. Il pannello usa
+  `/query` lo stesso (una query piccola, al massimo una all'ora), perché gli Endpoints chiederebbero di crearne uno a
+  mano nell'editor SQL. Se PostHog la rifiuta, la scheda mostra l'errore.
+
+**Revocare presso lo strumento** (la scheda li mostra dopo «Scollega»):
+
+- **GitHub**: Settings → «Developer settings» → «Fine-grained tokens»: accanto al token dell'assistente, «Delete».
+- **Clarity**: nel progetto, «Settings» → «Data Export»: l'icona del cestino accanto al token dell'assistente.
+- **Sentry**: menu dell'account → «User settings» → «Personal Tokens»: revoca il token dell'assistente.
+- **PostHog**: «Settings» → «Personal API keys»: nel menu «⋯» della chiave, «Delete», poi «Permanently delete».
+- **CloudWatch**: console di IAM → «Users» → l'utente → «Security credentials» → «Access keys»: dal menu «Actions»,
+  «Deactivate» e poi «Delete».
+
+Le prove (`prove/collega-<strumento>.test.mjs`, `prove/server-strumenti.test.mjs` e la prova nel browser) usano solo
+servizi finti: nessuna chiave vera, nessuna richiesta fuori dal computer. Il comportamento dei servizi veri si vede solo
+con chiavi vere.
 
 ## Cosa guardare nel pannello
 
@@ -776,6 +822,8 @@ che Slack, posta e calendario li rilegge il pannello. Il riquadro «Le tue PR» 
    - **Riunioni** (tra poco con il brief, più tardi; con SBK chi c'è e come lo conosci), **Da decidere**, **Urgenze**,
      **Avvisi**, **Risposte da dare**, **Task**, **Il giorno**, **Si raffreddano**, **Persone**, **Rete**,
      **Le tue fonti**, **Le tue PR** (solo dove le PR si leggono da GitHub);
+   - **Errori di Sentry**, **Numeri di PostHog**, **Il sito su Clarity**, **Allarmi di CloudWatch**: solo quando lo
+     strumento è collegato;
    - **Messaggi di Slack**: quelli che aspettano una tua risposta, con ogni quanto si aggiornano. Il tempo reale è
      «in arrivo».
    La home è salvata in `aspetto.json`, come le altre scelte.
@@ -789,7 +837,8 @@ che Slack, posta e calendario li rilegge il pannello. Il riquadro «Le tue PR» 
    aperte, ultimi contatti e le ultime 18 settimane.
 6. **Chat**: una domanda in parole tue va alla memoria di SBK («What did we agree with Acme on the pilot?»), oppure
    `chi è Mario Rossi`, `chi sa cosa su Globex`, `bozza per Lucia Bianchi`, `brief`, `chi si sta raffreddando`, `giro`.
-7. **Collega**: Slack, posta e calendario, cosa ho capito di te, e gli altri servizi in arrivo.
+7. **Collega**: Slack, posta e calendario, cosa ho capito di te, e gli strumenti di lavoro (GitHub, Clarity, Sentry,
+   PostHog, CloudWatch).
 8. **Personalizza**: il nome dell'assistente e il tuo, tema e colore, l'icona, la home e «Rivedi il benvenuto».
 
 I contenuti che arrivano da SBK sono in inglese, come li scrive SBK. L'interfaccia è in italiano.
@@ -1008,8 +1057,13 @@ Le funzioni di `prepara.py` che lanciano gli stadi gratuiti hanno la loro prova 
 - **Il freno non è una gabbia**: in modalità esempio guarda il testo dei comandi, e del codice nascosto in uno script
   non lo vede. Per questo il modo di serie resta quello in cui Claude Code chiede conferma.
 - **Il collegamento guidato su Mac**: su Windows la finestra del login si apre ed è provata; su Mac (Terminal con
-  `osascript`) è scritta ma non ancora provata, perché qui non c'è un Mac. Le chiavi (PostHog, Clarity) si scrivono
-  ancora a mano nel file delle chiavi: la scheda dice dove, il pannello non le riceve.
+  `osascript`) è scritta ma non ancora provata, perché qui non c'è un Mac. Nel kit con la configurazione (le fonti del
+  cervello) le chiavi di PostHog e Clarity si scrivono ancora a mano nel file delle chiavi; dalla pagina Collega gli
+  strumenti di lavoro si collegano invece con la loro scheda (vedi «Collegare gli strumenti di lavoro»).
+- **Gli strumenti di lavoro con i servizi veri**: i cinque connettori sono provati con servizi finti costruiti sulla
+  documentazione ufficiale, non con chiavi vere. Da vedere con le prime chiavi vere: i nomi delle metriche di Clarity
+  oltre al traffico (quelli non scritti restano vuoti), se PostHog accetta la query, e il nome di chi è collegato su
+  CloudWatch (STS risponde in XML: per ora la scheda dice solo «AWS» e la regione).
 - **La firma dell'installabile**: setup e avviatore non sono firmati (serve un certificato di firma del codice, a
   pagamento: è una decisione da prendere). Intanto c'è l'impronta SHA-256 accanto al setup, da mandare per un'altra
   strada e controllare prima di installare (vedi «L'installabile per Windows»).

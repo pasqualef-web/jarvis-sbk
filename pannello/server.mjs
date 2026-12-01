@@ -28,6 +28,8 @@ import { leggiSveglia } from '../lib/sveglia.mjs';
 import { giornoLocale } from '../lib/ore.mjs';
 import { applicaAspetto, baseDi, icoDaPagina, leggiScelte, salvaScelte, scriviIconaDesktop } from '../lib/aspetto.mjs';
 import { capito, creaLettoreDiretto, ioDalleDirette, provaDiretta, scollegaDiretta, statoDirette } from '../lib/collega/dirette.mjs';
+import { prDalRiassunto } from '../lib/collega/github.mjs';
+import { servizio } from '../lib/collega/servizi.mjs';
 import { manifestSlack } from '../lib/collega/slack.mjs';
 import { trovaProgramma } from '../lib/programmi.mjs';
 import { aspettoPieno } from './pubblico/aspetto.js';
@@ -210,6 +212,9 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
   const oggi = giornoLocale(adesso);
   const domani = giornoLocale(new Date(adesso.getTime() + 86400000));
   const stato = dati.leggiStato();
+  const dirette = direttePerLaPagina(config);
+  // GitHub collegato dal pannello: le PR vengono da lì (se non le legge già il cervello con la configurazione)
+  const prDaGithub = config.fonti.github.attivo !== true && dirette?.github?.collegata === true;
   const vivo = info() ?? {};
   const giorno = dati.leggiGiorno();
   const giornoDiOggi = giorno?.giorno?.data === oggi;
@@ -276,7 +281,7 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
     // `fermo`: il cervello acceso che non prende gli ordini (lib/sveglia.mjs), con il motivo se si sa; altrimenti null
     cervello: { ...statoCervello(dati), inCoda: dati.ordiniPerCervello({ tutti: true }).length, freno: frenoVerificato(dati), fermo: leggiSveglia(dati, statoCervello(dati), adesso) },
     // solo in modalità vero hanno qualcosa dentro
-    pr: dati.leggiPr(),
+    pr: prDaGithub ? prDalRiassunto(dirette.github.riassunto) : dati.leggiPr(),
     sessioni: dati.leggiSessioni(),
     fonti: config.modo === 'vero' ? leggiStatoFonti(dati) : null,
     // le fonti a cui la persona si deve collegare, dall'elenco della configurazione; `null` se l'elenco non c'è
@@ -286,10 +291,10 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
     // la rete di SBK (gruppi, ponti, legami forti, chi si raggiunge solo attraverso altri); `null` senza SBK
     rete: reteSicura(config),
     // le PR si leggono da GitHub solo se la configurazione lo dice: senza, il riquadro «Le tue PR» non si offre
-    prAttive: config.modo === 'vero' && config.fonti.github.attivo === true,
+    prAttive: config.modo === 'vero' && (config.fonti.github.attivo === true || dirette?.github?.collegata === true),
     // Slack, posta e calendario collegati dal pannello (lib/collega/dirette.mjs): stato, chi, avanzamento della
     // lettura. Mai una credenziale: quelle restano nel file del server.
-    dirette: direttePerLaPagina(config),
+    dirette,
     // le impostazioni dell'app di Slack da incollare (solo lettura): non c'è niente di segreto
     manifestSlack: manifestSicuro(config),
     // cosa ha capito dalle letture: le persone con cui lavori di più e di cosa ti occupi (provvisorio). Solo con i
@@ -601,12 +606,16 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
       const esito = await provaDiretta({ cartellaDati: config.cartellaDati, id, campi: corpo.campi, adesso: orologio(), prove: proveDirette });
       // in sottofondo: la pagina vede l'avanzamento a ogni aggiornamento
       Promise.resolve().then(() => lettore.leggi(id, { settimane: 4 })).catch(() => {});
-      return rispondi(res, 200, { ok: true, messaggio: `${esito.messaggio} Ho cominciato a leggere le ultime 4 settimane.` });
+      // gli strumenti di lavoro leggono lo stato di adesso, non le ultime settimane
+      return rispondi(res, 200, { ok: true, messaggio: `${esito.messaggio} ${servizio(id) ? 'Ho cominciato la prima lettura.' : 'Ho cominciato a leggere le ultime 4 settimane.'}` });
     }
     if (corpo.azione === 'rileggi') {
-      if (statoDirette(config.cartellaDati)?.[id]?.collegata !== true) throw new ErroreJarvis('Questa fonte non è collegata.', { http: 400 });
-      Promise.resolve().then(() => lettore.leggi(id, { settimane: 1 })).catch(() => {});
-      return rispondi(res, 200, { ok: true, messaggio: 'Rileggo l\'ultima settimana.' });
+      const s = statoDirette(config.cartellaDati)?.[id];
+      if (s?.collegata !== true) throw new ErroreJarvis('Questa fonte non è collegata.', { http: 400 });
+      // si chiede subito, così un «non ancora» (i limiti di uno strumento di lavoro) arriva alla pagina; la lettura
+      // va avanti in sottofondo
+      lettore.leggi(id, { settimane: 1 }).catch(() => {});
+      return rispondi(res, 200, { ok: true, messaggio: 'riassunto' in s ? 'Rileggo adesso.' : 'Rileggo l\'ultima settimana.' });
     }
     if (corpo.azione === 'scollega') {
       // Slack: la chiave si revoca presso Slack; posta e calendario: la frase dice cosa vale ancora, la pagina mostra
