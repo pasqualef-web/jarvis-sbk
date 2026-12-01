@@ -103,8 +103,9 @@ static class Avviatore
         try
         {
             HttpWebRequest richiesta = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + porta + "/api/ping?sfida=" + sfida);
-            richiesta.Timeout = 1500;
-            richiesta.ReadWriteTimeout = 1500;
+            // la prima richiesta di un processo appena partito, con il computer carico, può metterci un po'
+            richiesta.Timeout = 4000;
+            richiesta.ReadWriteTimeout = 4000;
             richiesta.Proxy = null;
             richiesta.AllowAutoRedirect = false;
             using (HttpWebResponse risposta = (HttpWebResponse)richiesta.GetResponse())
@@ -224,14 +225,31 @@ static class Avviatore
         Chi chi = ChiRisponde(portaAperta, casa);
         if (chi == Chi.Nessuno)
         {
-            Node(app, casa, "\"" + Path.Combine(kit, "avvia.mjs") + "\" --installato").Dispose();
-            for (int i = 0; i < 80; i++)
+            // Si accende il pannello e si aspetta che risponda lui. Si smette di aspettare anche se sulla porta risponde
+            // un altro programma, o se il pannello appena acceso si è già chiuso (per esempio perché la porta è
+            // occupata): allora si guarda un'ultima volta chi c'è.
+            Process pannello = null;
+            try
+            {
+                pannello = Node(app, casa, "\"" + Path.Combine(kit, "avvia.mjs") + "\" --installato");
+            }
+            catch (Exception)
+            {
+                pannello = null; // Node non parte: lo dice il controllo qui sotto
+            }
+            for (int i = 0; i < 120; i++)
             {
                 Thread.Sleep(250);
                 portaAperta = Porta(casa);
                 chi = ChiRisponde(portaAperta, casa);
-                if (chi == Chi.Assistente) break;
+                if (chi != Chi.Nessuno) break;
+                if (pannello == null || pannello.HasExited)
+                {
+                    chi = ChiRisponde(portaAperta, casa);
+                    break;
+                }
             }
+            if (pannello != null) pannello.Dispose();
         }
         if (chi != Chi.Assistente)
         {

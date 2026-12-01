@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import path from 'node:path';
 import { execFile, spawn } from 'node:child_process';
 import { RADICE, normalizzaConfig } from '../lib/config.mjs';
@@ -127,4 +128,47 @@ test('l\'avviatore: apre solo se sulla porta risponde il pannello della sua cart
   }
   // il segreto non viaggia mai: nell'avviatore non c'è l'intestazione del token
   assert.doesNotMatch(fs.readFileSync(path.join(RADICE, 'windows', 'Avviatore.cs'), 'utf8'), /X-Jarvis-Token/i);
+});
+
+test('l\'avviatore con un programma muto sulla porta: non resta appeso, non apre niente, esce con 1 in pochi secondi', { skip: !siCompila && 'solo su Windows, con il compilatore C# e la cache di costruisci.ps1 (WebView2)', timeout: 180000 }, async (t) => {
+  const cartella = cartellaTemporanea(t, 'jarvis-muto-');
+  const exe = compilaAvviatore(cartella);
+  // accanto all'avviatore, come nell'installato: node\node.exe (questo, collegato e non copiato quando si può) e un kit
+  // il cui avvia.mjs si chiude subito, come il pannello vero quando la porta è già occupata
+  fs.mkdirSync(path.join(cartella, 'node'));
+  try {
+    fs.linkSync(process.execPath, path.join(cartella, 'node', 'node.exe'));
+  } catch {
+    fs.copyFileSync(process.execPath, path.join(cartella, 'node', 'node.exe'));
+  }
+  fs.mkdirSync(path.join(cartella, 'kit'));
+  const segno = path.join(cartella, 'avvia-partito.txt');
+  fs.writeFileSync(path.join(cartella, 'kit', 'avvia.mjs'), `import fs from 'node:fs';\nfs.writeFileSync(${JSON.stringify(segno)}, 'si');\nprocess.exit(1);\n`);
+  // il programma muto: accetta la connessione e non risponde mai
+  const prese = new Set();
+  const muto = net.createServer((presa) => {
+    prese.add(presa);
+    presa.on('error', () => {});
+  });
+  await new Promise((r) => muto.listen(0, '127.0.0.1', r));
+  t.after(() => new Promise((r) => {
+    for (const p of prese) p.destroy();
+    muto.close(r);
+  }));
+  const casa = path.join(cartella, 'casa');
+  fs.mkdirSync(path.join(casa, 'dati'), { recursive: true });
+  fs.writeFileSync(path.join(casa, 'config.json'), JSON.stringify({ pannello: { porta: muto.address().port } }));
+  const inizio = Date.now();
+  const codice = await new Promise((risolvi) => {
+    const p = spawn(exe, ['/senza-browser'], { env: { ...process.env, JARVIS_SBK_CASA: casa }, windowsHide: true, stdio: 'ignore' });
+    const tempo = setTimeout(() => p.kill(), 90000);
+    p.once('exit', (c) => {
+      clearTimeout(tempo);
+      risolvi(c);
+    });
+  });
+  const secondi = (Date.now() - inizio) / 1000;
+  assert.equal(codice, 1, 'non è il pannello: non apre niente');
+  assert.ok(fs.existsSync(segno), 'ha provato ad accendere il pannello');
+  assert.ok(secondi < 30, `è uscito in ${secondi} secondi`);
 });
