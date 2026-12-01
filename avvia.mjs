@@ -5,6 +5,9 @@
 //   node avvia.mjs            accende e stampa l'indirizzo del pannello
 //   node avvia.mjs --apri     in più apre il pannello nel browser
 //   node avvia.mjs --da-capo  mette da parte lo stato di prima e rigenera i dati di esempio (solo con SBK finto)
+//   node avvia.mjs --installato  l'assistente installato con l'installabile per Windows: la configurazione e i
+//                             dati stanno nella cartella in JARVIS_SBK_CASA (la mette l'avviatore), e il cervello
+//                             non parte da solo
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -54,6 +57,32 @@ export async function preparaEsempio(config, { forza = false, adesso = new Date(
   const { prepara } = await import(new URL('./sbk-finto/prepara.mjs', import.meta.url).href);
   await prepara({ dati: config.sbk.cartellaDati, adesso });
   return true;
+}
+
+/** La porta dell'assistente installato: diversa da quella degli altri pannelli che possono girare sullo stesso PC. */
+export const PORTA_INSTALLATO = 4985;
+
+/**
+ * L'assistente installato con l'installabile per Windows tiene configurazione e dati nella sua cartella (`casa`). Se
+ * la configurazione non c'è ancora la scrive: dati veri, senza SBK e senza task manager, la sua porta, e il file
+ * dell'icona del collegamento sul Desktop. Le fonti le collega la persona dal benvenuto.
+ * @returns {string} il percorso della configurazione
+ */
+export function preparaInstallato(casa) {
+  const file = path.join(casa, 'config.json');
+  if (fs.existsSync(file)) return file;
+  fs.mkdirSync(casa, { recursive: true });
+  const grezzo = {
+    modo: 'vero',
+    installato: true,
+    pannello: { porta: PORTA_INSTALLATO },
+    cartellaDati: path.join(casa, 'dati'),
+    icona: path.join(casa, 'assistente.ico'),
+    sbk: { tipo: 'nessuno' },
+    taskManager: { tipo: 'nessuno' },
+  };
+  fs.writeFileSync(file, `${JSON.stringify(grezzo, null, 2)}\n`, 'utf8');
+  return file;
 }
 
 function apriNelBrowser(indirizzo) {
@@ -179,15 +208,23 @@ export function guardaLoSpegnimento(cartellaDati, quando) {
 
 async function principale() {
   const argomenti = process.argv.slice(2);
-  const sconosciuti = argomenti.filter((a) => !['--apri', '--da-capo', '--vero', '--cervello'].includes(a));
+  const sconosciuti = argomenti.filter((a) => !['--apri', '--da-capo', '--vero', '--cervello', '--installato'].includes(a));
   if (sconosciuti.length) {
-    throw new ErroreJarvis(`Opzione sconosciuta: ${sconosciuti[0]}. Uso: node avvia.mjs [--vero] [--cervello] [--apri] [--da-capo]`, { codice: 2 });
+    throw new ErroreJarvis(`Opzione sconosciuta: ${sconosciuti[0]}. Uso: node avvia.mjs [--vero] [--cervello] [--apri] [--da-capo] [--installato]`, { codice: 2 });
   }
 
   const vero = argomenti.includes('--vero');
-  const { config, file } = caricaConfig({ file: process.env.JARVIS_SBK_CONFIG, vero });
-  // in modalità vero il cervello parte sempre: senza di lui le fonti non le legge nessuno
-  const conCervello = config.modo === 'vero' || argomenti.includes('--cervello');
+  const installato = argomenti.includes('--installato');
+  let fileConfig = process.env.JARVIS_SBK_CONFIG;
+  if (installato) {
+    const casa = process.env.JARVIS_SBK_CASA;
+    if (!casa || !path.isAbsolute(casa)) throw new ErroreJarvis('«--installato» vuole in JARVIS_SBK_CASA il percorso completo della cartella dell\'assistente (lo mette l\'avviatore).', { codice: 2 });
+    fileConfig = preparaInstallato(casa);
+  }
+  const { config, file } = caricaConfig({ file: fileConfig, vero });
+  // in modalità vero il cervello parte con il pannello: le fonti dei connettori le legge lui. L'assistente installato
+  // no: Slack, posta e calendario li legge il pannello, e il cervello (una sessione del piano Claude) non parte da solo
+  const conCervello = !installato && (config.modo === 'vero' || argomenti.includes('--cervello'));
 
   if (argomenti.includes('--da-capo')) {
     if (!config.sbk.finto) throw new ErroreJarvis('«--da-capo» vale solo con i dati di esempio: con i dati veri non tocco niente.', { codice: 2 });

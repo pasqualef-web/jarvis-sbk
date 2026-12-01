@@ -6,6 +6,7 @@
 
 import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -28,6 +29,7 @@ import { giornoLocale } from '../lib/ore.mjs';
 import { applicaAspetto, baseDi, icoDaPagina, leggiScelte, salvaScelte, scriviIconaDesktop } from '../lib/aspetto.mjs';
 import { capito, creaLettoreDiretto, ioDalleDirette, provaDiretta, scollegaDiretta, statoDirette } from '../lib/collega/dirette.mjs';
 import { manifestSlack } from '../lib/collega/slack.mjs';
+import { trovaProgramma } from '../lib/programmi.mjs';
 import { aspettoPieno } from './pubblico/aspetto.js';
 
 const PUBBLICO = path.join(path.dirname(fileURLToPath(import.meta.url)), 'pubblico');
@@ -104,7 +106,7 @@ function mattinoSicuro({ letto, giornoDiOggi, riunioni, bozze, raffreddamento, a
 function primoAvvioSicuro({ config, dati, memoria, adesso }) {
   if (config.modo !== 'vero') return null;
   try {
-    return primoAvvio({ config, statoFonti: leggiStatoFonti(dati), registro: riassuntoDalDisco(config), memoria, adesso });
+    return primoAvvio({ config, statoFonti: leggiStatoFonti(dati), registro: riassuntoDalDisco(config), memoria, dirette: direttePerLaPagina(config), adesso });
   } catch {
     return null;
   }
@@ -217,7 +219,25 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
     // cosa ha capito dalle letture: le persone con cui lavori di più e di cosa ti occupi (provvisorio). Solo con i
     // dati veri: con quelli di esempio il registro è del sostituto
     capito: config.modo === 'vero' ? capitoSicuro(config) : null,
+    // c'è Claude Code su questo computer? Il cervello lo usa: il benvenuto dice cosa aggiunge e come averlo
+    claudeCode: { trovato: claudeCodeTrovato() },
   };
+}
+
+// Il controllo si rifà al massimo una volta al minuto: guarda solo se il programma c'è, non lo lancia.
+let claudeVisto = { quando: 0, trovato: false };
+function claudeCodeTrovato() {
+  const ora = Date.now();
+  if (ora - claudeVisto.quando < 60000) return claudeVisto.trovato;
+  let trovato = false;
+  try {
+    // l'installazione ufficiale per Windows mette il programma in ~/.local/bin, che non sempre è nel PATH
+    trovato = Boolean(trovaProgramma('claude')) || (process.platform === 'win32' && fs.existsSync(path.join(os.homedir(), '.local', 'bin', 'claude.exe')));
+  } catch {
+    trovato = false;
+  }
+  claudeVisto = { quando: ora, trovato };
+  return trovato;
 }
 
 function direttePerLaPagina(config) {

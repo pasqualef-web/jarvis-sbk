@@ -161,6 +161,24 @@ test('il benvenuto, dati veri: dopo la home le fonti, una per schermata, poi cos
   assert.deepEqual(mancanti, []);
 });
 
+test('il passo del cervello: cosa aggiunge Claude Code; se c\'è lo dice, se manca dice come averlo; un server di prima non lo ha', () => {
+  const d = collegate();
+  // senza la voce del server il passo non c'è (come prima)
+  assert.equal(V.passoDopo('capito', d), 'fine');
+  const con = { ...d, claudeCode: { trovato: true } };
+  assert.equal(V.passoDopo('capito', con), 'cervello');
+  assert.equal(V.passoDopo('cervello', con), 'fine');
+  assert.equal(V.passoDopo('fonti', { ...esempio(), claudeCode: { trovato: false } }), 'cervello', 'anche con i dati di esempio');
+  const c = leggibile(V.benvenuto(con, ADESSO, { benvenuto: { passo: 'cervello' } }));
+  assert.match(c, /Passo 12 di 13 Un'ultima cosa: il cervello\. Quello che hai visto finora lo faccio da solo\. Con Claude Code, il programma di Anthropic, faccio di più: preparo il brief prima delle riunioni, il riassunto del giorno e le bozze delle risposte\. Usa il tuo piano Claude\. Claude Code c'è su questo computer\. Accenderlo con un clic da qui è in arrivo/);
+  const senza = V.benvenuto({ ...d, claudeCode: { trovato: false } }, ADESSO, { benvenuto: { passo: 'cervello' } });
+  assert.match(leggibile(senza), /Claude Code non c'è su questo computer\. Senza, tutto il resto funziona lo stesso\. Se lo vuoi: apri PowerShell, scrivi il comando qui sotto e premi Invio/);
+  assert.match(senza, /<pre class="manifest comando-claude" data-k="comando">irm https:\/\/claude\.ai\/install\.ps1 \| iex<\/pre>/);
+  // niente collegamenti verso fuori e niente pulsanti che lanciano qualcosa: il comando lo scrive la persona
+  assert.doesNotMatch(senza, /href="https|data-azione="(?!benvenuto-)/);
+  assert.match(leggi('../pannello/pubblico/stile.css'), /\.comando-claude[\s,{]/);
+});
+
 test('il riquadro di Slack: i messaggi diretti che aspettano una risposta, dalla lettura; ogni nome porta alla sua scheda', () => {
   const d = collegate();
   const home = { riquadri: [{ tipo: 'slack', misura: 'alto' }] };

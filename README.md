@@ -127,6 +127,38 @@ niente. Che il cervello stia lavorando il pannello lo sa dal gancio del freno, c
 cervello che lavora non è mai «fermo», anche con ordini in coda. L'avviso dice anche cosa fare: di solito scrivere
 `/avvio` nel terminale del cervello quando il limite torna.
 
+## L'installabile per Windows
+
+Per chi non vuole il terminale: `Assistente-AI-Setup-<versione>.exe` installa l'assistente **solo per l'utente**, senza
+diritti di amministratore, in `%LOCALAPPDATA%\Programs\Assistente AI`. Dentro ci sono Node (non serve averlo), il kit e
+un piccolo avviatore, `AssistenteAI.exe`. Crea il collegamento nel menu Start e, se lo lasci scelto, sul Desktop.
+
+- **Il primo avvio** apre la pagina nel browser con il benvenuto. L'avviatore accende il pannello senza finestre (se è già
+  acceso apre solo la pagina) sulla porta **4985**, diversa da quella degli altri pannelli.
+- **Configurazione e dati** stanno in `%LOCALAPPDATA%\Assistente AI`: la configurazione la scrive `avvia.mjs --installato`
+  al primo avvio (dati veri, senza SBK, senza task manager, `"installato": true`); lì stanno anche i dati, le fonti
+  collegate e il file dell'icona del collegamento, che il pannello riscrive quando scegli un'icona (Windows può metterci
+  un momento ad aggiornarla).
+- **Senza cervello**: Slack, posta e calendario li legge il pannello. Il benvenuto controlla se c'è Claude Code e, se
+  manca, dice come averlo; accendere il cervello dall'installato è in arrivo (per ora si fa dal terminale).
+- **«Per cominciare»** in Oggi, nell'installato, ha i passi del benvenuto (chi sei, una fonte collegata, la prima
+  lettura), mai comandi da terminale.
+- **La disinstallazione** (Impostazioni, App, «Assistente AI») spegne il pannello e toglie tutto: programma,
+  configurazione, dati e fonti collegate.
+- **Non è firmato**: al primo avvio Windows mostra «Windows ha protetto il PC». Si preme **«Ulteriori informazioni»** e poi
+  **«Esegui comunque»**.
+
+Per costruirlo servono Inno Setup 6 (gratuito, dal suo sito ufficiale) e, la prima volta, la rete per scaricare Node dal
+sito ufficiale (lo script controlla l'impronta SHA-256 pubblicata dal sito; poi resta in `windows\cache`):
+
+```
+powershell -ExecutionPolicy Bypass -File windows\costruisci.ps1
+```
+
+Esce `windows\build\Assistente-AI-Setup-0.1.0.exe`. Nel kit vanno i file che git conosce, senza `prove/` e senza
+`windows/`: niente `config.json`, niente dati. L'avviatore si compila con il compilatore C# che c'è in ogni Windows.
+`installa.ps1` e `installa.sh` restano la strada da terminale (e per il Mac).
+
 ## La modalità vero: le tue fonti, in sola lettura
 
 Nella modalità esempio tutto è inventato. Nella modalità **vero** il pannello mostra le tue cose: i task del tuo task
@@ -813,7 +845,8 @@ Usano cartelle temporanee, una porta scelta dal sistema e il sostituto di SBK. N
 terminale (al posto della finestra del login c'è un finto), non avviano sessioni di Claude Code, non toccano niente
 fuori dalla loro cartella temporanea.
 
-C'è anche una prova nel browser vero (`prove/browser.test.mjs`), che di base si salta. Guida un Chrome o un Edge
+C'è anche una prova nel browser vero (`prove/browser.test.mjs`, due prove: con i dati di esempio, e con i dati veri e
+Slack e calendario finti), che di base si salta. Guida un Chrome o un Edge
 senza finestra, con un profilo temporaneo e vuoto, sulla pagina locale del pannello: clic, testo, tasti. Si accende
 indicando l'eseguibile del browser:
 

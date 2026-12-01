@@ -5028,6 +5028,13 @@ a.pr-mini:hover {
   margin-top: 10px;
 }
 
+/* il comando per installare Claude Code: una riga sola, da copiare */
+.comando-claude {
+  max-height: none;
+  margin-top: 12px;
+  white-space: pre-wrap;
+}
+
 /* cosa ho capito: le persone con le iniziali, gli argomenti come etichette */
 .capito-persone {
   display: grid;

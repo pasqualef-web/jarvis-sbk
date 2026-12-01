@@ -2888,11 +2888,27 @@ export function vistaCollega(dati, adesso, ui = null) {
  * I passi del benvenuto, in ordine. «home» si fa nella home vera, con la domanda in una striscia in alto. Dopo la home
  * le fonti: con i dati di esempio dopo «fonti» si va alla fine (`passoDopo`).
  */
-export const PASSI_BENVENUTO = ['ciao', 'nome', 'persona', 'colori', 'icona', 'home', 'fonti', 'slack', 'posta', 'calendario', 'capito', 'fine'];
+export const PASSI_BENVENUTO = ['ciao', 'nome', 'persona', 'colori', 'icona', 'home', 'fonti', 'slack', 'posta', 'calendario', 'capito', 'cervello', 'fine'];
 const PASSI_SOLO_VERO = ['slack', 'posta', 'calendario', 'capito'];
 
 function passiDi(dati) {
-  return modoDi(dati) === 'vero' ? PASSI_BENVENUTO : PASSI_BENVENUTO.filter((p) => !PASSI_SOLO_VERO.includes(p));
+  // «cervello» c'è se il server dice se Claude Code è su questo computer (un server di prima non lo dice)
+  const conCervello = typeof dati?.claudeCode?.trovato === 'boolean';
+  return PASSI_BENVENUTO.filter((p) => (modoDi(dati) === 'vero' || !PASSI_SOLO_VERO.includes(p)) && (p !== 'cervello' || conCervello));
+}
+
+/** Il passo sul cervello: cosa aggiunge Claude Code, se c'è su questo computer e, se manca, come averlo. */
+function passoCervello(dati) {
+  const trovato = dati?.claudeCode?.trovato === true;
+  return '<h2 id="benvenuto-titolo" tabindex="-1">Un\'ultima cosa: il cervello.</h2>' +
+    '<p class="benvenuto-sotto">Quello che hai visto finora lo faccio da solo. Con Claude Code, il programma di Anthropic, faccio di più: ' +
+    'preparo il brief prima delle riunioni, il riassunto del giorno e le bozze delle risposte. Usa il tuo piano Claude.</p>' +
+    (trovato
+      ? `<p class="diretta-chi" data-k="claude">${icona('spunta')}<span>Claude Code c'è su questo computer.</span></p>` +
+        '<p class="benvenuto-sotto">Accenderlo con un clic da qui è in arrivo: per ora il cervello si accende dal terminale.</p>'
+      : '<p class="nota-riga" data-k="claude">Claude Code non c\'è su questo computer. Senza, tutto il resto funziona lo stesso.</p>' +
+        '<p class="benvenuto-sotto">Se lo vuoi: apri PowerShell, scrivi il comando qui sotto e premi Invio; poi entra con il tuo account Claude e riapri l\'assistente.</p>' +
+        '<pre class="manifest comando-claude" data-k="comando">irm https://claude.ai/install.ps1 | iex</pre>');
 }
 
 /** Il passo che viene dopo (o prima, con `verso` -1); `null` se non ce n'è. */
@@ -2979,6 +2995,8 @@ export function benvenuto(dati, adesso, ui = null) {
   } else if (passo === 'capito') {
     corpo = '<h2 id="benvenuto-titolo" tabindex="-1">Ecco cosa ho capito di te, per ora.</h2>' +
       `<div class="benvenuto-capito" data-k="capito">${bloccoCapito(dati, adesso)}</div>` + sbaglio + azioniBenvenuto({ salta: false });
+  } else if (passo === 'cervello') {
+    corpo = passoCervello(dati) + sbaglio + azioniBenvenuto({ salta: false });
   } else {
     corpo = `<div class="benvenuto-segno" aria-hidden="true">${segnoIcona(dati)}</div>` +
       `<h2 id="benvenuto-titolo" tabindex="-1">Fatto: ${esc(a.assistente)} è pronto.</h2>` +

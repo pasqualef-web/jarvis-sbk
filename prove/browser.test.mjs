@@ -286,6 +286,8 @@ async function passiVeri({ b, indirizzo }) {
   assert.doesNotMatch(capito, /Anna Verdi/, 'io non sono fra le persone con cui lavoro');
   await b.foto('v4-capito');
   await avanti();
+  await passo('cervello');
+  await avanti();
   await passo('fine');
   await b.clic('[data-azione="benvenuto-fine"]');
   await b.aspetta(`!${b.q('.benvenuto')}`, 'il benvenuto si chiude');
@@ -347,6 +349,10 @@ async function passi({ b, acceso, dati, config }) {
   await b.aspetta(`Boolean(${b.q('[data-k="passo-fonti"]')})`, 'il passo delle fonti');
   assert.match(await testo('.benvenuto'), /Qui i dati sono di esempio: le tue fonti si collegano nell'assistente con i tuoi dati/);
   assert.equal(await b.valuta(`document.querySelectorAll('.benvenuto [data-diretta-campo]').length`), 0);
+  await b.clic('[data-azione="benvenuto-avanti"]');
+  // il cervello: cosa aggiunge Claude Code, e se c'è su questo computer
+  await b.aspetta(`Boolean(${b.q('[data-k="passo-cervello"]')})`, 'il passo del cervello');
+  assert.match(await testo('.benvenuto'), /Un'ultima cosa: il cervello\.[\s\S]*Claude Code (c'è|non c'è) su questo computer/);
   await b.clic('[data-azione="benvenuto-avanti"]');
   await b.aspetta(`/Orsa/.test(${b.q('#benvenuto-titolo')}?.innerText ?? '')`, 'l\'ultimo passo');
   await b.clic('[data-azione="benvenuto-fine"]');
