@@ -225,15 +225,17 @@ test('il passo del cervello: cosa aggiunge Claude Code; se c\'è lo dice, se man
   const d = collegate();
   // senza la voce del server il passo non c'è (come prima)
   assert.equal(V.passoDopo('capito', d), 'fine');
-  const con = { ...d, claudeCode: { trovato: true } };
+  // il cervello spento: il passo dice come accenderlo (acceso lo dice e basta)
+  const con = { ...d, claudeCode: { trovato: true }, cervello: { ...d.cervello, acceso: false } };
   assert.equal(V.passoDopo('capito', con), 'cervello');
   assert.equal(V.passoDopo('cervello', con), 'fine');
   assert.equal(V.passoDopo('fonti', { ...esempio(), claudeCode: { trovato: false } }), 'cervello', 'anche con i dati di esempio');
   const c = leggibile(V.benvenuto(con, ADESSO, { benvenuto: { passo: 'cervello' } }));
-  assert.match(c, /Passo 13 di 14 Un'ultima cosa: il cervello\. Quello che hai visto finora lo faccio da solo\. Con Claude Code, il programma di Anthropic, faccio di più: preparo il brief prima delle riunioni, il riassunto del giorno e le bozze delle risposte\. Usa il tuo piano Claude\. Claude Code c'è su questo computer\. Accenderlo con un clic da qui è in arrivo/);
-  const senza = V.benvenuto({ ...d, claudeCode: { trovato: false } }, ADESSO, { benvenuto: { passo: 'cervello' } });
+  assert.match(c, /Passo 13 di 14 Un'ultima cosa: il cervello\. Quello che hai visto finora lo faccio da solo\. Con Claude Code, il programma di Anthropic, faccio di più: preparo il brief prima delle riunioni, il riassunto del giorno e le bozze delle risposte\. Usa il tuo piano Claude\. Claude Code c'è su questo computer\. Qui il cervello si accende dal terminale, con «node avvia\.mjs --cervello»\./);
+  assert.doesNotMatch(c, /in arrivo/);
+  const senza = V.benvenuto({ ...d, claudeCode: { trovato: false }, cervello: { ...d.cervello, acceso: false } }, ADESSO, { benvenuto: { passo: 'cervello' } });
   assert.match(leggibile(senza), /Claude Code non c'è su questo computer\. Senza, tutto il resto funziona lo stesso\. Se lo vuoi: apri PowerShell, scrivi il comando qui sotto e premi Invio/);
-  assert.match(senza, /<pre class="manifest comando-claude" data-k="comando">irm https:\/\/claude\.ai\/install\.ps1 \| iex<\/pre>/);
+  assert.match(senza, /<pre class="manifest comando-claude" data-k="comando-benv">irm https:\/\/claude\.ai\/install\.ps1 \| iex<\/pre>/);
   // niente collegamenti verso fuori e niente pulsanti che lanciano qualcosa: il comando lo scrive la persona
   assert.doesNotMatch(senza, /href="https|data-azione="(?!benvenuto-)/);
   assert.match(leggi('../pannello/pubblico/stile.css'), /\.comando-claude[\s,{]/);

@@ -31,7 +31,8 @@ import { capito, creaLettoreDiretto, ioDalleDirette, provaDiretta, scollegaDiret
 import { prDalRiassunto } from '../lib/collega/github.mjs';
 import { servizio } from '../lib/collega/servizi.mjs';
 import { manifestSlack } from '../lib/collega/slack.mjs';
-import { trovaProgramma } from '../lib/programmi.mjs';
+import { accendiCervello, chiediSpegnimentoCervello, claudeCodeQui } from '../lib/accensione.mjs';
+import { dimenticaArgomento, dimenticaPersona, dimenticaTutto, memoriaPerLaPagina } from '../lib/memoria.mjs';
 import { aspettoPieno } from './pubblico/aspetto.js';
 
 const PUBBLICO = path.join(path.dirname(fileURLToPath(import.meta.url)), 'pubblico');
@@ -207,7 +208,7 @@ function reteSicura(config) {
  * @param {() => { prossimo?: string|null, inCorso?: boolean }} [cosa.info] quello che sa chi tiene acceso il giro
  * @param {() => Date} [cosa.orologio]
  */
-export function componiTutto({ config, dati, info = () => ({}), orologio = () => new Date() }) {
+export function componiTutto({ config, dati, info = () => ({}), orologio = () => new Date(), claude = claudeCodeVisto }) {
   const adesso = orologio();
   const oggi = giornoLocale(adesso);
   const domani = giornoLocale(new Date(adesso.getTime() + 86400000));
@@ -300,28 +301,54 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
     // cosa ha capito dalle letture: le persone con cui lavori di più e di cosa ti occupi (provvisorio). Solo con i
     // dati veri: con quelli di esempio il registro è del sostituto
     capito: config.modo === 'vero' ? capitoSicuro(config) : null,
-    // c'è Claude Code su questo computer? Il cervello lo usa: il benvenuto dice cosa aggiunge e come averlo
-    claudeCode: { trovato: claudeCodeTrovato() },
+    // c'è Claude Code su questo computer, ed è collegato a un account? Il cervello lo usa: il benvenuto dice cosa
+    // aggiunge e come averlo; nell'assistente installato si accende dalla pagina
+    claudeCode: claude(),
+    // «La tua memoria»: quello che ha imparato su persone e argomenti (solo con i dati veri)
+    tuaMemoria: config.modo === 'vero' ? memoriaSicura(config) : null,
     // solo nell'assistente installato (fuori la voce non c'è): la pagina mostra «Spegni» e dice dopo quante ore senza
     // la finestra aperta il pannello si spegne da solo (0 = mai)
     ...(config.installato === true ? { installato: { spegniDopoOre: oreSenzaPagina(config) } } : {}),
   };
 }
 
-// Il controllo si rifà al massimo una volta al minuto: guarda solo se il programma c'è, non lo lancia.
-let claudeVisto = { quando: 0, trovato: false };
-function claudeCodeTrovato() {
+// Il controllo si rifà al massimo una volta ogni 20 secondi: guarda solo se il programma e le credenziali ci sono, non
+// lancia niente (lib/accensione.mjs).
+let claudeVisto = { quando: 0, valore: { trovato: false, collegato: false } };
+function claudeCodeVisto() {
   const ora = Date.now();
-  if (ora - claudeVisto.quando < 60000) return claudeVisto.trovato;
-  let trovato = false;
+  if (ora - claudeVisto.quando < 20000) return claudeVisto.valore;
+  let valore = { trovato: false, collegato: false };
   try {
-    // l'installazione ufficiale per Windows mette il programma in ~/.local/bin, che non sempre è nel PATH
-    trovato = Boolean(trovaProgramma('claude')) || (process.platform === 'win32' && fs.existsSync(path.join(os.homedir(), '.local', 'bin', 'claude.exe')));
+    const qui = claudeCodeQui();
+    valore = { trovato: qui.trovato, collegato: qui.collegato };
   } catch {
-    trovato = false;
+    // resta «non trovato»
   }
-  claudeVisto = { quando: ora, trovato };
-  return trovato;
+  claudeVisto = { quando: ora, valore };
+  return valore;
+}
+
+// La memoria si rilegge solo quando i suoi file cambiano: il registro può avere migliaia di righe.
+const memorieTenute = new Map();
+function memoriaSicura(config) {
+  try {
+    const impronta = ['sbk-ingresso/registro.json', 'persone.json', 'memoria-dimenticati.json'].map((nome) => {
+      try {
+        const s = fs.statSync(path.join(config.cartellaDati, nome));
+        return `${s.mtimeMs}:${s.size}`;
+      } catch {
+        return '-';
+      }
+    }).join('|');
+    const tenuta = memorieTenute.get(config.cartellaDati);
+    if (tenuta?.impronta === impronta) return tenuta.valore;
+    const valore = memoriaPerLaPagina(config.cartellaDati, { io: ioDalleDirette(config.cartellaDati, config) });
+    memorieTenute.set(config.cartellaDati, { impronta, valore });
+    return valore;
+  } catch {
+    return null;
+  }
 }
 
 function direttePerLaPagina(config) {
@@ -626,6 +653,29 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
     throw new ErroreJarvis('Sulla fonte puoi fare «prova», «rileggi» oppure «scollega».', { http: 400 });
   }
 
+  /**
+   * Il cervello dell'assistente installato, dalla pagina: «accendi» apre la finestra con la sessione del Claude Code di
+   * chi lo usa (solo se c'è ed è collegato); «spegni» chiede alla sessione di chiudersi. Fuori dall'installato il
+   * cervello si accende dal terminale, come sempre.
+   */
+  async function apiCervello(res, corpo) {
+    if (config.installato !== true) {
+      throw new ErroreJarvis('Da qui il cervello si accende solo nell\'assistente installato: dal terminale, «node avvia.mjs --cervello».', { http: 409 });
+    }
+    if (corpo.azione === 'spegni') {
+      const acceso = statoCervello(dati).acceso;
+      if (acceso) chiediSpegnimentoCervello(config.cartellaDati, orologio());
+      return rispondi(res, 200, { ok: true, messaggio: acceso ? 'Spengo il cervello: la sua finestra si chiude fra un momento.' : 'Il cervello era già spento.' });
+    }
+    if (corpo.azione !== 'accendi') throw new ErroreJarvis('Sul cervello puoi fare «accendi» oppure «spegni».', { http: 400 });
+    if (statoCervello(dati).acceso) throw new ErroreJarvis('Il cervello è già acceso.', { http: 409 });
+    const claude = (collegamento.claudeCode ?? claudeCodeVisto)();
+    if (!claude.trovato) throw new ErroreJarvis('Claude Code non c\'è su questo computer: installalo, entra con il tuo account e poi riprova.', { http: 409 });
+    if (!claude.collegato) throw new ErroreJarvis('Claude Code c\'è ma non sei ancora entrato con il tuo account: apri PowerShell, scrivi claude, entra, poi riprova.', { http: 409 });
+    await accendiCervello({ config, fileConfig: collegamento.fileConfig ?? process.env.JARVIS_SBK_CONFIG, apriTerminale });
+    return rispondi(res, 200, { ok: true, messaggio: 'Accendo il cervello: si apre la sua finestra. Per spegnerlo, «Spegni il cervello» qui oppure chiudi quella finestra.' });
+  }
+
   async function apiPost(req, res, percorso) {
     // le scelte di aspetto possono portare un'immagine piccola (l'icona propria, già rimpicciolita dalla pagina)
     const corpo = await leggiCorpo(req, percorso === '/api/aspetto' ? 4 * MASSIMO_CORPO : MASSIMO_CORPO);
@@ -677,6 +727,15 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
       dopoAzione();
       return rispondi(res, 200, { ok: true });
     }
+    if (percorso === '/api/cervello') return apiCervello(res, corpo);
+    if (percorso === '/api/memoria') {
+      if (config.modo !== 'vero') throw new ErroreJarvis('Con i dati di esempio la memoria è quella di prova: qui non si cancella niente.', { http: 400 });
+      if (corpo.azione === 'dimentica-persona') dimenticaPersona(config.cartellaDati, corpo.chiave);
+      else if (corpo.azione === 'dimentica-argomento') dimenticaArgomento(config.cartellaDati, corpo.chiave);
+      else if (corpo.azione === 'dimentica-tutto') dimenticaTutto(config.cartellaDati, orologio());
+      else throw new ErroreJarvis('Sulla memoria puoi fare «dimentica-persona», «dimentica-argomento» oppure «dimentica-tutto».', { http: 400 });
+      return rispondi(res, 200, { ok: true, messaggio: corpo.azione === 'dimentica-tutto' ? 'Ho dimenticato tutto.' : 'Dimenticato.' });
+    }
     if (percorso === '/api/spegni') {
       // Solo nell'assistente installato, che si riaccende dal collegamento sul Desktop o dal menu Start. Nel kit da
       // terminale il pannello può essere quello sempre acceso, con il cervello: lì si spegne da dove si è acceso.
@@ -717,7 +776,7 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
       if (api) {
         if (!tokenGiusto(req)) return errore(res, 403, 'Manca il permesso: ricarica la pagina.');
         spegnimento?.visto(); // una richiesta con il token giusto: la pagina è aperta
-        if (percorso === '/api/tutto') return rispondi(res, 200, componiTutto({ config, dati, info, orologio }));
+        if (percorso === '/api/tutto') return rispondi(res, 200, componiTutto({ config, dati, info, orologio, ...(collegamento.claudeCode ? { claude: collegamento.claudeCode } : {}) }));
         if (percorso === '/api/persona') return apiPersona(res, indirizzo);
         return errore(res, 404, 'Non trovato.');
       }

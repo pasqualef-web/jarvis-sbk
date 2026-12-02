@@ -1099,6 +1099,38 @@ function azioneDiretta(azione, bersaglio) {
   });
 }
 
+// Il cervello dell'assistente installato: «Accendi il cervello» apre la sua finestra, «Spegni il cervello» la chiude.
+// La frase del server resta sotto il pulsante per qualche secondo; lo stato vero (acceso o no) arriva da /api/tutto.
+function azioneCervello(cosa) {
+  delete stato.ui.esiti.cervello;
+  esegui('cervello', async () => {
+    const risposta = await api('/api/cervello', { azione: cosa });
+    if (risposta && typeof risposta.messaggio === 'string') {
+      stato.ui.esiti.cervello = risposta.messaggio;
+      setTimeout(() => {
+        delete stato.ui.esiti.cervello;
+        disegna();
+      }, 10000);
+    }
+  });
+}
+
+// La tua memoria: «Dimentica» una persona o un argomento; «Dimentica tutto» chiede prima conferma nella pagina.
+function azioneMemoria(azione, bersaglio) {
+  if (azione === 'memoria-chiedi' || azione === 'memoria-annulla') {
+    stato.ui.memoriaConferma = azione === 'memoria-chiedi';
+    disegna();
+    return;
+  }
+  const corpo = azione === 'memoria-tutto'
+    ? { azione: 'dimentica-tutto' }
+    : { azione: `dimentica-${bersaglio.dataset.tipo === 'argomento' ? 'argomento' : 'persona'}`, chiave: bersaglio.dataset.chiave || '' };
+  esegui('memoria', async () => {
+    await api('/api/memoria', corpo);
+    stato.ui.memoriaConferma = false;
+  });
+}
+
 async function copiaManifest() {
   const manifest = stato.dati?.manifestSlack;
   if (typeof manifest !== 'string' || !manifest) return;
@@ -1262,6 +1294,14 @@ function alClic(evento) {
   }
   if (azione.startsWith('diretta-')) {
     azioneDiretta(azione, bersaglio);
+    return;
+  }
+  if (azione === 'cervello-accendi' || azione === 'cervello-spegni') {
+    azioneCervello(azione === 'cervello-accendi' ? 'accendi' : 'spegni');
+    return;
+  }
+  if (azione.startsWith('memoria-')) {
+    azioneMemoria(azione, bersaglio);
     return;
   }
   switch (azione) {

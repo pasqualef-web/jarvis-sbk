@@ -40,7 +40,7 @@ export const VISTE = [
 // Le viste che non stanno nella barra: ci si arriva da un collegamento. «fonti» è la pagina del collegamento
 // guidato, aperta dal clic su una fonte del riquadro in basso a sinistra (#fonti/<id>); «dettaglio» è un riquadro
 // della home aperto per intero (#dettaglio/<riquadro>).
-export const NOMI_VISTE = [...VISTE.map((v) => v.id), 'fonti', 'dettaglio'];
+export const NOMI_VISTE = [...VISTE.map((v) => v.id), 'fonti', 'dettaglio', 'memoria'];
 
 // I filtri della vista Task sono per fonte, e ci sono solo se nell'elenco le fonti sono più di una.
 export const FILTRI_TASK = [
@@ -2855,6 +2855,12 @@ export function vistaPersonalizza(dati, adesso, ui = null) {
       `<strong class="marca-nome">${esc(a.assistente)}</strong></div>` + sceltaIcona(a, 'pers'), 'icona') +
     sezione('La home', `<p class="discreto">${quanti ? `Nella home ${quanti === 1 ? 'c\'è un riquadro' : `ci sono ${quanti} riquadri`}: li sposti, li ingrandisci o li togli da lì.` : 'La home è vuota: la componi tu, riquadro per riquadro.'}</p>` +
       `<div class="azioni"><button type="button" class="bottone" data-k="modifica" data-azione="home-modifica">${icona('personalizza')}<span>Modifica la home</span></button></div>`, 'home') +
+    sezione('Il cervello', '<p class="discreto">Con Claude Code, il programma di Anthropic, preparo brief e bozze e imparo da come lavori. Usa il tuo piano Claude.</p>' +
+      bloccoCervello(dati, u, 'pers'), 'cervello') +
+    (modoDi(dati) === 'vero'
+      ? sezione('La tua memoria', '<p class="discreto">Quello che ho imparato su persone e argomenti. Resta su questo computer: lo vedi e lo cancelli.</p>' +
+        `<div class="azioni"><a class="bottone" data-k="vai-memoria" href="#memoria">${icona('persone')}<span>Apri la tua memoria</span></a></div>`, 'memoria')
+      : '') +
     sezione('Il benvenuto', '<p class="discreto">Le stesse domande del primo avvio, una alla volta.</p>' +
       `<div class="azioni"><button type="button" class="bottone" data-k="riapri" data-azione="benvenuto-apri">${icona('scintilla')}<span>Rivedi il benvenuto</span></button></div>`, 'benvenuto') +
     (installato
@@ -3239,7 +3245,7 @@ export function vistaCollega(dati, adesso, ui = null) {
   return testata('Collega', 'Le fonti da cui leggo per capire con chi lavori e di cosa ti occupi. Sempre e solo in lettura.') +
     (vero ? '' : '<p class="nota-riga" data-k="esempio">Qui i dati sono di esempio: Slack, posta, calendario e gli strumenti di lavoro si collegano nell\'assistente con i tuoi dati.</p>') +
     sezione('Slack, posta e calendario', FONTI_DIRETTE.map((f) => schedaDiretta(f, dati, adesso, u)).join(''), 'dirette') +
-    (vero ? sezione('Cosa ho capito di te', bloccoCapito(dati, adesso), 'capito') : '') +
+    (vero ? sezione('Cosa ho capito di te', bloccoCapito(dati, adesso) + '<p class="discreto" data-k="link-memoria"><a href="#memoria">Vedi e cancella la tua memoria</a></p>', 'capito') : '') +
     sezione('Gli strumenti di lavoro', '<p class="discreto">Il codice, gli errori, i numeri del prodotto, il sito e i server: ognuno con una chiave in sola lettura, con un suo riquadro nella home.</p>' +
       STRUMENTI.map((f) => schedaDiretta(f, dati, adesso, u)).join('') +
       (elenco(fontiDaCollegare(dati)?.voci).length ? '<p class="discreto">Le fonti già scritte nella tua configurazione stanno nel riquadro «Fonti», in basso a sinistra.</p>' : ''), 'strumenti');
@@ -3259,17 +3265,91 @@ function passiDi(dati) {
 }
 
 /** Il passo sul cervello: cosa aggiunge Claude Code, se c'è su questo computer e, se manca, come averlo. */
-function passoCervello(dati) {
-  const trovato = dati?.claudeCode?.trovato === true;
+function passoCervello(dati, ui = null) {
   return '<h2 id="benvenuto-titolo" tabindex="-1">Un\'ultima cosa: il cervello.</h2>' +
     '<p class="benvenuto-sotto">Quello che hai visto finora lo faccio da solo. Con Claude Code, il programma di Anthropic, faccio di più: ' +
     'preparo il brief prima delle riunioni, il riassunto del giorno e le bozze delle risposte. Usa il tuo piano Claude.</p>' +
-    (trovato
-      ? `<p class="diretta-chi" data-k="claude">${icona('spunta')}<span>Claude Code c'è su questo computer.</span></p>` +
-        '<p class="benvenuto-sotto">Accenderlo con un clic da qui è in arrivo: per ora il cervello si accende dal terminale.</p>'
-      : '<p class="nota-riga" data-k="claude">Claude Code non c\'è su questo computer. Senza, tutto il resto funziona lo stesso.</p>' +
-        '<p class="benvenuto-sotto">Se lo vuoi: apri PowerShell, scrivi il comando qui sotto e premi Invio; poi entra con il tuo account Claude e riapri l\'assistente.</p>' +
-        '<pre class="manifest comando-claude" data-k="comando">irm https://claude.ai/install.ps1 | iex</pre>');
+    bloccoCervello(dati, ui, 'benv');
+}
+
+/**
+ * Il cervello: c'è Claude Code? È collegato? Nell'assistente installato si accende e si spegne da qui (nel benvenuto e
+ * in Personalizza); fuori, dal terminale. Dice sempre cosa fa, che usa il piano Claude di chi lo usa e come si spegne.
+ */
+function bloccoCervello(dati, ui, dove) {
+  const u = uiPiena(ui);
+  const claude = dati?.claudeCode ?? {};
+  const installato = installatoDi(dati);
+  const acceso = dati?.cervello?.acceso === true;
+  const esito = testo(u.esiti?.cervello);
+  const coda = (esito ? `<p class="fonte-esito" role="status" data-k="esito-cervello">${esc(esito)}</p>` : '') + errore(u, 'cervello');
+  if (acceso) {
+    return `<p class="diretta-chi" data-k="claude">${icona('spunta')}<span>Il cervello è acceso${testo(dati.cervello.dal) ? ` dalle ${esc(ora(dati.cervello.dal))}` : ''}: prende gli ordini della chat.</span></p>` +
+      (installato
+        ? '<p class="benvenuto-sotto cervello-come">Lavora nella sua finestra, con il tuo piano Claude. Per spegnerlo: il pulsante qui sotto, oppure chiudi quella finestra.</p>' +
+          `<div class="azioni" data-k="azioni-cervello">${bottone({ azione: 'cervello-spegni', etichetta: 'Spegni il cervello', icona: 'spegni', fermo: u.inCorso.cervello === true })}</div>`
+        : '<p class="benvenuto-sotto cervello-come">Si spegne chiudendo la sua sessione nel terminale.</p>') + coda;
+  }
+  if (claude.trovato !== true) {
+    return '<p class="nota-riga" data-k="claude">Claude Code non c\'è su questo computer. Senza, tutto il resto funziona lo stesso.</p>' +
+      '<p class="benvenuto-sotto">Se lo vuoi: apri PowerShell, scrivi il comando qui sotto e premi Invio; poi entra con il tuo account Claude e riapri l\'assistente.</p>' +
+      `<pre class="manifest comando-claude" data-k="comando-${dove}">irm https://claude.ai/install.ps1 | iex</pre>` + coda;
+  }
+  if (!installato) {
+    return `<p class="diretta-chi" data-k="claude">${icona('spunta')}<span>Claude Code c'è su questo computer.</span></p>` +
+      '<p class="benvenuto-sotto">Qui il cervello si accende dal terminale, con «node avvia.mjs --cervello».</p>' + coda;
+  }
+  if (claude.collegato !== true) {
+    return `<p class="diretta-chi" data-k="claude">${icona('spunta')}<span>Claude Code c'è su questo computer.</span></p>` +
+      '<p class="nota-riga" data-k="claude-entra">Non sei ancora entrato con il tuo account: apri PowerShell, scrivi il comando qui sotto, premi Invio ed entra con il tuo account Claude. Poi torna qui.</p>' +
+      `<pre class="manifest comando-claude" data-k="comando-${dove}">claude</pre>` + coda;
+  }
+  return `<p class="diretta-chi" data-k="claude">${icona('spunta')}<span>Claude Code c'è su questo computer, ed è collegato al tuo account.</span></p>` +
+    '<ul class="cervello-cosa" data-k="cervello-cosa">' +
+    '<li><strong>Cosa fa:</strong> prende gli ordini che mi scrivi in chat, prepara brief e bozze, e costruisce la memoria delle persone imparando da come lavori. Verso gli altri solo bozze: non invia niente.</li>' +
+    '<li><strong>Cosa consuma:</strong> il tuo piano Claude, come quando usi Claude Code tu.</li>' +
+    '<li><strong>Come si spegne:</strong> «Spegni il cervello» qui o in Personalizza, oppure chiudendo la sua finestra. Si spegne anche quando spegni l\'assistente.</li>' +
+    '</ul>' +
+    `<div class="azioni" data-k="azioni-cervello">${bottone({ azione: 'cervello-accendi', etichetta: u.inCorso.cervello ? 'Accendo…' : 'Accendi il cervello', icona: 'scintilla', classe: 'bottone-pieno', fermo: u.inCorso.cervello === true })}</div>` +
+    '<p class="campo-aiuto">Si apre una finestra sua: lasciala aperta mentre lavori.</p>' + coda;
+}
+
+// ───────────────────────────── La tua memoria ─────────────────────────────
+
+/**
+ * «La tua memoria»: le persone e gli argomenti che ho imparato da quello che colleghi e fai. Si vede e si cancella:
+ * una voce alla volta, oppure tutto (con una conferma). Solo con i dati veri.
+ */
+export function vistaMemoria(dati, adesso, ui = null) {
+  const u = uiPiena(ui);
+  const intro = testata('La tua memoria', 'Quello che ho imparato su persone e argomenti da quello che colleghi e fai. Resta solo su questo computer: qui lo vedi e lo cancelli.');
+  if (modoDi(dati) !== 'vero') {
+    return intro + '<p class="nota-riga" data-k="esempio">Con i dati di esempio la memoria è quella di prova: qui non si cancella niente.</p>';
+  }
+  const m = dati?.tuaMemoria;
+  if (!m || m.vuota) {
+    return intro + vuoto('Non ho ancora imparato niente.', 'Collega una fonte da «Collega»: dopo la prima lettura qui vedi chi ho conosciuto e di cosa ti occupi.') + errore(u, 'memoria');
+  }
+  const conti = [finito(m.quante?.riunioni) && m.quante.riunioni ? `${m.quante.riunioni} ${plurale(m.quante.riunioni, 'riunione', 'riunioni')}` : '',
+    finito(m.quante?.messaggi) && m.quante.messaggi ? `${m.quante.messaggi} ${plurale(m.quante.messaggi, 'messaggio', 'messaggi')}` : ''].filter(Boolean).join(' e ');
+  const fermo = u.inCorso.memoria === true;
+  const voce = (tipo, chiave, titolo, dettaglio) => `<li class="memoria-voce" data-k="m-${tipo}-${esc(chiave)}"><span class="memoria-testo"><span class="memoria-titolo">${esc(titolo)}</span>` +
+    (dettaglio ? `<span class="discreto">${esc(dettaglio)}</span>` : '') + '</span>' +
+    `<button type="button" class="bottone bottone-quieto" data-azione="memoria-dimentica" data-tipo="${tipo}" data-chiave="${esc(chiave)}"${fermo ? ' disabled' : ''}>Dimentica</button></li>`;
+  const persone = elenco(m.persone).map((p) => voce('persona', p.chiave, testo(p.nome) || testo(p.email) || p.chiave,
+    [testo(p.nome) && testo(p.email) ? p.email : '', finito(p.volte) && p.volte ? `${p.volte} ${plurale(p.volte, 'volta', 'volte')}` : '', p.scheda ? 'con una scheda' : ''].filter(Boolean).join(' · '))).join('');
+  const argomenti = elenco(m.argomenti).map((a) => voce('argomento', a.chiave, a.testo, finito(a.volte) ? `${a.volte} ${plurale(a.volte, 'volta', 'volte')}` : '')).join('');
+  const tutto = u.memoriaConferma === true
+    ? '<p class="nota-riga" data-k="conferma-tutto">Sicuro? Cancello tutto quello che ho imparato su persone e argomenti. Non si torna indietro.</p>' +
+      `<div class="azioni" data-k="azioni-tutto">${bottone({ azione: 'memoria-tutto', etichetta: 'Sì, dimentica tutto', classe: 'bottone-pieno', fermo })}${bottone({ azione: 'memoria-annulla', etichetta: 'Annulla', classe: 'bottone-quieto' })}</div>`
+    : `<div class="azioni" data-k="azioni-tutto">${bottone({ azione: 'memoria-chiedi', etichetta: 'Dimentica tutto', icona: 'chiudi', fermo })}</div>`;
+  return intro +
+    (conti ? `<p class="discreto" data-k="conti-memoria">L'ho imparato da ${esc(conti)}: solo chi, quando e su cosa, mai il testo dei messaggi.</p>` : '') +
+    errore(u, 'memoria') +
+    sezione(`Le persone (${m.personeTotali ?? elenco(m.persone).length})`, persone ? `<ul class="memoria-elenco">${persone}</ul>` : '<p class="discreto">Nessuna persona.</p>', 'm-persone') +
+    sezione(`Di cosa ti occupi (${m.argomentiTotali ?? elenco(m.argomenti).length})`, argomenti ? `<ul class="memoria-elenco">${argomenti}</ul>` : '<p class="discreto">Nessun argomento che torni abbastanza.</p>', 'm-argomenti') +
+    sezione('Dimentica tutto', '<p class="discreto">Cancella tutto quello che ho imparato. Le fonti restano collegate: alla prossima lettura ricomincio a imparare. Per non imparare più niente da una fonte, scollegala in «Collega».</p>' + tutto, 'm-tutto') +
+    (finito(m.dimenticati) && m.dimenticati ? `<p class="discreto" data-k="dimenticati">Hai tolto ${m.dimenticati} ${plurale(m.dimenticati, 'voce', 'voci')}: non le reimparo, nemmeno con le letture di dopo.</p>` : '');
 }
 
 /** Il passo che viene dopo (o prima, con `verso` -1); `null` se non ce n'è. */
@@ -3364,7 +3444,7 @@ export function benvenuto(dati, adesso, ui = null) {
     corpo = '<h2 id="benvenuto-titolo" tabindex="-1">Ecco cosa ho capito di te, per ora.</h2>' +
       `<div class="benvenuto-capito" data-k="capito">${bloccoCapito(dati, adesso)}</div>` + sbaglio + azioniBenvenuto({ salta: false });
   } else if (passo === 'cervello') {
-    corpo = passoCervello(dati) + sbaglio + azioniBenvenuto({ salta: false });
+    corpo = passoCervello(dati, u) + sbaglio + azioniBenvenuto({ salta: false });
   } else {
     // nell'installato la fine dice anche che, chiusa la finestra, resto acceso, quando mi spengo da solo e come mi spegni
     const installato = installatoDi(dati);
@@ -3398,6 +3478,7 @@ export function vista(nome, dati, adesso, ui = null) {
     case 'chat': return vistaPaginaChat(dati);
     case 'personalizza': return vistaPersonalizza(dati, adesso, ui);
     case 'collega': return vistaCollega(dati, adesso, ui);
+    case 'memoria': return vistaMemoria(dati, adesso, ui);
     case 'dettaglio': return vistaDettaglio(testo(ui?.dettaglio), dati, adesso, ui);
     default: return vistaOggi(dati, adesso, ui);
   }

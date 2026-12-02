@@ -5017,6 +5017,55 @@ a.pr-mini:hover {
   font-weight: 600;
 }
 
+/* Il cervello (benvenuto e Personalizza): cosa fa, cosa consuma, come si spegne. */
+.cervello-cosa {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding-left: 18px;
+  color: var(--testo-2);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.cervello-come {
+  margin-top: 6px;
+}
+
+/* La tua memoria: persone e argomenti, ognuno con «Dimentica». */
+.memoria-elenco {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.memoria-voce {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid rgb(var(--inchiostro) / 0.06);
+}
+
+.memoria-testo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.memoria-titolo {
+  overflow: hidden;
+  color: var(--testo);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* I riquadri degli strumenti di lavoro (Sentry, PostHog, Clarity, CloudWatch): un elenco di voci di una riga. */
 .strumento-elenco {
   display: flex;
