@@ -203,8 +203,17 @@ test('il kit dell\'installato: solo quello che usa, il cervello compreso; niente
   // porte degli altri pannelli e nomi di persone vere: in nessun file (porte e nomi scritti a pezzi, così la prova non
   // trova sé stessa)
   const vietati = [new RegExp(`(?<![0-9])(${49}${77}|${49}${91})(?![0-9])`), new RegExp(`\\b(${['Die', 'go'].join('')}|${['Pas', 'quale'].join('')}|${['Stef', 'ania'].join('')}|${['Vinc', 'enzo'].join('')}|${['wev', 'ion'].join('')}|${['ad', 'row'].join('')}|${['bhbl', 'asted'].join('')})\\b`, 'i'), /C:[\\/]+Users[\\/]+Utente/i];
-  const dove = kit.filter((f) => vietati.some((r) => r.test(fs.readFileSync(path.join(RADICE, f), 'utf8'))));
+  // Wevion Task è un prodotto a cui l'assistente si collega (come GitHub o Sentry): il suo nome e il suo indirizzo
+  // stanno in UN file solo, il modulo del task manager, e gli altri lo prendono da lì. Per quel file vale tutto il
+  // resto (porte, persone, cartelle di questo PC), tranne quella parola.
+  const SOLO_PRODOTTO = 'lib/collega/taskmanager.mjs';
+  const prodotto = new RegExp(`\\b${['wev', 'ion'].join('')}\\b`, 'gi');
+  const dove = kit.filter((f) => {
+    const testo = fs.readFileSync(path.join(RADICE, f), 'utf8');
+    return vietati.some((r) => r.test(f === SOLO_PRODOTTO ? testo.replace(prodotto, '') : testo));
+  });
   assert.deepEqual(dove, []);
+  assert.ok(kit.includes(SOLO_PRODOTTO), SOLO_PRODOTTO);
 });
 
 test('il kit dell\'installato, da solo in una cartella, si accende: pagina e pannello rispondono, e si spegne', { timeout: 60000 }, async (t) => {

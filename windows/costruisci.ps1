@@ -14,7 +14,7 @@
 # Con -Prova costruisce la variante di prova (windows\build-prova\Assistente-AI-Prova-Setup-<versione>.exe): stesso
 # codice, ma nome, cartella dei dati, porta (4986) e registrazione fra i programmi diversi. Serve a provare davvero
 # l'installabile su un PC dove l'assistente è già installato, senza toccarlo.
-param([string]$Versione = '0.1.5', [switch]$Prova)
+param([string]$Versione = '0.1.6', [switch]$Prova)
 $ErrorActionPreference = 'Stop'
 $qui = $PSScriptRoot
 $radice = Split-Path $qui -Parent

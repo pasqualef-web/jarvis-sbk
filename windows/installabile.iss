@@ -10,7 +10,7 @@
 ; costruisci.ps1 -Prova passa nome, AppId, cartella e uscita della variante di prova.
 
 #ifndef AppVersion
-  #define AppVersion "0.1.5"
+  #define AppVersion "0.1.6"
 #endif
 #ifndef AppName
   #define AppName "Assistente AI"

@@ -15,7 +15,7 @@ import { leggiCollegamenti, verificaFonte } from '../lib/collegamenti.mjs';
 import { apriTerminale as apriTerminaleVero } from '../lib/terminale.mjs';
 import { rispondiRichiesta } from '../lib/conferme.mjs';
 import { ErroreJarvis, ErroreSbk } from '../lib/errori.mjs';
-import { leggiStatoFonti } from '../lib/fonti.mjs';
+import { leggiStatoFonti, leggiTaskFonti } from '../lib/fonti.mjs';
 import { leggiRegistro, riassuntoDalDisco, storiaDaRegistro } from '../lib/sbk/ingresso.mjs';
 import { primoAvvio } from '../lib/primoavvio.mjs';
 import { conoscenzaDi, leggiConoscenza } from '../lib/sbk/conoscenza.mjs';
@@ -34,6 +34,9 @@ import { manifestSlack } from '../lib/collega/slack.mjs';
 import { accendiCervello, chiediSpegnimentoCervello, claudeCodeQui } from '../lib/accensione.mjs';
 import { dimenticaArgomento, dimenticaPersona, dimenticaTutto, memoriaPerLaPagina } from '../lib/memoria.mjs';
 import { azioneStile, stilePerLaPagina } from '../lib/stile.mjs';
+import { COMANDO_AGGIUNGI, TASK_MANAGER, applicaTaskManager, connettoreTask, fraseConnettoreMancante, leggiSceltaTask, provaConnettoreTask, salvaSceltaTask } from '../lib/collega/taskmanager.mjs';
+import { RADICE } from '../lib/config.mjs';
+import { trovaProgramma } from '../lib/programmi.mjs';
 import { aspettoPieno } from './pubblico/aspetto.js';
 
 const PUBBLICO = path.join(path.dirname(fileURLToPath(import.meta.url)), 'pubblico');
@@ -209,7 +212,7 @@ function reteSicura(config) {
  * @param {() => { prossimo?: string|null, inCorso?: boolean }} [cosa.info] quello che sa chi tiene acceso il giro
  * @param {() => Date} [cosa.orologio]
  */
-export function componiTutto({ config, dati, info = () => ({}), orologio = () => new Date(), claude = claudeCodeVisto }) {
+export function componiTutto({ config, dati, info = () => ({}), orologio = () => new Date(), claude = claudeCodeVisto, connettore = connettoreVisto }) {
   const adesso = orologio();
   const oggi = giornoLocale(adesso);
   const domani = giornoLocale(new Date(adesso.getTime() + 86400000));
@@ -310,6 +313,9 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
     // «Come scrivo» (lib/stile.mjs): le regole per le bozze, le proposte, l'interruttore e dove sta il file; null se
     // adesso non si legge
     stile: stilePerLaPagina(config.cartellaDati),
+    // il task manager attraverso il connettore del Claude Code della persona: solo nell'assistente
+    // installato, dove si collega dalla pagina «Collega»; null altrove
+    taskManager: config.modo === 'vero' && config.installato === true ? taskManagerPerLaPagina(config, dati, connettore) : null,
     // solo nell'assistente installato (fuori la voce non c'è): la pagina mostra «Spegni» e dice dopo quante ore senza
     // la finestra aperta il pannello si spegne da solo (0 = mai)
     ...(config.installato === true ? { installato: { spegniDopoOre: oreSenzaPagina(config) } } : {}),
@@ -331,6 +337,59 @@ function claudeCodeVisto() {
   }
   claudeVisto = { quando: ora, valore };
   return valore;
+}
+
+// Il connettore del task manager nel Claude Code della persona: si riguarda al massimo ogni 20 secondi (il file di
+// Claude Code può essere grande). Solo nome e tipo: indirizzo e token non escono da lib/collega/taskmanager.mjs.
+let connettoreTenuto = { quando: 0, valore: { trovato: false, server: null, tipo: null } };
+function connettoreVisto() {
+  const ora = Date.now();
+  if (ora - connettoreTenuto.quando < 20000) return connettoreTenuto.valore;
+  let valore = { trovato: false, server: null, tipo: null };
+  try {
+    valore = connettoreTask({ cartella: path.join(RADICE, 'cervello') });
+  } catch {
+    // resta «non trovato»
+  }
+  connettoreTenuto = { quando: ora, valore };
+  return valore;
+}
+function dimenticaConnettore() {
+  connettoreTenuto = { quando: 0, valore: connettoreTenuto.valore };
+}
+
+/**
+ * Il task manager per la pagina: la scelta, il connettore, l'ultima prova e l'ultima lettura del cervello (quanti
+ * task, quando, com'è andata). Niente di segreto: il token non passa mai di qui.
+ */
+function taskManagerPerLaPagina(config, dati, connettore) {
+  try {
+    const scelta = leggiSceltaTask(config.cartellaDati);
+    let c = { trovato: false, server: null };
+    try {
+      c = connettore() ?? c;
+    } catch {
+      // resta «non trovato»
+    }
+    const stato = leggiStatoFonti(dati);
+    const voce = (stato?.voci ?? []).find((v) => v && v.nome === 'task') ?? null;
+    const lettura = voce
+      ? { quando: stato.aggiornato, esito: typeof voce.esito === 'string' ? voce.esito : null, dettaglio: typeof voce.dettaglio === 'string' ? voce.dettaglio.slice(0, 300) : null, quanti: leggiTaskFonti(dati).length }
+      : null;
+    return {
+      acceso: scelta.acceso,
+      server: scelta.server,
+      dal: scelta.dal,
+      prova: scelta.prova,
+      connettore: { trovato: c.trovato === true, server: c.trovato ? c.server : null, nomeStrano: typeof c.nomeStrano === 'string' ? c.nomeStrano : null },
+      nome: TASK_MANAGER.nome,
+      prodotto: TASK_MANAGER.prodotto,
+      comando: COMANDO_AGGIUNGI,
+      lettura: scelta.acceso ? lettura : null,
+    };
+  } catch {
+    return null;
+  }
 }
 
 // La memoria si rilegge solo quando i suoi file cambiano: il registro può avere migliaia di righe.
@@ -680,6 +739,83 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
     return rispondi(res, 200, { ok: true, messaggio: 'Accendo il cervello: si apre la sua finestra. Per spegnerlo, «Spegni il cervello» qui oppure chiudi quella finestra.' });
   }
 
+  /**
+   * Il task manager dell'assistente installato: «prova» controlla il connettore nel Claude Code della
+   * persona con `claude mcp list` (senza usare il piano) e, se risponde, lo segna collegato; «rileggi» chiede al
+   * cervello di rileggere i task; «scollega» smette di farli entrare. I task li legge sempre il cervello, solo con
+   * gli strumenti di lettura (lib/collega/taskmanager.mjs). Nelle prove: `collegamento.claudeCode` (con
+   * `programma`), `collegamento.connettoreTask` e `collegamento.esegui` al posto delle cose vere.
+   */
+  let provaTaskInCorso = false;
+  async function apiTaskManager(res, corpo) {
+    if (config.modo !== 'vero' || config.installato !== true) {
+      throw new ErroreJarvis('Da qui il task manager si collega solo nell\'assistente installato: fuori si sceglie nella configurazione («taskManager»: «fonti»).', { http: 409 });
+    }
+    if (corpo.azione === 'scollega') {
+      applicaTaskManager(config, salvaSceltaTask(config.cartellaDati, (s) => { s.acceso = false; }));
+      ricalcola();
+      dopoAzione();
+      return rispondi(res, 200, { ok: true, messaggio: `Task manager scollegato: i task di ${TASK_MANAGER.prodotto} non entrano più. Nel tuo Claude Code il connettore resta com'è.` });
+    }
+    if (corpo.azione === 'rileggi') {
+      if (!leggiSceltaTask(config.cartellaDati).acceso) throw new ErroreJarvis('Il task manager non è collegato.', { http: 400 });
+      if (!statoCervello(dati).acceso) {
+        throw new ErroreJarvis('I task li legge il cervello, che adesso è spento: accendilo in Personalizza («Il cervello»), poi premi di nuovo «Rileggi adesso».', { http: 409 });
+      }
+      dati.creaOrdine({ tipo: 'fonti' }); // ce n'è al massimo uno aperto: premere più volte non ne fa altri
+      dopoAzione();
+      return rispondi(res, 200, { ok: true, messaggio: 'Ho chiesto al cervello di rileggere i tuoi task: la pagina si aggiorna appena ha finito.' });
+    }
+    if (corpo.azione !== 'prova') throw new ErroreJarvis('Sul task manager puoi fare «prova», «rileggi» oppure «scollega».', { http: 400 });
+    if (provaTaskInCorso) throw new ErroreJarvis('Sto già provando il collegamento.', { http: 429 });
+    provaTaskInCorso = true;
+    try {
+      const claude = (collegamento.claudeCode ?? claudeCodeVisto)();
+      if (!claude.trovato) {
+        throw new ErroreJarvis('Il task manager lo leggo con il tuo Claude Code, che su questo computer non c\'è: installalo (Personalizza, «Il cervello»), entra con il tuo account e riprova.', { http: 409 });
+      }
+      if (!claude.collegato) {
+        throw new ErroreJarvis('Claude Code c\'è ma non sei ancora entrato con il tuo account: apri PowerShell, scrivi claude, entra, poi riprova.', { http: 409 });
+      }
+      const cartella = path.join(RADICE, 'cervello');
+      dimenticaConnettore();
+      const c = (collegamento.connettoreTask ?? (() => connettoreTask({ cartella })))();
+      // il connettore si prova con lo stesso Claude Code che leggerà i task: quello del cervello, come lo trova
+      // cervello/sessione.mjs
+      const [nome, ...primi] = config.cervello.comando;
+      let programma = null;
+      try {
+        programma = trovaProgramma(nome) ?? (nome === 'claude' ? claudeCodeQui().programma : null);
+      } catch {
+        programma = null;
+      }
+      const risultato = c.trovato
+        ? await provaConnettoreTask({ programma, primi, server: c.server, cartella, esegui: collegamento.esegui })
+        : { esito: 'manca', messaggio: fraseConnettoreMancante(c) };
+      const ok = risultato.esito === 'ok';
+      const quando = orologio().toISOString();
+      const scelta = salvaSceltaTask(config.cartellaDati, (s) => {
+        s.prova = { quando, esito: risultato.esito, messaggio: risultato.messaggio };
+        if (ok) {
+          if (!s.acceso || s.server !== c.server) s.dal = quando;
+          s.acceso = true;
+          s.server = c.server;
+        }
+      });
+      applicaTaskManager(config, scelta);
+      dopoAzione();
+      if (!ok) throw new ErroreJarvis(risultato.messaggio, { http: 400 });
+      let seguito = 'I task li legge il cervello: accendilo (Personalizza, «Il cervello») e la prima lettura parte da sola.';
+      if (statoCervello(dati).acceso) {
+        dati.creaOrdine({ tipo: 'fonti' });
+        seguito = 'Il cervello legge i tuoi task adesso.';
+      }
+      return rispondi(res, 200, { ok: true, messaggio: `Task manager collegato. ${seguito}` });
+    } finally {
+      provaTaskInCorso = false;
+    }
+  }
+
   async function apiPost(req, res, percorso) {
     // le scelte di aspetto possono portare un'immagine piccola (l'icona propria, già rimpicciolita dalla pagina)
     const corpo = await leggiCorpo(req, percorso === '/api/aspetto' ? 4 * MASSIMO_CORPO : MASSIMO_CORPO);
@@ -734,6 +870,7 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
       return rispondi(res, 200, { ok: true });
     }
     if (percorso === '/api/cervello') return apiCervello(res, corpo);
+    if (percorso === '/api/taskmanager') return apiTaskManager(res, corpo);
     if (percorso === '/api/memoria') {
       if (config.modo !== 'vero') throw new ErroreJarvis('Con i dati di esempio la memoria è quella di prova: qui non si cancella niente.', { http: 400 });
       if (corpo.azione === 'dimentica-persona') dimenticaPersona(config.cartellaDati, corpo.chiave);
@@ -782,7 +919,7 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
       if (api) {
         if (!tokenGiusto(req)) return errore(res, 403, 'Manca il permesso: ricarica la pagina.');
         spegnimento?.visto(); // una richiesta con il token giusto: la pagina è aperta
-        if (percorso === '/api/tutto') return rispondi(res, 200, componiTutto({ config, dati, info, orologio, ...(collegamento.claudeCode ? { claude: collegamento.claudeCode } : {}) }));
+        if (percorso === '/api/tutto') return rispondi(res, 200, componiTutto({ config, dati, info, orologio, ...(collegamento.claudeCode ? { claude: collegamento.claudeCode } : {}), ...(collegamento.connettoreTask ? { connettore: collegamento.connettoreTask } : {}) }));
         if (percorso === '/api/persona') return apiPersona(res, indirizzo);
         return errore(res, 404, 'Non trovato.');
       }

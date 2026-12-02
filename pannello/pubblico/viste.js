@@ -2124,6 +2124,9 @@ function rigaTask(t, adesso, ui, { senza = false, conFonte = false, nome = 'Assi
   // Dal task manager (modalità «vero»): lo stato com'è scritto là, bene in vista, e la fase del lavoro.
   if (testo(t.statoFonte).trim()) meta.push(`<span class="etichetta etichetta-stato">${esc(testo(t.statoFonte).trim())}</span>`);
   if (testo(t.fase).trim()) meta.push(`<span class="etichetta etichetta-contorno">${esc(testo(t.fase).trim())}</span>`);
+  // il blocco scritto nel task manager (chi o cosa si aspetta): l'etichetta, e la frase intera nel dettaglio
+  const blocco = fatto ? '' : testo(t.blocco).trim();
+  if (blocco) meta.push(`<span class="etichetta etichetta-bloccato" title="${esc(blocco)}">bloccato</span>`);
   // Il tipo dice qualcosa solo per i task di SBK (email, riunione…): per quelli del task manager ripete la fonte.
   if (!manager && testo(t.tipoEtichetta)) meta.push(`<span class="etichetta">${esc(t.tipoEtichetta)}</span>`);
   if (conFonte) {
@@ -2176,6 +2179,7 @@ function rigaTask(t, adesso, ui, { senza = false, conFonte = false, nome = 'Assi
       `<div><dt>Scopo</dt><dd>${esc(t.scopo) || '<span class="discreto">Non indicato</span>'}</dd></div>` +
       `<div><dt>Metodo</dt><dd>${esc(t.metodo) || '<span class="discreto">Non indicato</span>'}</dd></div>` +
       `<div><dt>A che punto è</dt><dd>${punto}</dd></div>` +
+      (blocco ? `<div data-k="blocco"><dt>Bloccato</dt><dd>${esc(blocco)}</dd></div>` : '') +
       (testo(t.perche) ? `<div><dt>${senza ? 'Perché' : 'Perché, secondo SBK'}</dt><dd lang="en">${esc(t.perche)}</dd></div>` : '') +
       (prTask.length ? `<div><dt>PR</dt><dd class="task-pr">${prTask.map((p) => pillolaPr(p, true)).join('')}</dd></div>` : '') +
       (sessioni.length ? `<div><dt>Al lavoro</dt><dd>${esc(sessioni.join(', '))}</dd></div>` : '') +
@@ -3250,6 +3254,57 @@ function bloccoCapito(dati, adesso) {
     `${esc(['L\'ho capito da titoli, partecipanti e date', periodo].filter(Boolean).join(', '))}: si affina a ogni lettura.${leggendo ? ' Sto ancora leggendo.' : ''}</p>`;
 }
 
+/**
+ * Il task manager, nell'assistente installato (il nome del prodotto lo manda il server). Niente da incollare: si usa il connettore già registrato
+ * nel Claude Code della persona, con il suo token (che non leggiamo e non copiamo). I task li legge il cervello, solo
+ * in lettura: la scheda dice se il connettore c'è, l'ultima prova, l'ultima lettura e se il cervello è spento.
+ */
+function schedaTaskManager(dati, adesso, u) {
+  const t = dati?.taskManager;
+  const nome = testo(t?.nome) || 'Task manager';
+  const prodotto = testo(t?.prodotto) || 'task manager';
+  const fermo = u.inCorso.taskmanager === true;
+  const acceso = t?.acceso === true;
+  const testa = `<header class="diretta-testa"><h3 class="diretta-nome">${esc(nome)}</h3>` +
+    `<span class="etichetta${acceso ? ' etichetta-verde' : ''}" data-k="stato">${acceso ? 'collegato' : 'da collegare'}</span></header>`;
+  let corpo = '<p class="diretta-serve">I task assegnati a te: codice, titolo, stato, fase, scadenza e blocco. Finiscono nel riquadro dei task e nel riassunto del giorno.</p>';
+  const claude = dati?.claudeCode ?? {};
+  const cervelloAcceso = dati?.cervello?.acceso === true;
+  if (acceso) {
+    corpo += `<p class="diretta-chi" data-k="chi">${icona('spunta')}<span>Collegato con il connettore «${esc(testo(t.server))}» del tuo Claude Code.</span></p>`;
+    const l = t.lettura;
+    if (l && l.esito && l.esito !== 'ok') {
+      corpo += `<p class="errore" role="alert" data-k="errore-lettura">${icona('avviso')}<span>L'ultima lettura non è riuscita${testo(l.dettaglio) ? `: ${esc(l.dettaglio)}` : '.'}</span></p>`;
+    } else if (l && testo(l.quando)) {
+      corpo += `<p class="discreto" data-k="conti">${esc(`letto ${tempoFa(l.quando, adesso)} · ${plurale(finito(l.quanti) ? l.quanti : 0, '1 task', `${finito(l.quanti) ? l.quanti : 0} task`)}`)}</p>`;
+    } else {
+      corpo += '<p class="discreto" data-k="conti">Non li ho ancora letti.</p>';
+    }
+    if (!cervelloAcceso) {
+      corpo += '<p class="nota-riga" data-k="cervello-spento">I task li legge il cervello, che adesso è spento: accendilo in <a href="#personalizza">Personalizza</a> e li leggo subito, poi ogni mezz\'ora negli orari di lavoro.</p>';
+    }
+    corpo += '<div class="azioni">' +
+      bottone({ azione: 'task-manager-rileggi', etichetta: 'Rileggi adesso', icona: 'giro', fermo: fermo || !cervelloAcceso }) +
+      bottone({ azione: 'task-manager-scollega', etichetta: 'Scollega', classe: 'bottone-quieto', fermo }) + '</div>';
+  } else if (claude.trovato !== true || claude.collegato !== true) {
+    corpo += `<p class="nota-riga" data-k="serve-claude">Il task manager lo leggo con il tuo Claude Code, attraverso il connettore di ${esc(prodotto)}. ` +
+      (claude.trovato !== true ? 'Su questo computer Claude Code non c\'è ancora: in <a href="#personalizza">Personalizza</a>, «Il cervello», trovi come averlo.' : 'Claude Code c\'è, ma non sei ancora entrato con il tuo account: in <a href="#personalizza">Personalizza</a>, «Il cervello», trovi come fare.') + '</p>';
+  } else {
+    const c = t?.connettore ?? {};
+    corpo += c.trovato === true
+      ? `<p class="diretta-chi" data-k="connettore">${icona('spunta')}<span>Nel tuo Claude Code c'è il connettore «${esc(testo(c.server))}».</span></p>` +
+        '<p class="diretta-cosa"><strong>Cosa ti serve.</strong> Niente da incollare: uso quel connettore, con il tuo token, che non leggo e non copio.</p>'
+      : `<p class="diretta-cosa"><strong>Cosa ti serve.</strong> Il connettore di ${esc(prodotto)} nel tuo Claude Code. Se non c'è, aggiungilo una volta: apri PowerShell, incolla il comando qui sotto mettendo il tuo token di ${esc(prodotto)} al posto di &lt;IL-TUO-TOKEN&gt;, premi Invio.</p>` +
+        (testo(t?.comando) ? `<pre class="manifest comando-claude" data-k="comando-task">${esc(t.comando)}</pre>` : '');
+    corpo += '<p class="discreto">Solo in lettura: non creo, non cambio, non commento e non cancello i task. Gli strumenti che scrivono sono negati dal programma.</p>' +
+      '<div class="azioni">' + bottone({ azione: 'task-manager-prova', etichetta: fermo ? 'Provo il collegamento…' : 'Prova il collegamento', icona: 'scudo', classe: 'bottone-pieno', fermo }) + '</div>' +
+      '<p class="campo-aiuto">Controllo che il connettore risponda (senza usare il tuo piano Claude). Se va, i task li legge il cervello.</p>';
+  }
+  const esito = testo(u.esiti?.taskmanager);
+  return `<article class="diretta diretta-taskmanager" data-k="diretta-taskmanager" id="diretta-taskmanager">${testa}${corpo}` +
+    (esito ? `<p class="fonte-esito" role="status" data-k="esito">${esc(esito)}</p>` : '') + errore(u, 'taskmanager') + '</article>';
+}
+
 /** La pagina «Collega»: le tre fonti, cosa ho capito, e gli altri servizi (in arrivo). */
 export function vistaCollega(dati, adesso, ui = null) {
   const u = uiPiena(ui);
@@ -3260,6 +3315,8 @@ export function vistaCollega(dati, adesso, ui = null) {
     (vero ? sezione('Cosa ho capito di te', bloccoCapito(dati, adesso) + '<p class="discreto" data-k="link-memoria"><a href="#memoria">Vedi e cancella la tua memoria</a></p>', 'capito') : '') +
     sezione('Gli strumenti di lavoro', '<p class="discreto">Il codice, gli errori, i numeri del prodotto, il sito e i server: ognuno con una chiave in sola lettura, con un suo riquadro nella home.</p>' +
       STRUMENTI.map((f) => schedaDiretta(f, dati, adesso, u)).join('') +
+      // il task manager: solo nell'assistente installato (il server lo manda solo lì)
+      (vero && dati?.taskManager && typeof dati.taskManager === 'object' ? schedaTaskManager(dati, adesso, u) : '') +
       (elenco(fontiDaCollegare(dati)?.voci).length ? '<p class="discreto">Le fonti già scritte nella tua configurazione stanno nel riquadro «Fonti», in basso a sinistra.</p>' : ''), 'strumenti');
 }
 

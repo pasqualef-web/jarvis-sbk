@@ -148,7 +148,21 @@ un piccolo avviatore, `AssistenteAI.exe`. Crea il collegamento nel menu Start e,
   programma non apre niente e lo dice, così nessuno può farsi passare per l'assistente e farsi dare le credenziali.
   `ferma.mjs` fa lo stesso controllo prima di spegnere.
 - **Installato sopra una versione di prima** la aggiorna: chiude la finestra, spegne il pannello, cambia i file del
-  programma. Configurazione, dati, scelte e fonti collegate restano.
+  programma. Configurazione, dati, scelte e fonti collegate restano: non si ricollega niente e il benvenuto non
+  riparte. Perché:
+  - l'installazione sostituisce solo il programma (`{app}\kit` in `[InstallDelete]`) e non tocca
+    `%LOCALAPPDATA%\Assistente AI`. Lì scrive solo l'icona, e solo se non c'è. La cartella dei dati si toglie solo
+    disinstallando (`[UninstallDelete]`), e un aggiornamento non lancia la disinstallazione;
+  - la chiave che apre la cassaforte delle credenziali non sta in un file: è quella di DPAPI di Windows per l'utente
+    (`CurrentUser`), con un pezzo in più fisso (`ENTROPIA` in `lib/cassaforte.mjs`, uguale in `Avviatore.cs`). Vive nel
+    profilo di Windows della persona, non nella cartella del programma, e non cambia con la versione;
+  - `config.json` non si riscrive mai: i campi nuovi prendono il loro valore di base quando si legge. Le scelte fatte
+    nel pannello (nome, colori, home, benvenuto, «Come scrivo», memoria, task manager) stanno in file della cartella
+    dati.
+
+  Lo prova `prove/aggiornamento.test.mjs`. Crea una cartella dati con il codice vero della 0.1.5, preso da git, con
+  le 8 fonti collegate e chiavi finte cifrate con DPAPI vero. Poi controlla che la versione nuova la apra con tutte le
+  fonti collegate, le chiavi leggibili, il nome, lo stile, la memoria e la home com'erano.
 - **Spegnerlo**: chiusa la finestra l'assistente resta acceso per rileggere Slack, posta e calendario. Si spegne da
   **Personalizza, «Spegni»** (la pagina dice che è spento e chiede di chiudere la finestra), oppure da solo dopo
   **3 ore** senza la finestra aperta (il tempo in cui il computer dorme non conta). Le ore si cambiano con
@@ -173,7 +187,8 @@ un piccolo avviatore, `AssistenteAI.exe`. Crea il collegamento nel menu Start e,
     mezzo, poi la finestra si chiude da sola. Si spegne anche chiudendo la sua finestra, oppure quando si spegne
     l'assistente.
   - Senza connettori il giro non gli chiede di rileggere le fonti (le legge il pannello): gli arrivano gli ordini della
-    chat e i brief delle riunioni. Nell'installato SBK non c'è: la memoria la costruisce lui, dalle letture e da quello
+    chat e i brief delle riunioni. Con il task manager collegato (vedi «Il task manager: Wevion Task») gli arriva anche
+    un ordine «fonti» ogni mezz'ora, negli orari di lavoro, e legge solo i task. Nell'installato SBK non c'è: la memoria la costruisce lui, dalle letture e da quello
     che la persona fa.
 - **«La tua memoria»** (da Personalizza e da «Cosa ho capito di te»):
   - mostra le persone e gli argomenti che l'assistente ha imparato, con quante volte compaiono;
@@ -817,6 +832,45 @@ Le prove (`prove/collega-<strumento>.test.mjs`, `prove/server-strumenti.test.mjs
 servizi finti: nessuna chiave vera, nessuna richiesta fuori dal computer. Il comportamento dei servizi veri si vede solo
 con chiavi vere.
 
+## Il task manager: Wevion Task, con il connettore di Claude Code
+
+Nell'assistente installato, in Collega, nella sezione degli strumenti di lavoro c'è **«Task manager (Wevion Task)»**.
+I task assegnati alla persona entrano nel riquadro dei task e nel riassunto del giorno, con codice, titolo, stato,
+fase, scadenza e blocco. Un task bloccato ha l'etichetta «bloccato» e, aperto, la frase che dice chi o cosa si
+aspetta.
+
+- **Niente da incollare**: si usa il connettore MCP di Wevion Task che la persona ha già registrato nel suo Claude Code
+  (di solito `wevion`, a livello utente, con il suo token). Il token non si chiede e non si copia. Il pannello guarda
+  in `~/.claude.json` solo **se** il connettore c'è, per nome o per indirizzo: da lì escono il nome e il tipo, mai
+  l'indirizzo completo né le intestazioni. Se il connettore manca, la scheda mostra il comando per aggiungerlo, con il
+  posto per il token della persona:
+
+  ```
+  claude mcp add --scope user --transport http wevion https://tasks.wevion.ai/api/mcp --header "Authorization: Bearer <IL-TUO-TOKEN>"
+  ```
+
+- **«Prova il collegamento»** lancia `claude mcp list` con lo stesso Claude Code del cervello (`cervello.comando`).
+  Controlla i connettori senza chiamare il modello, quindi senza usare il piano. Della risposta si guarda solo lo stato
+  della riga del connettore: collegato, token non accettato, non risponde, oppure manca. Ogni caso ha la sua frase.
+  Se risponde, la scelta si salva in `task-manager.json` nella cartella dati: non nella configurazione, così un
+  aggiornamento non la tocca.
+- **I task li legge il cervello**: serve acceso. Collegato il task manager, il giro gli manda un ordine «fonti» al
+  massimo ogni 30 minuti negli orari di lavoro, e subito alla prova se è acceso. Con `/fonti` legge con `list_tasks`
+  (`assignee: "me"`), al bisogno con `get_task`, e passa i task con `jarvis.mjs fonte task`. Gli stati di Wevion
+  Task diventano quelli del pannello: Backlog e To do «da fare», Doing «in corso», Waiting, PR done, Stage e Prod
+  «in attesa», Rilasciato e Done «fatto». «Rileggi adesso» chiede una lettura subito; «Scollega» smette di farli
+  entrare, e il connettore resta nel Claude Code com'è.
+- **Sola lettura, garantita dal programma** (`lib/collega/taskmanager.mjs`):
+  - i quattro strumenti che scrivono (`create_task`, `update_task`, `add_comment`, `delete_task`) stanno sempre in
+    `fonti.strumentiNegati`, anche quando il task manager non è collegato. Claude Code li nega dai permessi della
+    sessione, e il gancio li nega per nome prima di ogni altra regola: nemmeno una configurazione che li mettesse fra
+    gli strumenti di lettura li fa passare;
+  - passano solo i cinque di lettura (`list_tasks`, `get_task`, `config`, `team_workload`, `list_releases`) del
+    connettore collegato. Ogni altro connettore resta negato.
+
+Le prove (`prove/taskmanager.test.mjs`) usano case finte, un `claude mcp list` finto e il gancio vero. L'installabile
+è provato con il Claude finto delle prove, che fa la parte del cervello: nessuna chiamata a Wevion Task.
+
 ## Come scrivo: come rispondo alle persone
 
 La pagina **Come scrivo** dice all'assistente come vuoi che scriva per te quando ti prepara una risposta o una bozza:
@@ -1012,6 +1066,8 @@ lib/cervello.mjs     sapere se il cervello è acceso e l'attesa che lo sveglia
 lib/accensione.mjs   il cervello dell'installato dalla pagina: Claude Code c'è ed è collegato? accendi e spegni
 lib/memoria.mjs      «La tua memoria»: persone e argomenti imparati, dimentica una voce o tutto
 lib/stile.mjs        «Come scrivo»: stile.json, il comando stile, i campioni e le proposte
+lib/collega/taskmanager.mjs  il task manager (Wevion Task) dell'installato: la scelta, il connettore di Claude Code,
+                     la prova con `claude mcp list`, gli strumenti che scrivono negati sempre
 lib/sveglia.mjs      il cervello acceso che non prende gli ordini, e perché (limite d'uso, login, errore dell'API)
 lib/fonti.mjs        quello che il cervello legge dalle fonti vere, controllato prima di entrare
 lib/github.mjs       le PR aperte, con `gh` in sola lettura
@@ -1124,6 +1180,11 @@ Le funzioni di `prepara.py` che lanciano gli stadi gratuiti hanno la loro prova 
   (con i dati di esempio) non usano le regole.
 - **Il cervello dell'installato con un Claude Code vero**: accensione, freno, ordini e spegnimento sono provati
   nell'installabile vero con il Claude finto delle prove; con un Claude Code vero, solo dal kit da terminale.
+- **Il task manager con Wevion Task vero**: provato solo con il finto. Non sono verificati il formato esatto di
+  `claude mcp list` con un connettore vero (le frasi «Connected», «Failed to connect», «Needs authentication» vengono
+  da come lo stampa Claude Code, non da una prova qui) e una lettura vera dei task da parte di una sessione vera. La
+  prima prova vera la fa la persona con il suo connettore.
+- **Il database come fonte**: in arrivo con la 0.1.7.
 - **La firma dell'installabile**: setup e avviatore non sono firmati (serve un certificato di firma del codice, a
   pagamento: è una decisione da prendere). Intanto c'è l'impronta SHA-256 accanto al setup, da mandare per un'altra
   strada e controllare prima di installare (vedi «L'installabile per Windows»).

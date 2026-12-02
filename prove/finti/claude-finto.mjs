@@ -24,6 +24,14 @@ if (ambiente.FINTO_CLAUDE_REGISTRO) {
   fs.appendFileSync(ambiente.FINTO_CLAUDE_REGISTRO, `${JSON.stringify(riga)}\n`, 'utf8');
 }
 
+// `claude mcp list`: l'elenco dei connettori con il loro stato, come lo stampa Claude Code. FINTO_CLAUDE_MCP lo
+// sostituisce (anche vuoto: nessun connettore); di base c'è un Wevion Task finto, collegato. Nessuna rete.
+if (process.argv[2] === 'mcp' && process.argv[3] === 'list') {
+  process.stdout.write('Checking MCP server health...\n\n');
+  process.stdout.write(`${ambiente.FINTO_CLAUDE_MCP ?? 'wevion: https://tasks.esempio.example/api/mcp (HTTP) - ✓ Connected'}\n`);
+  process.exit(0);
+}
+
 /** Lancia un comando di Jarvis come farebbe la sessione: dalla cartella del cervello, `node ../jarvis.mjs …`. */
 function jarvis(...argomenti) {
   return execFileSync(process.execPath, [path.join('..', 'jarvis.mjs'), ...argomenti], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -91,6 +99,56 @@ if (ambiente.FINTO_CLAUDE_COPIONE === 'fonti') {
   }));
   jarvis('fonte', 'stato', scrivi('stato.json', { fonti: [{ nome: 'task', esito: 'ok' }, { nome: 'calendario', esito: 'ok' }, { nome: 'chat', esito: 'ok' }, { nome: 'posta', esito: 'errore', dettaglio: 'connettore non disponibile (finto)' }] }));
   jarvis('ordine', id, 'fatto', '--esito', 'Fonti lette (cervello finto): 2 task, 1 riunione, 2 messaggi.');
+}
+
+// La parte del cervello dell'assistente installato con il task manager collegato: prende gli ordini uno dopo l'altro
+// finché non lo spengono. A un ordine «fonti» fa come dice /fonti: `cosa-leggere`, poi chiede al gancio il permesso
+// per gli strumenti di Wevion Task (deve passare la lettura e fermarsi la scrittura: l'esito va nel registro), «legge»
+// due task inventati e li passa con `fonte task` e `fonte stato`. A un ordine della chat risponde come il copione
+// «ordini». I file li scrive in FINTO_CLAUDE_LAVORI.
+if (ambiente.FINTO_CLAUDE_COPIONE === 'taskmanager') {
+  const gancio = (strumento) => {
+    const r = spawnSync(process.execPath, [path.join('ganci', 'freno.mjs')], {
+      input: JSON.stringify({ hook_event_name: 'PreToolUse', cwd: process.cwd(), tool_name: strumento, tool_input: {} }),
+      encoding: 'utf8',
+    });
+    return r.stdout.trim() ? JSON.parse(r.stdout).hookSpecificOutput?.permissionDecision ?? 'nessuna' : 'nessuna';
+  };
+  const registra = (dato) => {
+    if (ambiente.FINTO_CLAUDE_REGISTRO) fs.appendFileSync(ambiente.FINTO_CLAUDE_REGISTRO, `${JSON.stringify(dato)}\n`, 'utf8');
+  };
+  for (;;) {
+    const sveglia = jarvis('attendi');
+    const id = sveglia.match(/^ORDINI NUOVI: ([a-z0-9]+)/)?.[1];
+    if (!id) continue;
+    const elenco = jarvis('ordini');
+    if (/esegui \/fonti/.test(elenco)) {
+      jarvis('ordine', id, 'preso');
+      const cosa = jarvis('cosa-leggere');
+      const permessi = Object.fromEntries(['list_tasks', 'get_task', 'config', 'team_workload', 'list_releases', 'create_task', 'update_task', 'add_comment', 'delete_task']
+        .map((t) => [t, gancio(`mcp__wevion__${t}`)]));
+      registra({ taskmanager: { cosaLeggere: cosa, permessi } });
+      const lavori = ambiente.FINTO_CLAUDE_LAVORI;
+      const scrivi = (nome, dato) => {
+        const file = path.join(lavori, nome);
+        fs.writeFileSync(file, JSON.stringify(dato), 'utf8');
+        return file;
+      };
+      const domani = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+      jarvis('fonte', 'task', scrivi('task.json', {
+        task: [
+          { codice: 'ES-21', titolo: 'Preparare la demo per il cliente Acme', stato: 'in corso', statoFonte: 'Doing', fase: 'Sviluppo', scopo: 'Mostrare ad Acme il flusso nuovo.', metodo: 'Dati di prova e una prova completa.', scadenza: domani, persona: 'Anna Verdi', link: 'https://tasks.esempio.example/task/ES-21' },
+          { codice: 'ES-22', titolo: 'Collegare il pagamento del fornitore', stato: 'in attesa', statoFonte: 'Waiting', fase: 'Integrazione', scopo: 'Far partire i pagamenti automatici.', metodo: 'Le chiavi del fornitore, poi la prova.', blocco: 'aspetta le chiavi dal fornitore', persona: 'Anna Verdi' },
+        ],
+      }));
+      jarvis('fonte', 'stato', scrivi('stato.json', { fonti: [{ nome: 'task', esito: 'ok' }] }));
+      jarvis('ordine', id, 'fatto', '--esito', 'Fonti lette (cervello finto): 2 task dal task manager.');
+    } else {
+      const testo = elenco.match(/«(.*)»/s)?.[1] ?? '';
+      jarvis('ordine', id, 'preso', '--risposta', 'Ricevuto: ci penso io.');
+      jarvis('ordine', id, 'fatto', '--esito', `Fatto (cervello finto): ho letto «${testo}».`);
+    }
+  }
 }
 
 // La parte del cervello che legge lo storico per SBK (procedura /storico): fa la prova del freno, aspetta l'ordine,

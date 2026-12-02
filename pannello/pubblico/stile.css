@@ -1020,6 +1020,13 @@ a.fonte-link[aria-current="true"] {
   color: var(--testo-3);
 }
 
+/* Un task bloccato nel task manager (aspetta qualcuno da fuori): in ambra, la frase intera nel dettaglio. */
+.etichetta-bloccato {
+  background: color-mix(in srgb, var(--ambra) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ambra) 30%, transparent);
+  color: color-mix(in srgb, var(--ambra) 80%, var(--testo));
+}
+
 .etichetta-canale {
   flex: none;
 }

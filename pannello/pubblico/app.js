@@ -1127,6 +1127,22 @@ function azioneCervello(cosa) {
   });
 }
 
+// Il task manager: «Prova il collegamento», «Rileggi adesso», «Scollega». La frase della risposta resta
+// nella scheda per un po'; un errore lo mostra la scheda stessa.
+function azioneTaskManager(cosa) {
+  delete stato.ui.esiti.taskmanager;
+  esegui('taskmanager', async () => {
+    const risposta = await api('/api/taskmanager', { azione: cosa });
+    if (risposta && typeof risposta.messaggio === 'string') {
+      stato.ui.esiti.taskmanager = risposta.messaggio;
+      setTimeout(() => {
+        delete stato.ui.esiti.taskmanager;
+        disegna();
+      }, 15000);
+    }
+  });
+}
+
 // La tua memoria: «Dimentica» una persona o un argomento; «Dimentica tutto» chiede prima conferma nella pagina.
 function azioneMemoria(azione, bersaglio) {
   if (azione === 'memoria-chiedi' || azione === 'memoria-annulla') {
@@ -1422,6 +1438,10 @@ function alClic(evento) {
   }
   if (azione.startsWith('memoria-')) {
     azioneMemoria(azione, bersaglio);
+    return;
+  }
+  if (azione === 'task-manager-prova' || azione === 'task-manager-rileggi' || azione === 'task-manager-scollega') {
+    azioneTaskManager(azione.slice('task-manager-'.length));
     return;
   }
   switch (azione) {

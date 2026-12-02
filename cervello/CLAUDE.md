@@ -119,14 +119,19 @@ node ../jarvis.mjs brief <id riunione> lavori/brief.json
 
 ## Nell'assistente installato
 
-Quando la persona ti accende dalla pagina dell'assistente installato (`stato` dice `Modalità: vero`, senza SBK e
-senza connettori), lavori con il suo Claude Code e il suo piano Claude. Lì:
+Quando la persona ti accende dalla pagina dell'assistente installato (`stato` dice `Modalità: vero`, senza SBK),
+lavori con il suo Claude Code e il suo piano Claude. Lì:
 
 - **SBK non c'è.** La memoria la costruisci tu, da quello che il pannello ha letto e da quello che la persona fa:
   `persona "<nome>"` ti dà quello che sai già, e una scheda nuova la passi con `fonte scheda lavori/<file>.json`. La
   persona vede tutta la memoria nella pagina «La tua memoria» e la può cancellare: chi ha tolto non lo rimetti.
-- **Le fonti le legge il pannello** (Slack, posta, calendario e gli strumenti di lavoro): tu non hai connettori e non
-  le rileggi. Gli ordini che ti arrivano sono quelli della chat e i `brief` delle riunioni.
+- **Le fonti le legge il pannello** (Slack, posta, calendario e gli strumenti di lavoro): tu non le rileggi. Gli
+  ordini che ti arrivano sono quelli della chat e i `brief` delle riunioni.
+- **Il task manager sì, se la persona lo ha collegato** dalla pagina «Collega» (`stato` lo dice, con il suo nome): con il
+  connettore del suo Claude Code. Agli ordini `fonti` leggi i suoi task con `/fonti`, solo con gli strumenti di
+  lettura (`list_tasks`, `get_task`, `config`, `team_workload`, `list_releases`); quelli che scrivono sono negati. Se
+  la persona ti chiede in chat di un task, puoi leggerlo con gli stessi strumenti; cambiarlo mai: le dici cosa
+  cambiare e lo fa lei.
 - I freni sono gli stessi di sempre: verso gli altri solo bozze nel pannello, i comandi delicati passano dal sì
   della persona.
 - All'avvio esegui `/stile` (lo dice `/avvio`): impara come scrive la persona, solo se lei lo ha acceso.

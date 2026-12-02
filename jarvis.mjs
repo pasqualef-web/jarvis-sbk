@@ -63,6 +63,7 @@ import { aggiungiStorico, leggiRegistro, riassuntoRegistro } from './lib/sbk/ing
 import { resoconto } from './lib/task.mjs';
 import { installa, nomePulito } from './lib/installa.mjs';
 import { comandoStile } from './lib/stile.mjs';
+import { TASK_MANAGER, leggiSceltaTask } from './lib/collega/taskmanager.mjs';
 
 const USO = `Uso: node jarvis.mjs <comando>
   giorno | persona "<nome>" | cerca "<domanda>" | raffreddamento | rispondere | bozza "<nome>"
@@ -371,7 +372,10 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
           o.comandi.length ? `i comandi che il giro lancia per ${o.comandi.join(', ')}` : null].filter(Boolean).join('; ')]
         : [];
       // l'assistente installato: le fonti le legge il pannello, il cervello prende gli ordini della chat (cervello/CLAUDE.md)
-      const installato = config.installato === true ? ['Assistente installato: le fonti le legge il pannello, tu prendi gli ordini della chat e prepari brief e bozze.'] : [];
+      const installato = config.installato === true
+        ? ['Assistente installato: le fonti le legge il pannello, tu prendi gli ordini della chat e prepari brief e bozze.' +
+          (config.taskManager.tipo === 'fonti' ? ` Il task manager (${TASK_MANAGER.prodotto}) lo leggi tu, solo in lettura, agli ordini «fonti»: connettore «${config.fonti.connettori.join(', ')}».` : '')]
+        : [];
       if (!stato.giro?.fine) return [`Modalità: ${config.modo}`, ...installato, ...profilo, 'Nessun giro fatto finora.', ...perSbk, ...avvisi].join('\n');
       const fine = new Date(stato.giro.fine);
       const sbkDice = config.sbk.tipo === 'nessuno' ? 'non collegato (schede e brief provvisori, dal cervello)' : stato.sbk?.ok === false ? `non risponde (${stato.sbk.errore})` : 'risponde';
@@ -562,6 +566,20 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
     // ----- le fonti vere (modalità vero) -------------------------------------------------------------------
 
     case 'cosa-leggere': {
+      // nell'assistente installato le fonti dirette le legge il pannello: al cervello resta solo il task manager
+      if (config.installato) {
+        const scelta = leggiSceltaTask(config.cartellaDati);
+        const lettura = TASK_MANAGER.lettura.join(', ');
+        return [
+          `Modalità: vero, assistente installato. La persona: ${config.persona}.`,
+          scelta.acceso
+            ? `Leggi solo il task manager (${TASK_MANAGER.prodotto}), con il connettore «${scelta.server}» e i suoi strumenti di lettura (${lettura}): i task assegnati alla persona (list_tasks con assignee «me»), senza quelli chiusi.`
+            : 'Il task manager non è collegato: non c\'è niente da leggere. Chiudi l\'ordine con «Niente da leggere».',
+          'Slack, posta, calendario e gli strumenti di lavoro li legge il pannello: tu non li rileggi.',
+          'Scrivi i file in lavori/ e passali con: fonte task | stato | giorno <file>.',
+          `Verso fuori si legge soltanto: sui task non scrivi niente (${TASK_MANAGER.scrittura.join(', ')} sono negati).`,
+        ].join('\n');
+      }
       const ultima = leggiStatoFonti(dati);
       const da = ultima ? new Date(ultima.aggiornato) : new Date(orologio().getTime() - 72 * 3600 * 1000);
       const domani = giornoLocale(new Date(orologio().getTime() + 86400000));
