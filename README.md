@@ -160,12 +160,14 @@ un piccolo avviatore, `AssistenteAI.exe`. Crea il collegamento nel menu Start e,
     nel pannello (nome, colori, home, benvenuto, «Come scrivo», memoria, task manager) stanno in file della cartella
     dati.
 
-  Lo prova `prove/aggiornamento.test.mjs`, una volta per ognuna fra la 0.1.5, la 0.1.6 e la 0.1.7. Crea una cartella
+  Lo prova `prove/aggiornamento.test.mjs`, una volta per ognuna fra la 0.1.5, la 0.1.6, la 0.1.7 e la 0.1.8. Crea una cartella
   dati con il codice vero di quella versione, preso da git (`prove/finti/dati-di-prima.mjs`), con le 8 fonti collegate e
   chiavi finte cifrate con DPAPI vero; dalla 0.1.6 anche il task manager collegato e i suoi task, senza il «com'è andata» del
-  cervello (`fonti-stato.json`), come nella cartella di chi l'ha già usata. Poi controlla che la versione nuova la apra
-  con tutte le fonti collegate, le chiavi leggibili, il nome, lo stile, la memoria, la home e il task manager com'erano,
-  e che il riquadro «Le tue fonti» le mostri tutte.
+  cervello (`fonti-stato.json`), come nella cartella di chi l'ha già usata. Dalla 0.1.8 anche il database collegato (un
+  PostgreSQL finto), con l'elenco delle tabelle che quella versione tagliava a 200. Poi controlla che la versione nuova
+  la apra con tutte le fonti collegate, le chiavi leggibili, il nome, lo stile, la memoria, la home e il task manager
+  com'erano, che il riquadro «Le tue fonti» le mostri tutte, e che l'elenco tagliato della 0.1.8 si riconosca (la
+  scheda e `db schema` chiedono di rileggerlo).
 - **Spegnerlo**: chiusa la finestra l'assistente resta acceso per rileggere Slack, posta e calendario. Si spegne da
   **Personalizza, «Spegni»** (la pagina dice che è spento e chiede di chiudere la finestra), oppure da solo dopo
   **3 ore** senza la finestra aperta (il tempo in cui il computer dorme non conta). Le ore si cambiano con
@@ -846,10 +848,29 @@ solo quando la persona gli chiede un dato che sta lì.
   La password va nello stesso `collegate.json` cifrato delle altre credenziali (lib/cassaforte.mjs) e non torna mai
   nella pagina. «Prova il collegamento» resta spento finché mancano nome, utente o password.
 - **Dopo la prova** il pannello legge l'elenco delle tabelle e delle colonne che quell'utente vede (solo i nomi, in
-  `dati/db-schema.json`), così le domande dopo partono già orientate. La scheda dice quante tabelle e colonne.
-  «Rileggi l'elenco delle tabelle» lo rilegge (al massimo una volta al minuto). «Scollega» toglie le credenziali e
-  l'elenco.
-- **Il cervello** usa `node ../jarvis.mjs db schema` (l'elenco) e `node ../jarvis.mjs db "SELECT …"` (una lettura).
+  `dati/db-schema.json`), così le domande dopo partono già orientate. Lo legge a pagine da 200 righe, una pagina alla
+  volta e ognuna con i freni di ogni lettura (sotto), fino a **5000 tabelle**. Ogni pagina comincia dopo l'ultima
+  tabella della pagina prima (non con `OFFSET`): se una tabella si toglie o si aggiunge a metà lettura, le altre non
+  saltano. Fra una pagina e l'altra c'è una pausa di un quarto di secondo fuori dalla serratura, così una lettura del
+  cervello che aspettava passa. Alla fine il database conta sempre quante tabelle ci sono in tutto: se ne manca
+  qualcuna (oltre le 5000, o perché il database è cambiato a metà lettura), la scheda e `db schema` dicono quante, e
+  se il conteggio non torna la lettura non riesce. Mai un elenco a metà senza dirlo. La scheda dice il numero vero di
+  tabelle, schemi e colonne. «Rileggi l'elenco delle tabelle» lo rilegge (al massimo una volta al minuto). «Scollega»
+  toglie le credenziali e l'elenco.
+  - Fino alla 0.1.8 l'elenco si fermava alle prime 200 tabelle. Un elenco salvato da quella versione resta com'è finché
+    non si rilegge: la scheda e `db schema` dicono che non è completo e chiedono «Rileggi l'elenco delle tabelle».
+- **Il cervello** trova la tabella senza caricarsi tutte le colonne:
+  - `node ../jarvis.mjs db schema` dà i soli nomi delle tabelle, schema per schema;
+  - `node ../jarvis.mjs db schema <parola> [parola…]` (fino a 5 parole) dà le colonne delle tabelle che hanno una di
+    quelle parole nel nome, anche scritto `schema.tabella` (al massimo 40 con le colonne, poi fino a 200 col solo
+    nome), poi le tabelle che le hanno nel nome di una colonna. I nomi escono già scritti come vanno nella lettura: fra
+    virgolette doppie quando servono, anche per le parole riservate di PostgreSQL (una colonna `user` senza virgolette
+    darebbe l'utente collegato);
+  - `node ../jarvis.mjs db "SELECT …"` fa una lettura.
+
+  L'uscita di `db schema` resta sotto i 25000 caratteri (Claude Code ne mostra al massimo 30000): quello che non ci
+  sta si conta in una riga, e se l'elenco non è completo lo dice in cima e in fondo.
+
   Le righe escono solo nell'uscita del comando, una per riga in JSON, con un promemoria: in chat scrive il dato che
   serve, e le righe non le copia in file, schede, brief, bozze o memoria (`cervello/CLAUDE.md`, «Il database»).
   `stato` gli dice se il database è collegato.
@@ -892,6 +913,7 @@ I paletti, garantiti dal programma e non solo dall'utente del database:
 Le prove (`prove/database.test.mjs` per la guardia e il client, `prove/database-collega.test.mjs` per la scheda, il
 comando e i paletti messi insieme) usano **solo un PostgreSQL finto** (`prove/finti/postgres-finto.mjs`). Il finto parla
 il protocollo vero (TLS, SCRAM e MD5 controllati davvero, annullamento) su `127.0.0.1` con una porta scelta dal sistema.
+Fa anche un database grande, 640 tabelle in 3 schemi, per l'elenco a pagine e per il tetto.
 
 - **Verificato con il finto**:
   - INSERT, UPDATE, DELETE, DROP, due istruzioni in fila, commenti che nascondono un comando e un `WITH` che scrive sono
@@ -1056,6 +1078,7 @@ node jarvis.mjs punto ES-12 "Prima stesura pronta, manca la revisione"
 node jarvis.mjs resoconto
 node jarvis.mjs stato
 node jarvis.mjs db schema
+node jarvis.mjs db schema ordini
 node jarvis.mjs db "SELECT count(*) FROM utenti WHERE creato >= current_date - 1"
 ```
 
@@ -1279,8 +1302,11 @@ Le funzioni di `prepara.py` che lanciano gli stadi gratuiti hanno la loro prova 
   `claude mcp list` con un connettore vero (le frasi «Connected», «Failed to connect», «Needs authentication» vengono
   da come lo stampa Claude Code, non da una prova qui) e una lettura vera dei task da parte di una sessione vera. La
   prima prova vera la fa la persona con il suo connettore.
-- **Il database con un PostgreSQL vero**: provato solo con il finto (vedi «Il database (sola lettura)»). Se un
-  database ha più di 200 tabelle visibili, l'elenco tiene le prime 200 e lo dice.
+- **Il database con un PostgreSQL vero**: le prove del programma usano solo il finto (vedi «Il database (sola
+  lettura)»). Jarvis ha provato la 0.1.8 una volta su un database vero, il 2/12/2026: TLS e accesso riusciti,
+  `transaction_read_only` a `on`, `statement_timeout` a 10 secondi, la prova del collegamento in circa un secondo. Lì ha
+  trovato più di 500 tabelle, che la 0.1.8 tagliava a 200: lo corregge la 0.1.9. La lettura a pagine della 0.1.9 non
+  è ancora provata su un database vero.
 - **Riquadri della home che nell'assistente installato restano vuoti** (visto leggendo il codice, 0.1.7): «Risposte da
   dare» e la frase «Cosa tocca a te» non contano i messaggi di Slack che aspettano una risposta; «Il giorno» senza il
   task manager non arriva mai; «Avvisi», «Si raffreddano» e «Rete» si riempiono solo con SBK, che nell'installato è

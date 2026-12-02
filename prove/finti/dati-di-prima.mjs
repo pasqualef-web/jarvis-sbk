@@ -2,14 +2,16 @@
 // quella versione: lo usa la prova dell'aggiornamento (prove/aggiornamento.test.mjs), che poi la apre con il codice di
 // adesso. La usa anche la prova vera dell'installabile, con il kit della versione installata prima.
 //
-//   node prove/finti/dati-di-prima.mjs <radice della versione di prima> <cartella dell'assistente>
+//   node prove/finti/dati-di-prima.mjs <radice della versione di prima> <cartella dell'assistente> [porta del database finto]
 //
 // <radice della versione di prima> è il suo codice tirato fuori da git (lib/, pannello/, avvia.mjs, prove/finti/ …).
 // Da lì si prendono SOLO le sue funzioni e i suoi finti: la configurazione come la scrive `--installato`, il nome e la
 // home scelti nel pannello, «Come scrivo», la memoria, le 8 fonti collegate con chiavi finte e la prima lettura di
 // Slack e del calendario. Dalla 0.1.6 anche il task manager collegato e i task fatti entrare dal cervello, senza il
-// suo «com'è andata» (fonti-stato.json): come la cartella vera di chi l'ha già usato. Su Windows le credenziali si
-// sigillano con DPAPI vero, come fa quella versione.
+// suo «com'è andata» (fonti-stato.json): come la cartella vera di chi l'ha già usato. Dalla 0.1.8 anche il database
+// collegato, con l'elenco delle tabelle letto da quella versione: un PostgreSQL FINTO, il suo (250 tabelle, che la
+// 0.1.8 taglia a 200) oppure, con la porta, uno già acceso su 127.0.0.1 da chi lancia (la prova dell'installabile).
+// Su Windows le credenziali si sigillano con DPAPI vero, come fa quella versione.
 //
 // Alla fine stampa una riga `DATI-PRIMA {…}`: le chiavi finte usate e quello che la versione di prima stessa legge in
 // quella cartella, per il confronto. Persone, aziende e chiavi sono INVENTATE. Nessuna richiesta esce da questo
@@ -21,9 +23,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const [radice, casa] = process.argv.slice(2);
-if (!radice || !casa || !path.isAbsolute(radice) || !path.isAbsolute(casa)) {
-  console.error('Uso: node prove/finti/dati-di-prima.mjs <radice della versione di prima> <cartella dell\'assistente> (percorsi completi)');
+const [radice, casa, portaDb] = process.argv.slice(2);
+if (!radice || !casa || !path.isAbsolute(radice) || !path.isAbsolute(casa) || (portaDb !== undefined && !/^\d{2,5}$/.test(portaDb))) {
+  console.error('Uso: node prove/finti/dati-di-prima.mjs <radice della versione di prima> <cartella dell\'assistente> [porta del database finto] (percorsi completi)');
   process.exit(2);
 }
 
@@ -149,10 +151,26 @@ async function principale() {
     posthog: { chiave: POSTHOG, host: 'eu', progetto: POSTHOG_PROGETTO },
     cloudwatch: { idChiave: AWS_ID, chiaveSegreta: AWS_SEGRETA, regione: 'eu-west-1' },
   };
+  // dalla 0.1.8: il database, sempre un PostgreSQL FINTO. Senza porta, il finto della versione di prima in questo
+  // processo (la porta 9 nei campi: se il finto mancasse, la connessione sarebbe rifiutata); con la porta, quello di chi
+  // lancia, su 127.0.0.1
+  let proveDb = null;
+  if (DIRETTE.some((d) => d.id === 'database')) {
+    const finto = await diPrima('prove/finti/postgres-finto.mjs');
+    if (portaDb) {
+      proveDb = {};
+      campi.database = { indirizzo: '127.0.0.1', porta: portaDb, database: finto.DATABASE, utente: finto.UTENTE, password: finto.PASSWORD };
+    } else {
+      const pg = await finto.avviaPostgresFinto({ molteTabelle: true });
+      chiusure.push(() => pg.chiudi());
+      proveDb = { connetti: pg.connetti };
+      campi.database = { indirizzo: '', porta: '9', database: finto.DATABASE, utente: finto.UTENTE, password: finto.PASSWORD };
+    }
+  }
   const mancanti = DIRETTE.map((d) => d.id).filter((id) => !campi[id]);
   if (mancanti.length) throw new Error(`la versione di prima ha fonti che questa prova non collega: ${mancanti.join(', ')}`);
   for (const { id } of DIRETTE) {
-    await provaDiretta({ cartellaDati, id, campi: campi[id], adesso, prove: id === 'posta' ? { connetti: imap.connetti, tempoMs: 10000 } : prove });
+    await provaDiretta({ cartellaDati, id, campi: campi[id], adesso, prove: id === 'posta' ? { connetti: imap.connetti, tempoMs: 10000 } : id === 'database' ? proveDb : prove });
   }
 
   // 5. la prima lettura di Slack e del calendario, come la fa partire la versione di prima appena una fonte è collegata
@@ -163,6 +181,13 @@ async function principale() {
     if (!letture[id].ok) throw new Error(`la lettura di ${id} della versione di prima non è riuscita: ${letture[id].errore}`);
   }
   await lettore.ferma();
+  // il database: l'elenco delle tabelle, come lo legge la versione di prima dopo la prova (solo i nomi)
+  if (proveDb) {
+    const lettoreDb = creaLettoreDiretto({ config, dati, orologio, prove: proveDb });
+    letture.database = await lettoreDb.leggi('database', { settimane: 1 });
+    await lettoreDb.ferma();
+    if (!letture.database.ok) throw new Error(`l'elenco delle tabelle della versione di prima non è riuscito: ${letture.database.errore}`);
+  }
 
   // 6. la memoria: altre persone dal cervello (registro per SBK), una scheda, una persona dimenticata apposta
   const giorniFa = (n) => new Date(adesso.getTime() - n * 86400000).toISOString();

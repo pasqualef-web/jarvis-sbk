@@ -10,9 +10,9 @@ import assert from 'node:assert/strict';
 import net from 'node:net';
 import util from 'node:util';
 import { controllaLettura, paroleSql } from '../lib/collega/guardia-sql.mjs';
-import { FRASI, SQL_SCHEMA, leggiDb, leggiSchema, preambolo, provaDb, rispostaMd5, scramClientFinale, scramPrimoMessaggio, scramVerificaFinale } from '../lib/collega/postgres.mjs';
+import { FRASI, SQL_CONTA_TABELLE, TETTO_TABELLE, leggiDb, leggiSchema, preambolo, provaDb, rispostaMd5, scramClientFinale, scramPrimoMessaggio, scramVerificaFinale, sqlSchemaPagina } from '../lib/collega/postgres.mjs';
 import { ErroreJarvis } from '../lib/errori.mjs';
-import { DATABASE, PASSWORD, UTENTE, avviaPostgresFinto, avvolgiTlsDiProva } from './finti/postgres-finto.mjs';
+import { DATABASE, PASSWORD, UTENTE, avviaPostgresFinto, avvolgiTlsDiProva, tabelleGrandi } from './finti/postgres-finto.mjs';
 
 const CREDENZIALI = Object.freeze({ indirizzo: '127.0.0.1', porta: 5432, database: DATABASE, utente: UTENTE, password: PASSWORD });
 
@@ -315,7 +315,8 @@ test('le letture vanno una alla volta: mai due connessioni insieme', async (t) =
     leggi(f, 'SELECT 1'),
   ]);
   assert.deepEqual(giri.map((g) => g.status), ['fulfilled', 'fulfilled', 'rejected', 'fulfilled', 'fulfilled']);
-  assert.equal(f.registro.length, 5);
+  // 4 letture, e la prova: l'elenco (una pagina) e il conteggio
+  assert.equal(f.registro.length, 6);
   assert.equal(f.massimoInsieme(), 1);
 });
 
@@ -512,14 +513,158 @@ test('lo schema: solo i nomi di tabelle e colonne, con le stesse difese di ogni 
     assert.deepEqual(Object.keys(tabella), ['schema', 'tabella', 'colonne']);
     assert.ok(tabella.colonne.every((c) => typeof c === 'string'));
   }
+  assert.deepEqual([prova.totale, prova.mancano, prova.pagine], [3, 0, 1]);
   const voce = f.registro[0];
-  assert.equal(voce.messaggi.find((m) => m.tipo === 'P').testo, SQL_SCHEMA);
+  assert.equal(voce.messaggi.find((m) => m.tipo === 'P').testo, sqlSchemaPagina(null));
   assert.equal(voce.messaggi.find((m) => m.tipo === 'Q').testo, preambolo(10));
   assert.equal(voce.messaggi.at(-2).testo, 'ROLLBACK');
-  assert.equal(controllaLettura(SQL_SCHEMA), SQL_SCHEMA, 'la lettura dello schema passa dalla guardia');
+  for (const sql of [sqlSchemaPagina(null), sqlSchemaPagina(['public', "l'ultima; DROP TABLE x"], 200), SQL_CONTA_TABELLE]) {
+    assert.equal(controllaLettura(sql), sql, 'le letture dello schema passano dalla guardia');
+  }
 
+  // 250 tabelle: due pagine, tutte lette (la 0.1.8 si fermava a 200)
   const molte = await finto(t, { molteTabelle: true });
   const s = await leggiSchema({ credenziali: CREDENZIALI, connetti: molte.connetti });
-  assert.equal(s.tabelle.length, 200);
-  assert.equal(s.troncato, true);
+  assert.deepEqual([s.tabelle.length, s.troncato, s.mancano, s.pagine], [250, false, 0, 2]);
+});
+
+test('lo schema di un database grande (640 tabelle in 3 schemi): tutte, a pagine da 200, una alla volta, ognuna con i suoi freni', async (t) => {
+  const f = await finto(t, { tabelle: 640 });
+  const s = await leggiSchema({ credenziali: CREDENZIALI, connetti: f.connetti });
+  assert.equal(s.tabelle.length, 640);
+  assert.deepEqual([s.troncato, s.totale, s.mancano, s.pagine], [false, 640, 0, 4]);
+  // nessuna tabella manca o torna due volte, e le ultime dell'alfabeto ci sono
+  assert.deepEqual(s.tabelle.map((x) => `${x.schema}.${x.tabella}`), tabelleGrandi(640).map(([a, b]) => `${a}.${b}`));
+  assert.deepEqual(s.tabelle.at(-1), { schema: 'public', tabella: 'sessioni_utente', colonne: ['id', 'utente_id', 'iniziata_il', 'Durata Secondi'] });
+  // ogni pagina è una lettura intera: la sua connessione, READ ONLY con i tempi massimi, al massimo 200 righe, ROLLBACK;
+  // alla fine una lettura in più conta le tabelle (sempre: così nessun salto resta nascosto)
+  assert.equal(f.registro.length, 5);
+  assert.equal(f.registro[4].messaggi.find((m) => m.tipo === 'P').testo, SQL_CONTA_TABELLE);
+  assert.equal(f.massimoInsieme(), 1);
+  f.registro.slice(0, 4).forEach((v, k) => {
+    assert.equal(v.messaggi.find((m) => m.tipo === 'Q').testo, preambolo(10));
+    // ogni pagina comincia dopo l'ultima tabella della pagina prima (niente OFFSET)
+    assert.equal(v.messaggi.find((m) => m.tipo === 'P').testo, sqlSchemaPagina(k ? tabelleGrandi(640)[k * 200 - 1].slice(0, 2) : null));
+    assert.equal(v.messaggi.find((m) => m.tipo === 'E').righe, 201);
+    assert.equal(v.messaggi.at(-2).testo, 'ROLLBACK');
+  });
+  // esattamente 600 tabelle: la terza pagina è piena, la quarta vuota chiude l'elenco
+  const seicento = await finto(t, { tabelle: 600 });
+  const s600 = await leggiSchema({ credenziali: CREDENZIALI, connetti: seicento.connetti });
+  assert.deepEqual([s600.tabelle.length, s600.troncato, s600.pagine], [600, false, 4]);
+});
+
+test('lo schema oltre il tetto: si ferma, conta quante sono in tutto e dice quante mancano', async (t) => {
+  const f = await finto(t, { tabelle: 640 });
+  const s = await leggiSchema({ credenziali: CREDENZIALI, connetti: f.connetti, tetto: 450 });
+  assert.deepEqual([s.tabelle.length, s.troncato, s.totale, s.mancano], [450, true, 640, 190]);
+  // tre pagine (200, 200, 50) e una lettura per contare
+  assert.deepEqual(f.registro.map((v) => v.messaggi.find((m) => m.tipo === 'P').testo), [sqlSchemaPagina(null), sqlSchemaPagina(tabelleGrandi(640)[199].slice(0, 2)), sqlSchemaPagina(tabelleGrandi(640)[399].slice(0, 2), 50), SQL_CONTA_TABELLE]);
+  // il tetto vero è 5000, e non si può alzare
+  assert.equal(TETTO_TABELLE, 5000);
+  await assert.rejects(leggiSchema({ credenziali: CREDENZIALI, connetti: f.connetti, tetto: 5001 }), /tetto/);
+  // ogni pagina passa dalla serratura che le si dà: una per volta, con una pausa FUORI dalla serratura fra una e l'altra
+  const giri = [];
+  let uscita = 0;
+  await leggiSchema({
+    credenziali: CREDENZIALI, connetti: f.connetti, respiroMs: 120,
+    inSerratura: async (lavoro) => { giri.push(uscita ? Date.now() - uscita : 'prima'); const r = await lavoro(); uscita = Date.now(); return r; },
+  });
+  assert.equal(giri.length, 5, '4 pagine e il conteggio');
+  assert.equal(giri[0], 'prima');
+  for (const ms of giri.slice(1)) assert.ok(ms >= 100, `fra una pagina e l'altra la serratura resta libera: ${ms} ms`);
+});
+
+test('lo schema a pagine non perde tabelle se una si toglie o si aggiunge a metà lettura', async (t) => {
+  // l'elenco cambia dopo la prima pagina: si toglie una tabella GIÀ letta e se ne aggiungono una prima e una dopo il
+  // punto letto. Con OFFSET le pagine dopo scorrerebbero di uno e una tabella salterebbe senza dirlo.
+  let elenco = tabelleGrandi(640);
+  let letture = 0;
+  const f = await finto(t, {
+    tabelle: () => {
+      letture += 1;
+      if (letture === 2) {
+        elenco = elenco.filter(([s, n]) => !(s === 'contabilita' && n === 'conto_3'))
+          .concat([['contabilita', 'conto_00x', 'id'], ['public', 'nuova_dopo', 'id']])
+          .sort((a, b) => (a[0] === b[0] ? (a[1] < b[1] ? -1 : 1) : (a[0] < b[0] ? -1 : 1)));
+      }
+      return elenco;
+    },
+  });
+  const s = await leggiSchema({ credenziali: CREDENZIALI, connetti: f.connetti, respiroMs: 0 });
+  const nomi = new Set(s.tabelle.map((x) => `${x.schema}.${x.tabella}`));
+  // tutte quelle che c'erano dall'inizio alla fine ci sono, una volta sola
+  for (const [schema, tabella] of tabelleGrandi(640)) {
+    if (schema === 'contabilita' && tabella === 'conto_3') continue;
+    assert.ok(nomi.has(`${schema}.${tabella}`), `${schema}.${tabella} non deve mancare`);
+  }
+  assert.equal(nomi.size, s.tabelle.length, 'nessuna due volte');
+  // quella tolta era già nella prima pagina; quella aggiunta dopo il punto letto entra, quella prima no (è sparita
+  // dalla vista solo per questa lettura: la prossima la trova)
+  assert.ok(nomi.has('contabilita.conto_3') && nomi.has('public.nuova_dopo') && !nomi.has('contabilita.conto_00x'));
+  assert.deepEqual([s.tabelle.length, s.troncato, s.mancano], [641, false, 0]);
+});
+
+test('lo schema a pagine: un nome con un carattere di controllo o con la password dentro, proprio in fondo a una pagina, non blocca e non fa saltare niente', async (t) => {
+  // 450 tabelle in public, in ordine; in fondo alla prima pagina (la 200ª) un nome con dentro la password (il client la
+  // copre con «…»: non è più il nome vero), in fondo alla seconda (la 400ª) uno con un carattere di controllo (la
+  // guardia rifiuterebbe una lettura che lo contiene)
+  const nomi = Array.from({ length: 450 }, (_, k) => `t${String(k).padStart(3, '0')}`);
+  nomi[199] = `t199_${PASSWORD}`;
+  nomi[399] = 't399_\x01';
+  const elenco = nomi.map((n) => ['public', n, 'id']);
+  const f = await finto(t, { tabelle: () => elenco });
+  const s = await leggiSchema({ credenziali: CREDENZIALI, connetti: f.connetti, respiroMs: 0 });
+  const letti = s.tabelle.map((x) => x.tabella);
+  assert.equal(letti.length, 450, 'tutte, una volta sola');
+  assert.equal(new Set(letti).size, 450);
+  // la password resta coperta anche nell'elenco
+  assert.ok(letti.includes('t199_…') && !letti.some((n) => n.includes(PASSWORD)));
+  assert.ok(letti.includes('t399_\x01'));
+  for (const k of [200, 201, 400, 401, 449]) assert.ok(letti.includes(`t${k}`), `t${k} non deve mancare`);
+  assert.deepEqual([s.troncato, s.mancano, s.totale], [false, 0, 450]);
+  // ogni pagina è passata dalla guardia e nessuna porta la password
+  for (const v of f.registro) {
+    const p = v.messaggi.find((m) => m.tipo === 'P').testo;
+    assert.equal(controllaLettura(p), p);
+    assert.ok(!p.includes(PASSWORD));
+  }
+});
+
+test('lo schema a pagine: uno schema con la password nel nome e più di 200 tabelle (nessun segnalibro buono in una pagina intera) si legge lo stesso', async (t) => {
+  const elenco = [
+    ...Array.from({ length: 250 }, (_, k) => [`x_${PASSWORD}`, `t${String(k).padStart(3, '0')}`, 'id']),
+    ...Array.from({ length: 100 }, (_, k) => ['public', `p${String(k).padStart(3, '0')}`, 'id']),
+  ].sort((a, b) => (a[0] === b[0] ? (a[1] < b[1] ? -1 : 1) : (a[0] < b[0] ? -1 : 1)));
+  const f = await finto(t, { tabelle: () => elenco });
+  const s = await leggiSchema({ credenziali: CREDENZIALI, connetti: f.connetti, respiroMs: 0 });
+  assert.deepEqual([s.tabelle.length, new Set(s.tabelle.map((x) => `${x.schema}.${x.tabella}`)).size, s.mancano, s.troncato], [350, 350, 0, false]);
+  assert.ok(s.tabelle.some((x) => x.schema === 'x_…' && x.tabella === 't249'));
+  // nessuna lettura porta la password, tutte passano dalla guardia; la pagina senza segnalibro va avanti con OFFSET
+  const testi = f.registro.map((v) => v.messaggi.find((m) => m.tipo === 'P').testo);
+  for (const p of testi) {
+    assert.equal(controllaLettura(p), p);
+    assert.ok(!p.includes(PASSWORD));
+  }
+  assert.ok(testi.some((p) => /\nOFFSET 200$/.test(p)), testi.join('\n---\n').slice(0, 600));
+});
+
+test('lo schema: se l\'elenco salta qualcosa (qui il database ne conta più di quante ne ha date), lo dice: mancano, mai in silenzio', async (t) => {
+  const f = await finto(t, { conta: '5' });
+  const s = await leggiSchema({ credenziali: CREDENZIALI, connetti: f.connetti, respiroMs: 0 });
+  assert.deepEqual([s.tabelle.length, s.totale, s.mancano, s.troncato], [3, 5, 2, true]);
+});
+
+test('lo schema oltre il tetto: se il conteggio non è un numero, niente elenco a metà senza dirlo', async (t) => {
+  for (const conta of [null, 'molte', '-1']) {
+    const f = await finto(t, { tabelle: 640, conta });
+    await assert.rejects(leggiSchema({ credenziali: CREDENZIALI, connetti: f.connetti, tetto: 450, respiroMs: 0 }), (e) => {
+      assert.equal(e.message, 'Non sono riuscito a contare le tabelle del database: riprova più tardi.');
+      return true;
+    }, String(conta));
+  }
+  // con un numero vero va (anche se è più piccolo di quelle lette: si tolgono tabelle mentre si legge)
+  const f = await finto(t, { tabelle: 640, conta: '300' });
+  const s = await leggiSchema({ credenziali: CREDENZIALI, connetti: f.connetti, tetto: 450, respiroMs: 0 });
+  assert.deepEqual([s.tabelle.length, s.totale, s.mancano, s.troncato], [450, 450, 0, false]);
 });

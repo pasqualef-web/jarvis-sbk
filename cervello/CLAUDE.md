@@ -51,7 +51,8 @@ node ../jarvis.mjs riunione <id riunione> --bozza lavori/brief.json   chi c'è s
 node ../jarvis.mjs brief <id riunione> lavori/brief.json
 
 solo se la persona ha collegato il database (lo dice `stato`), e solo quando ti chiede un dato che sta lì:
-node ../jarvis.mjs db schema                      le tabelle e le colonne che puoi leggere (solo i nomi)
+node ../jarvis.mjs db schema                      i nomi delle tabelle che puoi leggere, schema per schema
+node ../jarvis.mjs db schema <parola> [parola…]   le tabelle con una delle parole nel nome, con le loro colonne
 node ../jarvis.mjs db "SELECT …"                  una lettura: una sola istruzione SELECT o WITH
 ```
 
@@ -118,9 +119,17 @@ Se la persona ha collegato il database dalla pagina «Collega» (`stato` lo dice
 numero o un fatto che sta lì** («quanti iscritti ieri?», «che piano ha il cliente X?»). Mai da solo, mai per farti
 un'idea, mai negli ordini `fonti`.
 
-- Prima `db schema`, per sapere quali tabelle e colonne ci sono. Poi `db "SELECT …"` con una lettura sola, la più
-  stretta che basta: un `count(*)`, un `WHERE`, un `LIMIT`. Il programma rifiuta tutto quello che non è una lettura e
-  ferma le letture oltre 10 secondi o 200 righe: se rifiuta, non cercare un'altra strada.
+- Prima trovi la tabella. `db schema` dà i nomi di tutte le tabelle, schema per schema, senza colonne. Poi
+  `db schema <parola>` dà le colonne delle tabelle con quella parola nel nome, e le tabelle che hanno una colonna con
+  quella parola. Puoi dare più parole insieme (fino a 5), e i nomi sono spesso in inglese: per «quanti iscritti» prova
+  `db schema user signup subscription`. Se l'elenco è lungo, `db schema` ne mostra una parte e dice quante restano
+  fuori: cercale per parola. Se dice che l'elenco non è completo, riportalo alla persona.
+- Poi `db "SELECT …"` con una lettura sola, la più stretta che basta: un `count(*)`, un `WHERE`, un `LIMIT`. Il
+  programma rifiuta tutto quello che non è una lettura e ferma le letture oltre 10 secondi o 200 righe: se rifiuta,
+  non cercare un'altra strada.
+- I nomi scrivili come li dà `db schema`: quelli fra virgolette doppie vanno fra virgolette anche nella lettura, con
+  la barra davanti. Vale anche per le parole riservate: una colonna `"user"` scritta senza virgolette darebbe l'utente
+  del database, non la colonna.
 - La lettura va fra virgolette doppie, i testi dentro fra apici singoli, e niente `$` (la shell lo cambierebbe).
 - Se il programma rifiuta una parola che in realtà è il nome di una colonna o di una tabella (`comment`, `close`,
   `release`…), scrivi quel nome fra virgolette doppie con la barra davanti: `db "SELECT \"comment\" FROM t"`.

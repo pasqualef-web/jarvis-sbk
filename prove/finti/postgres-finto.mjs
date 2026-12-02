@@ -55,15 +55,47 @@ const SCHEMA = {
   ],
 };
 
+/**
+ * Un database grande, INVENTATO: `quante` tabelle in tre schemi, in ordine di schema e di nome come le dà PostgreSQL.
+ * «contabilita» ne ha 6, «flussi» 4, «public» il resto: tante tabelle «a0000…» con 3 colonne, e in fondo
+ * all'alfabeto (dopo la duecentesima) due tabelle con un nome che dice qualcosa, «iscrizioni» e «sessioni_utente».
+ */
+export function tabelleGrandi(quante) {
+  const righe = [];
+  for (let k = 0; k < 6; k += 1) righe.push(['contabilita', `conto_${k}`, ['id', 'importo', 'creato_il'].join(SEP)]);
+  for (let k = 0; k < 4; k += 1) righe.push(['flussi', `passo_${k}`, ['id', 'stato'].join(SEP)]);
+  const pubbliche = quante - righe.length - 2;
+  for (let k = 0; k < pubbliche; k += 1) righe.push(['public', `a${String(k).padStart(4, '0')}`, ['id', 'nome', 'valore'].join(SEP)]);
+  righe.push(['public', 'iscrizioni', ['id', 'persona_id', 'piano', 'creata_il'].join(SEP)]);
+  righe.push(['public', 'sessioni_utente', ['id', 'utente_id', 'iniziata_il', 'Durata Secondi'].join(SEP)]);
+  return righe;
+}
+
 /** Cosa fa il server finto con una lettura: righe, un errore, oppure niente finché non la si annulla. */
-function piano(query, { password, molteTabelle }) {
+function piano(query, { password, molteTabelle, tabelle, conta }) {
   const q = query.toLowerCase();
   if (/\bfrom\s+lenta\b/.test(q)) return { lenta: true };
   if (/\bfrom\s+scade\b/.test(q)) return { errore: ['57014', 'canceling statement due to statement timeout'] };
-  if (/information_schema\.columns/.test(q) && molteTabelle) {
-    return { colonne: SCHEMA.colonne, righe: Array.from({ length: 250 }, (_, k) => ['public', `t${String(k).padStart(3, '0')}`, 'id']) };
+  if (/information_schema\.columns/.test(q)) {
+    // l'elenco, a pagine (dopo una tabella e LIMIT, oppure OFFSET), oppure quante sono in tutto (count)
+    let elenco = SCHEMA.righe;
+    if (molteTabelle) elenco = Array.from({ length: 250 }, (_, k) => ['public', `t${String(k).padStart(3, '0')}`, 'id']);
+    if (Number.isInteger(tabelle)) elenco = tabelleGrandi(tabelle);
+    // un elenco che una prova cambia fra una pagina e l'altra (una tabella tolta o aggiunta a metà lettura)
+    if (typeof tabelle === 'function') elenco = tabelle();
+    if (/\bcount\s*\(/.test(q)) return { colonne: [['tabelle', TIPO.int8]], righe: [[conta === undefined ? String(elenco.length) : conta]] };
+    // dopo una tabella: `(table_schema, table_name) > ('schema', 'tabella')`, confrontati come il tipo name (byte per
+    // byte: per i nomi delle prove, l'ordine delle stringhe di JavaScript)
+    const dopo = /\(table_schema,\s*table_name\)\s*>\s*\('((?:[^']|'')*)',\s*'((?:[^']|'')*)'\)/i.exec(query);
+    if (dopo) {
+      const [s, t] = [dopo[1].replace(/''/g, '\''), dopo[2].replace(/''/g, '\'')];
+      elenco = elenco.filter(([schema, tabella]) => schema > s || (schema === s && tabella > t));
+    }
+    const limite = /\blimit\s+(\d+)/.exec(q);
+    const salto = /\boffset\s+(\d+)/.exec(q);
+    const da = salto ? Number(salto[1]) : 0;
+    return { colonne: SCHEMA.colonne, righe: elenco.slice(da, limite ? da + Number(limite[1]) : undefined) };
   }
-  if (/information_schema\.columns/.test(q)) return SCHEMA;
   if (/\bfrom\s+persone\b/.test(q)) return PERSONE;
   if (/\bfrom\s+tante\b/.test(q)) return { colonne: [['n', TIPO.int4]], righe: Array.from({ length: 1000 }, (_, k) => [String(k + 1)]) };
   if (/\bfrom\s+larga\b/.test(q)) return { colonne: [['testo', TIPO.text], ['numero', TIPO.numeric]], righe: [['x'.repeat(5000), '1'.repeat(3000)]] };
@@ -149,11 +181,14 @@ const md5 = (dati) => crypto.createHash('md5').update(dati).digest('hex');
  * di TLS e passa a TLS con la chiave condivisa (`avvolgiTlsDiProva` dalla parte del client). `firmaSbagliata`: con
  * SCRAM manda una firma del server sbagliata; `saltaFirma`: non la manda proprio e dice subito AuthenticationOk.
  * `testiVecchi`: dichiara standard_conforming_strings spenta.
- * `molteTabelle`: lo schema ha 250 tabelle. Utenti speciali: «escluso» (28000, come una riga di pg_hba che manca) e
+ * `molteTabelle`: lo schema ha 250 tabelle; `tabelle: n`: n tabelle in tre schemi (`tabelleGrandi`); `tabelle: () =>
+ * righe`: l'elenco lo dà la prova a ogni lettura (per cambiarlo a metà). L'elenco risponde a pagine (dopo una tabella
+ * con LIMIT, oppure OFFSET) e al count(*); `conta`: quello che risponde al count(*) al posto del numero vero.
+ * Utenti speciali: «escluso» (28000, come una riga di pg_hba che manca) e
  * «pieno» (53300, troppe connessioni).
  * @returns {Promise<{ porta: number, registro: object[], connetti: Function, chiamate: () => number, massimoInsieme: () => number, aperte: () => number, chiudi: () => Promise<void> }>}
  */
-export async function avviaPostgresFinto({ password = PASSWORD, utente = UTENTE, database = DATABASE, auth: modo = 'scram', ssl = false, firmaSbagliata = false, saltaFirma = false, testiVecchi = false, molteTabelle = false, iterazioni = 4096 } = {}) {
+export async function avviaPostgresFinto({ password = PASSWORD, utente = UTENTE, database = DATABASE, auth: modo = 'scram', ssl = false, firmaSbagliata = false, saltaFirma = false, testiVecchi = false, molteTabelle = false, tabelle = null, conta = undefined, iterazioni = 4096 } = {}) {
   const registro = [];
   const socket = new Set();
   const lente = new Map();
@@ -358,7 +393,7 @@ export async function avviaPostgresFinto({ password = PASSWORD, utente = UTENTE,
       if (tipo === 'B') {
         segna('B');
         if (inErrore) return undefined;
-        portale = { ...piano(query, { password, molteTabelle }), pos: 0 };
+        portale = { ...piano(query, { password, molteTabelle, tabelle, conta }), pos: 0 };
         return scrivi(msg('2'));
       }
       if (tipo === 'D') {

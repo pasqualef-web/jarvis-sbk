@@ -35,7 +35,8 @@
 //   node jarvis.mjs freno                      le ultime cose che il freno ha fermato
 //
 // Il database, se la persona lo ha collegato dalla pagina «Collega» (sola lettura, su richiesta):
-//   node jarvis.mjs db schema                  le tabelle e le colonne che si possono leggere (solo i nomi)
+//   node jarvis.mjs db schema [parola…]        i nomi delle tabelle per schema; con una parola, le tabelle che
+//                                              la hanno nel nome, con le loro colonne (solo i nomi)
 //   node jarvis.mjs db "SELECT …"              una lettura: una sola istruzione SELECT o WITH, 10 secondi, 200 righe
 //
 // Su un computer nuovo (lo lanciano installa.ps1 e installa.sh):
@@ -91,7 +92,8 @@ Per le fonti vere (modalità vero):
   mattino                    il mattino secondo SBK (riunioni, risposte, impegni, relazioni): la base del riassunto del giorno
   chi-sa "<argomento>"       chi era nelle riunioni e nei messaggi su quell'argomento (titoli e partecipanti, non i testi)
 Il database (se collegato in «Collega», sola lettura):
-  db schema                  le tabelle e le colonne che si possono leggere (solo i nomi)
+  db schema [parola…]        i nomi delle tabelle per schema; con una o più parole, le tabelle
+                             che le hanno nel nome, con le colonne (solo i nomi)
   db "SELECT …"              una lettura: una sola istruzione SELECT o WITH, al massimo 10 secondi e 200 righe
 Per SBK vero (dal tuo terminale, non dal cervello):
   storico [--settimane N] [--salta M]   chiede al cervello di leggere N settimane (di base 4) per SBK, in sola lettura;
@@ -392,7 +394,7 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
       } catch {
         conDatabase = null;
       }
-      if (conDatabase) installato.push('Database collegato (sola lettura): lo leggi solo quando la persona ti chiede un dato che sta lì, con `db schema` e `db "SELECT …"`. Le righe non le copi in file, schede, brief, bozze o memoria.');
+      if (conDatabase) installato.push('Database collegato (sola lettura): lo leggi solo quando la persona ti chiede un dato che sta lì, con `db schema`, `db schema <parola>` e `db "SELECT …"`. Le righe non le copi in file, schede, brief, bozze o memoria.');
       if (!stato.giro?.fine) return [`Modalità: ${config.modo}`, ...installato, ...profilo, 'Nessun giro fatto finora.', ...perSbk, ...avvisi].join('\n');
       const fine = new Date(stato.giro.fine);
       const sbkDice = config.sbk.tipo === 'nessuno' ? 'non collegato (schede e brief provvisori, dal cervello)' : stato.sbk?.ok === false ? `non risponde (${stato.sbk.errore})` : 'risponde';
@@ -777,10 +779,13 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
       if (ambiente.JARVIS_SBK_CONFIG && !frenoVerificato(dati)) {
         throw new ErroreJarvis('Il gancio che frena il cervello non ha ancora dimostrato di essere attivo: finché non lo fa, il database non si legge.', { codice: 3 });
       }
-      if (/^schema$/i.test(testo)) {
+      // `db schema`: i nomi delle tabelle, schema per schema; `db schema <parole>`: le tabelle che le hanno nel nome,
+      // con le colonne. Si legge dall'elenco salvato (solo nomi): niente connessione al database
+      const cercaSchema = /^schema(?:\s+([\s\S]+))?$/i.exec(testo);
+      if (cercaSchema) {
         const schema = leggiSchemaSalvato(config.cartellaDati);
         if (!schema) throw new ErroreJarvis('Non ho ancora l\'elenco delle tabelle: nella pagina «Collega», scheda del database, premi «Rileggi l\'elenco delle tabelle».', { codice: 1 });
-        return testoSchema(schema);
+        return testoSchema(schema, cercaSchema[1] ?? '');
       }
       const credenziali = credenzialiDi(config.cartellaDati, 'database');
       const prove = dirette && typeof dirette === 'object' ? dirette : {};

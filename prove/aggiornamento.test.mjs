@@ -7,6 +7,7 @@
 // - con quel codice, in un processo a parte (prove/finti/dati-di-prima.mjs), si prepara una cartella dell'assistente
 //   come la lascia quella versione: le fonti collegate, il benvenuto fatto, le regole, la memoria; dalla 0.1.6 anche il
 //   task manager collegato e i suoi task, senza il «com'è andata» del cervello (come la cartella vera di chi la usa);
+//   dalla 0.1.8 anche il database collegato, con l'elenco delle tabelle che quella versione tagliava a 200;
 // - quella cartella si apre con il codice di adesso, come fa la versione nuova appena installata. L'installabile cambia
 //   solo la cartella del programma (%LOCALAPPDATA%\Programs\Assistente AI): la cartella dell'assistente
 //   (%LOCALAPPDATA%\Assistente AI) resta com'è;
@@ -27,6 +28,7 @@ import { promisify } from 'node:util';
 import { preparaInstallato } from '../avvia.mjs';
 import { baseDi, leggiScelte } from '../lib/aspetto.mjs';
 import { ENTROPIA } from '../lib/cassaforte.mjs';
+import { FILE_SCHEMA, leggiSchemaSalvato, testoSchema } from '../lib/collega/database.mjs';
 import { credenzialiDiretta, DIRETTE, statoDirette } from '../lib/collega/dirette.mjs';
 import { leggiSceltaTask } from '../lib/collega/taskmanager.mjs';
 import { RADICE, caricaConfig, normalizzaConfig } from '../lib/config.mjs';
@@ -51,6 +53,8 @@ const VERSIONI = [
   { nome: '0.1.5', commit: 'b8e7fce', conTask: false },
   { nome: '0.1.6', commit: 'fe3a5ec', conTask: true },
   { nome: '0.1.7', commit: '1afd7b5', conTask: true },
+  // la 0.1.8 ha anche il database: collegato con il suo PostgreSQL finto da 250 tabelle, ne salva solo 200
+  { nome: '0.1.8', commit: 'f9ed1b6', conTask: true, conDb: true },
 ];
 /** Il pezzo in più di DPAPI delle versioni di prima: se cambiasse, i loro sigilli non si aprirebbero più. */
 const ENTROPIA_DI_PRIMA = 'Assistente AI - credenziali - 1';
@@ -201,7 +205,7 @@ for (const versione of VERSIONI) test(`installata sopra la ${versione.nome}: le 
   assert.equal(prima.fileConfig, fileConfig);
   assert.equal(prima.cartellaDati, cartellaDati);
   const fontiDiPrima = Object.keys(prima.campi);
-  assert.equal(fontiDiPrima.length, 8, 'la versione di prima collega 8 fonti: Slack, posta, calendario e i 5 strumenti di lavoro');
+  assert.equal(fontiDiPrima.length, versione.conDb ? 9 : 8, 'la versione di prima collega 8 fonti (Slack, posta, calendario e i 5 strumenti di lavoro), dalla 0.1.8 anche il database');
   const segreti = segretiDi(prima.campi);
   assert.ok(segreti.length >= 9, 'ogni fonte ha almeno un valore segreto');
   // su Windows la versione di prima sigilla con DPAPI (lo schema vero); altrove il file resta in chiaro, con il permesso 600
@@ -237,7 +241,7 @@ for (const versione of VERSIONI) test(`installata sopra la ${versione.nome}: le 
     assert.equal(config.spegniDopoOre, diBase.spegniDopoOre);
   });
 
-  await t.test('le 8 fonti restano collegate, senza errori e con le stesse credenziali: niente da ricollegare', () => {
+  await t.test('le fonti restano collegate, senza errori e con le stesse credenziali: niente da ricollegare', () => {
     const stato = statoDirette(cartellaDati);
     const adesso = DIRETTE.map((d) => d.id);
     for (const id of fontiDiPrima) {
@@ -327,6 +331,23 @@ for (const versione of VERSIONI) test(`installata sopra la ${versione.nome}: le 
     assert.ok(!fs.existsSync(path.join(cartellaDati, 'fonti-stato.json')));
   });
 
+  await t.test('il database della 0.1.8 resta collegato; il suo elenco tagliato a 200 si riconosce: la scheda e `db schema` chiedono di rileggerlo', (t2) => {
+    if (!versione.conDb) {
+      assert.ok(!fontiDiPrima.includes('database'));
+      t2.diagnostic(`la ${versione.nome} non aveva il database`);
+      return;
+    }
+    // l'elenco salvato dalla 0.1.8: le prime 200 delle 250 tabelle, «troncato», senza il totale
+    const salvato = JSON.parse(fs.readFileSync(path.join(cartellaDati, FILE_SCHEMA), 'utf8'));
+    assert.deepEqual([salvato.tabelle.length, salvato.troncato, 'totale' in salvato], [200, true, false]);
+    assert.deepEqual(prima.stato.database.riassunto, { tabelle: 200, colonne: 200, troncato: true });
+    const schema = leggiSchemaSalvato(cartellaDati);
+    assert.deepEqual([schema.tabelle.length, schema.troncato, schema.totale, schema.mancano], [200, true, null, 0]);
+    assert.match(testoSchema(schema), /\nQuesto elenco è di una versione di prima e non è completo: chiedi alla persona di premere «Rileggi l'elenco delle tabelle» nella pagina «Collega»\.$/);
+    const scheda = leggibile(V.vistaCollega({ modo: 'vero', dirette: statoDirette(cartellaDati) }, new Date().toISOString(), {}));
+    assert.match(scheda, /200 tabelle e 200 colonne che posso leggere, ma l'elenco non è completo: premi «Rileggi l'elenco delle tabelle»/);
+  });
+
   await t.test('aprire la cartella con la versione di adesso non riscrive nessun file', () => {
     assert.deepEqual(impronteDi(casa), foto);
   });
@@ -410,6 +431,7 @@ for (const versione of VERSIONI) test(`installata sopra la ${versione.nome}: le 
     const dopo = impronteDi(casa);
     const intatti = ['config.json', 'assistente.ico', 'dati/.token', 'dati/collegate.json', 'dati/aspetto.json', 'dati/stile.json', 'dati/persone.json', 'dati/memoria-dimenticati.json', 'dati/sbk-ingresso/registro.json'];
     if (versione.conTask) intatti.push('dati/task-manager.json', 'dati/fonti-task.json');
+    if (versione.conDb) intatti.push(`dati/${FILE_SCHEMA}`);
     for (const nome of intatti) {
       assert.ok(foto[nome], `${nome}: l'ha scritto la versione di prima`);
       assert.equal(dopo[nome], foto[nome], `${nome}: uguale a come l'ha lasciato la versione di prima`);
