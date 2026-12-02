@@ -692,10 +692,12 @@ per schermata e ogni passo si può saltare (anche tutto il benvenuto, con «Salt
    computer: la pagina la ritaglia a 128 pixel e la tiene nella cartella dati. L'icona va accanto al nome e nella
    scheda del browser; con l'installabile anche sul collegamento del Desktop;
 5. **la home**: si compone sulla pagina vera, partendo dal vuoto (vedi sotto);
-6. la fine, che dice dove ritrovare tutto: **Personalizza**, nella barra, ha le stesse scelte, sempre raggiungibili, e
+6. **come scrivo**: in poche righe come vuoi che risponda alle persone (tono, lunghezza, saluti, cosa non fare); si
+   salta e si cambia da «Come scrivo»;
+7. la fine, che dice dove ritrovare tutto: **Personalizza**, nella barra, ha le stesse scelte, sempre raggiungibili, e
    «Rivedi il benvenuto».
 
-Dopo la home il benvenuto passa alle fonti (vedi sotto): Slack, la posta e il calendario, uno per schermata, poi
+Dopo «come scrivo» il benvenuto passa alle fonti (vedi sotto): Slack, la posta e il calendario, uno per schermata, poi
 **«Vuoi collegare anche altro?»** con gli strumenti di lavoro (facoltativo), e alla fine **«Ecco cosa ho capito di te,
 per ora»**. Con i dati di esempio il passo delle fonti dice solo a cosa servono e
 dove si collegano, e il benvenuto va alla fine.
@@ -815,6 +817,29 @@ Le prove (`prove/collega-<strumento>.test.mjs`, `prove/server-strumenti.test.mjs
 servizi finti: nessuna chiave vera, nessuna richiesta fuori dal computer. Il comportamento dei servizi veri si vede solo
 con chiavi vere.
 
+## Come scrivo: come rispondo alle persone
+
+La pagina **Come scrivo** dice all'assistente come vuoi che scriva per te quando ti prepara una risposta o una bozza:
+- **per tutti**: un testo libero;
+- **per singole persone**: nome o email (anche «Nome Cognome <email>») e come scriverle. Per quella persona vince su
+  quello per tutti.
+
+Tutto sta in `stile.json` nella cartella dati: la pagina mostra il percorso e il contenuto, e «Cancella tutto» lo
+toglie, dopo una domanda. Il cervello lo legge prima di ogni risposta o bozza, con
+`node ../jarvis.mjs stile --persona "<Nome Cognome> <email>"`.
+
+**Impara dal mio modo di scrivere** (spento di base). Quando è acceso:
+- una volta al giorno il cervello chiede `stile campioni`: dal primo giro di `/fonti`, e nell'assistente installato
+  dall'avvio;
+- riceve il testo dei soli messaggi inviati da te: gli ultimi 40 su Slack e nella posta inviata, accorciati, senza
+  citazioni, codice, link, indirizzi né l'oggetto delle email;
+- il testo è letto al momento e mai salvato: in `stile.json` resta solo l'ora della lettura. I messaggi degli altri
+  non si leggono;
+- il cervello ne ricava abitudini e frasi ricorrenti e le propone con `stile proponi --regola "…" --da "…"`;
+- nella pagina le approvi, le correggi o le rifiuti. Una proposta rifiutata non torna, e niente cambia senza il tuo sì.
+
+Il testo dei campioni però passa da Claude e resta nella cronologia della sessione del cervello su questo computer.
+
 ## Cosa guardare nel pannello
 
 1. **Barra a sinistra**: le viste, con accanto il numero delle cose che aspettano te; lo stato del giro e del
@@ -864,7 +889,10 @@ con chiavi vere.
    `chi è Mario Rossi`, `chi sa cosa su Globex`, `bozza per Lucia Bianchi`, `brief`, `chi si sta raffreddando`, `giro`.
 7. **Collega**: Slack, posta e calendario, cosa ho capito di te, e gli strumenti di lavoro (GitHub, Clarity, Sentry,
    PostHog, CloudWatch).
-8. **Personalizza**: il nome dell'assistente e il tuo, tema e colore, l'icona, la home e «Rivedi il benvenuto».
+8. **Come scrivo**: come rispondo alle persone; l'interruttore «Impara dal mio modo di scrivere» e le proposte da
+   guardare.
+9. **Personalizza**: il nome dell'assistente e il tuo, tema e colore, l'icona, la home, il cervello (nell'installato
+   «Accendi il cervello»), «La tua memoria», «Come scrivo» e «Rivedi il benvenuto».
 
 I contenuti che arrivano da SBK sono in inglese, come li scrive SBK. L'interfaccia è in italiano.
 
@@ -981,6 +1009,9 @@ lib/terminale.mjs    la finestra di terminale con il login ufficiale di una font
 lib/giro.mjs         il giro proattivo
 lib/ordini.mjs       esegue i messaggi della chat e le risposte Sì/No, o li passa al cervello
 lib/cervello.mjs     sapere se il cervello è acceso e l'attesa che lo sveglia
+lib/accensione.mjs   il cervello dell'installato dalla pagina: Claude Code c'è ed è collegato? accendi e spegni
+lib/memoria.mjs      «La tua memoria»: persone e argomenti imparati, dimentica una voce o tutto
+lib/stile.mjs        «Come scrivo»: stile.json, il comando stile, i campioni e le proposte
 lib/sveglia.mjs      il cervello acceso che non prende gli ordini, e perché (limite d'uso, login, errore dell'API)
 lib/fonti.mjs        quello che il cervello legge dalle fonti vere, controllato prima di entrare
 lib/github.mjs       le PR aperte, con `gh` in sola lettura
@@ -1089,6 +1120,10 @@ Le funzioni di `prepara.py` che lanciano gli stadi gratuiti hanno la loro prova 
   documentazione ufficiale, non con chiavi vere. Da vedere con le prime chiavi vere: i nomi delle metriche di Clarity
   oltre al traffico (quelli non scritti restano vuoti), se PostHog accetta la query, e il nome di chi è collegato su
   CloudWatch (STS risponde in XML: per ora la scheda dice solo «AWS» e la regione).
+- **Come scrivo con i servizi veri**: `stile campioni` è provato con Slack e una casella IMAP finti. Le bozze di SBK
+  (con i dati di esempio) non usano le regole.
+- **Il cervello dell'installato con un Claude Code vero**: accensione, freno, ordini e spegnimento sono provati
+  nell'installabile vero con il Claude finto delle prove; con un Claude Code vero, solo dal kit da terminale.
 - **La firma dell'installabile**: setup e avviatore non sono firmati (serve un certificato di firma del codice, a
   pagamento: è una decisione da prendere). Intanto c'è l'impronta SHA-256 accanto al setup, da mandare per un'altra
   strada e controllare prima di installare (vedi «L'installabile per Windows»).
