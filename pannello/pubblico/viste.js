@@ -817,9 +817,10 @@ function fontiDiCollega(dati) {
     if (s.collegata !== true) continue;
     // mentre rilegge vale la lettura in corso, come nella sua scheda (che lì nasconde l'errore di prima)
     const errore = leggeAdesso(s) ? '' : testo(s.errore).trim();
+    // il database si legge solo su richiesta: la sua «lettura» è l'elenco delle tabelle, non un dato
     voci.push({
-      id: f.id, nome: f.nome, stato: errore ? 'errore' : 'collegata', letta: testo(s.letta) || null,
-      dettaglio: errore || (leggeAdesso(s) ? 'sto leggendo' : ''), come: '', href: hrefCollega(f.id),
+      id: f.id, nome: f.nome, stato: errore ? 'errore' : 'collegata', letta: f.aRichiesta ? null : testo(s.letta) || null,
+      dettaglio: errore || (leggeAdesso(s) ? 'sto leggendo' : f.aRichiesta ? 'lo leggo quando mi chiedi un dato' : ''), come: '', href: hrefCollega(f.id),
     });
   }
   const t = dati?.taskManager;
@@ -3024,6 +3025,12 @@ export const REVOCHE = {
       'Con Outlook: Impostazioni, Calendario, Calendari condivisi, «Pubblica un calendario»: «Reimposta i collegamenti» oppure «Annulla pubblicazione».',
     ],
   },
+  database: {
+    passi: [
+      'Se l\'utente del database serviva solo all\'assistente, chiedi a chi gestisce il database di toglierlo, o almeno di cambiargli la password.',
+      'Se ci arrivavi con un tunnel aperto solo per l\'assistente, chiudilo.',
+    ],
+  },
 };
 
 /** Dopo «Scollega»: cosa vale ancora presso il servizio e come toglierlo. Per Slack, se la chiave è già revocata, lo dice. */
@@ -3035,7 +3042,7 @@ function bloccoRevoca(fonte, revoca) {
     ? '<strong>La chiave è stata revocata presso Slack: non vale più.</strong> Se non usi più l\'app, puoi toglierla del tutto:'
     : fonte.id === 'slack'
       ? '<strong>Non sono riuscito a revocare la chiave presso Slack.</strong> Vale ancora finché non la togli tu:'
-      : `<strong>Ho tolto le credenziali da questo computer.</strong> ${fonte.id === 'posta' ? 'La password per le app vale ancora finché non la togli' : fonte.id === 'calendario' ? 'L\'indirizzo segreto vale ancora finché non lo reimposti' : `Presso ${fonte.nome} la credenziale vale ancora finché non la revochi`}:`;
+      : `<strong>Ho tolto le credenziali da questo computer.</strong> ${fonte.id === 'posta' ? 'La password per le app vale ancora finché non la togli' : fonte.id === 'calendario' ? 'L\'indirizzo segreto vale ancora finché non lo reimposti' : fonte.id === 'database' ? 'L\'utente e la password del database valgono ancora' : `Presso ${fonte.nome} la credenziale vale ancora finché non la revochi`}:`;
   return `<div class="diretta-revoca" role="note" data-k="revoca"><p class="diretta-cosa">${testa}</p>` +
     `<ol class="fonte-passi">${r.passi.map((p) => `<li>${esc(p)}</li>`).join('')}</ol>` +
     (r.link ? `<div class="azioni">${linkEsterno(r.link, r.linkTesto, { classe: 'bottone', conIcona: true, chiave: 'link-revoca' })}</div>` : '') + '</div>';
@@ -3181,6 +3188,26 @@ export const STRUMENTI = [
       { id: 'regione', etichetta: 'Regione', tipo: 'text', segnaposto: 'eu-west-1' },
     ],
   },
+  {
+    // si legge solo su richiesta (lib/collega/database.mjs): niente riquadro nella home, e «Rileggi» rilegge solo
+    // l'elenco delle tabelle
+    id: 'database', nome: 'Database (sola lettura)', aRichiesta: true,
+    serve: 'Quando mi chiedi in chat un numero o un fatto che sta nel tuo database («quanti iscritti ieri?», «che piano ha questo cliente?»), lo leggo da lì. Solo quando me lo chiedi, mai da solo, e solo in lettura.',
+    cosaServe: 'Un database PostgreSQL che raggiungi da questo computer (di solito con un tunnel), il suo nome, un utente e la sua password: meglio un utente che può solo leggere. Ogni lettura è una domanda sola (SELECT o WITH), in una transazione di sola lettura, al massimo 10 secondi e 200 righe: tutto il resto lo rifiuto prima che arrivi al database. Le righe lette non le scrivo in nessun file.',
+    passi: [
+      'Se il database lo raggiungi con un tunnel, aprilo prima. L\'indirizzo è quello del tunnel su questo computer (di solito 127.0.0.1) e la porta è quella locale del tunnel.',
+      'Scrivi il nome del database e l\'utente. Se non li sai, chiedili a chi gestisce il database: meglio un utente di sola lettura, e l\'indirizzo di sola lettura del database se ce n\'è uno.',
+      'Scrivi la password: resta su questo computer, cifrata, e va solo al database.',
+      'Premi «Prova il collegamento»: entro e leggo l\'elenco delle tabelle e delle colonne che quell\'utente vede (solo i nomi, nessun dato).',
+    ],
+    campi: [
+      { id: 'indirizzo', etichetta: 'Indirizzo', tipo: 'text', valore: '127.0.0.1', facoltativo: true, aiuto: 'Senza https:// e senza la porta. Vuoto vale 127.0.0.1, cioè questo computer.' },
+      { id: 'porta', etichetta: 'Porta', tipo: 'text', valore: '15432', facoltativo: true, aiuto: 'Vuota vale 15432.' },
+      { id: 'database', etichetta: 'Nome del database', tipo: 'text' },
+      { id: 'utente', etichetta: 'Utente', tipo: 'text' },
+      { id: 'password', etichetta: 'Password', tipo: 'password', aiuto: 'Resta su questo computer, cifrata, e va solo al database.' },
+    ],
+  },
 ];
 
 /** Una riga che dice cosa ha letto uno strumento di lavoro, per la sua scheda in Collega. */
@@ -3201,6 +3228,9 @@ export function sintesiStrumento(id, riassunto) {
   if (id === 'cloudwatch') {
     const a = n(r.inAllarme);
     return a ? `${a} ${plurale(a, 'allarme suona', 'allarmi suonano')} in ${testo(r.regione)}` : `nessun allarme suona in ${testo(r.regione)}`;
+  }
+  if (id === 'database') {
+    return `${plurale(n(r.tabelle), '1 tabella', `${n(r.tabelle)}${r.troncato ? '+' : ''} tabelle`)} e ${plurale(n(r.colonne), '1 colonna', `${n(r.colonne)} colonne`)} che posso leggere`;
   }
   return '';
 }
@@ -3261,8 +3291,11 @@ function schedaDiretta(fonte, dati, adesso, u, { dove = 'pagina' } = {}) {
     const sintesi = strumento ? [testo(s.letta) ? `letto ${tempoFa(s.letta, adesso)}` : '', sintesiStrumento(fonte.id, s.riassunto)].filter(Boolean).join(' · ') : '';
     const conti = strumento ? sintesi : contiLettura(s, adesso);
     if (conti && !leggeAdesso(s)) corpo += `<p class="discreto" data-k="conti">${esc(conti)}</p>`;
+    if (fonte.aRichiesta) {
+      corpo += '<p class="nota-riga" data-k="a-richiesta">Lo leggo solo quando mi chiedi un dato in chat, con il cervello acceso: mai da solo. Le righe lette non le scrivo in nessun file.</p>';
+    }
     corpo += '<div class="azioni">' +
-      bottone({ azione: 'diretta-rileggi', id: fonte.id, etichetta: 'Rileggi adesso', icona: 'giro', fermo: leggeAdesso(s) || Boolean(u.inCorso[chiave]) }) +
+      bottone({ azione: 'diretta-rileggi', id: fonte.id, etichetta: fonte.aRichiesta ? 'Rileggi l\'elenco delle tabelle' : 'Rileggi adesso', icona: 'giro', fermo: leggeAdesso(s) || Boolean(u.inCorso[chiave]) }) +
       bottone({ azione: 'diretta-scollega', id: fonte.id, etichetta: 'Scollega', classe: 'bottone-quieto', fermo: Boolean(u.inCorso[chiave]) }) + '</div>';
   } else {
     if (u.revoche?.[fonte.id]) corpo += bloccoRevoca(fonte, u.revoche[fonte.id]);
@@ -3289,7 +3322,7 @@ function schedaDiretta(fonte, dati, adesso, u, { dove = 'pagina' } = {}) {
     const vuoti = fonte.campi.some((c) => !c.facoltativo && !c.valore);
     corpo += `<div class="diretta-campi" data-k="campi">${campi}</div>` +
       '<div class="azioni">' + bottone({ azione: 'diretta-prova', id: fonte.id, etichetta: u.inCorso[chiave] ? 'Provo il collegamento…' : 'Prova il collegamento', icona: 'scudo', classe: 'bottone-pieno', fermo: Boolean(u.inCorso[chiave]) || vuoti }) + '</div>' +
-      `<p class="campo-aiuto">Il pulsante si accende quando hai riempito i campi. Provo davvero a entrare, solo in lettura; se va, comincio subito ${STRUMENTI.some((x) => x.id === fonte.id) ? 'la prima lettura' : 'a leggere le ultime 4 settimane'}.</p>`;
+      `<p class="campo-aiuto">Il pulsante si accende quando hai riempito i campi. Provo davvero a entrare, solo in lettura; se va, ${fonte.aRichiesta ? 'leggo l\'elenco delle tabelle e delle colonne (solo i nomi)' : `comincio subito ${STRUMENTI.some((x) => x.id === fonte.id) ? 'la prima lettura' : 'a leggere le ultime 4 settimane'}`}.</p>`;
   }
   const esito = u.esiti?.[chiave];
   return `<article class="diretta diretta-${fonte.id}" data-k="diretta-${fonte.id}" data-diretta="${fonte.id}" id="diretta-${fonte.id}">${testa}${corpo}` +
@@ -3377,7 +3410,7 @@ export function vistaCollega(dati, adesso, ui = null) {
     (vero ? '' : '<p class="nota-riga" data-k="esempio">Qui i dati sono di esempio: Slack, posta, calendario e gli strumenti di lavoro si collegano nell\'assistente con i tuoi dati.</p>') +
     sezione('Slack, posta e calendario', FONTI_DIRETTE.map((f) => schedaDiretta(f, dati, adesso, u)).join(''), 'dirette') +
     (vero ? sezione('Cosa ho capito di te', bloccoCapito(dati, adesso) + '<p class="discreto" data-k="link-memoria"><a href="#memoria">Vedi e cancella la tua memoria</a></p>', 'capito') : '') +
-    sezione('Gli strumenti di lavoro', '<p class="discreto">Il codice, gli errori, i numeri del prodotto, il sito e i server: ognuno con una chiave in sola lettura, con un suo riquadro nella home.</p>' +
+    sezione('Gli strumenti di lavoro', '<p class="discreto">Il codice, gli errori, i numeri del prodotto, il sito e i server: ognuno con una chiave in sola lettura, con un suo riquadro nella home. Il database invece lo leggo solo quando mi chiedi un dato.</p>' +
       STRUMENTI.map((f) => schedaDiretta(f, dati, adesso, u)).join('') +
       // il task manager: solo nell'assistente installato (il server lo manda solo lì)
       (vero && dati?.taskManager && typeof dati.taskManager === 'object' ? schedaTaskManager(dati, adesso, u) : '') +

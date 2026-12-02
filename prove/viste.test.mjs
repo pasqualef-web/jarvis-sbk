@@ -3375,12 +3375,12 @@ const tileFonti = (d, misura) => V.contenutoRiquadro('fonti', misura, d, ADESSO)
 
 test('«Le tue fonti» nell\'assistente installato: le fonti di Collega, con lo stato, l\'ultima lettura e il task manager', () => {
   const d = installatoConFonti();
-  // la forma piccola: collegate su quelle che si possono collegare (3 fonti, 5 strumenti, il task manager)
+  // la forma piccola: collegate su quelle che si possono collegare (3 fonti, 6 strumenti con il database, il task manager)
   const piccolo = tileFonti(d, 'piccolo');
-  assert.match(leggibile(piccolo), /^ ?7\/9 fonti collegate nessun errore ?$/);
+  assert.match(leggibile(piccolo), /^ ?7\/10 fonti collegate nessun errore ?$/);
   assert.doesNotMatch(piccolo, /q-ambra|Nessuna fonte/);
   // nella home, con il suo titolo
-  assert.ok(leggibile(V.vistaOggi(conHome(d, ['fonti'], 'piccolo'), ADESSO)).includes('Le tue fonti 7/9 fonti collegate nessun errore'));
+  assert.ok(leggibile(V.vistaOggi(conHome(d, ['fonti'], 'piccolo'), ADESSO)).includes('Le tue fonti 7/10 fonti collegate nessun errore'));
 
   // la forma grande: le fonti collegate, nell'ordine di Collega, ognuna con la sua ultima lettura e il link alla scheda
   const grande = tileFonti(d, 'grande');
@@ -3408,7 +3408,7 @@ test('«Le tue fonti» nell\'assistente installato: un errore si vede subito, in
     c.dirette.clarity.errore = 'Il token non vale più: <b>scollega</b> e collega di nuovo.';
   });
   const piccolo = tileFonti(d, 'piccolo');
-  assert.match(piccolo, /<div class="q-piccolo q-ambra"><p class="q-cifra num">7\/9<\/p><p class="q-cosa">fonti collegate<\/p><p class="q-dettaglio"><a href="#collega\/clarity">Clarity: errore<\/a><\/p>/);
+  assert.match(piccolo, /<div class="q-piccolo q-ambra"><p class="q-cifra num">7\/10<\/p><p class="q-cosa">fonti collegate<\/p><p class="q-dettaglio"><a href="#collega\/clarity">Clarity: errore<\/a><\/p>/);
   const grande = tileFonti(d, 'grande');
   // prima quella con l'errore, con la sua frase (mai HTML vero dentro)
   assert.match(grande, /^<ul class="q-elenco"><li class="q-riga" data-k="clarity" title="Il token non vale più: &lt;b&gt;scollega&lt;\/b&gt; e collega di nuovo\.">/);
@@ -3418,7 +3418,7 @@ test('«Le tue fonti» nell\'assistente installato: un errore si vede subito, in
 
   // il task manager: lettura non riuscita, non ancora letto, cervello spento
   const conErrore = con(installatoConFonti(), (c) => { c.taskManager.lettura = { quando: '2026-03-12T09:02:00.000Z', esito: 'errore', dettaglio: 'Il connettore non risponde.', quanti: 0 }; });
-  assert.match(leggibile(tileFonti(conErrore, 'piccolo')), /7\/9 fonti collegate Task manager \(Compiti\): errore/);
+  assert.match(leggibile(tileFonti(conErrore, 'piccolo')), /7\/10 fonti collegate Task manager \(Compiti\): errore/);
   // «letta» è l'ultima lettura riuscita: l'ora di quella andata male non si dice
   assert.match(leggibile(tileFonti(conErrore, 'grande')), /Task manager \(Compiti\) errore · Il connettore non risponde\./);
   const maiLetto = con(installatoConFonti(), (c) => { c.taskManager.lettura = null; });
@@ -3432,10 +3432,10 @@ test('«Le tue fonti» nell\'assistente installato: un errore si vede subito, in
   // un errore di prima, mentre rilegge: vale la lettura in corso, come nella sua scheda in Collega
   const rilegge = con(leggendo, (c) => { c.dirette.posta.errore = 'La password non va più.'; });
   assert.match(leggibile(tileFonti(rilegge, 'grande')), /Posta collegata · letta 18 min fa · sto leggendo/);
-  assert.match(leggibile(tileFonti(rilegge, 'piccolo')), /^ ?7\/9 fonti collegate nessun errore ?$/);
-  // scollegato il task manager: non c'è più, e restano 6 su 9
+  assert.match(leggibile(tileFonti(rilegge, 'piccolo')), /^ ?7\/10 fonti collegate nessun errore ?$/);
+  // scollegato il task manager: non c'è più, e restano 6 su 10
   const senzaTask = con(installatoConFonti(), (c) => { c.taskManager.acceso = false; c.taskManager.lettura = null; });
-  assert.match(leggibile(tileFonti(senzaTask, 'piccolo')), /6\/9 fonti collegate/);
+  assert.match(leggibile(tileFonti(senzaTask, 'piccolo')), /6\/10 fonti collegate/);
   assert.doesNotMatch(tileFonti(senzaTask, 'grande'), /taskmanager/);
 });
 

@@ -509,7 +509,7 @@ test('rotta: i task letti senza «com\'è andata» del cervello (niente fonti-st
   const grande = V.contenutoRiquadro('fonti', 'grande', tutto, quando);
   assert.match(leggibile(grande), /Task manager \(Wevion Task\) collegata · letta adesso · 2 task/);
   assert.match(grande, /href="#collega\/taskmanager"/);
-  assert.match(leggibile(V.contenutoRiquadro('fonti', 'piccolo', tutto, quando)), /1\/9 fonti collegate nessun errore/);
+  assert.match(leggibile(V.contenutoRiquadro('fonti', 'piccolo', tutto, quando)), /1\/10 fonti collegate nessun errore/);
   // e la scheda in Collega non dice più «Non li ho ancora letti»
   assert.match(leggibile(V.vistaCollega(tutto, quando)), /letto adesso · 2 task/);
 
@@ -535,7 +535,7 @@ test('rotta: i task letti senza «com\'è andata» del cervello (niente fonti-st
   fs.writeFileSync(file, JSON.stringify(vecchio));
   tutto = (await p.chiedi('/api/tutto')).json;
   assert.deepEqual(tutto.taskManager.lettura, { quando, esito: 'ok', dettaglio: null, quanti: 2 });
-  assert.match(leggibile(V.contenutoRiquadro('fonti', 'piccolo', tutto, quando)), /1\/9 fonti collegate nessun errore/);
+  assert.match(leggibile(V.contenutoRiquadro('fonti', 'piccolo', tutto, quando)), /1\/10 fonti collegate nessun errore/);
 
   // il «com'è andata» di un collegamento di prima (prima di «dal») non vale, nemmeno se è un «ok»
   const primaDelCollegamento = new Date(Date.parse(dal) - 3 * 86400000).toISOString();

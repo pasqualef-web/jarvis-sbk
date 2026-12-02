@@ -160,9 +160,9 @@ un piccolo avviatore, `AssistenteAI.exe`. Crea il collegamento nel menu Start e,
     nel pannello (nome, colori, home, benvenuto, «Come scrivo», memoria, task manager) stanno in file della cartella
     dati.
 
-  Lo prova `prove/aggiornamento.test.mjs`, una volta per la 0.1.5 e una per la 0.1.6. Crea una cartella dati con il
-  codice vero di quella versione, preso da git (`prove/finti/dati-di-prima.mjs`), con le 8 fonti collegate e chiavi
-  finte cifrate con DPAPI vero; con la 0.1.6 anche il task manager collegato e i suoi task, senza il «com'è andata» del
+  Lo prova `prove/aggiornamento.test.mjs`, una volta per ognuna fra la 0.1.5, la 0.1.6 e la 0.1.7. Crea una cartella
+  dati con il codice vero di quella versione, preso da git (`prove/finti/dati-di-prima.mjs`), con le 8 fonti collegate e
+  chiavi finte cifrate con DPAPI vero; dalla 0.1.6 anche il task manager collegato e i suoi task, senza il «com'è andata» del
   cervello (`fonti-stato.json`), come nella cartella di chi l'ha già usata. Poi controlla che la versione nuova la apra
   con tutte le fonti collegate, le chiavi leggibili, il nome, lo stile, la memoria, la home e il task manager com'erano,
   e che il riquadro «Le tue fonti» le mostri tutte.
@@ -835,6 +835,82 @@ Le prove (`prove/collega-<strumento>.test.mjs`, `prove/server-strumenti.test.mjs
 servizi finti: nessuna chiave vera, nessuna richiesta fuori dal computer. Il comportamento dei servizi veri si vede solo
 con chiavi vere.
 
+## Il database (sola lettura): PostgreSQL, letto solo su richiesta
+
+Dalla 0.1.8, fra gli strumenti di lavoro c'è **«Database (sola lettura)»**. Serve a rispondere in chat a domande come
+«quanti iscritti ieri?» o «che piano ha il cliente X?», leggendo il dato dal database. A differenza degli altri
+strumenti **non si rilegge mai da solo**: niente letture nei giri, niente riquadro nella home. Lo interroga il cervello
+solo quando la persona gli chiede un dato che sta lì.
+
+- **La scheda** chiede indirizzo (di base `127.0.0.1`), porta (di base `15432`), nome del database, utente e password.
+  La password va nello stesso `collegate.json` cifrato delle altre credenziali (lib/cassaforte.mjs) e non torna mai
+  nella pagina. «Prova il collegamento» resta spento finché mancano nome, utente o password.
+- **Dopo la prova** il pannello legge l'elenco delle tabelle e delle colonne che quell'utente vede (solo i nomi, in
+  `dati/db-schema.json`), così le domande dopo partono già orientate. La scheda dice quante tabelle e colonne.
+  «Rileggi l'elenco delle tabelle» lo rilegge (al massimo una volta al minuto). «Scollega» toglie le credenziali e
+  l'elenco.
+- **Il cervello** usa `node ../jarvis.mjs db schema` (l'elenco) e `node ../jarvis.mjs db "SELECT …"` (una lettura).
+  Le righe escono solo nell'uscita del comando, una per riga in JSON, con un promemoria: in chat scrive il dato che
+  serve, e le righe non le copia in file, schede, brief, bozze o memoria (`cervello/CLAUDE.md`, «Il database»).
+  `stato` gli dice se il database è collegato.
+
+I paletti, garantiti dal programma e non solo dall'utente del database:
+
+1. **Sola lettura.** La guardia (`lib/collega/guardia-sql.mjs`) legge il testo con le regole di PostgreSQL: commenti,
+   anche uno dentro l'altro, testi fra apici, fra `$$` e fra virgolette. Fa passare una sola istruzione che comincia con
+   `SELECT` o `WITH`, senza comandi che scrivono o cambiano qualcosa (anche dentro un `WITH`), senza `SELECT … INTO`,
+   senza `FOR UPDATE` e senza le funzioni che toccano il server o parlano con l'esterno anche in sola lettura
+   (`pg_sleep`, `set_config`, `pg_terminate_backend`, `dblink`, `nextval`, `aws_s3.query_export_to_s3`, `http_post`,
+   `pg_background_launch`, `cron.schedule` e le altre). Ogni parte di un nome con lo schema davanti si controlla, e
+   una funzione con lo schema davanti passa solo da `pg_catalog`, `public` o `information_schema`. Anche `.http`
+   non passa: PostgreSQL chiama una funzione pure scritta come una colonna (`(x::http_request).http`). Tutto il resto
+   si rifiuta **prima di aprire la connessione**.
+   - Una parola vietata che è il nome di una colonna (`comment`, `close`…) passa fra virgolette doppie: il messaggio
+     di rifiuto lo dice. `FETCH FIRST` / `FETCH NEXT` (il `LIMIT` dello standard) passano.
+   - Poi ogni lettura gira su una connessione nuova, in `BEGIN TRANSACTION READ ONLY`, passa da Parse (che rifiuta due
+     istruzioni insieme) e finisce sempre con `ROLLBACK`.
+   - Il client (`lib/collega/postgres.mjs`, il protocollo v3 senza dipendenze) chiede `standard_conforming_strings` e
+     si ferma se il database non la conferma.
+2. **I freni.** Ogni lettura ha `statement_timeout` di 10 secondi e `lock_timeout` di 2 secondi; dalla parte del
+   programma, dopo 15 secondi si chiede al database di annullare e si chiude. Restituisce al massimo 200 righe, 2000
+   caratteri per cella e circa 1 MB in tutto; oltre, lo dice. Le letture vanno una alla volta, anche fra processi
+   diversi (il pannello e il cervello): una serratura del sistema (una pipe con nome su Windows, un socket altrove),
+   come l'attesa del cervello. La libera il sistema quando il processo finisce, anche se cade: non resta nessun file.
+3. **I dati non restano in giro.** Il registro `dati/db-registro.jsonl` tiene per ogni lettura il testo, chi l'ha
+   chiesta, l'esito e **quante** righe sono tornate (le ultime letture, al massimo 1000). Le letture rifiutate restano
+   col motivo. Le righe non vanno mai in un file. L'elenco delle tabelle si scrive solo se il database è ancora
+   collegato com'era: uno «Scollega» durante la lettura non lo lascia, e collegare un altro utente o un altro server
+   toglie quello di prima.
+   - Dalla sessione del cervello `db` legge solo con il freno verificato, come lo storico e «Come scrivo».
+4. **La password** parte solo come SCRAM-SHA-256 (con il controllo della firma del server) o MD5. In chiaro parte solo
+   verso questo computer (il tunnel) o su TLS con un certificato valido. Non compare in errori, registro, pagina o
+   risposte; se il database la rimanda dentro un suo messaggio, si toglie.
+5. **Il tunnel chiuso** dà: «Il database non risponde all'indirizzo e alla porta che hai scritto. Se ci arrivi con un
+   tunnel, aprilo prima e poi riprova.» Ogni errore del database ha una frase con il passo da fare. Nei testi dell'app
+   non ci sono indirizzi, macchine o utenti di nessuno: li scrive chi lo usa.
+
+Le prove (`prove/database.test.mjs` per la guardia e il client, `prove/database-collega.test.mjs` per la scheda, il
+comando e i paletti messi insieme) usano **solo un PostgreSQL finto** (`prove/finti/postgres-finto.mjs`). Il finto parla
+il protocollo vero (TLS, SCRAM e MD5 controllati davvero, annullamento) su `127.0.0.1` con una porta scelta dal sistema.
+
+- **Verificato con il finto**:
+  - INSERT, UPDATE, DELETE, DROP, due istruzioni in fila, commenti che nascondono un comando e un `WITH` che scrive sono
+    rifiutati senza nessuna connessione;
+  - l'ordine esatto dei messaggi di ogni lettura, fino al `ROLLBACK`;
+  - le 200 righe, l'annullamento dopo il tempo massimo, cinque letture insieme che vanno una alla volta;
+  - la serratura fra processi: quattro processi che leggono insieme non si sovrappongono mai, e quella di un processo
+    caduto la libera il sistema;
+  - le funzioni con lo schema davanti e quelle che parlano con l'esterno, rifiutate senza connessione;
+  - `db` dalla sessione del cervello senza il freno verificato: nessuna connessione;
+  - la password assente da errori, registro e file;
+  - il tunnel chiuso.
+- **Non verificato**: un PostgreSQL vero. La prima prova vera la fa la persona sul suo computer, con la sua password.
+  In particolare non sono provati un TLS con un certificato vero e il comportamento di un server vero oltre a quello
+  che dice la documentazione del protocollo.
+- **Da sapere**: la risposta che il cervello scrive in chat (il dato, non le righe) resta nella chat. L'uscita del
+  comando resta anche nella cronologia della sessione di Claude Code, sul computer della persona: è il modo in cui il
+  cervello legge.
+
 ## Il task manager: Wevion Task, con il connettore di Claude Code
 
 Nell'assistente installato, in Collega, nella sezione degli strumenti di lavoro c'è **«Task manager (Wevion Task)»**.
@@ -979,7 +1055,11 @@ node jarvis.mjs task
 node jarvis.mjs punto ES-12 "Prima stesura pronta, manca la revisione"
 node jarvis.mjs resoconto
 node jarvis.mjs stato
+node jarvis.mjs db schema
+node jarvis.mjs db "SELECT count(*) FROM utenti WHERE creato >= current_date - 1"
 ```
+
+`db` legge il database collegato in «Collega», solo in lettura (vedi «Il database (sola lettura)»).
 
 ## Configurazione
 
@@ -1199,7 +1279,8 @@ Le funzioni di `prepara.py` che lanciano gli stadi gratuiti hanno la loro prova 
   `claude mcp list` con un connettore vero (le frasi «Connected», «Failed to connect», «Needs authentication» vengono
   da come lo stampa Claude Code, non da una prova qui) e una lettura vera dei task da parte di una sessione vera. La
   prima prova vera la fa la persona con il suo connettore.
-- **Il database come fonte**: in arrivo con la 0.1.8.
+- **Il database con un PostgreSQL vero**: provato solo con il finto (vedi «Il database (sola lettura)»). Se un
+  database ha più di 200 tabelle visibili, l'elenco tiene le prime 200 e lo dice.
 - **Riquadri della home che nell'assistente installato restano vuoti** (visto leggendo il codice, 0.1.7): «Risposte da
   dare» e la frase «Cosa tocca a te» non contano i messaggi di Slack che aspettano una risposta; «Il giorno» senza il
   task manager non arriva mai; «Avvisi», «Si raffreddano» e «Rete» si riempiono solo con SBK, che nell'installato è

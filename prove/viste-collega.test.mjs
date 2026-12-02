@@ -75,7 +75,7 @@ test('Collega, dati veri: per ognuna cosa serve, come si fa, le caselle e la pro
   // gli strumenti di lavoro: niente più «in arrivo», ognuno ha la sua scheda vera, con i passi, le caselle e la prova
   assert.doesNotMatch(t, /in arrivo/);
   assert.match(t, /Gli strumenti di lavoro Il codice, gli errori, i numeri del prodotto, il sito e i server/);
-  assert.deepEqual(V.STRUMENTI.map((s) => s.id).sort(), ['clarity', 'cloudwatch', 'github', 'posthog', 'sentry']);
+  assert.deepEqual(V.STRUMENTI.map((s) => s.id).sort(), ['clarity', 'cloudwatch', 'database', 'github', 'posthog', 'sentry']);
   for (const s of V.STRUMENTI) {
     const sc = scheda(html, s.id);
     assert.ok(sc, s.id);
@@ -85,7 +85,8 @@ test('Collega, dati veri: per ognuna cosa serve, come si fa, le caselle e la pro
     // a campi vuoti la prova è spenta, e le caselle che servono lo dicono ad app.js
     assert.match(sc, new RegExp(`data-azione="diretta-prova" data-id="${s.id}" disabled`), `${s.id}: spenta a campi vuoti`);
     assert.equal(conta(sc, 'data-serve="1"'), s.campi.filter((c) => !c.facoltativo).length, s.id);
-    assert.ok(s.link.startsWith('https://'), s.id);
+    // il database non ha una pagina da aprire: ci si arriva con il proprio tunnel
+    if (s.id !== 'database') assert.ok(s.link.startsWith('https://'), s.id);
     assert.ok(V.REVOCHE[s.id]?.passi.length >= 2, `${s.id}: i passi per revocare`);
   }
   // le credenziali segrete in caselle segrete

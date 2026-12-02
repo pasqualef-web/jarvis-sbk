@@ -50,6 +50,7 @@ const eseguiFile = promisify(execFile);
 const VERSIONI = [
   { nome: '0.1.5', commit: 'b8e7fce', conTask: false },
   { nome: '0.1.6', commit: 'fe3a5ec', conTask: true },
+  { nome: '0.1.7', commit: '1afd7b5', conTask: true },
 ];
 /** Il pezzo in più di DPAPI delle versioni di prima: se cambiasse, i loro sigilli non si aprirebbero più. */
 const ENTROPIA_DI_PRIMA = 'Assistente AI - credenziali - 1';
@@ -390,7 +391,7 @@ for (const versione of VERSIONI) test(`installata sopra la ${versione.nome}: le 
     const adesso = tutto.adesso;
     const collegate = fontiDiPrima.length + (versione.conTask ? 1 : 0);
     const home = leggibile(V.vistaOggi(tutto, adesso));
-    assert.ok(home.includes(`Le tue fonti ${collegate}/9 fonti collegate nessun errore`), home);
+    assert.ok(home.includes(`Le tue fonti ${collegate}/10 fonti collegate nessun errore`), home);
     assert.doesNotMatch(home, /Nessuna fonte in elenco|Vai alle fonti/);
     const grande = V.contenutoRiquadro('fonti', 'grande', tutto, adesso);
     const nomiFonti = [...grande.matchAll(/<a class="q-titolo" href="#collega\/([a-z]+)">/g)].map((m) => m[1]);

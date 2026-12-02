@@ -722,8 +722,12 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
       const esito = await provaDiretta({ cartellaDati: config.cartellaDati, id, campi: corpo.campi, adesso: orologio(), prove: proveDirette });
       // in sottofondo: la pagina vede l'avanzamento a ogni aggiornamento
       Promise.resolve().then(() => lettore.leggi(id, { settimane: 4 })).catch(() => {});
-      // gli strumenti di lavoro leggono lo stato di adesso, non le ultime settimane
-      return rispondi(res, 200, { ok: true, messaggio: `${esito.messaggio} ${servizio(id) ? 'Ho cominciato la prima lettura.' : 'Ho cominciato a leggere le ultime 4 settimane.'}` });
+      // gli strumenti di lavoro leggono lo stato di adesso, non le ultime settimane; il database solo l'elenco delle
+      // tabelle (i dati li legge quando glieli chiedi)
+      const poi = servizio(id)?.aRichiesta
+        ? 'Leggo l\'elenco delle tabelle e delle colonne (solo i nomi): poi chiedimi in chat il dato che ti serve.'
+        : servizio(id) ? 'Ho cominciato la prima lettura.' : 'Ho cominciato a leggere le ultime 4 settimane.';
+      return rispondi(res, 200, { ok: true, messaggio: `${esito.messaggio} ${poi}` });
     }
     if (corpo.azione === 'rileggi') {
       const s = statoDirette(config.cartellaDati)?.[id];
@@ -731,7 +735,7 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
       // si chiede subito, così un «non ancora» (i limiti di uno strumento di lavoro) arriva alla pagina; la lettura
       // va avanti in sottofondo
       lettore.leggi(id, { settimane: 1 }).catch(() => {});
-      return rispondi(res, 200, { ok: true, messaggio: 'riassunto' in s ? 'Rileggo adesso.' : 'Rileggo l\'ultima settimana.' });
+      return rispondi(res, 200, { ok: true, messaggio: servizio(id)?.aRichiesta ? 'Rileggo l\'elenco delle tabelle.' : 'riassunto' in s ? 'Rileggo adesso.' : 'Rileggo l\'ultima settimana.' });
     }
     if (corpo.azione === 'scollega') {
       // Slack: la chiave si revoca presso Slack; posta e calendario: la frase dice cosa vale ancora, la pagina mostra

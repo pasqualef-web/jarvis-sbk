@@ -34,6 +34,10 @@
 //   node jarvis.mjs chi-sa "<argomento>"         chi era nelle riunioni e nei messaggi su quell'argomento
 //   node jarvis.mjs freno                      le ultime cose che il freno ha fermato
 //
+// Il database, se la persona lo ha collegato dalla pagina «Collega» (sola lettura, su richiesta):
+//   node jarvis.mjs db schema                  le tabelle e le colonne che si possono leggere (solo i nomi)
+//   node jarvis.mjs db "SELECT …"              una lettura: una sola istruzione SELECT o WITH, 10 secondi, 200 righe
+//
 // Su un computer nuovo (lo lanciano installa.ps1 e installa.sh):
 //   node jarvis.mjs installa [--nome "…"] [--crea]   controlla i programmi e prepara config.vero.json, se non c'è
 
@@ -64,6 +68,8 @@ import { resoconto } from './lib/task.mjs';
 import { installa, nomePulito } from './lib/installa.mjs';
 import { comandoStile } from './lib/stile.mjs';
 import { TASK_MANAGER, leggiSceltaTask } from './lib/collega/taskmanager.mjs';
+import { collegataNelFile, credenzialiDi } from './lib/collega/dirette.mjs';
+import { interrogaDatabase, leggiSchemaSalvato, testoRisultato, testoSchema } from './lib/collega/database.mjs';
 
 const USO = `Uso: node jarvis.mjs <comando>
   giorno | persona "<nome>" | cerca "<domanda>" | raffreddamento | rispondere | bozza "<nome>"
@@ -84,6 +90,9 @@ Per le fonti vere (modalità vero):
   brief <id riunione> <file.json>
   mattino                    il mattino secondo SBK (riunioni, risposte, impegni, relazioni): la base del riassunto del giorno
   chi-sa "<argomento>"       chi era nelle riunioni e nei messaggi su quell'argomento (titoli e partecipanti, non i testi)
+Il database (se collegato in «Collega», sola lettura):
+  db schema                  le tabelle e le colonne che si possono leggere (solo i nomi)
+  db "SELECT …"              una lettura: una sola istruzione SELECT o WITH, al massimo 10 secondi e 200 righe
 Per SBK vero (dal tuo terminale, non dal cervello):
   storico [--settimane N] [--salta M]   chiede al cervello di leggere N settimane (di base 4) per SBK, in sola lettura;
                              con --salta M salta le M più recenti (12 settimane in tre pezzi: --salta 0, 4, 8)
@@ -376,6 +385,14 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
         ? ['Assistente installato: le fonti le legge il pannello, tu prendi gli ordini della chat e prepari brief e bozze.' +
           (config.taskManager.tipo === 'fonti' ? ` Il task manager (${TASK_MANAGER.prodotto}) lo leggi tu, solo in lettura, agli ordini «fonti»: connettore «${config.fonti.connettori.join(', ')}».` : '')]
         : [];
+      // il database collegato dalla pagina «Collega»: lo legge il cervello, solo quando la persona chiede un dato
+      let conDatabase = null;
+      try {
+        conDatabase = config.modo === 'vero' ? collegataNelFile(config.cartellaDati, 'database') : null;
+      } catch {
+        conDatabase = null;
+      }
+      if (conDatabase) installato.push('Database collegato (sola lettura): lo leggi solo quando la persona ti chiede un dato che sta lì, con `db schema` e `db "SELECT …"`. Le righe non le copi in file, schede, brief, bozze o memoria.');
       if (!stato.giro?.fine) return [`Modalità: ${config.modo}`, ...installato, ...profilo, 'Nessun giro fatto finora.', ...perSbk, ...avvisi].join('\n');
       const fine = new Date(stato.giro.fine);
       const sbkDice = config.sbk.tipo === 'nessuno' ? 'non collegato (schede e brief provvisori, dal cervello)' : stato.sbk?.ok === false ? `non risponde (${stato.sbk.errore})` : 'risponde';
@@ -747,6 +764,28 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
       const testo = resocontoPreparazione(esito);
       if (!esito.ok) throw new ErroreJarvis(testo);
       return testo;
+    }
+    case 'db': {
+      // il database collegato dalla pagina «Collega»: si legge solo su richiesta, una lettura alla volta, e le righe
+      // vanno solo qui, nell'uscita del comando (nel registro il testo e quante righe, mai le righe)
+      const testo = resto.join(' ').trim();
+      if (!testo) throw uso('Manca la lettura: db schema, oppure db "SELECT …".');
+      if (!collegataNelFile(config.cartellaDati, 'database')) {
+        throw new ErroreJarvis('Il database non è collegato: la persona lo collega dalla pagina «Collega», «Database (sola lettura)».', { codice: 3 });
+      }
+      // dalla sessione del cervello il database si legge solo con il freno verificato (come lo storico e i messaggi)
+      if (ambiente.JARVIS_SBK_CONFIG && !frenoVerificato(dati)) {
+        throw new ErroreJarvis('Il gancio che frena il cervello non ha ancora dimostrato di essere attivo: finché non lo fa, il database non si legge.', { codice: 3 });
+      }
+      if (/^schema$/i.test(testo)) {
+        const schema = leggiSchemaSalvato(config.cartellaDati);
+        if (!schema) throw new ErroreJarvis('Non ho ancora l\'elenco delle tabelle: nella pagina «Collega», scheda del database, premi «Rileggi l\'elenco delle tabelle».', { codice: 1 });
+        return testoSchema(schema);
+      }
+      const credenziali = credenzialiDi(config.cartellaDati, 'database');
+      const prove = dirette && typeof dirette === 'object' ? dirette : {};
+      const r = await interrogaDatabase({ ...prove, credenziali, cartellaDati: config.cartellaDati, sql: testo, adesso: orologio(), chi: 'cervello' });
+      return testoRisultato(r);
     }
     case 'freno': {
       const righe = leggiRighe(path.join(dati.cartella, 'freno.jsonl')).slice(-20);

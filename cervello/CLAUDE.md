@@ -49,6 +49,10 @@ node ../jarvis.mjs mattino                        quello che SBK sa per oggi: la
 node ../jarvis.mjs chi-sa "<argomento>"           chi era nelle riunioni e nei messaggi su quell'argomento
 node ../jarvis.mjs riunione <id riunione> --bozza lavori/brief.json   chi c'è secondo SBK, e la bozza del brief
 node ../jarvis.mjs brief <id riunione> lavori/brief.json
+
+solo se la persona ha collegato il database (lo dice `stato`), e solo quando ti chiede un dato che sta lì:
+node ../jarvis.mjs db schema                      le tabelle e le colonne che puoi leggere (solo i nomi)
+node ../jarvis.mjs db "SELECT …"                  una lettura: una sola istruzione SELECT o WITH
 ```
 
 ## Regole
@@ -107,6 +111,24 @@ node ../jarvis.mjs brief <id riunione> lavori/brief.json
   - Se uno strumento ti viene negato, non cercare un'altra strada per fare la stessa cosa: dillo nello stato delle fonti
     o nell'esito dell'ordine.
   - I dati veri non escono da qui: niente copie fuori da `lavori/`, niente testi delle fonti in file versionati.
+
+## Il database
+
+Se la persona ha collegato il database dalla pagina «Collega» (`stato` lo dice), lo leggi **solo quando ti chiede un
+numero o un fatto che sta lì** («quanti iscritti ieri?», «che piano ha il cliente X?»). Mai da solo, mai per farti
+un'idea, mai negli ordini `fonti`.
+
+- Prima `db schema`, per sapere quali tabelle e colonne ci sono. Poi `db "SELECT …"` con una lettura sola, la più
+  stretta che basta: un `count(*)`, un `WHERE`, un `LIMIT`. Il programma rifiuta tutto quello che non è una lettura e
+  ferma le letture oltre 10 secondi o 200 righe: se rifiuta, non cercare un'altra strada.
+- La lettura va fra virgolette doppie, i testi dentro fra apici singoli, e niente `$` (la shell lo cambierebbe).
+- Se il programma rifiuta una parola che in realtà è il nome di una colonna o di una tabella (`comment`, `close`,
+  `release`…), scrivi quel nome fra virgolette doppie con la barra davanti: `db "SELECT \"comment\" FROM t"`.
+- Il freno deve essere verificato: finché non lo è, `db` non legge.
+- Le righe servono solo per rispondere adesso. In chat scrivi il dato che serve (il numero, il nome del piano), non la
+  tabella. Non copiarle in nessun file (nemmeno in `lavori/`), scheda, brief, bozza o memoria.
+- Se il database non risponde, la frase dell'errore dice il passo da fare (di solito aprire il tunnel): riportala alla
+  persona in chat, così com'è.
 
 ## Come cominci e come continui
 
