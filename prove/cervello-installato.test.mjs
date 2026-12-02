@@ -322,3 +322,10 @@ test('la vista «La tua memoria»: le persone e gli argomenti con «Dimentica»,
   const css = fs.readFileSync(path.join(RADICE, 'pannello', 'pubblico', 'stile.css'), 'utf8');
   for (const c of ['memoria-elenco', 'memoria-voce', 'memoria-testo', 'memoria-titolo', 'cervello-cosa', 'cervello-come']) assert.match(css, new RegExp(`\\.${c}[\\s,{]`), c);
 });
+
+test('«stato» dice al cervello che è nell\'assistente installato (le fonti le legge il pannello)', async (t) => {
+  const { esegui } = await import('../jarvis.mjs');
+  const installato = configVera(t, { installato: true });
+  assert.match(await esegui(['stato'], { config: installato }), /^Modalità: vero\nAssistente installato: le fonti le legge il pannello, tu prendi gli ordini della chat e prepari brief e bozze\./);
+  assert.doesNotMatch(await esegui(['stato'], { config: configVera(t) }), /Assistente installato/);
+});

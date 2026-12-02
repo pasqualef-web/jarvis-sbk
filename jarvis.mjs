@@ -364,10 +364,12 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
           o.connettori.length ? `i connettori da leggere ${o.connettori.join(', ')}` : null,
           o.comandi.length ? `i comandi che il giro lancia per ${o.comandi.join(', ')}` : null].filter(Boolean).join('; ')]
         : [];
-      if (!stato.giro?.fine) return [`Modalità: ${config.modo}`, ...profilo, 'Nessun giro fatto finora.', ...perSbk, ...avvisi].join('\n');
+      // l'assistente installato: le fonti le legge il pannello, il cervello prende gli ordini della chat (cervello/CLAUDE.md)
+      const installato = config.installato === true ? ['Assistente installato: le fonti le legge il pannello, tu prendi gli ordini della chat e prepari brief e bozze.'] : [];
+      if (!stato.giro?.fine) return [`Modalità: ${config.modo}`, ...installato, ...profilo, 'Nessun giro fatto finora.', ...perSbk, ...avvisi].join('\n');
       const fine = new Date(stato.giro.fine);
       const sbkDice = config.sbk.tipo === 'nessuno' ? 'non collegato (schede e brief provvisori, dal cervello)' : stato.sbk?.ok === false ? `non risponde (${stato.sbk.errore})` : 'risponde';
-      const righe = [`Modalità: ${config.modo}`, ...profilo, `Ultimo giro: ${giornoLocale(fine)} alle ${oraLocale(fine)} · ${stato.giro.esito}`, `SBK: ${sbkDice}`];
+      const righe = [`Modalità: ${config.modo}`, ...installato, ...profilo, `Ultimo giro: ${giornoLocale(fine)} alle ${oraLocale(fine)} · ${stato.giro.esito}`, `SBK: ${sbkDice}`];
       for (const p of stato.giro.passi.filter((x) => x.esito === 'errore')) righe.push(`- ${p.nome}: ${p.errore}`);
       const cervello = statoCervello(dati);
       righe.push(`Cervello: ${cervello.acceso ? `acceso dalle ${oraLocale(new Date(cervello.dal))} · freno ${frenoVerificato(dati) ? 'verificato' : 'NON ancora verificato'}` : 'spento'}`);

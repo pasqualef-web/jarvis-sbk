@@ -32,6 +32,7 @@ Deve finire in un paio di minuti. Il lavoro lungo non si fa qui.
 4. **Dillo alla persona**, in una riga:
    - modalità esempio: `node ../jarvis.mjs chat "Sono acceso. Prendo gli ordini dalla chat e porto avanti i task."`
    - modalità vero: `node ../jarvis.mjs chat "Sono acceso in modalità vero: leggo le fonti in sola lettura e ti preparo bozze e brief qui nel pannello."`
+   - assistente installato (`stato` dice «Assistente installato»): `node ../jarvis.mjs chat "Sono acceso: prendo gli ordini della chat e ti preparo brief e bozze qui nel pannello."`
 5. **Poi**:
    - modalità esempio: prendi il primo task con `/lavoro`.
    - modalità vero: **non eseguire `/lavoro`** e non leggere le fonti di tua iniziativa. In questa modalità non
