@@ -15,7 +15,7 @@ import { leggiCollegamenti, verificaFonte } from '../lib/collegamenti.mjs';
 import { apriTerminale as apriTerminaleVero } from '../lib/terminale.mjs';
 import { rispondiRichiesta } from '../lib/conferme.mjs';
 import { ErroreJarvis, ErroreSbk } from '../lib/errori.mjs';
-import { leggiStatoFonti, leggiTaskFonti } from '../lib/fonti.mjs';
+import { leggiStatoFonti, leggiTaskFonti, ultimiTaskFonti } from '../lib/fonti.mjs';
 import { leggiRegistro, riassuntoDalDisco, storiaDaRegistro } from '../lib/sbk/ingresso.mjs';
 import { primoAvvio } from '../lib/primoavvio.mjs';
 import { conoscenzaDi, leggiConoscenza } from '../lib/sbk/conoscenza.mjs';
@@ -390,9 +390,16 @@ function taskManagerPerLaPagina(config, dati, connettore) {
     }
     const stato = leggiStatoFonti(dati);
     const voce = (stato?.voci ?? []).find((v) => v && v.nome === 'task') ?? null;
-    const lettura = voce
+    let lettura = voce
       ? { quando: stato.aggiornato, esito: typeof voce.esito === 'string' ? voce.esito : null, dettaglio: typeof voce.dettaglio === 'string' ? voce.dettaglio.slice(0, 300) : null, quanti: leggiTaskFonti(dati).length }
       : null;
+    // il cervello ha fatto entrare i task ma non ha scritto com'è andata (fonti-stato.json): vale l'ora in cui sono
+    // entrati, se è dopo il collegamento (i task di un collegamento di prima non contano)
+    if (!lettura) {
+      const ultimi = ultimiTaskFonti(dati);
+      const dal = Date.parse(scelta.dal ?? '');
+      if (ultimi && (!Number.isFinite(dal) || Date.parse(ultimi.aggiornato) >= dal)) lettura = { quando: ultimi.aggiornato, esito: 'ok', dettaglio: null, quanti: ultimi.quanti };
+    }
     return {
       acceso: scelta.acceso,
       server: scelta.server,

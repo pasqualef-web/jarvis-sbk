@@ -160,9 +160,12 @@ un piccolo avviatore, `AssistenteAI.exe`. Crea il collegamento nel menu Start e,
     nel pannello (nome, colori, home, benvenuto, «Come scrivo», memoria, task manager) stanno in file della cartella
     dati.
 
-  Lo prova `prove/aggiornamento.test.mjs`. Crea una cartella dati con il codice vero della 0.1.5, preso da git, con
-  le 8 fonti collegate e chiavi finte cifrate con DPAPI vero. Poi controlla che la versione nuova la apra con tutte le
-  fonti collegate, le chiavi leggibili, il nome, lo stile, la memoria e la home com'erano.
+  Lo prova `prove/aggiornamento.test.mjs`, una volta per la 0.1.5 e una per la 0.1.6. Crea una cartella dati con il
+  codice vero di quella versione, preso da git (`prove/finti/dati-di-prima.mjs`), con le 8 fonti collegate e chiavi
+  finte cifrate con DPAPI vero; con la 0.1.6 anche il task manager collegato e i suoi task, senza il «com'è andata» del
+  cervello (`fonti-stato.json`), come nella cartella di chi l'ha già usata. Poi controlla che la versione nuova la apra
+  con tutte le fonti collegate, le chiavi leggibili, il nome, lo stile, la memoria, la home e il task manager com'erano,
+  e che il riquadro «Le tue fonti» le mostri tutte.
 - **Spegnerlo**: chiusa la finestra l'assistente resta acceso per rileggere Slack, posta e calendario. Si spegne da
   **Personalizza, «Spegni»** (la pagina dice che è spento e chiede di chiudere la finestra), oppure da solo dopo
   **3 ore** senza la finestra aperta (il tempo in cui il computer dorme non conta). Le ore si cambiano con
@@ -930,6 +933,13 @@ Il testo dei campioni però passa da Claude e resta nella cronologia della sessi
    - **Riunioni** (tra poco con il brief, più tardi; con SBK chi c'è e come lo conosci), **Da decidere**, **Urgenze**,
      **Avvisi**, **Risposte da dare**, **Task**, **Il giorno**, **Si raffreddano**, **Persone**, **Rete**,
      **Le tue fonti**, **Le tue PR** (solo dove le PR si leggono da GitHub);
+   - **Le tue fonti**, nell'assistente installato, mostra le fonti collegate in «Collega» (Slack, posta, calendario,
+     gli strumenti di lavoro e il task manager), ognuna con lo stato e l'ultima lettura; una lettura non riuscita si
+     vede lì, con la sua frase, e il clic porta alla sua scheda in Collega. Piccolo dice «N/M fonti collegate» (M: tutte
+     quelle che si possono collegare) e la prima con un errore. «Apri» porta alla pagina «Fonti», con le stesse fonti e
+     la strada per «Collega». Nel kit da terminale mostra invece le fonti di `fonti.elenco` (o, senza elenco, lo stato
+     dell'ultima lettura del cervello). L'ultima lettura del task manager è l'ora in cui il cervello ha fatto entrare i
+     task, anche se non ha scritto com'è andata;
    - **Errori di Sentry**, **Numeri di PostHog**, **Il sito su Clarity**, **Allarmi di CloudWatch**: solo quando lo
      strumento è collegato;
    - **Messaggi di Slack**: quelli che aspettano una tua risposta, con ogni quanto si aggiornano. Il tempo reale è
@@ -1188,7 +1198,11 @@ Le funzioni di `prepara.py` che lanciano gli stadi gratuiti hanno la loro prova 
   `claude mcp list` con un connettore vero (le frasi «Connected», «Failed to connect», «Needs authentication» vengono
   da come lo stampa Claude Code, non da una prova qui) e una lettura vera dei task da parte di una sessione vera. La
   prima prova vera la fa la persona con il suo connettore.
-- **Il database come fonte**: in arrivo con la 0.1.7.
+- **Il database come fonte**: in arrivo con la 0.1.8.
+- **Riquadri della home che nell'assistente installato restano vuoti** (visto leggendo il codice, 0.1.7): «Risposte da
+  dare» e la frase «Cosa tocca a te» non contano i messaggi di Slack che aspettano una risposta; «Il giorno» senza il
+  task manager non arriva mai; «Avvisi», «Si raffreddano» e «Rete» si riempiono solo con SBK, che nell'installato è
+  spento, ma si possono mettere nella home.
 - **La firma dell'installabile**: setup e avviatore non sono firmati (serve un certificato di firma del codice, a
   pagamento: è una decisione da prendere). Intanto c'è l'impronta SHA-256 accanto al setup, da mandare per un'altra
   strada e controllare prima di installare (vedi «L'installabile per Windows»).

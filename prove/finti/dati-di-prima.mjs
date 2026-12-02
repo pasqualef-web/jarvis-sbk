@@ -1,30 +1,36 @@
-// Una cartella dell'assistente installato fatta dalla versione 0.1.5, con il codice della 0.1.5: lo usa la prova
-// dell'aggiornamento (prove/aggiornamento.test.mjs), che poi la apre con il codice di adesso.
+// Una cartella dell'assistente installato fatta da una versione di prima (la 0.1.5 o la 0.1.6), con il codice di
+// quella versione: lo usa la prova dell'aggiornamento (prove/aggiornamento.test.mjs), che poi la apre con il codice di
+// adesso. La usa anche la prova vera dell'installabile, con il kit della versione installata prima.
 //
-//   node prove/finti/dati-015.mjs <radice della 0.1.5> <cartella dell'assistente>
+//   node prove/finti/dati-di-prima.mjs <radice della versione di prima> <cartella dell'assistente>
 //
-// <radice della 0.1.5> è il codice della 0.1.5 tirato fuori da git (lib/, pannello/, avvia.mjs, prove/finti/ …). Da lì
-// si prendono SOLO le funzioni della 0.1.5 e i suoi finti: la configurazione come la scrive `--installato`, il nome e la
+// <radice della versione di prima> è il suo codice tirato fuori da git (lib/, pannello/, avvia.mjs, prove/finti/ …).
+// Da lì si prendono SOLO le sue funzioni e i suoi finti: la configurazione come la scrive `--installato`, il nome e la
 // home scelti nel pannello, «Come scrivo», la memoria, le 8 fonti collegate con chiavi finte e la prima lettura di
-// Slack e del calendario. Su Windows le credenziali si sigillano con DPAPI vero, come fa la 0.1.5.
+// Slack e del calendario. Dalla 0.1.6 anche il task manager collegato e i task fatti entrare dal cervello, senza il
+// suo «com'è andata» (fonti-stato.json): come la cartella vera di chi l'ha già usato. Su Windows le credenziali si
+// sigillano con DPAPI vero, come fa quella versione.
 //
-// Alla fine stampa una riga `DATI-015 {…}`: le chiavi finte usate e quello che la 0.1.5 stessa legge in quella
-// cartella, per il confronto. Persone, aziende e chiavi sono INVENTATE. Nessuna richiesta esce da questo computer:
-// Slack, calendario e strumenti sono `fetch` finti, la posta è un server IMAP finto su 127.0.0.1.
+// Alla fine stampa una riga `DATI-PRIMA {…}`: le chiavi finte usate e quello che la versione di prima stessa legge in
+// quella cartella, per il confronto. Persone, aziende e chiavi sono INVENTATE. Nessuna richiesta esce da questo
+// computer: Slack, calendario e strumenti sono `fetch` finti, la posta è un server IMAP finto su 127.0.0.1, il task
+// manager non si chiama (la scelta si salva come la salva il pannello dopo una prova riuscita).
+
+import fs from 'node:fs';
 
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const [radice, casa] = process.argv.slice(2);
 if (!radice || !casa || !path.isAbsolute(radice) || !path.isAbsolute(casa)) {
-  console.error('Uso: node prove/finti/dati-015.mjs <radice della 0.1.5> <cartella dell\'assistente> (percorsi completi)');
+  console.error('Uso: node prove/finti/dati-di-prima.mjs <radice della versione di prima> <cartella dell\'assistente> (percorsi completi)');
   process.exit(2);
 }
 
-/** Un modulo della 0.1.5, dal suo file. */
-const della015 = (relativo) => import(pathToFileURL(path.join(radice, relativo)).href);
+/** Un modulo della versione di prima, dal suo file. */
+const diPrima = (relativo) => import(pathToFileURL(path.join(radice, relativo)).href);
 
-// le chiavi finte degli strumenti che la 0.1.5 non ha fra i suoi finti (ce li ha solo dentro le sue prove)
+// le chiavi finte degli strumenti che la versione di prima non ha fra i suoi finti (ce li ha solo dentro le sue prove)
 const CLARITY = 'eyJhbGciOiJSUzI1NiJ9.eyJwcm92YSI6ImFnZ2lvcm5hbWVudG8ifQ.firmaFintaDellaProvaDiAggiornamento_0123';
 const POSTHOG = 'phx_ChiaveFintaAggiornamento0123456789abcdefghijk';
 const POSTHOG_PROGETTO = '12345';
@@ -35,8 +41,8 @@ const AWS_ARN = 'arn:aws:iam::123456789012:user/squadra/lettore-allarmi';
 const json = (stato, corpo) => new Response(JSON.stringify(corpo), { status: stato, headers: { 'content-type': 'application/json' } });
 
 /**
- * Un `fetch` per tutte le fonti: Clarity, PostHog e AWS qui (risposte minime, come quelle delle prove della 0.1.5),
- * tutto il resto (GitHub, Sentry, Slack, calendario) ai finti della 0.1.5.
+ * Un `fetch` per tutte le fonti: Clarity, PostHog e AWS qui (risposte minime, come quelle delle prove della versione di prima),
+ * tutto il resto (GitHub, Sentry, Slack, calendario) ai finti della versione di prima.
  */
 function fetchDiTutti(altri) {
   return async (url, opzioni = {}) => {
@@ -62,7 +68,7 @@ function fetchDiTutti(altri) {
   };
 }
 
-/** Un PNG quadrato da 32 pixel quanto basta per `pngInIco` della 0.1.5: l'icona scelta nel pannello. */
+/** Un PNG quadrato da 32 pixel quanto basta per `pngInIco` della versione di prima: l'icona scelta nel pannello. */
 function pngFinto() {
   const testa = Buffer.alloc(33);
   Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(testa, 0);
@@ -78,25 +84,25 @@ async function principale() {
   const orologio = () => new Date(adesso);
 
   // avvia.mjs ha la guardia del modulo principale: importarlo non accende niente
-  const { preparaInstallato } = await della015('avvia.mjs');
-  const { caricaConfig } = await della015('lib/config.mjs');
-  const { leggiScelte, pngInIco, salvaScelte, scriviIconaDesktop } = await della015('lib/aspetto.mjs');
-  const { azioneStile, leggiStile, proponiRegola } = await della015('lib/stile.mjs');
-  const { apriDati } = await della015('lib/dati.mjs');
-  const { aggiungiStorico } = await della015('lib/sbk/ingresso.mjs');
-  const { dimenticaPersona, memoriaPerLaPagina } = await della015('lib/memoria.mjs');
-  const { DIRETTE, creaLettoreDiretto, credenzialiDiretta, provaDiretta, statoDirette } = await della015('lib/collega/dirette.mjs');
-  const { cassaforte } = await della015('lib/cassaforte.mjs');
-  const { GH, SN, serviziFinti } = await della015('prove/finti/strumenti-finti.mjs');
-  const { INDIRIZZO, TOKEN } = await della015('prove/finti/dirette-finte.mjs');
-  const { PASSWORD, UTENTE, serverImap } = await della015('prove/finti/imap-finto.mjs');
+  const { preparaInstallato } = await diPrima('avvia.mjs');
+  const { caricaConfig } = await diPrima('lib/config.mjs');
+  const { leggiScelte, pngInIco, salvaScelte, scriviIconaDesktop } = await diPrima('lib/aspetto.mjs');
+  const { azioneStile, leggiStile, proponiRegola } = await diPrima('lib/stile.mjs');
+  const { apriDati } = await diPrima('lib/dati.mjs');
+  const { aggiungiStorico } = await diPrima('lib/sbk/ingresso.mjs');
+  const { dimenticaPersona, memoriaPerLaPagina } = await diPrima('lib/memoria.mjs');
+  const { DIRETTE, creaLettoreDiretto, credenzialiDiretta, provaDiretta, statoDirette } = await diPrima('lib/collega/dirette.mjs');
+  const { cassaforte } = await diPrima('lib/cassaforte.mjs');
+  const { GH, SN, serviziFinti } = await diPrima('prove/finti/strumenti-finti.mjs');
+  const { INDIRIZZO, TOKEN } = await diPrima('prove/finti/dirette-finte.mjs');
+  const { PASSWORD, UTENTE, serverImap } = await diPrima('prove/finti/imap-finto.mjs');
 
-  // 1. la configurazione, come la scrive `avvia.mjs --installato` della 0.1.5 al primo avvio
+  // 1. la configurazione, come la scrive `avvia.mjs --installato` della versione di prima al primo avvio
   const fileConfig = preparaInstallato(casa);
   const { config } = caricaConfig({ file: fileConfig });
   const cartellaDati = config.cartellaDati;
   const dati = apriDati(cartellaDati, { orologio });
-  // il segreto del pannello: lo scrive la 0.1.5 alla prima accensione, l'avviatore lo legge per riconoscerlo
+  // il segreto del pannello: lo scrive la versione di prima alla prima accensione, l'avviatore lo legge per riconoscerlo
   dati.leggiOCreaToken();
 
   // 2. il benvenuto fatto: il nome dell'assistente e il suo, colori, icona, una home composta a mano
@@ -144,17 +150,17 @@ async function principale() {
     cloudwatch: { idChiave: AWS_ID, chiaveSegreta: AWS_SEGRETA, regione: 'eu-west-1' },
   };
   const mancanti = DIRETTE.map((d) => d.id).filter((id) => !campi[id]);
-  if (mancanti.length) throw new Error(`la 0.1.5 ha fonti che questa prova non collega: ${mancanti.join(', ')}`);
+  if (mancanti.length) throw new Error(`la versione di prima ha fonti che questa prova non collega: ${mancanti.join(', ')}`);
   for (const { id } of DIRETTE) {
     await provaDiretta({ cartellaDati, id, campi: campi[id], adesso, prove: id === 'posta' ? { connetti: imap.connetti, tempoMs: 10000 } : prove });
   }
 
-  // 5. la prima lettura di Slack e del calendario, come la fa partire la 0.1.5 appena una fonte è collegata
+  // 5. la prima lettura di Slack e del calendario, come la fa partire la versione di prima appena una fonte è collegata
   const lettore = creaLettoreDiretto({ config, dati, orologio, prove });
   const letture = {};
   for (const id of ['slack', 'calendario']) {
     letture[id] = await lettore.leggi(id, { settimane: 1 });
-    if (!letture[id].ok) throw new Error(`la lettura di ${id} della 0.1.5 non è riuscita: ${letture[id].errore}`);
+    if (!letture[id].ok) throw new Error(`la lettura di ${id} della versione di prima non è riuscita: ${letture[id].errore}`);
   }
   await lettore.ferma();
 
@@ -176,24 +182,53 @@ async function principale() {
   dati.ricordaPersona({ nome: 'Chiara Fontana', email: 'chiara.fontana@mail.example', azienda: 'Studio Fontana' });
   dimenticaPersona(cartellaDati, 'tom.baker@acme.example');
 
+  // 7. dalla 0.1.6: il task manager collegato dalla pagina (la scelta come la salva il pannello dopo una prova
+  //    riuscita del connettore) e i task fatti entrare dal cervello (`fonte task`), senza il suo «com'è andata»
+  let task = null;
+  if (fs.existsSync(path.join(radice, 'lib', 'collega', 'taskmanager.mjs'))) {
+    const { leggiSceltaTask, salvaSceltaTask } = await diPrima('lib/collega/taskmanager.mjs');
+    const { importaTask, leggiTaskFonti } = await diPrima('lib/fonti.mjs');
+    const quando = adesso.toISOString();
+    salvaSceltaTask(cartellaDati, (s) => {
+      s.prova = { quando, esito: 'ok', messaggio: 'Il connettore risponde.' };
+      s.dal = quando;
+      s.acceso = true;
+      s.server = 'wevion';
+    });
+    const conTask = caricaConfig({ file: fileConfig }).config;
+    importaTask(dati, {
+      task: [
+        { codice: 'ES-51', titolo: 'Preparare la demo per il cliente', stato: 'in corso', statoFonte: 'Doing', fase: 'Sviluppo', scadenza: giorniFa(-1).slice(0, 10) },
+        { codice: 'ES-52', titolo: 'Collegare il pagamento', stato: 'in attesa', statoFonte: 'Waiting', fase: 'Integrazione', blocco: 'aspetta le chiavi dal fornitore' },
+      ],
+    }, { stati: conTask.fonti.statiTask });
+    task = {
+      scelta: leggiSceltaTask(cartellaDati),
+      tipo: conTask.taskManager.tipo,
+      quanti: leggiTaskFonti(dati).length,
+      aggiornato: JSON.parse(fs.readFileSync(path.join(cartellaDati, 'fonti-task.json'), 'utf8')).aggiornato,
+    };
+  }
+
   const credenziali = Object.fromEntries(DIRETTE.map(({ id }) => [id, credenzialiDiretta(cartellaDati, id)]));
-  // la configurazione come la vede la 0.1.5 a un'accensione dopo il benvenuto (con i nomi scelti)
+  // la configurazione come la vede la versione di prima a un'accensione dopo il benvenuto (con i nomi scelti)
   const riletta = caricaConfig({ file: fileConfig }).config;
   const esito = {
     fileConfig,
     cartellaDati,
     cassaforte: cassaforte()?.nome ?? null,
     campi,
-    // quello che la 0.1.5 stessa rilegge dalla cartella: il confronto per la versione nuova
+    // quello che la versione di prima stessa rilegge dalla cartella: il confronto per la versione nuova
     credenziali,
     stato: statoDirette(cartellaDati),
     letture,
     scelte: leggiScelte(cartellaDati),
     stile: leggiStile(cartellaDati),
     memoria: memoriaPerLaPagina(cartellaDati),
+    task,
     config: { nome: riletta.nome, persona: riletta.persona, porta: riletta.porta, installato: riletta.installato },
   };
-  process.stdout.write(`DATI-015 ${JSON.stringify(esito)}\n`);
+  process.stdout.write(`DATI-PRIMA ${JSON.stringify(esito)}\n`);
 }
 
 const chiusure = [];
@@ -201,10 +236,10 @@ let codice = 0;
 try {
   await principale();
 } catch (errore) {
-  console.error(`dati-015: ${errore?.stack ?? errore}`);
+  console.error(`dati-di-prima: ${errore?.stack ?? errore}`);
   codice = 1;
 } finally {
   for (const chiudi of chiusure) await Promise.resolve().then(chiudi).catch(() => {});
 }
-// niente resta acceso: il server IMAP finto è chiuso, i timer della 0.1.5 non tengono vivo il processo
+// niente resta acceso: il server IMAP finto è chiuso, i timer della versione di prima non tengono vivo il processo
 process.exitCode = codice;

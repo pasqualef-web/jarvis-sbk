@@ -779,6 +779,8 @@ export function fontiDaCollegare(dati) {
       })),
     };
   }
+  // l'assistente installato legge dalle fonti collegate in «Collega»: l'elenco della configurazione lì è vuoto
+  if (modoDi(dati) === 'vero' && oggetto(dati?.installato)) return fontiDiCollega(dati);
   const f = dati?.fonti;
   if (!oggetto(f)) return null;
   return {
@@ -795,6 +797,44 @@ export function fontiDaCollegare(dati) {
       };
     }),
   };
+}
+
+/** Dove sta la scheda di una fonte nella pagina «Collega» (#collega/<id>: la pagina ci scorre sopra). */
+export function hrefCollega(id) {
+  return '#collega/' + encodeURIComponent(id);
+}
+
+/**
+ * Le fonti collegate dalla pagina «Collega» (Slack, posta, calendario, gli strumenti di lavoro e il task manager),
+ * nella forma di `fontiDaCollegare`, con `collega: true`. Solo quelle collegate, nell'ordine della pagina, ognuna con
+ * l'ultima lettura; una lettura non riuscita è un «errore» con la sua frase. `offerte` dice quante se ne possono
+ * collegare in tutto (per «N su M»). Ogni voce porta alla sua scheda in Collega (`href`).
+ */
+function fontiDiCollega(dati) {
+  const voci = [];
+  for (const f of [...FONTI_DIRETTE, ...STRUMENTI]) {
+    const s = statoDiretta(dati, f.id);
+    if (s.collegata !== true) continue;
+    const errore = testo(s.errore).trim();
+    voci.push({
+      id: f.id, nome: f.nome, stato: errore ? 'errore' : 'collegata', letta: testo(s.letta) || null,
+      dettaglio: errore || (leggeAdesso(s) ? 'sto leggendo' : ''), come: '', href: hrefCollega(f.id),
+    });
+  }
+  const t = dati?.taskManager;
+  const conTask = Boolean(t) && typeof t === 'object';
+  if (conTask && t.acceso === true) {
+    const l = t.lettura && typeof t.lettura === 'object' ? t.lettura : null;
+    const errore = Boolean(l) && testo(l.esito) !== '' && l.esito !== 'ok';
+    const letta = l && testo(l.quando) ? l.quando : null;
+    const stato = errore ? 'errore' : letta ? 'collegata' : 'in-attesa';
+    const dettaglio = errore
+      ? testo(l.dettaglio).trim() || 'l\'ultima lettura non è riuscita'
+      : letta ? plurale(finito(l.quanti) ? l.quanti : 0, '1 task', `${finito(l.quanti) ? l.quanti : 0} task`)
+        : dati?.cervello?.acceso === true ? 'non li ho ancora letti' : 'li legge il cervello, che adesso è spento';
+    voci.push({ id: 'taskmanager', nome: testo(t.nome) || 'Task manager', stato, letta, dettaglio, come: '', href: hrefCollega('taskmanager') });
+  }
+  return { controllato: null, collega: true, offerte: FONTI_DIRETTE.length + STRUMENTI.length + (conTask ? 1 : 0), voci };
 }
 
 // ───────────────────────────── la barra a sinistra ─────────────────────────────
@@ -901,7 +941,8 @@ export function hrefFonte(id) {
 // Se il server non manda niente sulle fonti il riquadro non c'è. `scelta` è la fonte aperta nella pagina Fonti.
 function riquadroFonti(dati, adesso, scelta = '') {
   const f = fontiDaCollegare(dati);
-  if (!f) return '';
+  // nell'assistente installato le fonti stanno in «Collega» (nel menu) e nel riquadro «Le tue fonti» della home
+  if (!f || f.collega) return '';
   const voci = f.voci.map((v, i) => [v, i]).sort((a, b) => ORDINE_FONTI[a[0].stato] - ORDINE_FONTI[b[0].stato] || a[1] - b[1])
     .map(([v]) => v);
   const collegate = voci.filter((v) => v.stato === 'collegata').length;
@@ -1659,17 +1700,32 @@ function contenutoRete(dati, forma) {
 
 function contenutoFonti(dati, adesso, forma) {
   const f = fontiDaCollegare(dati);
-  if (!f || !f.voci.length) return vuotoQ('Nessuna fonte in elenco.', '<a href="#fonti">Vai alle fonti</a>');
-  const voci = [...f.voci].sort((a, b) => ORDINE_FONTI[a.stato] - ORDINE_FONTI[b.stato]);
-  const collegate = voci.filter((v) => v.stato === 'collegata').length;
+  if (!f || !f.voci.length) {
+    return f?.collega
+      ? vuotoQ('Nessuna fonte collegata.', '<a href="#collega">Collegale in «Collega»</a>')
+      : vuotoQ('Nessuna fonte in elenco.', '<a href="#fonti">Vai alle fonti</a>');
+  }
+  const voci = f.voci.map((v, i) => [v, i]).sort((a, b) => ORDINE_FONTI[a[0].stato] - ORDINE_FONTI[b[0].stato] || a[1] - b[1]).map(([v]) => v);
+  const dove = (v) => v.href || (v.id ? hrefFonte(v.id) : '');
   if (forma === 'piccola') {
     const problema = voci.find((v) => v.stato !== 'collegata');
-    return piccolo({ cifra: `${collegate}/${voci.length}`, cosa: 'fonti collegate', tono: problema ? 'ambra' : '', dettaglio: problema ? `${problema.nome}: ${STATI_FONTE[problema.stato]}` : 'tutte a posto', href: problema?.id ? hrefFonte(problema.id) : hrefRiquadro('fonti') });
+    // dall'elenco della configurazione: collegate su quelle in elenco. Da «Collega»: collegate su quelle che si possono
+    // collegare (una con la lettura andata male resta collegata, ed è lei la cosa da dire)
+    const cifra = f.collega
+      ? `${voci.length}/${Math.max(voci.length, finito(f.offerte) ? f.offerte : 0)}`
+      : `${voci.filter((v) => v.stato === 'collegata').length}/${voci.length}`;
+    const tutto = f.collega ? 'nessun errore' : 'tutte a posto';
+    return piccolo({ cifra, cosa: 'fonti collegate', tono: problema ? 'ambra' : '', dettaglio: problema ? `${problema.nome}: ${STATI_FONTE[problema.stato]}` : tutto, href: (problema && dove(problema)) || hrefRiquadro('fonti') });
   }
-  return `<ul class="q-elenco">${voci.map((v) => `<li class="q-riga" data-k="${esc(v.id || v.nome)}">` +
-    `<span class="pallino pallino-${v.stato}" aria-hidden="true"></span><span class="q-riga-corpo">` +
-    (v.id ? `<a class="q-titolo" href="${esc(hrefFonte(v.id))}">${esc(v.nome)}</a>` : `<span class="q-titolo">${esc(v.nome)}</span>`) +
-    `<span class="discreto">${esc(STATI_FONTE[v.stato])}${v.letta ? ` · letta ${esc(tempoFa(v.letta, adesso))}` : ''}</span></span></li>`).join('')}</ul>`;
+  return `<ul class="q-elenco">${voci.map((v) => {
+    // da «Collega» anche il dettaglio: la frase dell'errore, quanti task, «sto leggendo» (intera nel titolo)
+    const conDettaglio = f.collega && v.dettaglio;
+    const sotto = [STATI_FONTE[v.stato], v.letta ? `letta ${tempoFa(v.letta, adesso)}` : '', conDettaglio ? corto(v.dettaglio, 160) : ''].filter(Boolean).join(' · ');
+    return `<li class="q-riga" data-k="${esc(v.id || v.nome)}"${conDettaglio ? ` title="${esc(v.dettaglio)}"` : ''}>` +
+      `<span class="pallino pallino-${v.stato}" aria-hidden="true"></span><span class="q-riga-corpo">` +
+      (dove(v) ? `<a class="q-titolo" href="${esc(dove(v))}">${esc(v.nome)}</a>` : `<span class="q-titolo">${esc(v.nome)}</span>`) +
+      `<span class="discreto">${esc(sotto)}</span></span></li>`;
+  }).join('')}</ul>`;
 }
 
 function contenutoGiorno(dati, adesso, forma) {
@@ -2602,6 +2658,12 @@ export function vistaFonti(dati, adesso, ui = null) {
   const f = fontiDaCollegare(dati);
   const nome = nomeAssistente(dati);
   const sotto = `Collega le fonti da cui ${nome} legge, in sola lettura. Il login lo fai sempre tu, con il tuo account: ${nome} non vede password né codici.`;
+  // l'assistente installato: le fonti si collegano, si rileggono e si scollegano in «Collega»; qui si vedono tutte
+  if (f?.collega) {
+    return testata('Fonti', `Le fonti da cui ${nome} legge, sempre in sola lettura. Le colleghi, le rileggi e le scolleghi in «Collega».`) +
+      `<div class="fonti-di-collega" data-k="fonti-collega">${contenutoFonti(dati, adesso, 'piena')}</div>` +
+      '<div class="azioni"><a class="bottone" href="#collega" data-k="apri-collega">Apri «Collega»</a></div>';
+  }
   if (!f || !f.voci.length) {
     return testata('Fonti', sotto) + vuoto('Nessuna fonte in elenco.', 'Le fonti si scrivono in «fonti.elenco» della configurazione (vedi README).');
   }
@@ -3317,7 +3379,13 @@ export function vistaCollega(dati, adesso, ui = null) {
       STRUMENTI.map((f) => schedaDiretta(f, dati, adesso, u)).join('') +
       // il task manager: solo nell'assistente installato (il server lo manda solo lì)
       (vero && dati?.taskManager && typeof dati.taskManager === 'object' ? schedaTaskManager(dati, adesso, u) : '') +
-      (elenco(fontiDaCollegare(dati)?.voci).length ? '<p class="discreto">Le fonti già scritte nella tua configurazione stanno nel riquadro «Fonti», in basso a sinistra.</p>' : ''), 'strumenti');
+      (fonteDellaConfigurazione(dati) ? '<p class="discreto">Le fonti già scritte nella tua configurazione stanno nel riquadro «Fonti», in basso a sinistra.</p>' : ''), 'strumenti');
+}
+
+/** Ci sono fonti scritte nella configurazione (o lette dal cervello), cioè il riquadro «Fonti» in basso a sinistra? */
+function fonteDellaConfigurazione(dati) {
+  const f = fontiDaCollegare(dati);
+  return Boolean(f) && !f.collega && f.voci.length > 0;
 }
 
 /**

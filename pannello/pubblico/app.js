@@ -1015,6 +1015,8 @@ function cambiaVista(primaVolta = false) {
   // la fonte cliccata nel riquadro in basso a sinistra: la sua scheda guidata
   stato.ui.fonte = vista === 'fonti' ? parametro : '';
   if (vista === 'fonti' && parametro) stato.bersaglio = V.idDom('fonte', parametro);
+  // una fonte cliccata in «Le tue fonti» dell'assistente installato: la sua scheda in Collega (#collega/<id>)
+  if (vista === 'collega' && parametro) stato.bersaglio = V.idDom('diretta', parametro);
 
   stato.bersaglioFino = Date.now() + 8000;
   if (cambiata && !stato.bersaglio) nodi.contenuto.scrollTop = 0;

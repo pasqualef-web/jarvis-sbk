@@ -489,3 +489,42 @@ test('il giro: con il task manager collegato e il cervello acceso chiede le font
   applicaTaskManager(config);
   assert.ok(!giro.ricalcolaTask().some((x) => x.codice === 'ES-30'));
 });
+
+test('rotta: i task letti senza «com\'è andata» del cervello (niente fonti-stato.json) contano come ultima lettura, nella scheda e in «Le tue fonti»', async (t) => {
+  const p = await pannello(t);
+  const r = await p.chiedi('/api/taskmanager', { azione: 'prova' });
+  assert.equal(r.codice, 200);
+  const dal = leggiSceltaTask(p.cartellaDati).dal;
+  assert.ok(dal);
+  // il cervello fa entrare i task (fonte task) ma non scrive lo stato della lettura
+  importaTask(p.dati, { task: [
+    { codice: 'ES-41', titolo: 'Preparare la demo', stato: 'in corso' },
+    { codice: 'ES-42', titolo: 'Collegare il pagamento', stato: 'in attesa', blocco: 'aspetta le chiavi' },
+  ] });
+  assert.ok(!fs.existsSync(path.join(p.cartellaDati, 'fonti-stato.json')));
+  const quando = JSON.parse(fs.readFileSync(path.join(p.cartellaDati, 'fonti-task.json'), 'utf8')).aggiornato;
+  let tutto = (await p.chiedi('/api/tutto')).json;
+  assert.deepEqual(tutto.taskManager.lettura, { quando, esito: 'ok', dettaglio: null, quanti: 2 });
+  // «Le tue fonti» con i dati veri della pagina: il task manager c'è, letto, con i suoi 2 task
+  const grande = V.contenutoRiquadro('fonti', 'grande', tutto, quando);
+  assert.match(leggibile(grande), /Task manager \(Wevion Task\) collegata · letta adesso · 2 task/);
+  assert.match(grande, /href="#collega\/taskmanager"/);
+  assert.match(leggibile(V.contenutoRiquadro('fonti', 'piccolo', tutto, quando)), /1\/9 fonti collegate nessun errore/);
+  // e la scheda in Collega non dice più «Non li ho ancora letti»
+  assert.match(leggibile(V.vistaCollega(tutto, quando)), /letto adesso · 2 task/);
+
+  // i task di un collegamento di prima (entrati prima di «dal») non contano
+  const file = path.join(p.cartellaDati, 'fonti-task.json');
+  const vecchio = JSON.parse(fs.readFileSync(file, 'utf8'));
+  vecchio.aggiornato = new Date(Date.parse(dal) - 60000).toISOString();
+  fs.writeFileSync(file, JSON.stringify(vecchio));
+  tutto = (await p.chiedi('/api/tutto')).json;
+  assert.equal(tutto.taskManager.lettura, null);
+  assert.match(leggibile(V.contenutoRiquadro('fonti', 'grande', tutto, quando)), /Task manager \(Wevion Task\) in attesa/);
+
+  // quando il cervello scrive com'è andata, vale quella (anche un errore)
+  fs.writeFileSync(path.join(p.cartellaDati, 'fonti-stato.json'), JSON.stringify({ aggiornato: quando, fonti: [{ nome: 'task', esito: 'errore', dettaglio: 'Il connettore non risponde.' }] }));
+  tutto = (await p.chiedi('/api/tutto')).json;
+  assert.equal(tutto.taskManager.lettura.esito, 'errore');
+  assert.match(leggibile(V.contenutoRiquadro('fonti', 'piccolo', tutto, quando)), /Task manager \(Wevion Task\): errore/);
+});

@@ -3332,3 +3332,143 @@ test('Oggi: gli impegni già negli avvisi di SBK il mattino non li ripete', () =
   const senza = leggibile(oggi({ ...vero(), giorno: null, mattino, avvisi: [] }));
   assert.match(senza, /Impegni in scadenza Giulia Conti, «Sign» entro domani\./);
 });
+
+// ───────────── «Le tue fonti» nell'assistente installato: le fonti collegate in «Collega» ─────────────
+
+/**
+ * I dati della pagina come li manda l'assistente installato dopo l'aggiornamento: «fonti.elenco» vuoto (niente
+ * `collegamenti`), nessuno stato scritto dal cervello (niente `fonti`), le fonti collegate da «Collega» e il task
+ * manager. Nomi e indirizzi inventati.
+ */
+function installatoConFonti() {
+  return con(vero(), (d) => {
+    d.collegamenti = null;
+    d.fonti = null;
+    d.installato = { spegniDopoOre: 0 };
+    const spenta = { collegata: false, chi: null, dal: null, letta: null, lettura: null, errore: null, conti: null };
+    const accesa = (letta, altro = {}) => ({ collegata: true, chi: 'lucia@esempio.it', dal: '2026-03-01T08:00:00.000Z', letta, lettura: null, errore: null, conti: null, ...altro });
+    d.dirette = {
+      slack: { ...spenta, attese: [] },
+      posta: accesa('2026-03-12T09:00:00.000Z'),
+      calendario: accesa('2026-03-12T08:48:00.000Z'),
+      github: accesa('2026-03-12T09:10:00.000Z', { riassunto: null }),
+      clarity: accesa('2026-03-12T06:18:00.000Z', { riassunto: null }),
+      sentry: { ...spenta, riassunto: null },
+      posthog: accesa('2026-03-12T08:18:00.000Z', { riassunto: null }),
+      cloudwatch: accesa('2026-03-12T09:15:00.000Z', { riassunto: null }),
+    };
+    d.taskManager = {
+      acceso: true, server: 'compiti', dal: '2026-03-12T07:00:00.000Z', prova: null,
+      connettore: { trovato: true, server: 'compiti', nomeStrano: null }, nome: 'Task manager (Compiti)', prodotto: 'Compiti', comando: '',
+      lettura: { quando: '2026-03-12T09:02:00.000Z', esito: 'ok', dettaglio: null, quanti: 44 },
+    };
+    d.cervello = { ...(d.cervello ?? {}), acceso: true };
+  });
+}
+
+const tileFonti = (d, misura) => V.contenutoRiquadro('fonti', misura, d, ADESSO);
+
+test('«Le tue fonti» nell\'assistente installato: le fonti di Collega, con lo stato, l\'ultima lettura e il task manager', () => {
+  const d = installatoConFonti();
+  // la forma piccola: collegate su quelle che si possono collegare (3 fonti, 5 strumenti, il task manager)
+  const piccolo = tileFonti(d, 'piccolo');
+  assert.match(leggibile(piccolo), /^ ?7\/9 fonti collegate nessun errore ?$/);
+  assert.doesNotMatch(piccolo, /q-ambra|Nessuna fonte/);
+  // nella home, con il suo titolo
+  assert.ok(leggibile(V.vistaOggi(conHome(d, ['fonti'], 'piccolo'), ADESSO)).includes('Le tue fonti 7/9 fonti collegate nessun errore'));
+
+  // la forma grande: le fonti collegate, nell'ordine di Collega, ognuna con la sua ultima lettura e il link alla scheda
+  const grande = tileFonti(d, 'grande');
+  const righe = [...grande.matchAll(/<li class="q-riga" data-k="([^"]+)"[^>]*>[\s\S]*?<a class="q-titolo" href="([^"]+)">([^<]+)<\/a><span class="discreto">([^<]*)<\/span>/g)]
+    .map((m) => [m[1], m[2], m[3], m[4]]);
+  assert.deepEqual(righe, [
+    ['posta', '#collega/posta', 'Posta', 'collegata · letta 18 min fa'],
+    ['calendario', '#collega/calendario', 'Calendario', 'collegata · letta 30 min fa'],
+    ['github', '#collega/github', 'GitHub', 'collegata · letta 8 min fa'],
+    ['clarity', '#collega/clarity', 'Clarity', 'collegata · letta 3 ore fa'],
+    ['posthog', '#collega/posthog', 'PostHog', 'collegata · letta 1 ora fa'],
+    ['cloudwatch', '#collega/cloudwatch', 'CloudWatch', 'collegata · letta 3 min fa'],
+    ['taskmanager', '#collega/taskmanager', 'Task manager (Compiti)', 'collegata · letta 16 min fa · 44 task'],
+  ]);
+  assert.doesNotMatch(grande, /Nessuna fonte|fonti\.elenco|#fonti\//);
+  // le fonti non collegate (Slack, Sentry) non ci sono
+  assert.doesNotMatch(leggibile(grande), /Slack|Sentry/);
+  // il link della riga porta alla scheda in Collega: app.js la porta in vista (diretta-<id>)
+  assert.equal(V.idDom('diretta', 'taskmanager'), 'diretta-taskmanager');
+  assert.equal(V.hrefCollega('github'), '#collega/github');
+});
+
+test('«Le tue fonti» nell\'assistente installato: un errore si vede subito, in tutte e due le forme', () => {
+  const d = con(installatoConFonti(), (c) => {
+    c.dirette.clarity.errore = 'Il token non vale più: <b>scollega</b> e collega di nuovo.';
+  });
+  const piccolo = tileFonti(d, 'piccolo');
+  assert.match(piccolo, /<div class="q-piccolo q-ambra"><p class="q-cifra num">7\/9<\/p><p class="q-cosa">fonti collegate<\/p><p class="q-dettaglio"><a href="#collega\/clarity">Clarity: errore<\/a><\/p>/);
+  const grande = tileFonti(d, 'grande');
+  // prima quella con l'errore, con la sua frase (mai HTML vero dentro)
+  assert.match(grande, /^<ul class="q-elenco"><li class="q-riga" data-k="clarity" title="Il token non vale più: &lt;b&gt;scollega&lt;\/b&gt; e collega di nuovo\.">/);
+  assert.match(leggibile(grande), /Clarity errore · letta 3 ore fa · Il token non vale più: <b>scollega<\/b> e collega di nuovo\./);
+  assert.match(grande, /pallino-errore/);
+  assert.doesNotMatch(grande, /<b>/);
+
+  // il task manager: lettura non riuscita, non ancora letto, cervello spento
+  const conErrore = con(installatoConFonti(), (c) => { c.taskManager.lettura = { quando: '2026-03-12T09:02:00.000Z', esito: 'errore', dettaglio: 'Il connettore non risponde.', quanti: 0 }; });
+  assert.match(leggibile(tileFonti(conErrore, 'piccolo')), /7\/9 fonti collegate Task manager \(Compiti\): errore/);
+  assert.match(leggibile(tileFonti(conErrore, 'grande')), /Task manager \(Compiti\) errore · letta 16 min fa · Il connettore non risponde\./);
+  const maiLetto = con(installatoConFonti(), (c) => { c.taskManager.lettura = null; });
+  assert.match(leggibile(tileFonti(maiLetto, 'grande')), /Task manager \(Compiti\) in attesa · non li ho ancora letti/);
+  const spento = con(maiLetto, (c) => { c.cervello.acceso = false; });
+  assert.match(leggibile(tileFonti(spento, 'piccolo')), /Task manager \(Compiti\): in attesa/);
+  assert.match(leggibile(tileFonti(spento, 'grande')), /in attesa · li legge il cervello, che adesso è spento/);
+  // una fonte che sta leggendo adesso resta collegata e lo dice
+  const leggendo = con(installatoConFonti(), (c) => { c.dirette.posta.lettura = { fatti: 2, totale: 10, fase: 'arrivo' }; });
+  assert.match(leggibile(tileFonti(leggendo, 'grande')), /Posta collegata · letta 18 min fa · sto leggendo/);
+  // scollegato il task manager: non c'è più, e restano 6 su 9
+  const senzaTask = con(installatoConFonti(), (c) => { c.taskManager.acceso = false; c.taskManager.lettura = null; });
+  assert.match(leggibile(tileFonti(senzaTask, 'piccolo')), /6\/9 fonti collegate/);
+  assert.doesNotMatch(tileFonti(senzaTask, 'grande'), /taskmanager/);
+});
+
+test('«Le tue fonti» nell\'assistente installato senza fonti collegate: porta a «Collega», non a «fonti.elenco»', () => {
+  const d = con(installatoConFonti(), (c) => {
+    for (const s of Object.values(c.dirette)) s.collegata = false;
+    c.taskManager.acceso = false;
+  });
+  for (const misura of ['piccolo', 'grande']) {
+    const html = tileFonti(d, misura);
+    assert.equal(html, '<div class="q-vuoto"><p>Nessuna fonte collegata.</p><p class="discreto"><a href="#collega">Collegale in «Collega»</a></p></div>');
+  }
+  // la pagina «Fonti» (dove porta «Apri» del riquadro) non parla della configurazione
+  const pagina = leggibile(V.vistaFonti(d, ADESSO));
+  assert.match(pagina, /Nessuna fonte collegata\. Collegale in «Collega»/);
+  assert.doesNotMatch(pagina, /fonti\.elenco|configurazione|README/);
+});
+
+test('l\'assistente installato: la pagina «Fonti» mostra le fonti di Collega, la barra e Collega non parlano di «fonti.elenco»', () => {
+  const d = installatoConFonti();
+  const pagina = V.vistaFonti(d, ADESSO);
+  const t = leggibile(pagina);
+  assert.match(t, /Fonti Le fonti da cui .+ legge, sempre in sola lettura\. Le colleghi, le rileggi e le scolleghi in «Collega»\./);
+  for (const nome of ['Posta', 'Calendario', 'GitHub', 'Clarity', 'PostHog', 'CloudWatch', 'Task manager (Compiti)']) assert.ok(t.includes(nome), nome);
+  assert.match(pagina, /<a class="bottone" href="#collega" data-k="apri-collega">Apri «Collega»<\/a>/);
+  assert.doesNotMatch(t, /fonti\.elenco|Nessuna fonte in elenco/);
+  // la barra a sinistra: il riquadro «Fonti» (quello della configurazione) non c'è
+  assert.doesNotMatch(V.barra(d, ADESSO, 'oggi'), /fonti-riquadro/);
+  // la pagina «Collega» non rimanda al riquadro «Fonti» in basso a sinistra
+  assert.doesNotMatch(leggibile(V.vistaCollega(d, ADESSO)), /già scritte nella tua configurazione/);
+  // il riquadro di Slack: Slack qui non è collegato, e non lo diventa per sbaglio
+  const senzaBozze = con(d, (c) => { c.bozze = []; });
+  assert.match(leggibile(V.contenutoRiquadro('slack', 'grande', senzaBozze, ADESSO)), /Slack non è ancora collegato\./);
+});
+
+test('«Le tue fonti» fuori dall\'assistente installato non cambia: l\'elenco della configurazione o lo stato del cervello', () => {
+  // i dati di esempio dell'assistente installato: niente fonti di Collega
+  const esempio = con(installatoConFonti(), (c) => { c.modo = 'esempio'; });
+  assert.equal(V.fontiDaCollegare(esempio), null);
+  // la modalità vero fuori dall'assistente installato: vale `collegamenti`, poi `fonti`
+  const sviluppo = con(installatoConFonti(), (c) => { delete c.installato; });
+  assert.equal(V.fontiDaCollegare(sviluppo), null);
+  assert.match(tileFonti(sviluppo, 'piccolo'), /Nessuna fonte in elenco\.[\s\S]*href="#fonti">Vai alle fonti/);
+  assert.match(leggibile(tileFonti(vero(), 'piccolo')), /fonti collegate/);
+  assert.equal(V.fontiDaCollegare(vero()).collega, undefined);
+});

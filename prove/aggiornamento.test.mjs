@@ -1,11 +1,12 @@
-// Prova dell'aggiornamento: l'assistente installato sopra la 0.1.5 non fa ricollegare nessuna fonte e non perde niente.
-// Restano le credenziali (su Windows sigillate con DPAPI), il nome dell'assistente e il tuo, «Come scrivo», la memoria,
-// la home e l'icona. Il benvenuto non si rifà.
+// Prova dell'aggiornamento: l'assistente installato sopra la 0.1.5 o la 0.1.6 non fa ricollegare nessuna fonte e non
+// perde niente. Restano le credenziali (su Windows sigillate con DPAPI), il nome dell'assistente e il tuo, «Come scrivo»,
+// la memoria, la home, l'icona e il task manager collegato. Il benvenuto non si rifà, e la home mostra le fonti.
 //
-// Come si prova:
-// - il codice della 0.1.5 si prende da git (il commit della 0.1.5) e si mette in una cartella temporanea;
-// - con quel codice, in un processo a parte (prove/finti/dati-015.mjs), si prepara una cartella dell'assistente come la
-//   lascia la 0.1.5: le fonti collegate, il benvenuto fatto, le regole, la memoria;
+// Come si prova, per ogni versione di prima:
+// - il suo codice si prende da git (il suo commit) e si mette in una cartella temporanea;
+// - con quel codice, in un processo a parte (prove/finti/dati-di-prima.mjs), si prepara una cartella dell'assistente
+//   come la lascia quella versione: le fonti collegate, il benvenuto fatto, le regole, la memoria; dalla 0.1.6 anche il
+//   task manager collegato e i suoi task, senza il «com'è andata» del cervello (come la cartella vera di chi la usa);
 // - quella cartella si apre con il codice di adesso, come fa la versione nuova appena installata. L'installabile cambia
 //   solo la cartella del programma (%LOCALAPPDATA%\Programs\Assistente AI): la cartella dell'assistente
 //   (%LOCALAPPDATA%\Assistente AI) resta com'è;
@@ -27,24 +28,34 @@ import { preparaInstallato } from '../avvia.mjs';
 import { baseDi, leggiScelte } from '../lib/aspetto.mjs';
 import { ENTROPIA } from '../lib/cassaforte.mjs';
 import { credenzialiDiretta, DIRETTE, statoDirette } from '../lib/collega/dirette.mjs';
+import { leggiSceltaTask } from '../lib/collega/taskmanager.mjs';
 import { RADICE, caricaConfig, normalizzaConfig } from '../lib/config.mjs';
 import { apriDati } from '../lib/dati.mjs';
+import { leggiTaskFonti, ultimiTaskFonti } from '../lib/fonti.mjs';
 import { creaGiro } from '../lib/giro.mjs';
 import { memoriaPerLaPagina } from '../lib/memoria.mjs';
 import { creaAdattatore } from '../lib/sbk/adattatore.mjs';
 import { leggiStile } from '../lib/stile.mjs';
 import { aspettoPieno } from '../pannello/pubblico/aspetto.js';
+import * as V from '../pannello/pubblico/viste.js';
 import { avviaServer } from '../pannello/server.mjs';
 
 const eseguiFile = promisify(execFile);
 
-/** Il commit della versione 0.1.5 («Versione 0.1.5: le correzioni del controllo finale escono con un numero nuovo»). */
-const COMMIT_015 = 'b8e7fce';
-/** Il pezzo in più di DPAPI della 0.1.5: se cambiasse, i sigilli scritti dalla 0.1.5 non si aprirebbero più. */
-const ENTROPIA_015 = 'Assistente AI - credenziali - 1';
-/** Quello che serve della 0.1.5: il codice che prepara i dati, i suoi finti, e i file dell'installabile. */
-const PEZZI_015 = ['lib', 'pannello', 'avvia.mjs', 'jarvis.mjs', 'package.json', 'prove/finti', 'windows/Avviatore.cs', 'windows/installabile.iss'];
-const AIUTO = path.join(RADICE, 'prove', 'finti', 'dati-015.mjs');
+/**
+ * Le versioni di prima, dai loro commit: quella di adesso si installa sopra ognuna senza perdere niente.
+ * - 0.1.5: «Versione 0.1.5: le correzioni del controllo finale escono con un numero nuovo»;
+ * - 0.1.6: «Task manager, dopo il controllo finale…», con il task manager che si collega dalla pagina.
+ */
+const VERSIONI = [
+  { nome: '0.1.5', commit: 'b8e7fce', conTask: false },
+  { nome: '0.1.6', commit: 'fe3a5ec', conTask: true },
+];
+/** Il pezzo in più di DPAPI delle versioni di prima: se cambiasse, i loro sigilli non si aprirebbero più. */
+const ENTROPIA_DI_PRIMA = 'Assistente AI - credenziali - 1';
+/** Quello che serve di una versione di prima: il codice che prepara i dati, i suoi finti, e i file dell'installabile. */
+const PEZZI = ['lib', 'pannello', 'cervello', 'avvia.mjs', 'jarvis.mjs', 'package.json', 'prove/finti', 'windows/Avviatore.cs', 'windows/installabile.iss'];
+const AIUTO = path.join(RADICE, 'prove', 'finti', 'dati-di-prima.mjs');
 
 const temporanee = [];
 after(() => {
@@ -94,21 +105,22 @@ function estraiTar(tar, dove) {
   }
 }
 
-/** Il codice della 0.1.5, tirato fuori da git una volta sola. `{ salta }` se git o quel commit qui non ci sono. */
-let versione015 = null;
-function codice015() {
-  if (versione015) return versione015;
+/** Il codice di una versione di prima, tirato fuori da git una volta sola. `{ salta }` se git o il commit non ci sono. */
+const codici = new Map();
+function codiceDi(versione) {
+  if (codici.has(versione.commit)) return codici.get(versione.commit);
+  let esito;
   try {
-    execFileSync('git', ['cat-file', '-e', `${COMMIT_015}^{commit}`], { cwd: RADICE, stdio: 'ignore', windowsHide: true, timeout: 30000 });
+    execFileSync('git', ['cat-file', '-e', `${versione.commit}^{commit}`], { cwd: RADICE, stdio: 'ignore', windowsHide: true, timeout: 30000 });
+    const tar = execFileSync('git', ['archive', '--format=tar', versione.commit, '--', ...PEZZI], { cwd: RADICE, maxBuffer: 256 * 1024 * 1024, windowsHide: true, timeout: 60000 });
+    const radice = cartellaNuova(`jarvis-${versione.nome.replace(/\./g, '')}-`);
+    estraiTar(tar, radice);
+    esito = { radice };
   } catch {
-    versione015 = { salta: `serve git con il commit ${COMMIT_015} della 0.1.5: qui non c'è (un kit senza git, o una copia parziale del repo)` };
-    return versione015;
+    esito = { salta: `serve git con il commit ${versione.commit} della ${versione.nome}: qui non c'è (un kit senza git, o una copia parziale del repo)` };
   }
-  const tar = execFileSync('git', ['archive', '--format=tar', COMMIT_015, '--', ...PEZZI_015], { cwd: RADICE, maxBuffer: 256 * 1024 * 1024, windowsHide: true, timeout: 60000 });
-  const radice = cartellaNuova('jarvis-015-');
-  estraiTar(tar, radice);
-  versione015 = { radice };
-  return versione015;
+  codici.set(versione.commit, esito);
+  return esito;
 }
 
 /** L'impronta di ogni file di una cartella, per vedere se qualcosa è stato riscritto. */
@@ -129,6 +141,10 @@ function impronteDi(cartella) {
 function segretiDi(campi) {
   return DIRETTE.flatMap((d) => d.campi.filter((c) => c.segreto && typeof campi[d.id]?.[c.id] === 'string').map((c) => campi[d.id][c.id]));
 }
+
+const ENTITA = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'" };
+/** Il testo che si legge in un pezzo di pagina, senza i tag. */
+const leggibile = (html) => html.replace(/<[^>]*>/g, ' ').replace(/&(amp|lt|gt|quot|#39);/g, (e) => ENTITA[e]).replace(/\s+/g, ' ');
 
 /** Una GET al pannello, con il token e l'host giusti. */
 function chiedi(server, percorso) {
@@ -155,10 +171,10 @@ function chiedi(server, percorso) {
   });
 }
 
-// ───────────────────────────── la cartella della 0.1.5, aperta dalla versione di adesso ─────────────────────────────
+// ───────────────────────────── la cartella di una versione di prima, aperta da quella di adesso ─────────────────────────────
 
-test('installata sopra la 0.1.5: le fonti restano collegate, niente si perde, il benvenuto non si rifà', async (t) => {
-  const v = codice015();
+for (const versione of VERSIONI) test(`installata sopra la ${versione.nome}: le fonti restano collegate, niente si perde, il benvenuto non si rifà, la home mostra le fonti`, async (t) => {
+  const v = codiceDi(versione);
   if (v.salta) {
     t.skip(v.salta);
     return;
@@ -168,7 +184,7 @@ test('installata sopra la 0.1.5: le fonti restano collegate, niente si perde, il
   const cartellaDati = path.join(casa, 'dati');
   const fileConfig = path.join(casa, 'config.json');
 
-  // la 0.1.5 prepara la cartella, in un processo suo: il suo codice, i suoi finti, DPAPI vero su Windows
+  // la versione di prima prepara la cartella, in un processo suo: il suo codice, i suoi finti, DPAPI vero su Windows
   const ambiente = { ...process.env, TELEGRAM_MCP_AUTOSTART: 'false' };
   delete ambiente.JARVIS_SBK_CONFIG;
   delete ambiente.JARVIS_SBK_CASA;
@@ -176,39 +192,42 @@ test('installata sopra la 0.1.5: le fonti restano collegate, niente si perde, il
   try {
     ({ stdout: uscita } = await eseguiFile(process.execPath, [AIUTO, v.radice, casa], { cwd: cartella, env: ambiente, timeout: 240000, maxBuffer: 16 * 1024 * 1024, windowsHide: true }));
   } catch (e) {
-    assert.fail(`la 0.1.5 non è riuscita a preparare la cartella: ${e.stderr || e.message}`);
+    assert.fail(`la versione di prima non è riuscita a preparare la cartella: ${e.stderr || e.message}`);
   }
-  const riga = uscita.split(/\r?\n/).find((r) => r.startsWith('DATI-015 '));
-  assert.ok(riga, `la 0.1.5 non ha detto cosa ha preparato:\n${uscita}`);
-  const prima = JSON.parse(riga.slice('DATI-015 '.length));
+  const riga = uscita.split(/\r?\n/).find((r) => r.startsWith('DATI-PRIMA '));
+  assert.ok(riga, `la versione di prima non ha detto cosa ha preparato:\n${uscita}`);
+  const prima = JSON.parse(riga.slice('DATI-PRIMA '.length));
   assert.equal(prima.fileConfig, fileConfig);
   assert.equal(prima.cartellaDati, cartellaDati);
-  const fonti015 = Object.keys(prima.campi);
-  assert.equal(fonti015.length, 8, 'la 0.1.5 collega 8 fonti: Slack, posta, calendario e i 5 strumenti di lavoro');
+  const fontiDiPrima = Object.keys(prima.campi);
+  assert.equal(fontiDiPrima.length, 8, 'la versione di prima collega 8 fonti: Slack, posta, calendario e i 5 strumenti di lavoro');
   const segreti = segretiDi(prima.campi);
   assert.ok(segreti.length >= 9, 'ogni fonte ha almeno un valore segreto');
-  // su Windows la 0.1.5 sigilla con DPAPI (lo schema vero); altrove il file resta in chiaro, con il permesso 600
+  // su Windows la versione di prima sigilla con DPAPI (lo schema vero); altrove il file resta in chiaro, con il permesso 600
   if (process.platform === 'win32') assert.match(String(prima.cassaforte), /^dpapi-/);
   const foto = impronteDi(casa);
-  assert.ok(foto['config.json'] && foto['dati/collegate.json'] && foto['dati/aspetto.json'] && foto['dati/stile.json'] && foto['assistente.ico'], 'la 0.1.5 ha scritto i suoi file');
+  assert.ok(foto['config.json'] && foto['dati/collegate.json'] && foto['dati/aspetto.json'] && foto['dati/stile.json'] && foto['assistente.ico'], 'la versione di prima ha scritto i suoi file');
 
-  await t.test('la configurazione della 0.1.5 si apre così com\'è, con i nomi scelti e i campi nuovi ai valori di base; non si riscrive', () => {
+  await t.test('la configurazione della versione di prima si apre così com\'è, con i nomi scelti e i campi nuovi ai valori di base; non si riscrive', () => {
     const byte = fs.readFileSync(fileConfig);
     // il primo passo della versione nuova all'avvio (avvia.mjs --installato): la configurazione c'è già, non si tocca
     assert.equal(preparaInstallato(casa), fileConfig);
     const { config, file } = caricaConfig({ file: fileConfig });
     assert.ok(fs.readFileSync(fileConfig).equals(byte), 'config.json ha gli stessi byte di prima');
     assert.equal(file, fileConfig);
-    assert.deepEqual([config.modo, config.installato, config.porta, config.sbk.tipo, config.taskManager.tipo], ['vero', true, prima.config.porta, 'nessuno', 'nessuno']);
+    // il task manager collegato dalla pagina con la 0.1.6 resta collegato: i task vengono dalle fonti (il cervello)
+    assert.deepEqual([config.modo, config.installato, config.porta, config.sbk.tipo, config.taskManager.tipo], ['vero', true, prima.config.porta, 'nessuno', versione.conTask ? 'fonti' : 'nessuno']);
+    // l'elenco delle fonti della configurazione resta vuoto: le fonti stanno in «Collega»
+    assert.deepEqual(config.fonti.elenco, []);
     assert.equal(config.cartellaDati, cartellaDati);
     assert.equal(config.icona, path.join(casa, 'assistente.ico'));
-    // il nome dell'assistente e il tuo, scelti nel benvenuto della 0.1.5 (aspetto.json), arrivano nella configurazione
+    // il nome dell'assistente e il tuo, scelti nel benvenuto della versione di prima (aspetto.json), arrivano nella configurazione
     assert.equal(config.nome, 'Nora');
     assert.equal(config.persona, 'Lucia Bianchi');
     assert.deepEqual([config.nome, config.persona], [prima.config.nome, prima.config.persona]);
-    // quello che il file della 0.1.5 non dice prende il valore di base della versione di adesso
+    // quello che il file della versione di prima non dice prende il valore di base della versione di adesso
     const grezzo = JSON.parse(byte.toString('utf8').replace(/^﻿/, ''));
-    for (const campo of ['giro', 'fonti', 'cervello', 'protetti']) assert.equal(grezzo[campo], undefined, `la 0.1.5 non scrive «${campo}»`);
+    for (const campo of ['giro', 'fonti', 'cervello', 'protetti']) assert.equal(grezzo[campo], undefined, `la versione di prima non scrive «${campo}»`);
     const diBase = normalizzaConfig({}, RADICE);
     assert.deepEqual(config.giro, diBase.giro);
     assert.deepEqual([config.fonti.minuti, config.fonti.orario], [diBase.fonti.minuti, diBase.fonti.orario]);
@@ -220,7 +239,7 @@ test('installata sopra la 0.1.5: le fonti restano collegate, niente si perde, il
   await t.test('le 8 fonti restano collegate, senza errori e con le stesse credenziali: niente da ricollegare', () => {
     const stato = statoDirette(cartellaDati);
     const adesso = DIRETTE.map((d) => d.id);
-    for (const id of fonti015) {
+    for (const id of fontiDiPrima) {
       assert.ok(adesso.includes(id), `la versione di adesso conosce ancora «${id}»`);
       const s = stato[id];
       assert.equal(s.collegata, true, `${id}: collegata`);
@@ -228,19 +247,19 @@ test('installata sopra la 0.1.5: le fonti restano collegate, niente si perde, il
       assert.equal(s.errore, null, `${id}: senza errore`);
       assert.deepEqual([s.chi, s.dal, s.letta, s.conti], [prima.stato[id].chi, prima.stato[id].dal, prima.stato[id].letta, prima.stato[id].conti], `${id}: lo stesso conto, collegato dalla stessa volta`);
       const credenziali = credenzialiDiretta(cartellaDati, id);
-      assert.deepEqual(credenziali, prima.credenziali[id], `${id}: le credenziali come le rileggeva la 0.1.5`);
+      assert.deepEqual(credenziali, prima.credenziali[id], `${id}: le credenziali come le rileggeva la versione di prima`);
       for (const campo of DIRETTE.find((d) => d.id === id).campi.filter((c) => c.segreto)) {
         if (campo.id in prima.campi[id]) assert.equal(credenziali[campo.id], prima.campi[id][campo.id], `${id}: «${campo.id}» è proprio quello incollato`);
       }
     }
-    // la prima lettura fatta con la 0.1.5 non si rifà: Slack e calendario restano letti, con chi aspetta una risposta
+    // la prima lettura fatta con la versione di prima non si rifà: Slack e calendario restano letti, con chi aspetta una risposta
     assert.ok(prima.stato.slack.letta && prima.stato.calendario.letta);
     assert.deepEqual(stato.slack.attese, prima.stato.slack.attese);
-    // sul disco le credenziali restano sigillate dalla 0.1.5: nessun segreto in chiaro
+    // sul disco le credenziali restano sigillate dalla versione di prima: nessun segreto in chiaro
     const testo = fs.readFileSync(path.join(cartellaDati, 'collegate.json'), 'utf8');
     if (prima.cassaforte) {
       const grezzo = JSON.parse(testo);
-      for (const id of fonti015) assert.match(grezzo[id].credenziali, /^dpapi1:[A-Za-z0-9+/=]+$/, `${id}: sigillo DPAPI della 0.1.5`);
+      for (const id of fontiDiPrima) assert.match(grezzo[id].credenziali, /^dpapi1:[A-Za-z0-9+/=]+$/, `${id}: sigillo DPAPI della versione di prima`);
       for (const s of segreti) assert.ok(!testo.includes(s), 'nessun segreto in chiaro nel file');
     }
   });
@@ -282,11 +301,29 @@ test('installata sopra la 0.1.5: le fonti restano collegate, niente si perde, il
     assert.deepEqual(chi(memoria), chi(prima.memoria));
     const nomi = memoria.persone.map((p) => p.nome);
     for (const nome of ['Giulia Conti', 'Marco Ferri', 'Paolo Riva', 'Chiara Fontana']) assert.ok(nomi.includes(nome), nome);
-    assert.ok(!nomi.includes('Tom Baker'), 'dimenticato con la 0.1.5: resta dimenticato');
+    assert.ok(!nomi.includes('Tom Baker'), 'dimenticato con la versione di prima: resta dimenticato');
     assert.deepEqual(memoria.argomenti, prima.memoria.argomenti);
     assert.deepEqual(memoria.quante, prima.memoria.quante);
     assert.equal(memoria.dimenticati, prima.memoria.dimenticati);
     assert.ok(memoria.dimenticati > 0);
+  });
+
+  await t.test('il task manager collegato resta collegato, con i suoi task e l\'ora della loro lettura', (t2) => {
+    if (!versione.conTask) {
+      assert.equal(prima.task, null);
+      assert.equal(leggiSceltaTask(cartellaDati).acceso, false, 'la 0.1.5 non aveva il task manager: resta scollegato');
+      t2.diagnostic('la 0.1.5 non collegava il task manager');
+      return;
+    }
+    assert.deepEqual(leggiSceltaTask(cartellaDati), prima.task.scelta);
+    assert.equal(prima.task.scelta.acceso, true);
+    assert.equal(prima.task.tipo, 'fonti');
+    const dati = apriDati(cartellaDati);
+    assert.equal(leggiTaskFonti(dati).length, prima.task.quanti);
+    assert.equal(prima.task.quanti, 2);
+    assert.deepEqual(ultimiTaskFonti(dati), { aggiornato: prima.task.aggiornato, quanti: 2 });
+    // come nella cartella vera: il cervello non ha scritto com'è andata la lettura
+    assert.ok(!fs.existsSync(path.join(cartellaDati, 'fonti-stato.json')));
   });
 
   await t.test('aprire la cartella con la versione di adesso non riscrive nessun file', () => {
@@ -311,8 +348,8 @@ test('installata sopra la 0.1.5: le fonti restano collegate, niente si perde, il
       // Claude Code e il suo connettore finti: la prova non guarda i file di Claude Code di questo computer
       collegamento: {
         dirette: { fetch: nienteRete, risolvi: nienteRete, connetti: () => { throw new Error('nessuna rete nelle prove'); } },
-        claudeCode: () => ({ trovato: false, programma: null, collegato: false }),
-        connettoreTask: () => ({ trovato: false, server: null, tipo: null }),
+        claudeCode: () => (versione.conTask ? { trovato: true, programma: 'claude', collegato: true } : { trovato: false, programma: null, collegato: false }),
+        connettoreTask: () => (versione.conTask ? { trovato: true, server: 'wevion', tipo: 'http' } : { trovato: false, server: null, tipo: null }),
       },
     });
     let risposta;
@@ -323,7 +360,7 @@ test('installata sopra la 0.1.5: le fonti restano collegate, niente si perde, il
     }
     assert.equal(risposta.codice, 200);
     const tutto = risposta.json;
-    for (const id of fonti015) {
+    for (const id of fontiDiPrima) {
       assert.equal(tutto.dirette[id].collegata, true, `${id}: collegata nella pagina`);
       assert.equal(tutto.dirette[id].errore, null, `${id}: senza errore nella pagina`);
     }
@@ -337,10 +374,44 @@ test('installata sopra la 0.1.5: le fonti restano collegate, niente si perde, il
     for (const p of prima.memoria.persone) assert.ok(nomi.includes(p.nome), `${p.nome} nella memoria della pagina`);
     assert.ok(tutto.installato, 'la pagina sa di essere l\'assistente installato');
     for (const s of segreti) assert.ok(!risposta.testo.includes(s), 'nessun segreto nella pagina');
-    // acceso e spento, il pannello non ha riscritto la configurazione, le credenziali, le scelte, il segreto, l'icona
+
+    // il task manager della 0.1.6: collegato, letto (l'ora in cui i task sono entrati), con i suoi 2 task
+    if (versione.conTask) {
+      assert.equal(tutto.taskManager.acceso, true);
+      assert.deepEqual(tutto.taskManager.lettura, { quando: prima.task.aggiornato, esito: 'ok', dettaglio: null, quanti: 2 });
+    } else {
+      assert.equal(tutto.taskManager.acceso, false);
+    }
+
+    // «Le tue fonti» nella home (la home composta nel benvenuto ce l'ha, piccolo): né l'elenco della configurazione né
+    // lo stato del cervello, ma le fonti di «Collega», tutte collegate, nessuna sparita dopo l'aggiornamento
+    assert.equal(tutto.collegamenti, null);
+    assert.equal(tutto.fonti, null);
+    const adesso = tutto.adesso;
+    const collegate = fontiDiPrima.length + (versione.conTask ? 1 : 0);
+    const home = leggibile(V.vistaOggi(tutto, adesso));
+    assert.ok(home.includes(`Le tue fonti ${collegate}/9 fonti collegate nessun errore`), home);
+    assert.doesNotMatch(home, /Nessuna fonte in elenco|Vai alle fonti/);
+    const grande = V.contenutoRiquadro('fonti', 'grande', tutto, adesso);
+    const nomiFonti = [...grande.matchAll(/<a class="q-titolo" href="#collega\/([a-z]+)">/g)].map((m) => m[1]);
+    assert.deepEqual(nomiFonti, [...fontiDiPrima, ...(versione.conTask ? ['taskmanager'] : [])]);
+    assert.doesNotMatch(grande, /pallino-(errore|da-collegare|in-attesa)/);
+    if (versione.conTask) assert.match(leggibile(grande), /Task manager \(Wevion Task\) collegata · letta [^·]+ · 2 task/);
+    // «Apri» del riquadro porta alla pagina «Fonti»: le stesse fonti, e la strada per «Collega»
+    const pagina = leggibile(V.vistaFonti(tutto, adesso));
+    assert.doesNotMatch(pagina, /fonti\.elenco|Nessuna fonte/);
+    for (const nome of ['Slack', 'Posta', 'Calendario', 'GitHub', 'Clarity', 'Sentry', 'PostHog', 'CloudWatch']) assert.ok(pagina.includes(nome), nome);
+    assert.match(pagina, /Apri «Collega»/);
+    for (const s of segreti) assert.ok(!grande.includes(s) && !pagina.includes(s), 'nessun segreto nel riquadro e nella pagina');
+
+    // acceso e spento, il pannello non ha riscritto la configurazione, le credenziali, le scelte, il segreto, l'icona,
+    // la scelta del task manager e i suoi task
     const dopo = impronteDi(casa);
-    for (const nome of ['config.json', 'assistente.ico', 'dati/.token', 'dati/collegate.json', 'dati/aspetto.json', 'dati/stile.json', 'dati/persone.json', 'dati/memoria-dimenticati.json', 'dati/sbk-ingresso/registro.json']) {
-      assert.equal(dopo[nome], foto[nome], `${nome}: uguale a come l'ha lasciato la 0.1.5`);
+    const intatti = ['config.json', 'assistente.ico', 'dati/.token', 'dati/collegate.json', 'dati/aspetto.json', 'dati/stile.json', 'dati/persone.json', 'dati/memoria-dimenticati.json', 'dati/sbk-ingresso/registro.json'];
+    if (versione.conTask) intatti.push('dati/task-manager.json', 'dati/fonti-task.json');
+    for (const nome of intatti) {
+      assert.ok(foto[nome], `${nome}: l'ha scritto la versione di prima`);
+      assert.equal(dopo[nome], foto[nome], `${nome}: uguale a come l'ha lasciato la versione di prima`);
     }
   });
 });
@@ -405,42 +476,48 @@ test('l\'installabile, aggiornando, cambia solo la cartella del programma: la ca
   }
   assert.doesNotMatch(s.Code.join('\n'), /\b(DelTree|DeleteFile|RemoveDir|DelayDeleteFile)\b/, 'il codice dell\'installabile non cancella niente');
 
-  // stesso nome e stesso AppId della 0.1.5: la stessa cartella dell'assistente, ed è un aggiornamento (non una copia accanto)
-  const v = codice015();
-  if (v.salta) {
-    t.skip(`il confronto con la 0.1.5 non si fa: ${v.salta}`);
-    return;
-  }
-  const iss015 = leggiFile(v.radice, 'windows/installabile.iss');
-  assert.equal(definizione(iss, 'AppName'), definizione(iss015, 'AppName'));
-  assert.equal(definizione(iss, 'AppGuid'), definizione(iss015, 'AppGuid'));
   const avviatore = leggiFile(RADICE, 'windows/Avviatore.cs');
   assert.equal(cartellaAvviatore(avviatore), definizione(iss, 'AppName'), 'l\'avviatore usa la cartella che l\'installabile lascia stare');
-  assert.equal(cartellaAvviatore(avviatore), cartellaAvviatore(leggiFile(v.radice, 'windows/Avviatore.cs')));
   assert.match(avviatore, /Environment\.GetFolderPath\(Environment\.SpecialFolder\.LocalApplicationData\), NomeCartella\)/);
+  // stesso nome e stesso AppId delle versioni di prima: la stessa cartella dell'assistente, ed è un aggiornamento (non
+  // una copia accanto)
+  for (const versione of VERSIONI) {
+    const v = codiceDi(versione);
+    if (v.salta) {
+      t.diagnostic(`il confronto con la ${versione.nome} non si fa: ${v.salta}`);
+      continue;
+    }
+    const issPrima = leggiFile(v.radice, 'windows/installabile.iss');
+    assert.equal(definizione(iss, 'AppName'), definizione(issPrima, 'AppName'), versione.nome);
+    assert.equal(definizione(iss, 'AppGuid'), definizione(issPrima, 'AppGuid'), versione.nome);
+    assert.equal(cartellaAvviatore(avviatore), cartellaAvviatore(leggiFile(v.radice, 'windows/Avviatore.cs')), versione.nome);
+  }
 });
 
 test('la chiave che apre le credenziali sta nel profilo di Windows, non nel programma, e non cambia con la versione', (t) => {
-  // la cassaforte di adesso: lo stesso pezzo in più di DPAPI della 0.1.5, per l'utente corrente, lo stesso prefisso
-  assert.equal(ENTROPIA, ENTROPIA_015);
+  // la cassaforte di adesso: lo stesso pezzo in più di DPAPI delle versioni di prima, per l'utente corrente, lo stesso
+  // prefisso
+  assert.equal(ENTROPIA, ENTROPIA_DI_PRIMA);
   const cassaforte = leggiFile(RADICE, 'lib/cassaforte.mjs');
   assert.match(cassaforte, /DataProtectionScope\]::CurrentUser/);
   assert.doesNotMatch(cassaforte, /LocalMachine/);
   // l'avviatore (AssistenteAI.exe /cifra e /decifra) usa lo stesso pezzo in più e lo stesso ambito: un sigillo si apre
   // sia con l'avviatore sia con PowerShell, in qualunque versione
   const avviatore = leggiFile(RADICE, 'windows/Avviatore.cs');
-  assert.equal(/const string Entropia = "([^"]+)";/.exec(avviatore)?.[1], ENTROPIA_015);
+  assert.equal(/const string Entropia = "([^"]+)";/.exec(avviatore)?.[1], ENTROPIA_DI_PRIMA);
   assert.equal((avviatore.match(/DataProtectionScope\.CurrentUser/g) || []).length, 2, 'Protect e Unprotect, per l\'utente corrente');
   assert.doesNotMatch(avviatore, /DataProtectionScope\.LocalMachine/);
 
-  const v = codice015();
-  if (v.salta) {
-    t.skip(v.salta);
-    return;
+  // gli stessi valori nei file delle versioni di prima, letti dal loro codice e non solo scritti qui
+  for (const versione of VERSIONI) {
+    const v = codiceDi(versione);
+    if (v.salta) {
+      t.diagnostic(v.salta);
+      continue;
+    }
+    const cassafortePrima = leggiFile(v.radice, 'lib/cassaforte.mjs');
+    assert.equal(/export const ENTROPIA = '([^']+)';/.exec(cassafortePrima)?.[1], ENTROPIA_DI_PRIMA, versione.nome);
+    assert.equal(/const PREFISSO = '([^']+)';/.exec(cassaforte)?.[1], /const PREFISSO = '([^']+)';/.exec(cassafortePrima)?.[1], `lo stesso prefisso dei sigilli della ${versione.nome}`);
+    assert.equal(/const string Entropia = "([^"]+)";/.exec(leggiFile(v.radice, 'windows/Avviatore.cs'))?.[1], ENTROPIA_DI_PRIMA, versione.nome);
   }
-  // gli stessi valori nei file della 0.1.5, letti dal suo codice e non solo scritti qui
-  const cassaforte015 = leggiFile(v.radice, 'lib/cassaforte.mjs');
-  assert.equal(/export const ENTROPIA = '([^']+)';/.exec(cassaforte015)?.[1], ENTROPIA_015);
-  assert.equal(/const PREFISSO = '([^']+)';/.exec(cassaforte)?.[1], /const PREFISSO = '([^']+)';/.exec(cassaforte015)?.[1], 'lo stesso prefisso dei sigilli');
-  assert.equal(/const string Entropia = "([^"]+)";/.exec(leggiFile(v.radice, 'windows/Avviatore.cs'))?.[1], ENTROPIA_015);
 });
