@@ -29,6 +29,16 @@ function jarvis(...argomenti) {
   return execFileSync(process.execPath, [path.join('..', 'jarvis.mjs'), ...argomenti], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 }
 
+// FINTO_CLAUDE_FRENO=1: prima la prova del freno, come dice /avvio (Claude Code vero chiama il gancio da solo; qui si
+// lancia a mano, con lo stesso ingresso). Serve dove gli ordini arrivano solo con il freno verificato (modalità vero).
+if (ambiente.FINTO_CLAUDE_FRENO === '1') {
+  const prova = spawnSync(process.execPath, [path.join('ganci', 'freno.mjs')], {
+    input: JSON.stringify({ hook_event_name: 'PreToolUse', cwd: process.cwd(), tool_name: 'Bash', tool_input: { command: 'echo prova-del-freno-di-jarvis-sbk' } }),
+    encoding: 'utf8',
+  });
+  if (JSON.parse(prova.stdout).hookSpecificOutput.permissionDecision !== 'deny') throw new Error('il gancio non ha negato la prova del freno');
+}
+
 if (ambiente.FINTO_CLAUDE_COPIONE === 'ordini') {
   const sveglia = jarvis('attendi');
   const id = sveglia.match(/^ORDINI NUOVI: ([a-z0-9]+)/)?.[1];
