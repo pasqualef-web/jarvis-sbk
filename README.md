@@ -158,8 +158,32 @@ un piccolo avviatore, `AssistenteAI.exe`. Crea il collegamento nel menu Start e,
   al primo avvio (dati veri, senza SBK, senza task manager, `"installato": true`); lì stanno anche i dati, le fonti
   collegate e il file dell'icona del collegamento, che il pannello riscrive quando scegli un'icona (Windows può metterci
   un momento ad aggiornarla).
-- **Senza cervello**: Slack, posta e calendario li legge il pannello. Il benvenuto controlla se c'è Claude Code e, se
-  manca, dice come averlo; accendere il cervello dall'installato è in arrivo (per ora si fa dal terminale).
+- **Senza cervello**: Slack, posta, calendario e gli strumenti di lavoro li legge il pannello, da solo.
+- **Il cervello con il Claude Code di chi lo usa**:
+  - Nel benvenuto e in Personalizza c'è **«Accendi il cervello»**, solo se Claude Code c'è (nel PATH o in
+    `~/.local/bin`) ed è collegato a un account. L'assistente lo capisce guardando i file delle credenziali, senza
+    lanciare niente. Se manca, la pagina dice come averlo; se c'è ma non è collegato, come entrare (`claude` in
+    PowerShell).
+  - La pagina dice cosa fa: prende gli ordini della chat, prepara brief e bozze, costruisce la memoria delle persone.
+    Verso gli altri solo bozze. Dice anche che **usa il piano Claude** di chi lo usa e come si spegne.
+  - L'accensione apre una **finestra sua** con `node cervello/sessione.mjs`: lo stesso lanciatore del kit da terminale,
+    con tutti i freni (regole di `cervello/`, il gancio, i permessi). Il Node dell'installazione va davanti nel PATH,
+    così il gancio e i comandi `node ../jarvis.mjs …` lo trovano.
+  - Si spegne con **«Spegni il cervello»**: una richiesta nella cartella dati che la sessione guarda ogni secondo e
+    mezzo, poi la finestra si chiude da sola. Si spegne anche chiudendo la sua finestra, oppure quando si spegne
+    l'assistente.
+  - Senza connettori il giro non gli chiede di rileggere le fonti (le legge il pannello): gli arrivano gli ordini della
+    chat e i brief delle riunioni. Nell'installato SBK non c'è: la memoria la costruisce lui, dalle letture e da quello
+    che la persona fa.
+- **«La tua memoria»** (da Personalizza e da «Cosa ho capito di te»):
+  - mostra le persone e gli argomenti che l'assistente ha imparato, con quante volte compaiono;
+  - ogni voce ha **«Dimentica»**, e c'è **«Dimentica tutto»** con una conferma;
+  - è tutto nella cartella dati: il registro di chi, quando e su cosa (`sbk-ingresso/registro.json`, mai il testo) e
+    le schede (`persone.json`).
+
+  «Dimentica» toglie davvero le righe e le schede, e mette la voce fra i dimenticati (`memoria-dimenticati.json`): le
+  letture dopo non la rimettono, e il cervello non può rimettere la scheda di una persona dimenticata. «Dimentica
+  tutto» svuota registro e schede, e i dimenticati restano tali.
 - **«Per cominciare»** in Oggi, nell'installato, ha i passi del benvenuto (chi sei, una fonte collegata, la prima
   lettura), mai comandi da terminale.
 - **La disinstallazione** (Impostazioni, App, «Assistente AI») spegne il pannello e toglie tutto: programma,
@@ -191,8 +215,9 @@ powershell -ExecutionPolicy Bypass -File windows\costruisci.ps1
 Esce `windows\build\Assistente-AI-Setup-<versione>.exe`, con accanto `….exe.sha256`. La costruzione parte **solo da
 un commit**: se nel progetto ci sono modifiche non committate o file nuovi, lo script si ferma; il kit esce da
 `git archive HEAD`, così un appunto o una chiave lasciati nella cartella non finiscono mai nel setup. Nel kit vanno solo
-i file che l'installato usa, elencati in `windows\kit.json` (`avvia.mjs`, `ferma.mjs`, `package.json`, `lib/`,
-`pannello/`): niente cervello, esempi, prove, documenti o configurazioni. Node ha **versione e impronta SHA-256 fissate
+i file che l'installato usa, elencati in `windows\kit.json` (`avvia.mjs`, `ferma.mjs`, `package.json`, `jarvis.mjs`,
+`lib/`, `pannello/`, `cervello/`): il cervello sì; niente aggancio a SBK (`sbk-contenitore`, `sbk-windows`) né i suoi
+dati inventati (`sbk-finto`), esempi, prove, documenti o configurazioni. Node ha **versione e impronta SHA-256 fissate
 nello script** (oggi v26.14.0), e `node.exe` si usa solo se è firmato dalla OpenJS Foundation. L'avviatore
 (`Avviatore.cs` e `Finestra.cs`) si compila con il compilatore C# che c'è in ogni Windows, con la versione del setup.
 Le librerie di WebView2 lo script le prende dal pacchetto ufficiale su nuget.org, nella versione e con l'impronta
