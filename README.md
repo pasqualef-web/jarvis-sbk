@@ -936,10 +936,11 @@ Il testo dei campioni però passa da Claude e resta nella cronologia della sessi
    - **Le tue fonti**, nell'assistente installato, mostra le fonti collegate in «Collega» (Slack, posta, calendario,
      gli strumenti di lavoro e il task manager), ognuna con lo stato e l'ultima lettura; una lettura non riuscita si
      vede lì, con la sua frase, e il clic porta alla sua scheda in Collega. Piccolo dice «N/M fonti collegate» (M: tutte
-     quelle che si possono collegare) e la prima con un errore. «Apri» porta alla pagina «Fonti», con le stesse fonti e
-     la strada per «Collega». Nel kit da terminale mostra invece le fonti di `fonti.elenco` (o, senza elenco, lo stato
-     dell'ultima lettura del cervello). L'ultima lettura del task manager è l'ora in cui il cervello ha fatto entrare i
-     task, anche se non ha scritto com'è andata;
+     quelle che si possono collegare) e la prima da guardare: una con un errore, o il task manager che aspetta la prima
+     lettura del cervello. «Apri» porta alla pagina «Fonti», con le stesse fonti e la strada per «Collega». Nel kit da
+     terminale mostra invece le fonti di `fonti.elenco` (o, senza elenco, lo stato dell'ultima lettura del cervello).
+     L'ultima lettura del task manager è la più recente fra il «com'è andata» del cervello e l'ora in cui ha fatto
+     entrare i task; conta solo quello che è successo dopo il collegamento;
    - **Errori di Sentry**, **Numeri di PostHog**, **Il sito su Clarity**, **Allarmi di CloudWatch**: solo quando lo
      strumento è collegato;
    - **Messaggi di Slack**: quelli che aspettano una tua risposta, con ogni quanto si aggiornano. Il tempo reale è

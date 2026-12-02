@@ -1470,7 +1470,9 @@ const SOLO_APPIGLIO = new Set(['riunione', 'bozza', 'bozze', 'sez-giorno', 'sez-
   // in index.html: il posto dove la chat aspetta di essere spostata e quello del benvenuto
   'riserva', 'sopra',
   // «Come scrivo» nella barra
-  'voce-scrivo']);
+  'voce-scrivo',
+  // la pagina «Fonti» dell'assistente installato: l'elenco del riquadro, con le sue regole
+  'fonti-di-collega']);
 
 test('ogni classe usata nelle viste esiste nel foglio di stile', () => {
   const css = leggi('../pannello/pubblico/stile.css');
@@ -1488,6 +1490,9 @@ test('ogni classe usata nelle viste esiste nel foglio di stile', () => {
   pagine.push(V.vistaOggi({ ...d, giorno: null }, ADESSO));
   pagine.push(V.vistaChat({ ...d, chat: [], ordini: { aperti: 0 } }, ADESSO));
   pagine.push(leggi('../pannello/pubblico/index.html'));
+  // l'assistente installato: «Le tue fonti» e la pagina «Fonti» con le fonti di Collega, anche con un errore e un'attesa
+  const installato = con(installatoConFonti(), (c) => { c.dirette.clarity.errore = 'x'; c.taskManager.lettura = null; });
+  pagine.push(V.vistaFonti(installato, ADESSO), V.vistaOggi(conHome(installato, ['fonti'], 'grande'), ADESSO), V.vistaOggi(conHome(installato, ['fonti'], 'piccolo'), ADESSO));
 
   const usate = new Set();
   for (const html of pagine) {
@@ -3414,7 +3419,8 @@ test('«Le tue fonti» nell\'assistente installato: un errore si vede subito, in
   // il task manager: lettura non riuscita, non ancora letto, cervello spento
   const conErrore = con(installatoConFonti(), (c) => { c.taskManager.lettura = { quando: '2026-03-12T09:02:00.000Z', esito: 'errore', dettaglio: 'Il connettore non risponde.', quanti: 0 }; });
   assert.match(leggibile(tileFonti(conErrore, 'piccolo')), /7\/9 fonti collegate Task manager \(Compiti\): errore/);
-  assert.match(leggibile(tileFonti(conErrore, 'grande')), /Task manager \(Compiti\) errore · letta 16 min fa · Il connettore non risponde\./);
+  // «letta» è l'ultima lettura riuscita: l'ora di quella andata male non si dice
+  assert.match(leggibile(tileFonti(conErrore, 'grande')), /Task manager \(Compiti\) errore · Il connettore non risponde\./);
   const maiLetto = con(installatoConFonti(), (c) => { c.taskManager.lettura = null; });
   assert.match(leggibile(tileFonti(maiLetto, 'grande')), /Task manager \(Compiti\) in attesa · non li ho ancora letti/);
   const spento = con(maiLetto, (c) => { c.cervello.acceso = false; });
@@ -3423,6 +3429,10 @@ test('«Le tue fonti» nell\'assistente installato: un errore si vede subito, in
   // una fonte che sta leggendo adesso resta collegata e lo dice
   const leggendo = con(installatoConFonti(), (c) => { c.dirette.posta.lettura = { fatti: 2, totale: 10, fase: 'arrivo' }; });
   assert.match(leggibile(tileFonti(leggendo, 'grande')), /Posta collegata · letta 18 min fa · sto leggendo/);
+  // un errore di prima, mentre rilegge: vale la lettura in corso, come nella sua scheda in Collega
+  const rilegge = con(leggendo, (c) => { c.dirette.posta.errore = 'La password non va più.'; });
+  assert.match(leggibile(tileFonti(rilegge, 'grande')), /Posta collegata · letta 18 min fa · sto leggendo/);
+  assert.match(leggibile(tileFonti(rilegge, 'piccolo')), /^ ?7\/9 fonti collegate nessun errore ?$/);
   // scollegato il task manager: non c'è più, e restano 6 su 9
   const senzaTask = con(installatoConFonti(), (c) => { c.taskManager.acceso = false; c.taskManager.lettura = null; });
   assert.match(leggibile(tileFonti(senzaTask, 'piccolo')), /6\/9 fonti collegate/);

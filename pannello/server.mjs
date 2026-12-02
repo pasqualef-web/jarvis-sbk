@@ -388,17 +388,19 @@ function taskManagerPerLaPagina(config, dati, connettore) {
     } catch {
       // resta «non trovato»
     }
+    // conta solo quello che è successo dopo il collegamento: una lettura di un collegamento di prima non vale
+    const dal = Date.parse(scelta.dal ?? '');
+    const dopoIlCollegamento = (quando) => Number.isFinite(Date.parse(quando ?? '')) && (!Number.isFinite(dal) || Date.parse(quando) >= dal);
     const stato = leggiStatoFonti(dati);
     const voce = (stato?.voci ?? []).find((v) => v && v.nome === 'task') ?? null;
-    let lettura = voce
+    let lettura = voce && dopoIlCollegamento(stato.aggiornato)
       ? { quando: stato.aggiornato, esito: typeof voce.esito === 'string' ? voce.esito : null, dettaglio: typeof voce.dettaglio === 'string' ? voce.dettaglio.slice(0, 300) : null, quanti: leggiTaskFonti(dati).length }
       : null;
-    // il cervello ha fatto entrare i task ma non ha scritto com'è andata (fonti-stato.json): vale l'ora in cui sono
-    // entrati, se è dopo il collegamento (i task di un collegamento di prima non contano)
-    if (!lettura) {
-      const ultimi = ultimiTaskFonti(dati);
-      const dal = Date.parse(scelta.dal ?? '');
-      if (ultimi && (!Number.isFinite(dal) || Date.parse(ultimi.aggiornato) >= dal)) lettura = { quando: ultimi.aggiornato, esito: 'ok', dettaglio: null, quanti: ultimi.quanti };
+    // i task entrati dopo l'ultimo «com'è andata» del cervello (fonti-stato.json), o senza: è quella l'ultima lettura,
+    // riuscita, all'ora in cui sono entrati (un errore di prima non resta sopra i task nuovi)
+    const ultimi = ultimiTaskFonti(dati);
+    if (ultimi && dopoIlCollegamento(ultimi.aggiornato) && (!lettura || Date.parse(ultimi.aggiornato) > Date.parse(lettura.quando))) {
+      lettura = { quando: ultimi.aggiornato, esito: 'ok', dettaglio: null, quanti: ultimi.quanti };
     }
     return {
       acceso: scelta.acceso,

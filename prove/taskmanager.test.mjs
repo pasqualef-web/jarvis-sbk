@@ -523,8 +523,26 @@ test('rotta: i task letti senza «com\'è andata» del cervello (niente fonti-st
   assert.match(leggibile(V.contenutoRiquadro('fonti', 'grande', tutto, quando)), /Task manager \(Wevion Task\) in attesa/);
 
   // quando il cervello scrive com'è andata, vale quella (anche un errore)
-  fs.writeFileSync(path.join(p.cartellaDati, 'fonti-stato.json'), JSON.stringify({ aggiornato: quando, fonti: [{ nome: 'task', esito: 'errore', dettaglio: 'Il connettore non risponde.' }] }));
+  const fileStato = path.join(p.cartellaDati, 'fonti-stato.json');
+  fs.writeFileSync(fileStato, JSON.stringify({ aggiornato: quando, fonti: [{ nome: 'task', esito: 'errore', dettaglio: 'Il connettore non risponde.' }] }));
   tutto = (await p.chiedi('/api/tutto')).json;
   assert.equal(tutto.taskManager.lettura.esito, 'errore');
   assert.match(leggibile(V.contenutoRiquadro('fonti', 'piccolo', tutto, quando)), /Task manager \(Wevion Task\): errore/);
+
+  // un errore di prima non resta sopra i task entrati dopo, senza il loro «com'è andata»
+  fs.writeFileSync(fileStato, JSON.stringify({ aggiornato: new Date(Date.parse(quando) - 1000).toISOString(), fonti: [{ nome: 'task', esito: 'errore', dettaglio: 'Il connettore non risponde.' }] }));
+  vecchio.aggiornato = quando;
+  fs.writeFileSync(file, JSON.stringify(vecchio));
+  tutto = (await p.chiedi('/api/tutto')).json;
+  assert.deepEqual(tutto.taskManager.lettura, { quando, esito: 'ok', dettaglio: null, quanti: 2 });
+  assert.match(leggibile(V.contenutoRiquadro('fonti', 'piccolo', tutto, quando)), /1\/9 fonti collegate nessun errore/);
+
+  // il «com'è andata» di un collegamento di prima (prima di «dal») non vale, nemmeno se è un «ok»
+  const primaDelCollegamento = new Date(Date.parse(dal) - 3 * 86400000).toISOString();
+  fs.writeFileSync(fileStato, JSON.stringify({ aggiornato: primaDelCollegamento, fonti: [{ nome: 'task', esito: 'ok' }] }));
+  vecchio.aggiornato = primaDelCollegamento;
+  fs.writeFileSync(file, JSON.stringify(vecchio));
+  tutto = (await p.chiedi('/api/tutto')).json;
+  assert.equal(tutto.taskManager.lettura, null);
+  assert.match(leggibile(V.vistaCollega(tutto, quando)), /Non li ho ancora letti\./);
 });

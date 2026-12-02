@@ -815,7 +815,8 @@ function fontiDiCollega(dati) {
   for (const f of [...FONTI_DIRETTE, ...STRUMENTI]) {
     const s = statoDiretta(dati, f.id);
     if (s.collegata !== true) continue;
-    const errore = testo(s.errore).trim();
+    // mentre rilegge vale la lettura in corso, come nella sua scheda (che lì nasconde l'errore di prima)
+    const errore = leggeAdesso(s) ? '' : testo(s.errore).trim();
     voci.push({
       id: f.id, nome: f.nome, stato: errore ? 'errore' : 'collegata', letta: testo(s.letta) || null,
       dettaglio: errore || (leggeAdesso(s) ? 'sto leggendo' : ''), come: '', href: hrefCollega(f.id),
@@ -826,7 +827,8 @@ function fontiDiCollega(dati) {
   if (conTask && t.acceso === true) {
     const l = t.lettura && typeof t.lettura === 'object' ? t.lettura : null;
     const errore = Boolean(l) && testo(l.esito) !== '' && l.esito !== 'ok';
-    const letta = l && testo(l.quando) ? l.quando : null;
+    // «letta» è l'ultima lettura riuscita, come per le altre fonti: l'ora di una lettura andata male non lo è
+    const letta = l && !errore && testo(l.quando) ? l.quando : null;
     const stato = errore ? 'errore' : letta ? 'collegata' : 'in-attesa';
     const dettaglio = errore
       ? testo(l.dettaglio).trim() || 'l\'ultima lettura non è riuscita'
