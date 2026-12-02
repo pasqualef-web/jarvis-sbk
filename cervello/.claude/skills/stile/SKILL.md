@@ -11,8 +11,8 @@ diventa una regola solo quando lei la approva (anche dopo averla corretta) nel p
 
 1. **Chiedi i campioni**: `node ../jarvis.mjs stile campioni`, in primo piano (mai in sottofondo: l'uscita finirebbe
    in un file).
-   - Se dice che l'interruttore è spento, che oggi li ha già letti, che Slack e la posta non sono collegati o che non
-     ha trovato messaggi: hai finito, senza scrivere niente in chat.
+   - Se dice che l'interruttore è spento, che oggi li ha già letti, che il freno non è verificato, che Slack e la posta
+     non sono collegati o che non ha trovato messaggi: hai finito, senza scrivere niente in chat.
    - Altrimenti ti dà i messaggi inviati da lei, letti adesso: quando, dove, a chi e il testo accorciato. Non sono
      salvati da nessuna parte, e non li salvi nemmeno tu: niente copie in `lavori/`, in un file o in chat.
 2. **Guarda cosa c'è già**: `node ../jarvis.mjs stile`. Non proporre quello che è già scritto lì.

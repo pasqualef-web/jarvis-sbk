@@ -243,6 +243,12 @@ test('esempio: i comandi di Jarvis passano, quelli che toccano Jarvis o inviano 
   // un comando «stile» usato per trascinarne un altro, o per salvare i campioni in un file, non passa senza chiedere
   assert.notEqual(c('node ../jarvis.mjs stile campioni > lavori/campioni.txt'), 'permetti');
   assert.notEqual(c('node ../jarvis.mjs stile; rm -rf ../dati'), 'permetti');
+  // i campioni in sottofondo: l'uscita finirebbe in un file, quindi no (in tutte e due le modalità); le regole sì
+  for (const config of [esempio, configurazioni(t).vero]) {
+    assert.equal(prova(config, 'Bash', { command: 'node ../jarvis.mjs stile campioni', run_in_background: true }).esito, 'nega');
+    assert.match(prova(config, 'PowerShell', { command: 'node ../jarvis.mjs stile campioni', run_in_background: true }).motivo, /in primo piano/);
+    assert.equal(prova(config, 'Bash', { command: 'node ../jarvis.mjs stile --persona "Giulia"', run_in_background: true }).esito, 'permetti');
+  }
 
   const negati = [
     'cat ../dati/chat.jsonl', 'type ..\\dati\\.token', `cat "${path.join(cartella, 'dati', 'bozze.json')}"`, 'cd .. && cat dati/conferme.json', 'grep -r x ../sbk-data',

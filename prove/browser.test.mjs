@@ -406,7 +406,8 @@ async function passiVeri({ b, indirizzo, cartellaDati }) {
   const stile = JSON.parse(fs.readFileSync(path.join(cartellaDati, 'stile.json'), 'utf8'));
   assert.deepEqual([stile.generali, stile.persone.map((p) => [p.chi, p.testo]), stile.imparate.map((r) => [r.testo, r.da, r.corretta]), stile.proposte, stile.impara.acceso, stile.rifiutate.length],
     ['Do del tu ai colleghi. Corto, tre righe.', [['Giulia Conti <giulia.conti@globex.example>', 'Con lei del lei.']],
-      [['Saluta con «ciao» e il nome, mai «Gentile».', '9 tuoi messaggi su Slack fra il 1/12 e il 2/12', true]], [], true, 1]);
+      [['Saluta con «ciao» e il nome, mai «Gentile».', '9 tuoi messaggi su Slack fra il 1/12 e il 2/12', true]], [], true, 2]);
+  // (due impronte: la rifiutata, e la proposta corretta com'era scritta prima)
   assert.equal(JSON.stringify(stile).includes('a presto'), false, 'della rifiutata non resta il testo');
   // «Cancella tutto» chiede prima; con «No» non cambia niente
   await b.clic('[data-azione="scrivo-cancella"]');

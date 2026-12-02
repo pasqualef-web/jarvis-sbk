@@ -145,6 +145,11 @@ test('il file: vuoto senza file; pulito campo per campo; si vede per intero nell
   assert.match(pulito.generali, /^Ciao\n\nniente emoji {3}x+$/, 'il carattere di controllo diventa uno spazio, le righe vuote in più vanno via');
   assert.deepEqual(pulito.persone.map((p) => [p.chi, p.testo]), [['Giulia Conti <giulia@globex.example>', 'del lei'], ['Doppio id', 'x']]);
   assert.notEqual(pulito.persone[0].id, pulito.persone[1].id, 'due voci non hanno mai lo stesso id');
+  // un id che manca (un file ritoccato a mano) si ricava dal contenuto: lo stesso a ogni lettura, così la pagina lo ritrova
+  const senzaId = { persone: [{ chi: 'Marco', testo: 'x' }, { chi: 'Marco', testo: 'x' }] };
+  assert.deepEqual(pulisciStile(senzaId).persone.map((p) => p.id), pulisciStile(senzaId).persone.map((p) => p.id));
+  assert.match(pulisciStile(senzaId).persone[0].id, /^p_[0-9a-f]{8}$/);
+  assert.notEqual(pulisciStile(senzaId).persone[0].id, pulisciStile(senzaId).persone[1].id);
   assert.deepEqual(pulito.imparate.map((r) => [r.id, r.testo, r.corretta, r.persona]), [['r_bbbbbbbb', 'Saluta con ciao', false, null]]);
   assert.deepEqual(pulito.proposte.map((q) => [q.id, q.creata]), [['q_cccccccc', null]]);
   assert.deepEqual(pulito.rifiutate, [{ impronta: '0123456789abcdef', quando: null }]);
@@ -240,15 +245,20 @@ test('le proposte: solo a interruttore acceso; approvata (anche corretta) divent
     ['Saluta con «ciao» e il nome, senza «Gentile».', null, '9 tuoi messaggi su Slack fra il 1/3 e il 12/3', false, '2026-03-12T10:00:00.000Z'],
     ['Con Giulia usa il lei e firma Anna Verdi.', 'giulia.conti@globex.example', '9 tuoi messaggi su Slack fra il 1/3 e il 12/3', true, '2026-03-12T10:00:00.000Z'],
   ]);
-  // la rifiutata: del suo testo non resta niente, solo l'impronta; riproposta, non torna
+  // la rifiutata: del suo testo non resta niente, solo l'impronta; riproposta, non torna. Lo stesso per la proposta
+  // corretta com'era scritta prima (vale quella corretta)
   assert.equal(JSON.stringify(s).includes('a presto'), false);
-  assert.equal(s.rifiutate.length, 1);
-  assert.equal(proponi('Chiude con «a presto».'), 'La persona questa regola l\'ha già rifiutata o tolta: non riproporla.');
+  assert.equal(s.rifiutate.length, 2);
+  const gia = 'La persona questa regola l\'ha già rifiutata, tolta o corretta: non riproporla.';
+  assert.equal(proponi('Chiude con «a presto».'), gia);
+  assert.equal(proponi('Con Giulia usa il lei.', { persona: 'giulia.conti@globex.example' }), gia);
   assert.equal(proponi('Saluta con «ciao» e il nome, senza «Gentile».'), 'Questa è già una regola approvata: niente da proporre.');
   // una regola imparata tolta dalla persona non si usa più e non si ripropone
   r = azioneStile(dati, { azione: 'imparata-togli', id: s.imparate[0].id }, adesso);
   assert.equal(r.messaggio, 'Tolta: non la uso più e non te la ripropongo.');
-  assert.equal(proponi('Saluta con «ciao» e il nome, senza «Gentile».'), 'La persona questa regola l\'ha già rifiutata o tolta: non riproporla.');
+  assert.equal(proponi('Saluta con «ciao» e il nome, senza «Gentile».'), gia);
+  // la lunghezza si misura sul testo intero: uno spazio al 301° carattere non la fa passare tagliata
+  assert.throws(() => proponi(`${'a'.repeat(300)} ${'b'.repeat(50)}`), /Una regola sta in 300 caratteri/);
 
   // al massimo LIMITI.proposte in attesa
   for (let i = 0; i < LIMITI.proposte; i += 1) proponi(`Abitudine numero ${i}`);
@@ -302,7 +312,12 @@ test('stile: le regole per il cervello, per tutti e per una persona (scritte da 
     assert.doesNotMatch(perGiulia, /Battute/);
     assert.match(perGiulia, /PER TUTTI\nScritte da lei:\n {2}Do del tu ai colleghi\./);
   }
-  assert.match(await comando(['stile', '--persona=Paolo Riva']), /\nPer «Paolo Riva» non ci sono regole in più: valgono quelle per tutti\./);
+  // per chi non ha regole: lo dice, e dice per chi ci sono (la persona può averlo scritto in un altro modo)
+  assert.match(await comando(['stile', '--persona=Paolo Riva']), /\nPer «Paolo Riva» non ci sono regole in più: valgono quelle per tutti\.\nCi sono regole in più per: Giulia Conti <giulia\.conti@globex\.example>, Marco Ferri\. Se è una di loro, richiedi con quel nome\./);
+  // una voce scritta con il solo nome vale per chi ha quel nome: «Lucia» per «Lucia Bianchi <email>»
+  azioneStile(dati, { azione: 'persona-aggiungi', chi: 'Lucia', testo: 'Corto, niente saluti.' }, adesso);
+  assert.match(await comando(['stile', '--persona', 'Lucia Bianchi <lucia.bianchi@mail.example>']), /\nPER Lucia\nScritte da lei:\n {2}Corto, niente saluti\./);
+  assert.doesNotMatch(await comando(['stile', '--persona', 'Luciana Rossi']), /PER Lucia/);
   // gli usi sbagliati si fermano con l'uso giusto
   for (const sbagliato of [['stile', 'boh'], ['stile', '--regola', 'x'], ['stile', 'campioni', '--persona', 'x'], ['stile', 'proponi', '--regola', 'x'], ['stile', '--persona']]) {
     await assert.rejects(() => comando(sbagliato), (e) => e instanceof ErroreJarvis && e.codice === 2 && /stile/.test(e.message), sbagliato.join(' '));
@@ -332,7 +347,7 @@ test('stile campioni a interruttore spento: lo dice, non legge niente, non chiam
 });
 
 test('stile campioni: i soli messaggi inviati dalla persona, da Slack e dalla posta inviata, letti adesso e mai salvati; una volta al giorno', async (t) => {
-  const { dati, comando, orologio } = accendi(t);
+  const { dati, comando, orologio, config, file } = accendi(t);
   const slack = slackFinto();
   const posta = await serverImap(t);
   const prove = { ...slack.prove, connetti: posta.connetti, tempoMs: 5000 };
@@ -347,6 +362,11 @@ test('stile campioni: i soli messaggi inviati dalla persona, da Slack e dalla po
   posta.righe.length = 0;
   posta.aperte.length = 0;
 
+  // dalla sessione del cervello, con il freno non verificato: non legge, non chiama nessuno, il giorno non conta
+  const dalCervello = await esegui(['stile', 'campioni'], { config, orologio, sbk: {}, dirette: prove, ambiente: { JARVIS_SBK_CONFIG: file } });
+  assert.match(dalCervello, /^Il gancio che frena il cervello non ha ancora dimostrato di essere attivo in questa sessione/);
+  assert.deepEqual([slack.chiamate.length, posta.righe.length, leggiStile(dati).campioni.ultima], [0, 0, null]);
+
   const detto = await comando(['stile', 'campioni'], prove);
   // l'intestazione dice quanti, da dove, che non sono salvati e cosa farne
   // (della posta inviata finta 4 messaggi hanno un testo suo: quello troppo vecchio, quello a sé stessa e l'inoltro no)
@@ -359,7 +379,9 @@ test('stile campioni: i soli messaggi inviati dalla persona, da Slack e dalla po
   assert.match(detto, /· Slack · in #progetto-alfa, in un thread\n {2}fatto, ti ho messo in copia MIO-THREAD\n/);
   assert.match(detto, /· Slack · in #progetto-alfa\n {2}@Giulia Conti ci pensi tu\? & poi ne parliamo MIO-CANALE\n/);
   assert.match(detto, /· Slack · in un gruppo\n {2}a dopo\n {2}ragazzi MIO-GRUPPO/);
-  assert.match(detto, /· posta · email a Giulia Conti <giulia\.conti@globex\.example> · «Re: Lunedì»\n {2}Ciao Giulia,\n {2}per me va benissimo: ci sentiamo lunedì alle 10\./);
+  assert.match(detto, /· posta · email a Giulia Conti <giulia\.conti@globex\.example>\n {2}Ciao Giulia,\n {2}per me va benissimo: ci sentiamo lunedì alle 10\./);
+  // l'oggetto della mail no: in una risposta l'ha scritto un altro
+  assert.equal(detto.includes('Re: Lunedì'), false);
   // mai il testo degli altri, mai quello che non è suo
   for (const vietato of [SEGRETO, 'NOTA-PER-ME-STESSA', 'CODICE-SEGRETO', 'meet.example', 'x.y@studio.example', ...VIETATI]) assert.equal(detto.includes(vietato), false, vietato);
   // a Slack solo metodi di lettura, in GET; alla posta solo la cartella inviata, in sola lettura
@@ -408,6 +430,8 @@ test('mieiMessaggiSlack: il testo dei soli messaggi della persona, il più recen
   assert.ok(testoSlackPulito('parola '.repeat(30), new Map(), 50).length <= 50);
   assert.match(testoSlackPulito('parola '.repeat(30), new Map(), 50), /…$/);
   assert.equal(testoSlackPulito('<!here> vedi <#C1|generale> e <#C2>, <@U9>', new Map()), '@here vedi #generale e #canale, @qualcuno');
+  // le righe citate (il testo di un altro) vanno via; il codice, anche in linea, non passa
+  assert.equal(testoSlackPulito('&gt; quello che ha scritto Giulia\n&gt; e la seconda riga\nok per me, la chiave è `xoxb-123-segreta`', new Map()), 'ok per me, la chiave è [codice]');
   // limiti sbagliati: si fermano prima di chiamare Slack
   slack.chiamate.length = 0;
   for (const sbagliato of [{ massimo: 0 }, { massimo: 101 }, { giorni: 91 }, { caratteri: 10 }]) {
@@ -464,6 +488,8 @@ test('il cervello finto, con i comandi veri e il gancio vero: le regole prima de
   azioneStile(dati, { azione: 'generali', testo: 'Do del tu ai colleghi.' }, adesso);
   azioneStile(dati, { azione: 'persona-aggiungi', chi: 'Giulia Conti <giulia.conti@globex.example>', testo: 'Con lei del lei.' }, adesso);
   azioneStile(dati, { azione: 'impara', acceso: true }, adesso);
+  // il cervello è acceso (questo processo fa da sessione): la prova del freno la fa il cervello finto, come in /avvio
+  fs.writeFileSync(path.join(dati, 'cervello.json'), JSON.stringify({ pid: process.pid, dal: new Date(Date.now() - 60000).toISOString() }));
   const registro = path.join(cartella, 'registro.jsonl');
   // nessuna fonte collegata: il cervello finto non può uscire dal computer nemmeno per sbaglio
   const esito = spawnSync(process.execPath, [CLAUDE_FINTO], {
@@ -484,8 +510,8 @@ test('il cervello finto, con i comandi veri e il gancio vero: le regole prima de
   const s = leggiStile(dati);
   assert.deepEqual(s.proposte.map((q) => [q.testo, q.da]), [['Saluta con «ciao» e il nome, senza «Gentile».', '3 tuoi messaggi su Slack fra il 10/3 e il 12/3 (cervello finto)']]);
   assert.equal(s.imparate.length, 0, 'una proposta non è una regola finché la persona non la approva');
-  // il gancio non ha annotato niente: i comandi permessi non finiscono nel registro del freno
-  assert.equal(fs.existsSync(path.join(dati, 'freno.jsonl')) && /stile/.test(fs.readFileSync(path.join(dati, 'freno.jsonl'), 'utf8')), false);
+  // il gancio ha annotato solo la prova del freno: i comandi permessi non finiscono nel suo registro
+  assert.equal(/stile/.test(fs.readFileSync(path.join(dati, 'freno.jsonl'), 'utf8')), false);
 });
 
 test('le procedure del cervello: /stile c\'è, usa i comandi nella forma che i permessi lasciano passare, e chi scrive bozze chiede le regole', () => {

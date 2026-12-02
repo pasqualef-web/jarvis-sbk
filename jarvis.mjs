@@ -486,8 +486,10 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
     case 'stile': {
       // «Come scrivo» (lib/stile.mjs): le regole per le bozze, e l'imparare da solo se la persona lo ha acceso.
       // `dirette`: i finti delle prove per Slack e la posta (nessuna richiesta esce dal computer)
+      // `frenoOk`: dalla sessione del cervello i messaggi si leggono solo con il freno verificato (come lo storico)
       const { resto: pezzi, valori } = leggiOpzioni(resto, ['persona', 'regola', 'da']);
-      return comandoStile(pezzi, valori, { config, adesso: orologio(), prove: dirette });
+      const frenoOk = !ambiente.JARVIS_SBK_CONFIG || frenoVerificato(dati);
+      return comandoStile(pezzi, valori, { config, adesso: orologio(), frenoOk, prove: dirette });
     }
     case 'decidi': {
       const { resto: parole, valori } = leggiOpzioni(resto, ['dettaglio']);

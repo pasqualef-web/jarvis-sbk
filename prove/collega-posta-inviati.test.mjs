@@ -10,9 +10,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ClienteImap, COMANDI_PERMESSI, mieiMessaggiPosta, testoMio } from '../lib/collega/posta.mjs';
 import { ErroreJarvis } from '../lib/errori.mjs';
-import { ADESSO, PASSWORD, UTENTE, VIETATI, caselle, fa, serverImap } from './finti/imap-finto.mjs';
+import { ADESSO, GIULIA, IO, MARCO, PASSWORD, UTENTE, VIETATI, caselle, fa, serverImap } from './finti/imap-finto.mjs';
 
 const leggi = (finto, altro = {}) => mieiMessaggiPosta({ server: 'mail.studio.example', utente: UTENTE, password: PASSWORD, adesso: ADESSO, connetti: finto.connetti, ...altro });
+
+test('un messaggio di un altro finito nella posta inviata non è della persona: si salta, e i suoi destinatari restano', async (t) => {
+  const casella = caselle();
+  casella.Sent.push({ uid: 37, interna: fa(0.5), oggetto: 'Re: Ciao', da: [GIULIA], a: [IO, MARCO], struttura: '("TEXT" "PLAIN" ("CHARSET" "UTF-8") NIL NIL "7BIT" 20 1 NIL NIL NIL NIL)', parti: { 1: Buffer.from('SEGRETO-DI-GIULIA') } });
+  const finto = await serverImap(t, { casella });
+  const { messaggi } = await leggi(finto);
+  assert.equal(JSON.stringify(messaggi).includes('SEGRETO-DI-GIULIA'), false);
+  assert.equal(messaggi.length, 4);
+  assert.ok(messaggi.some((m) => m.a.some((x) => x.includes('giulia.conti@globex.example'))), 'i messaggi veri a Giulia restano');
+  // del messaggio di Giulia non si è chiesto nemmeno il testo
+  assert.ok(finto.righe.filter((r) => /BODY\.PEEK/.test(r)).every((r) => !/\b37\b/.test(r.replace(/^\S+ UID FETCH /, '').split(' ')[0])));
+});
 
 // ----- le prove ------------------------------------------------------------------------------------------------
 

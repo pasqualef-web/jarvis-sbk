@@ -9,9 +9,9 @@ export const UTENTE = 'anna.verdi@studio.example';
 export const PASSWORD = 'password-per-le-app-di-prova';
 const MESI = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 export const fa = (giorni) => new Date(ADESSO.getTime() - giorni * 86400000).toISOString();
-const IO = ['Anna Verdi', UTENTE];
-const GIULIA = ['Giulia Conti', 'giulia.conti@globex.example'];
-const MARCO = ['Marco Ferri', 'marco.ferri@globex.example'];
+export const IO = ['Anna Verdi', UTENTE];
+export const GIULIA = ['Giulia Conti', 'giulia.conti@globex.example'];
+export const MARCO = ['Marco Ferri', 'marco.ferri@globex.example'];
 const PAOLO = ['Paolo Riva', 'paolo.riva@initech.example'];
 const TOM = ['Tom Baker', 'tom.baker@acme.example'];
 // testi che non devono mai arrivare nel risultato: la posta in arrivo, le citazioni, gli allegati, le firme

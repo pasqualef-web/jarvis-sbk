@@ -255,9 +255,11 @@ task aspetta <id> "<cosa serve dalla persona>"    mette il task in «aspetta te�
 stile [--persona "<nome o email>"]                come la persona vuole che scriva (per tutti, e per quella persona):
                                                   da leggere prima di ogni risposta o bozza
 stile campioni                                    solo con «Impara dal mio modo di scrivere» acceso, al massimo una
-                                                  volta al giorno: il testo dei soli messaggi inviati dalla persona
-                                                  (Slack e posta inviata, gli ultimi 40, accorciati), letto adesso e
-                                                  mai salvato. Spento: lo dice e non chiama nessuno
+                                                  volta al giorno e, dalla sessione del cervello, solo con il freno
+                                                  verificato: il testo dei soli messaggi inviati dalla persona (Slack
+                                                  e posta inviata, gli ultimi 40, accorciati, senza citazioni, codice,
+                                                  link, email né l'oggetto delle mail), letto adesso e mai salvato.
+                                                  Spento: lo dice e non chiama nessuno. Il gancio lo nega in sottofondo
 stile proponi --regola "…" [--persona "…"] --da "…"   una PROPOSTA in stile.json (codice 3 con l'interruttore spento o
                                                   troppe proposte in attesa); diventa regola solo dalla pagina
 ```
