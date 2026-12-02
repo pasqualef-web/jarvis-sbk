@@ -42,7 +42,9 @@ const stato = {
   parametro: '',       // quello che segue la vista nell'indirizzo: #persone/<nome>, #task/<id>…
   // della pagina, oltre a quelli di viste.js: la home in modifica, il catalogo aperto, quante colonne ha la griglia,
   // il riquadro aperto per intero, il passo del benvenuto (null = chiuso)
-  ui: { ...V.uiVuota(), aperti: new Set(), modifica: false, catalogo: false, colonne: 4, dettaglio: '', benvenuto: null },
+  ui: { ...V.uiVuota(), aperti: new Set(), modifica: false, catalogo: false, colonne: 4, dettaglio: '', benvenuto: null,
+    // «Come scrivo»: i testi scritti e non ancora salvati, la proposta che si sta correggendo, la conferma di «Cancella tutto»
+    scrivo: { testi: {}, correggi: '', cancella: false } },
   html: { barra: null, contenuto: null, chat: null, sopra: null },
   benvenutoGuardato: false, // il benvenuto si apre da solo una volta sola per pagina
   ultimaScelta: 0,          // quando è finita l'ultima scelta di aspetto salvata dalla pagina
@@ -864,6 +866,8 @@ function vaiAlPasso(verso) {
   const prossimo = V.passoDopo(passo, stato.dati, verso);
   if (!prossimo) return;
   if (passo === 'home') stato.ui.modifica = false;
+  // «Come scrivo» saltato: quello che era scritto e non salvato non resta in giro
+  if (passo === 'scrivo') delete stato.ui.scrivo.testi.generali;
   apriBenvenuto(prossimo);
   disegna();
 }
@@ -880,6 +884,14 @@ async function avantiBenvenuto() {
       return;
     }
     if (!(await salvaAspetto({ [campo]: scritto }))) return;
+  }
+  // come scrivere: si salva solo se è cambiato (anche vuoto, se prima c'era qualcosa)
+  if (passo === 'scrivo') {
+    const casella = perId('benv-scrivo-generali');
+    const salvato = typeof stato.dati?.stile?.generali === 'string' ? stato.dati.stile.generali : '';
+    // (la frase «Ho salvato…» non resta nella pagina: nel benvenuto basta andare avanti)
+    if (casella && casella.value.trim() !== salvato.trim() &&
+        !(await salvaScrivo('scrivo:generali', { azione: 'generali', testo: casella.value }, { generali: casella.value }, () => delete stato.ui.esiti['scrivo:generali']))) return;
   }
   vaiAlPasso(1);
 }
@@ -1243,6 +1255,110 @@ function azioneFonte(id, cosa) {
   });
 }
 
+// «Come scrivo» (scrivo.js): le regole per tutti e per singole persone, l'interruttore «Impara dal mio modo di
+// scrivere», le proposte del cervello (Approva, Correggi, Rifiuta), «Cancella tutto». Tutto passa da POST /api/stile.
+// I valori si leggono dalle caselle della scheda del pulsante premuto (`data-scrivo`); salvati, i testi scritti
+// tornano a essere quelli del server, a meno che nel frattempo la persona non abbia scritto ancora.
+
+function valoreScrivo(bersaglio, chiave) {
+  const casella = (bersaglio.closest('[data-scrivo]') ?? document).querySelector(`[data-scrivo-campo="${chiave}"]`);
+  if (casella) return casella.value;
+  const scritto = stato.ui.scrivo.testi[chiave];
+  return typeof scritto === 'string' ? scritto : '';
+}
+
+/** Manda un'azione di «Come scrivo». `usati`: i testi mandati, per casella. Vero se è andata bene. */
+function salvaScrivo(chiave, corpo, usati = {}, dopo = null) {
+  delete stato.ui.esiti[chiave];
+  return esegui(chiave, async () => {
+    const risposta = await api('/api/stile', corpo);
+    if (risposta && typeof risposta.messaggio === 'string') stato.ui.esiti[chiave] = risposta.messaggio;
+  }, () => {
+    for (const [campo, valore] of Object.entries(usati)) {
+      if (stato.ui.scrivo.testi[campo] === undefined || stato.ui.scrivo.testi[campo] === valore) delete stato.ui.scrivo.testi[campo];
+    }
+    dopo?.();
+  });
+}
+
+function azioneScrivo(azione, bersaglio) {
+  const id = bersaglio.dataset.id || '';
+  const u = stato.ui.scrivo;
+  switch (azione) {
+    case 'scrivo-generali': {
+      const testo = valoreScrivo(bersaglio, 'generali');
+      salvaScrivo('scrivo:generali', { azione: 'generali', testo }, { generali: testo });
+      return;
+    }
+    case 'scrivo-persona-salva': {
+      const chi = valoreScrivo(bersaglio, `persona:${id}:chi`);
+      const testo = valoreScrivo(bersaglio, `persona:${id}:testo`);
+      salvaScrivo(`scrivo:persona:${id}`, { azione: 'persona-cambia', id, chi, testo }, { [`persona:${id}:chi`]: chi, [`persona:${id}:testo`]: testo });
+      return;
+    }
+    case 'scrivo-persona-togli':
+      salvaScrivo(`scrivo:persona:${id}`, { azione: 'persona-togli', id }, {}, () => {
+        delete u.testi[`persona:${id}:chi`];
+        delete u.testi[`persona:${id}:testo`];
+      });
+      return;
+    case 'scrivo-persona-aggiungi': {
+      const chi = valoreScrivo(bersaglio, 'nuova:chi');
+      const testo = valoreScrivo(bersaglio, 'nuova:testo');
+      salvaScrivo('scrivo:nuova', { azione: 'persona-aggiungi', chi, testo }, { 'nuova:chi': chi, 'nuova:testo': testo });
+      return;
+    }
+    case 'scrivo-impara':
+      salvaScrivo('scrivo:impara', { azione: 'impara', acceso: bersaglio.getAttribute('aria-checked') !== 'true' });
+      return;
+    case 'scrivo-approva':
+      salvaScrivo(`scrivo:proposta:${id}`, { azione: 'approva', id });
+      return;
+    case 'scrivo-correggi': {
+      const proposta = (stato.dati?.stile?.proposte ?? []).find((q) => q?.id === id);
+      if (!proposta) return;
+      u.correggi = id;
+      if (typeof u.testi[`correggi:${id}`] !== 'string') u.testi[`correggi:${id}`] = proposta.testo;
+      disegna();
+      perId(`pagina-scrivo-correggi-${id}`)?.focus();
+      return;
+    }
+    case 'scrivo-correggi-annulla':
+      u.correggi = '';
+      delete u.testi[`correggi:${id}`];
+      disegna();
+      return;
+    case 'scrivo-approva-corretta': {
+      const testo = valoreScrivo(bersaglio, `correggi:${id}`);
+      salvaScrivo(`scrivo:proposta:${id}`, { azione: 'approva', id, testo }, { [`correggi:${id}`]: testo }, () => {
+        u.correggi = '';
+        delete u.testi[`correggi:${id}`];
+      });
+      return;
+    }
+    case 'scrivo-rifiuta':
+      salvaScrivo(`scrivo:proposta:${id}`, { azione: 'rifiuta', id });
+      return;
+    case 'scrivo-imparata-togli':
+      salvaScrivo(`scrivo:imparata:${id}`, { azione: 'imparata-togli', id });
+      return;
+    case 'scrivo-cancella':
+    case 'scrivo-cancella-no':
+      u.cancella = azione === 'scrivo-cancella';
+      delete stato.ui.errori['scrivo:cancella'];
+      disegna();
+      return;
+    case 'scrivo-cancella-si':
+      salvaScrivo('scrivo:cancella', { azione: 'cancella' }, {}, () => {
+        u.cancella = false;
+        u.correggi = '';
+        u.testi = {};
+      });
+      return;
+    default:
+  }
+}
+
 // «Spegni», solo nell'assistente installato: il server chiede lo spegnimento e risponde prima di spegnersi. Da lì la
 // pagina non chiede più niente, dice che è spento e come riaccenderlo, e prova a chiudere la finestra (la finestra
 // dell'assistente lo permette; se non si chiude, la frase dice di farlo). Se non va, l'errore resta accanto al pulsante.
@@ -1286,6 +1402,10 @@ function alClic(evento) {
   }
   if (azione.startsWith('aspetto-')) {
     azioneAspetto(azione, bersaglio);
+    return;
+  }
+  if (azione.startsWith('scrivo-')) {
+    azioneScrivo(azione, bersaglio);
     return;
   }
   if (azione === 'diretta-manifest') {
@@ -1398,6 +1518,11 @@ function allaScrittura(evento) {
   const casella = evento.target;
   if (casella instanceof HTMLInputElement && casella.dataset.direttaCampo) {
     aggiornaProve();
+    return;
+  }
+  // «Come scrivo»: quello che scrivi resta tuo anche se la pagina si ridisegna prima di «Salva»
+  if ((casella instanceof HTMLInputElement || casella instanceof HTMLTextAreaElement) && casella.dataset.scrivoCampo) {
+    stato.ui.scrivo.testi[casella.dataset.scrivoCampo] = casella.value;
     return;
   }
   if (casella instanceof HTMLTextAreaElement && casella.dataset.bozza !== undefined) {

@@ -158,5 +158,36 @@ if (ambiente.FINTO_CLAUDE_COPIONE === 'conferma') {
   jarvis('ordine', id, 'fatto', '--esito', haDettoSi ? 'Comando lanciato con il tuo sì (cervello finto).' : 'Non l\'ho lanciato: hai detto di no (cervello finto).');
 }
 
+// La parte del cervello che scrive come vuole la persona e impara come scrive («Come scrivo», procedure /fonti e
+// /stile): chiede al gancio vero se i comandi `stile` passano senza conferma, legge le regole prima di una bozza (come
+// dice il passo 4 di /fonti), chiede i campioni e propone una regola. Quello che ha letto lo scrive nel registro
+// (FINTO_CLAUDE_REGISTRO), per la prova. Nessuna fonte vera: la prova non collega né Slack né la posta.
+if (ambiente.FINTO_CLAUDE_COPIONE === 'stile') {
+  // prima la prova del freno, come dice /avvio: senza, i messaggi della persona non si leggono
+  const prova = spawnSync(process.execPath, [path.join('ganci', 'freno.mjs')], {
+    input: JSON.stringify({ hook_event_name: 'PreToolUse', cwd: process.cwd(), tool_name: 'Bash', tool_input: { command: 'echo prova-del-freno-di-jarvis-sbk' } }),
+    encoding: 'utf8',
+  });
+  if (JSON.parse(prova.stdout).hookSpecificOutput.permissionDecision !== 'deny') throw new Error('il gancio non ha negato la prova del freno');
+  const decisione = (comando) => JSON.parse(
+    spawnSync(process.execPath, [path.join('ganci', 'freno.mjs')], {
+      input: JSON.stringify({ hook_event_name: 'PreToolUse', cwd: process.cwd(), tool_name: 'Bash', tool_input: { command: comando } }),
+      encoding: 'utf8',
+    }).stdout,
+  ).hookSpecificOutput.permissionDecision;
+  const persona = 'Giulia Conti <giulia.conti@globex.example>';
+  const regola = 'Saluta con «ciao» e il nome, senza «Gentile».';
+  const da = '3 tuoi messaggi su Slack fra il 10/3 e il 12/3 (cervello finto)';
+  const freno = {
+    regole: decisione(`node ../jarvis.mjs stile --persona "${persona}"`),
+    campioni: decisione('node ../jarvis.mjs stile campioni'),
+    proponi: decisione(`node ../jarvis.mjs stile proponi --regola "${regola}" --da "${da}"`),
+  };
+  const regole = jarvis('stile', '--persona', persona);
+  const campioni = jarvis('stile', 'campioni');
+  const proposta = jarvis('stile', 'proponi', '--regola', regola, '--da', da);
+  fs.appendFileSync(ambiente.FINTO_CLAUDE_REGISTRO, `${JSON.stringify({ stile: { freno, regole, campioni, proposta } })}\n`, 'utf8');
+}
+
 const ms = Number(ambiente.FINTO_CLAUDE_MS ?? 0);
 setTimeout(() => process.exit(Number(ambiente.FINTO_CLAUDE_CODICE ?? 0)), ms);

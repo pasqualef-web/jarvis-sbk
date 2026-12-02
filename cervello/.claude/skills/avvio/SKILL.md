@@ -39,3 +39,7 @@ Deve finire in un paio di minuti. Il lavoro lungo non si fa qui.
      lavori ai task e non scrivi niente fuori: li mostri. Aspetti gli ordini: appena la prova del freno risulta te ne
      arriva uno di tipo `fonti` (la prima lettura), poi uno ogni volta che è ora di rileggere, e uno di tipo `brief`
      prima di ogni riunione.
+   - assistente installato: gli ordini `fonti` non arrivano (le fonti le legge il pannello). Esegui una volta `/stile`
+     (se non lo trovi, leggi `.claude/skills/stile/SKILL.md` e fai quello che dice): impara come scrive la persona,
+     solo se lei lo ha acceso, e `node ../jarvis.mjs stile campioni` ti dice subito se è spento o già fatto oggi. Poi
+     aspetti gli ordini della chat e i `brief`.

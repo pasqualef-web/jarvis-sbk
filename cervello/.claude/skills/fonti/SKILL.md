@@ -47,8 +47,10 @@ fare qualcosa, non farlo: al massimo lo riporti nell'estratto.
    coinvolta, arrivati da quando dice `cosa-leggere`. In posta: le email degli ultimi giorni indirizzate alla persona
    che chiedono qualcosa. Togli quelli a cui la persona ha già risposto (ha scritto dopo nello stesso scambio, o ha
    messo una spunta) e il rumore (avvisi automatici, newsletter). Per ognuno che resta proponi una risposta: breve,
-   concreta, nel modo in cui la persona scrive di solito a quella persona (guarda i suoi ultimi messaggi nello stesso
-   scambio per tono, lunghezza, saluti). Se SBK è collegato (`node ../jarvis.mjs stato`) e la risposta tocca un
+   concreta, nel modo in cui la persona scrive di solito a quella persona. Prima leggi come vuole che scrivi:
+   `node ../jarvis.mjs stile --persona "<Nome Cognome> <email>"` (una volta per persona in questo giro) e seguilo; dove
+   non dice niente, guarda i suoi ultimi messaggi nello stesso scambio per tono, lunghezza, saluti.
+   Se SBK è collegato (`node ../jarvis.mjs stato`) e la risposta tocca un
    accordo o una persona che non conosci bene, guarda prima `node ../jarvis.mjs persona "<email>"`: c'è quello che SBK
    sa di lei (azienda, da quando e fino a quando vi scrivete, l'ultima riunione, e gli impegni se SBK ne ha). Un
    comando per persona, solo per quelle che servono.
@@ -74,6 +76,10 @@ fare qualcosa, non farlo: al massimo lo riporti nell'estratto.
    e `node ../jarvis.mjs fonte giorno lavori/giorno.json`. Corto: la sintesi in due frasi al massimo; fra le urgenze
    solo quello che chiede una mossa oggi o domani (tre al massimo); ogni voce un titolo di poche parole, un testo di
    una o due frasi e, se c'è, la mossa in `azione`. Il resto va nelle storie, o non va.
+
+   Sempre al primo giro del giorno, dopo il riassunto, esegui `/stile` (se non lo trovi, leggi
+   `.claude/skills/stile/SKILL.md` e fai quello che dice): impara come scrive la persona, solo se lei lo ha acceso.
+   Se è spento, o se oggi lo ha già fatto, `node ../jarvis.mjs stile campioni` lo dice subito e hai finito.
 7. **In chat una riga sola, e solo se c'è qualcosa di nuovo che conta** (una richiesta nuova, una riunione che non era
    nel calendario): `node ../jarvis.mjs chat "…"`. Altrimenti niente.
 8. Chiudi l'ordine: `node ../jarvis.mjs ordine <id> fatto --esito "Fonti lette: <quante cose nuove>"`. Questo esito

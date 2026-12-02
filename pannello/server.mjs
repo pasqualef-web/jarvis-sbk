@@ -33,6 +33,7 @@ import { servizio } from '../lib/collega/servizi.mjs';
 import { manifestSlack } from '../lib/collega/slack.mjs';
 import { accendiCervello, chiediSpegnimentoCervello, claudeCodeQui } from '../lib/accensione.mjs';
 import { dimenticaArgomento, dimenticaPersona, dimenticaTutto, memoriaPerLaPagina } from '../lib/memoria.mjs';
+import { azioneStile, stilePerLaPagina } from '../lib/stile.mjs';
 import { aspettoPieno } from './pubblico/aspetto.js';
 
 const PUBBLICO = path.join(path.dirname(fileURLToPath(import.meta.url)), 'pubblico');
@@ -306,6 +307,9 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
     claudeCode: claude(),
     // «La tua memoria»: quello che ha imparato su persone e argomenti (solo con i dati veri)
     tuaMemoria: config.modo === 'vero' ? memoriaSicura(config) : null,
+    // «Come scrivo» (lib/stile.mjs): le regole per le bozze, le proposte, l'interruttore e dove sta il file; null se
+    // adesso non si legge
+    stile: stilePerLaPagina(config.cartellaDati),
     // solo nell'assistente installato (fuori la voce non c'è): la pagina mostra «Spegni» e dice dopo quante ore senza
     // la finestra aperta il pannello si spegne da solo (0 = mai)
     ...(config.installato === true ? { installato: { spegniDopoOre: oreSenzaPagina(config) } } : {}),
@@ -681,6 +685,8 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
     const corpo = await leggiCorpo(req, percorso === '/api/aspetto' ? 4 * MASSIMO_CORPO : MASSIMO_CORPO);
     if (percorso === '/api/fonte') return apiFonte(res, corpo);
     if (percorso === '/api/diretta') return apiDiretta(res, corpo);
+    // «Come scrivo»: le regole scritte dalla persona, l'interruttore, le proposte approvate o rifiutate da lei
+    if (percorso === '/api/stile') return rispondi(res, 200, azioneStile(config.cartellaDati, corpo, orologio()));
     if (percorso === '/api/aspetto') {
       // l'icona del collegamento sul Desktop, se l'installabile ne ha messo uno: la pagina la manda disegnata. Si
       // controlla prima di salvare, così un'icona sbagliata non lascia le scelte a metà.

@@ -23,6 +23,8 @@
 import {
   COLONNE, FORME, PALETTE, PROPOSTA, RIQUADRI, TEMI, caselleVuote, homePulita, nomeRiquadro, posiziona, svgForma,
 } from './aspetto.js';
+// «Come scrivo» sta in un file suo (scrivo.js), che prende da qui gli attrezzi comuni
+import { cosaContaScrivo, passoScrivo, proposteDaGuardare, vistaScrivo } from './scrivo.js';
 
 export const ACCENTO_BASE = '#22c55e';
 
@@ -34,6 +36,7 @@ export const VISTE = [
   { id: 'rete', nome: 'Rete', icona: 'rete' },
   { id: 'chat', nome: 'Chat', icona: 'chat' },
   { id: 'collega', nome: 'Collega', icona: 'spina' },
+  { id: 'scrivo', nome: 'Come scrivo', icona: 'penna' },
   { id: 'personalizza', nome: 'Personalizza', icona: 'personalizza' },
 ];
 
@@ -472,6 +475,7 @@ const TRATTI = {
   persone: '<circle cx="10" cy="7" r="3.2"/><path d="M3.5 17c.5-3.2 3.1-5 6.5-5s6 1.8 6.5 5"/>',
   rete: '<circle cx="5" cy="6" r="2.2"/><circle cx="15" cy="5.5" r="2.2"/><circle cx="10.5" cy="15" r="2.2"/><path d="M7.2 5.9l5.6-.3M6.1 8l3.4 5M14.2 7.6l-2.8 5.4"/>',
   chat: '<path d="M3 6a2.5 2.5 0 0 1 2.5-2.5h9A2.5 2.5 0 0 1 17 6v5.5a2.5 2.5 0 0 1-2.5 2.5H9l-4 3v-3.2A2.5 2.5 0 0 1 3 11.5z"/>',
+  penna: '<path d="M13.2 3.6l3.2 3.2L7.2 16H4v-3.2z"/><path d="M11.4 5.4l3.2 3.2M3.5 18.5h13"/>',
   giro: '<path d="M16 10a6 6 0 1 1-1.9-4.4"/><path d="M16.5 2.8v3.4h-3.4"/>',
   copia: '<rect x="7" y="7" width="10" height="10" rx="2"/><path d="M13 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/>',
   apri: '<path d="M8.5 4.5H5.5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-3"/><path d="M11.5 3.5h5v5M16.5 3.5l-7 7"/>',
@@ -643,6 +647,9 @@ function unaRiga(valore, massimo = 140) {
   return lettere.length > massimo ? lettere.slice(0, massimo - 1).join('').trimEnd() + '…' : lettere.join('');
 }
 
+// Gli attrezzi comuni che usa anche «Come scrivo» (scrivo.js)
+export { bottone, errore, piega, plurale, sezione, testata, uiPiena };
+
 // Un numero grande con il suo nome sotto: i contatori in cima alla vista Rete.
 function numeroGrande({ n, nome, sotto = '', chiave }) {
   return `<li data-k="${chiave}"><div class="numero${n ? '' : ' numero-zero'}">` +
@@ -728,6 +735,8 @@ export function contatori(dati, adesso) {
     task: elenco(dati?.task).filter((t) => t && t.stato === 'aspetta te').length,
     persone: 0,
     chat: 0,
+    // le proposte del cervello in «Come scrivo»: aspettano un sì, una correzione o un no
+    scrivo: proposteDaGuardare(dati),
   };
 }
 
@@ -737,6 +746,7 @@ function cosaConta(vista, n) {
     case 'oggi': return `${n} ${plurale(n, 'cosa ti aspetta', 'cose ti aspettano')}: domande aperte e riunioni tra poco`;
     case 'rispondere': return `${n} ${plurale(n, 'bozza pronta', 'bozze pronte')}`;
     case 'task': return `${n} ${plurale(n, 'task aspetta te', 'task aspettano te')}`;
+    case 'scrivo': return cosaContaScrivo(n);
     default: return `${n} ${plurale(n, 'elemento', 'elementi')}`;
   }
 }
@@ -2857,6 +2867,8 @@ export function vistaPersonalizza(dati, adesso, ui = null) {
       `<div class="azioni"><button type="button" class="bottone" data-k="modifica" data-azione="home-modifica">${icona('personalizza')}<span>Modifica la home</span></button></div>`, 'home') +
     sezione('Il cervello', '<p class="discreto">Con Claude Code, il programma di Anthropic, preparo brief e bozze e imparo da come lavori. Usa il tuo piano Claude.</p>' +
       bloccoCervello(dati, u, 'pers'), 'cervello') +
+    sezione('Come scrivo', '<p class="discreto">Come vuoi che risponda alle persone: tono, lunghezza, saluti, cosa non fare.</p>' +
+      `<div class="azioni"><a class="bottone" data-k="vai-scrivo" href="#scrivo">${icona('penna')}<span>Apri «Come scrivo»</span></a></div>`, 'scrivo') +
     (modoDi(dati) === 'vero'
       ? sezione('La tua memoria', '<p class="discreto">Quello che ho imparato su persone e argomenti. Resta su questo computer: lo vedi e lo cancelli.</p>' +
         `<div class="azioni"><a class="bottone" data-k="vai-memoria" href="#memoria">${icona('persone')}<span>Apri la tua memoria</span></a></div>`, 'memoria')
@@ -3253,9 +3265,10 @@ export function vistaCollega(dati, adesso, ui = null) {
 
 /**
  * I passi del benvenuto, in ordine. «home» si fa nella home vera, con la domanda in una striscia in alto. Dopo la home
- * le fonti: con i dati di esempio dopo «fonti» si va alla fine (`passoDopo`).
+ * «scrivo» (come rispondere alle persone, scrivo.js), poi le fonti: con i dati di esempio dopo «fonti» si va alla fine
+ * (`passoDopo`).
  */
-export const PASSI_BENVENUTO = ['ciao', 'nome', 'persona', 'colori', 'icona', 'home', 'fonti', 'slack', 'posta', 'calendario', 'altro', 'capito', 'cervello', 'fine'];
+export const PASSI_BENVENUTO = ['ciao', 'nome', 'persona', 'colori', 'icona', 'home', 'scrivo', 'fonti', 'slack', 'posta', 'calendario', 'altro', 'capito', 'cervello', 'fine'];
 const PASSI_SOLO_VERO = ['slack', 'posta', 'calendario', 'altro', 'capito'];
 
 function passiDi(dati) {
@@ -3416,6 +3429,9 @@ export function benvenuto(dati, adesso, ui = null) {
     corpo = '<h2 id="benvenuto-titolo" tabindex="-1">Che icona mi dai?</h2>' +
       `<div class="icona-anteprima" data-k="anteprima"><span class="marca-segno segno-grande" aria-hidden="true">${segnoIcona(dati)}</span>` +
       `<strong class="marca-nome">${esc(a.assistente)}</strong></div>` + sceltaIcona(a, 'benv') + sbaglio + azioniBenvenuto();
+  } else if (passo === 'scrivo') {
+    // come rispondere alle persone (scrivo.js): una casella, si salta
+    corpo = passoScrivo(dati, u) + sbaglio + azioniBenvenuto();
   } else if (passo === 'fonti') {
     const vero = modoDi(dati) === 'vero';
     const tre = FONTI_DIRETTE.map((f) => `<li><strong>${esc(f.nome)}</strong>: ${esc(f.serve)}</li>`).join('');
@@ -3470,6 +3486,7 @@ export function vistaPaginaChat(dati) {
 /** L'HTML del contenuto centrale per una vista. «dettaglio» vuole il riquadro in `ui.dettaglio`. */
 export function vista(nome, dati, adesso, ui = null) {
   switch (nome) {
+    case 'scrivo': return vistaScrivo(dati, adesso, ui);
     case 'rispondere': return vistaRispondere(dati, adesso, ui);
     case 'task': return vistaTask(dati, adesso, ui);
     case 'persone': return vistaPersone(dati, adesso, ui);
