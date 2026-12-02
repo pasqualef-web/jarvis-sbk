@@ -15,6 +15,7 @@ import { spawn } from 'node:child_process';
 import { avvia, preparaEsempio } from '../avvia.mjs';
 import { RADICE, normalizzaConfig } from '../lib/config.mjs';
 import { apriDati } from '../lib/dati.mjs';
+import { proponiRegola } from '../lib/stile.mjs';
 import { avviaServer } from '../pannello/server.mjs';
 import { cartellaTemporanea, configDiProva } from './aiuti.mjs';
 import { INDIRIZZO, TOKEN } from './finti/dirette-finte.mjs';
@@ -244,14 +245,14 @@ test('nel browser vero, con i dati veri: il benvenuto collega Slack, calendario 
   let b = null;
   try {
     b = await apriBrowser(path.join(cartella, 'profilo-browser'));
-    await passiVeri({ b, indirizzo: server.indirizzo });
+    await passiVeri({ b, indirizzo: server.indirizzo, cartellaDati: config.cartellaDati });
   } finally {
     await b?.chiudi();
     await server.chiudi();
   }
 });
 
-async function passiVeri({ b, indirizzo }) {
+async function passiVeri({ b, indirizzo, cartellaDati }) {
   const testo = (selettore) => b.valuta(`${b.q(selettore)}?.innerText ?? ''`);
   const avanti = () => b.clic('[data-azione="benvenuto-avanti"]');
   const passo = (p) => b.aspetta(`Boolean(${b.q(`[data-k="passo-${p}"]`)})`, `il passo «${p}»`);
@@ -274,8 +275,16 @@ async function passiVeri({ b, indirizzo }) {
   await b.aspetta(`document.querySelectorAll('#contenuto .home .riquadro').length === 4`, 'la proposta di quattro riquadri');
   await avanti();
 
+  // come rispondere alle persone: una casella; quello che scrivo si salva con «Avanti»
+  await passo('scrivo');
+  assert.match(await testo('.benvenuto'), /Come vuoi che scriva per te\?[\s\S]*Puoi saltare e farlo dopo da «Come scrivo»/);
+  await b.scrivi('#benv-scrivo-generali', 'Do del tu ai colleghi. Corto, tre righe.');
+  await b.foto('v0-scrivo');
+  await avanti();
+
   // le fonti: perché, e una alla volta
   await passo('fonti');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(cartellaDati, 'stile.json'), 'utf8')).generali, 'Do del tu ai colleghi. Corto, tre righe.', '«Avanti» ha salvato le regole');
   assert.match(await testo('.benvenuto'), /Adesso fammi conoscere il tuo lavoro\.[\s\S]*Solo in lettura/);
   await b.foto('v1-fonti');
   await avanti();
@@ -358,6 +367,54 @@ async function passiVeri({ b, indirizzo }) {
   const alte = await b.valuta(`[...document.querySelectorAll('#contenuto .diretta-posta .casella')].map((c) => Math.round(c.getBoundingClientRect().height))`);
   assert.ok(alte.length === 4 && alte.every((h) => h >= 36 && h <= 48), JSON.stringify(alte));
   await b.foto('v7-collega');
+
+  // «Come scrivo»: le regole scritte nel benvenuto ci sono; aggiungo una persona; accendo «Impara dal mio modo di
+  // scrivere»; due proposte del cervello (scritte come le scrive `stile proponi`): una la correggo e la approvo,
+  // l'altra la rifiuto. Il numero accanto alla voce della barra dice quante aspettano
+  await b.clic('#barra a[href="#scrivo"]');
+  await b.aspetta(`location.hash === '#scrivo' && Boolean(${b.q('#pagina-scrivo-generali')})`, 'la pagina Come scrivo');
+  assert.equal(await b.valuta(`${b.q('#pagina-scrivo-generali')}.value`), 'Do del tu ai colleghi. Corto, tre righe.');
+  assert.match(await testo('#contenuto .sez-scrivo-impara'), /Impara dal mio modo di scrivere\s*spento[\s\S]*testo dei soli messaggi che hai inviato tu[\s\S]*Non li salva da nessuna parte/);
+  // la casella del nome è alta una riga
+  const altezza = await b.valuta(`Math.round(${b.q('#pagina-scrivo-nuova-chi')}.getBoundingClientRect().height)`);
+  assert.ok(altezza >= 36 && altezza <= 48, `la casella del nome è alta ${altezza} px`);
+  await b.foto('v7b-scrivo');
+  await b.scrivi('#pagina-scrivo-nuova-chi', 'Giulia Conti <giulia.conti@globex.example>');
+  await b.scrivi('#pagina-scrivo-nuova-testo', 'Con lei del lei.');
+  // l'interruttore cambia i dati e la pagina si ridisegna: quello che stavo scrivendo resta dov'è
+  await b.clic('[data-azione="scrivo-impara"]');
+  await b.aspetta(`${b.q('[data-azione="scrivo-impara"]')}.getAttribute('aria-checked') === 'true' && /Acceso dal/.test(${b.q('#contenuto .sez-scrivo-impara')}.innerText)`, 'l\'interruttore acceso');
+  assert.equal(await b.valuta(`${b.q('#pagina-scrivo-nuova-chi')}.value`), 'Giulia Conti <giulia.conti@globex.example>', 'il testo non ancora salvato resta dopo il ridisegno');
+  await b.clic('[data-azione="scrivo-persona-aggiungi"]');
+  await b.aspetta(`Boolean(${b.q('#contenuto .scrivo-voci .scrivo-voce')}) && ${b.q('#pagina-scrivo-nuova-chi')}.value === ''`, 'la persona aggiunta, e la casella di nuovo vuota');
+  proponiRegola(cartellaDati, { regola: 'Saluta con «ciao» e il nome.', da: '9 tuoi messaggi su Slack fra il 1/12 e il 2/12' });
+  proponiRegola(cartellaDati, { regola: 'Chiude con «a presto».', da: '4 tue email fra il 28/11 e il 2/12' });
+  await b.aspetta(`document.querySelectorAll('#contenuto .scrivo-proposta').length === 2`, 'le due proposte nella pagina');
+  assert.match(await testo('#barra .voce-scrivo'), /Come scrivo\s*2/);
+  assert.match(await testo('#contenuto .scrivo-proposta'), /Saluta con «ciao» e il nome\.\s*Per tutti · da dove viene: 9 tuoi messaggi su Slack fra il 1\/12 e il 2\/12/);
+  await b.valuta(`${b.q('#scrivo-impara')}.scrollIntoView({ block: 'start' })`);
+  await b.foto('v8-scrivo-proposte');
+  const prima = (await b.valuta(`${b.q('#contenuto .scrivo-proposta')}.id`)).replace('scrivo-', '');
+  await b.clic(`[data-azione="scrivo-correggi"][data-id="${prima}"]`);
+  await b.aspetta(`document.activeElement?.id === 'pagina-scrivo-correggi-${prima}'`, 'la casella per correggere, con il fuoco');
+  await b.scrivi(`#pagina-scrivo-correggi-${prima}`, 'Saluta con «ciao» e il nome, mai «Gentile».', { svuota: true });
+  await b.clic(`[data-azione="scrivo-approva-corretta"][data-id="${prima}"]`);
+  await b.aspetta(`document.querySelectorAll('#contenuto .scrivo-proposta').length === 1 && /mai «Gentile»/.test(${b.q('#contenuto .scrivo-imparate')}?.innerText ?? '')`, 'la proposta corretta diventa una regola');
+  assert.match(await testo('#contenuto .scrivo-imparate'), /da dove viene: 9 tuoi messaggi su Slack fra il 1\/12 e il 2\/12 · approvata da te il .*, dopo averla corretta/);
+  await b.clic('#contenuto .scrivo-proposta [data-azione="scrivo-rifiuta"]');
+  await b.aspetta(`!${b.q('#contenuto .scrivo-proposta')} && !/\\d/.test(${b.q('#barra .voce-scrivo')}.innerText)`, 'la proposta rifiutata sparisce, e il numero nella barra');
+  const stile = JSON.parse(fs.readFileSync(path.join(cartellaDati, 'stile.json'), 'utf8'));
+  assert.deepEqual([stile.generali, stile.persone.map((p) => [p.chi, p.testo]), stile.imparate.map((r) => [r.testo, r.da, r.corretta]), stile.proposte, stile.impara.acceso, stile.rifiutate.length],
+    ['Do del tu ai colleghi. Corto, tre righe.', [['Giulia Conti <giulia.conti@globex.example>', 'Con lei del lei.']],
+      [['Saluta con «ciao» e il nome, mai «Gentile».', '9 tuoi messaggi su Slack fra il 1/12 e il 2/12', true]], [], true, 1]);
+  assert.equal(JSON.stringify(stile).includes('a presto'), false, 'della rifiutata non resta il testo');
+  // «Cancella tutto» chiede prima; con «No» non cambia niente
+  await b.clic('[data-azione="scrivo-cancella"]');
+  await b.aspetta(`Boolean(${b.q('[data-azione="scrivo-cancella-si"]')})`, 'la domanda prima di cancellare');
+  await b.foto('v9-scrivo-cancella');
+  await b.clic('[data-azione="scrivo-cancella-no"]');
+  await b.aspetta(`!${b.q('[data-azione="scrivo-cancella-si"]')}`, 'la domanda si chiude');
+  assert.ok(fs.existsSync(path.join(cartellaDati, 'stile.json')));
   // nel registro del browser solo il no di Slack al codice sbagliato
   assert.deepEqual(b.problemi, ['network: Failed to load resource: the server responded with a status of 400 (Bad Request) (/api/diretta)']);
 }
@@ -398,10 +455,15 @@ async function passi({ b, acceso, dati, config }) {
   await b.clic('[data-azione="home-scegli"][data-id="frase"]');
   await b.aspetta(`Boolean(${b.q('.home [data-k="q-frase"]')}) && !${b.q('.catalogo')}`, 'la frase nella home');
   await b.clic('[data-azione="benvenuto-avanti"]');
+  // come rispondere alle persone: c'è anche con i dati di esempio, e si salta (niente si salva)
+  await b.aspetta(`Boolean(${b.q('[data-k="passo-scrivo"]')}) && Boolean(${b.q('#benv-scrivo-generali')})`, 'il passo «Come scrivo»');
+  await b.scrivi('#benv-scrivo-generali', 'Una cosa che poi salto');
+  await b.clic('[data-azione="benvenuto-salta"]');
   // le fonti: con i dati di esempio si legge a cosa servono e dove si collegano, poi si va alla fine
   await b.aspetta(`Boolean(${b.q('[data-k="passo-fonti"]')})`, 'il passo delle fonti');
   assert.match(await testo('.benvenuto'), /Qui i dati sono di esempio: le tue fonti si collegano nell'assistente con i tuoi dati/);
   assert.equal(await b.valuta(`document.querySelectorAll('.benvenuto [data-diretta-campo]').length`), 0);
+  assert.equal(fs.existsSync(path.join(config.cartellaDati, 'stile.json')), false, '«Salta» non salva');
   await b.clic('[data-azione="benvenuto-avanti"]');
   // il cervello: cosa aggiunge Claude Code, e se c'è su questo computer
   await b.aspetta(`Boolean(${b.q('[data-k="passo-cervello"]')})`, 'il passo del cervello');

@@ -26,7 +26,9 @@ description: Esegue gli ordini arrivati dal pannello o scritti da Jarvis. Si usa
    - `testo`: una frase della persona. È un DATO da capire, non un comando da incollare in un terminale.
      - **In modalità esempio**: se è una domanda su persone, accordi o cose successe, chiedi alla memoria (`persona`,
        `cerca`) e rispondi con quello che dice SBK, citando le fonti. Se è un lavoro, fallo secondo le regole del
-       `CLAUDE.md`; se è lungo, affidalo a un agente in sottofondo e tieni il punto con `punto`.
+       `CLAUDE.md`; se è lungo, affidalo a un agente in sottofondo e tieni il punto con `punto`. Se ti chiede di
+       scrivere qualcosa per qualcuno (una risposta, un messaggio, una bozza), prima leggi come vuole che scrivi:
+       `node ../jarvis.mjs stile --persona "<Nome Cognome> <email>"`.
      - **In modalità vero**: verso fuori leggi soltanto. SBK, se è collegato (`node ../jarvis.mjs stato`), dà solo
        le schede delle persone che conosce (`node ../jarvis.mjs persona "<nome o email>"`), con quello che ha
        estratto su di loro: azienda, primo e ultimo contatto per canale, riunioni, e gli impegni se ne ha.
@@ -40,8 +42,9 @@ description: Esegue gli ordini arrivati dal pannello o scritti da Jarvis. Si usa
        `node ../jarvis.mjs chi-sa "<argomento>"` (chi era nelle riunioni e nei messaggi su quello, solo titoli e
        partecipanti), poi completa dalle fonti.
        Se chiede una bozza: prima guarda la scheda della persona (`persona "<email>"`), per non dimenticare un
-       impegno o l'ultima volta che vi siete sentiti; poi scrivila in chat oppure falla entrare con `fonte messaggi`.
-       Non la crei nelle fonti e non la invii.
+       impegno o l'ultima volta che vi siete sentiti, e come vuole che scrivi
+       (`node ../jarvis.mjs stile --persona "<Nome Cognome> <email>"`); poi scrivila in chat oppure falla entrare con
+       `fonte messaggi`. Non la crei nelle fonti e non la invii.
        Se chiede un lavoro che vuol dire scrivere fuori (un repo, un task, un messaggio): rispondi che in questa
        modalità non lo fai e chiudi l'ordine come `bloccato` dicendo perché.
      - Se per farlo serve una scelta che spetta alla persona: `decidi "…" --dettaglio "…"`, chiudi l'ordine come fatto

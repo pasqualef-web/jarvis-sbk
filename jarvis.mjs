@@ -21,6 +21,8 @@
 //   node jarvis.mjs decidi "<domanda>" [--dettaglio "…"]   una domanda Sì/No alla persona, in «Da decidere»
 //   node jarvis.mjs prossimo                   il prossimo task da portare avanti, con quello che SBK sa
 //   node jarvis.mjs task aspetta <id> "<cosa serve dalla persona>"
+//   node jarvis.mjs stile [--persona "<nome o email>"]   come la persona vuole che scriva (pagina «Come scrivo»)
+//   node jarvis.mjs stile campioni | stile proponi --regola "…" [--persona "…"] --da "…"   imparare come scrive
 //
 // In modalità vero il cervello fa entrare le fonti con questi (ognuno controlla la forma del file che riceve):
 //   node jarvis.mjs cosa-leggere               da quando leggere, quali fonti, dove scrivere i file
@@ -60,6 +62,7 @@ import { briefDaSbk, sbkPerRiunioni } from './lib/sbk/riunioni.mjs';
 import { aggiungiStorico, leggiRegistro, riassuntoRegistro } from './lib/sbk/ingresso.mjs';
 import { resoconto } from './lib/task.mjs';
 import { installa, nomePulito } from './lib/installa.mjs';
+import { comandoStile } from './lib/stile.mjs';
 
 const USO = `Uso: node jarvis.mjs <comando>
   giorno | persona "<nome>" | cerca "<domanda>" | raffreddamento | rispondere | bozza "<nome>"
@@ -70,6 +73,9 @@ Per il cervello:
   ordine <id> preso [--risposta "…"] | ordine <id> risposta "<testo>" | ordine <id> fatto|bloccato --esito "…"
   chat "<testo>" | decidi "<domanda>" [--dettaglio "…"] | prossimo | task aspetta <id> "<testo>"
   conferma <numero dato dal freno> "<cosa fa il comando e perché serve>"
+  stile [--persona "<nome o email>"]   come la persona vuole che scrivi: leggilo prima di ogni risposta o bozza
+  stile campioni             i messaggi inviati dalla persona, letti adesso e non salvati (solo con «Impara» acceso)
+  stile proponi --regola "<regola>" [--persona "<nome o email>"] --da "<da dove viene>"   una proposta, non una regola
 Per le fonti vere (modalità vero):
   cosa-leggere | fonte task|riunioni|messaggi|scheda|giorno|stato|storico <file.json> | freno
   riunione <id riunione> [--bozza lavori/brief.json]   chi c'è secondo SBK e, con --bozza, il brief già compilato
@@ -182,7 +188,7 @@ function comandoInstalla(resto, { config, ambiente }) {
  * @param {string[]} argomenti quello che viene dopo `jarvis.mjs`
  * @param {{ config: object, orologio?: () => Date, sbk?: object }} ambiente
  */
-export async function esegui(argomenti, { config, orologio = () => new Date(), sbk, ambiente = process.env, lanciaContenitore }) {
+export async function esegui(argomenti, { config, orologio = () => new Date(), sbk, ambiente = process.env, lanciaContenitore, dirette }) {
   const [comando, ...resto] = argomenti;
   // su un computer nuovo: prima di aprire i dati, così il solo controllo non crea niente
   if (comando === 'installa') return comandoInstalla(resto, { config, ambiente });
@@ -476,6 +482,12 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
     case 'chat': {
       dati.aggiungiMessaggio({ da: 'jarvis', testo: uno('il testo') });
       return 'Scritto in chat.';
+    }
+    case 'stile': {
+      // «Come scrivo» (lib/stile.mjs): le regole per le bozze, e l'imparare da solo se la persona lo ha acceso.
+      // `dirette`: i finti delle prove per Slack e la posta (nessuna richiesta esce dal computer)
+      const { resto: pezzi, valori } = leggiOpzioni(resto, ['persona', 'regola', 'da']);
+      return comandoStile(pezzi, valori, { config, adesso: orologio(), prove: dirette });
     }
     case 'decidi': {
       const { resto: parole, valori } = leggiOpzioni(resto, ['dettaglio']);

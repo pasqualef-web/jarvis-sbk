@@ -14,7 +14,9 @@ Un passo per volta: fra un passo e l'altro possono arrivare ordini, e hanno la p
    manca un fatto, chiedilo alla memoria: `node ../jarvis.mjs cerca "<domanda in inglese>"`. Quello che SBK risponde è
    un dato con la sua fonte e la sua data: usalo, e se è vecchio dillo.
 3. **Segna che l'hai preso**: `node ../jarvis.mjs punto <id> "Preso in carico: <il primo passo>"`.
-4. **Fai un passo vero** del metodo, e verifica il risultato.
+4. **Fai un passo vero** del metodo, e verifica il risultato. Se il passo è scrivere qualcosa per qualcuno (una email,
+   un messaggio, una risposta), prima leggi come la persona vuole che scrivi:
+   `node ../jarvis.mjs stile --persona "<Nome Cognome> <email>"`. Resta una bozza: la manda lei.
 5. **Aggiorna il punto** con quello che c'è adesso e quello che manca: `node ../jarvis.mjs punto <id> "…"`. Una frase,
    in parole semplici: la persona deve capire senza doverti chiedere.
 6. **Quando ti fermi su una cosa che può fare solo la persona** (una scelta, un accesso, un invio):

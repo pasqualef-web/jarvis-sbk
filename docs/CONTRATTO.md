@@ -82,6 +82,7 @@ poi `rename`); leggi-modifica-scrivi sotto blocco; quello che arriva da SBK e da
 | `persone.json` | `{ aggiornato, persone: { <nome in minuscolo>: Persona } }` (le schede già chieste a SBK) |
 | `stato.json` | `{ aggiornato, giro: { numero, inizio, fine, esito, passi: [{ nome, esito, ms, errore? }] }, sbk: { ok, errore? } }` |
 | `.token`, `pannello.pid` | il segreto del pannello; il pid del processo acceso |
+| `stile.json` | «Come scrivo» (`lib/stile.mjs`): `{ generali, persone: [{ id: 'p_…', chi, testo }], imparate: [{ id: 'r_…', testo, persona, da, proposta, approvata, corretta }], proposte: [{ id: 'q_…', testo, persona, da, creata }], rifiutate: [{ impronta, quando }], impara: { acceso, dal }, campioni: { ultima }, aggiornato }`. Lo scrive la pagina (`POST /api/stile`) e, solo per le proposte, `stile proponi`. Delle rifiutate (e delle imparate tolte) resta solo l'impronta, mai il testo; dei campioni solo l'ora dell'ultima lettura, mai il testo |
 
 ## Le forme
 
@@ -212,6 +213,7 @@ un primo intermediario diverso; `strade: []` se nella rete non c'è una strada.
 | `/api/task` | `{ id, azione: 'fatto'\|'riapri' }` | → `{ ok }` |
 | `/api/giro` | `{}` | chiede un giro adesso (ordine `giro`) → `{ ok }` |
 | `/api/fonte` | `{ id, azione: 'verifica'\|'avvia' }` | il collegamento guidato di una fonte di `fonti.elenco` (vedi «Le fonti a cui collegarsi») → `{ ok, messaggio, stato? }`; 404 se l'id non è nell'elenco |
+| `/api/stile` | `{ azione: 'generali', testo }`, `{ azione: 'persona-aggiungi', chi, testo }`, `{ azione: 'persona-cambia', id, chi, testo }`, `{ azione: 'persona-togli', id }`, `{ azione: 'impara', acceso }`, `{ azione: 'approva', id, testo? }`, `{ azione: 'rifiuta', id }`, `{ azione: 'imparata-togli', id }`, `{ azione: 'cancella' }` | «Come scrivo» → `{ ok, messaggio, stile }`; 400 per un campo che non va, 404 per un id che non c'è più, 409 per un doppione. In `GET /api/tutto` lo stato è in `stile` (con `file` ed `esiste`) |
 
 ### Sicurezza del server
 
@@ -250,6 +252,14 @@ chat "<testo>" | decidi "<domanda>" [--dettaglio "…"]
 conferma <conf_…> "<cosa fa e perché serve>"      chiede alla persona il sì per un comando fermato dal gancio
 prossimo                                          il prossimo task del task manager, con quello che SBK sa
 task aspetta <id> "<cosa serve dalla persona>"    mette il task in «aspetta te»
+stile [--persona "<nome o email>"]                come la persona vuole che scriva (per tutti, e per quella persona):
+                                                  da leggere prima di ogni risposta o bozza
+stile campioni                                    solo con «Impara dal mio modo di scrivere» acceso, al massimo una
+                                                  volta al giorno: il testo dei soli messaggi inviati dalla persona
+                                                  (Slack e posta inviata, gli ultimi 40, accorciati), letto adesso e
+                                                  mai salvato. Spento: lo dice e non chiama nessuno
+stile proponi --regola "…" [--persona "…"] --da "…"   una PROPOSTA in stile.json (codice 3 con l'interruttore spento o
+                                                  troppe proposte in attesa); diventa regola solo dalla pagina
 ```
 
 Codice d'uscita 0 se va; altrimenti il messaggio in italiano su stderr e codice 1 (2 per un uso sbagliato, 3 quando

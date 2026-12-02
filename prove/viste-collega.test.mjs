@@ -176,33 +176,33 @@ test('il benvenuto, dati veri: dopo la home le fonti, una per schermata, poi cos
   const d = collegate();
   const passi = [];
   for (let p = 'ciao'; p; p = V.passoDopo(p, d)) passi.push(p);
-  assert.deepEqual(passi, ['ciao', 'nome', 'persona', 'colori', 'icona', 'home', 'fonti', 'slack', 'posta', 'calendario', 'altro', 'capito', 'fine']);
+  assert.deepEqual(passi, ['ciao', 'nome', 'persona', 'colori', 'icona', 'home', 'scrivo', 'fonti', 'slack', 'posta', 'calendario', 'altro', 'capito', 'fine']);
   assert.equal(V.passoDopo('slack', d, -1), 'fonti');
   const diEsempio = [];
   for (let p = 'ciao'; p; p = V.passoDopo(p, esempio())) diEsempio.push(p);
-  assert.deepEqual(diEsempio, ['ciao', 'nome', 'persona', 'colori', 'icona', 'home', 'fonti', 'fine']);
+  assert.deepEqual(diEsempio, ['ciao', 'nome', 'persona', 'colori', 'icona', 'home', 'scrivo', 'fonti', 'fine']);
   // con i dati di esempio i passi delle fonti vere non si aprono nemmeno chiedendoli
   assert.equal(V.benvenuto(esempio(), ADESSO, { benvenuto: { passo: 'slack' } }), '');
 
   const fonti = V.benvenuto(d, ADESSO, { benvenuto: { passo: 'fonti' } });
-  assert.match(leggibile(fonti), /Passo 7 di 13 Adesso fammi conoscere il tuo lavoro\. Per capire con chi lavori e di cosa ti occupi leggo tre cose\. Solo in lettura: non scrivo e non invio mai niente, e quello che leggo resta su questo computer\. Slack : Con chi parli/);
+  assert.match(leggibile(fonti), /Passo 8 di 14 Adesso fammi conoscere il tuo lavoro\. Per capire con chi lavori e di cosa ti occupi leggo tre cose\. Solo in lettura: non scrivo e non invio mai niente, e quello che leggo resta su questo computer\. Slack : Con chi parli/);
   assert.match(leggibile(fonti), /Puoi saltarne una e collegarla dopo dalla pagina «Collega»\./);
-  assert.match(leggibile(V.benvenuto(esempio(), ADESSO, { benvenuto: { passo: 'fonti' } })), /Passo 7 di 8 .* Qui i dati sono di esempio: le tue fonti si collegano nell'assistente con i tuoi dati, dalla pagina «Collega»\./);
+  assert.match(leggibile(V.benvenuto(esempio(), ADESSO, { benvenuto: { passo: 'fonti' } })), /Passo 8 di 9 .* Qui i dati sono di esempio: le tue fonti si collegano nell'assistente con i tuoi dati, dalla pagina «Collega»\./);
 
   // la posta da collegare: la stessa scheda della pagina, con caselle sue (id diversi) e «Avanti senza collegarla»
   const posta = V.benvenuto(d, ADESSO, { benvenuto: { passo: 'posta' } });
-  assert.match(leggibile(posta), /Passo 9 di 13 Colleghiamo la posta /);
+  assert.match(leggibile(posta), /Passo 10 di 14 Colleghiamo la posta /);
   assert.match(posta, /id="benv-posta-server"/);
   assert.match(posta, /data-azione="diretta-prova" data-id="posta"/);
   assert.match(leggibile(posta), /Indietro Salta Avanti senza collegarla $/);
   // Slack collegato: si va avanti normale, e la lettura si vede anche qui
   assert.match(leggibile(V.benvenuto(d, ADESSO, { benvenuto: { passo: 'slack' } })), /Colleghiamo Slack .* Sto leggendo i messaggi: 12 su 40 .* Indietro Salta Avanti $/);
   const capito = V.benvenuto(d, ADESSO, { benvenuto: { passo: 'capito' } });
-  assert.match(leggibile(capito), /Passo 12 di 13 Ecco cosa ho capito di te, per ora\. Le persone con cui lavori di più AB Ada Bianchi 14 contatti/);
+  assert.match(leggibile(capito), /Passo 13 di 14 Ecco cosa ho capito di te, per ora\. Le persone con cui lavori di più AB Ada Bianchi 14 contatti/);
   assert.doesNotMatch(capito, /benvenuto-salta/);
   // «Collega altro»: facoltativo, gli strumenti di lavoro in pieghe, ognuno con la sua scheda (caselle con id suoi)
   const altro = V.benvenuto(d, ADESSO, { benvenuto: { passo: 'altro' } });
-  assert.match(leggibile(altro), /Passo 11 di 13 Vuoi collegare anche altro\? .* Puoi saltare e farlo dopo da «Collega»\./);
+  assert.match(leggibile(altro), /Passo 12 di 14 Vuoi collegare anche altro\? .* Puoi saltare e farlo dopo da «Collega»\./);
   assert.equal(conta(altro, '<details class="piega piega-strumento"'), V.STRUMENTI.length);
   assert.match(altro, /id="benv-github-token"/);
   assert.match(leggibile(altro), /GitHub: da collegare/);
@@ -230,7 +230,7 @@ test('il passo del cervello: cosa aggiunge Claude Code; se c\'è lo dice, se man
   assert.equal(V.passoDopo('cervello', con), 'fine');
   assert.equal(V.passoDopo('fonti', { ...esempio(), claudeCode: { trovato: false } }), 'cervello', 'anche con i dati di esempio');
   const c = leggibile(V.benvenuto(con, ADESSO, { benvenuto: { passo: 'cervello' } }));
-  assert.match(c, /Passo 13 di 14 Un'ultima cosa: il cervello\. Quello che hai visto finora lo faccio da solo\. Con Claude Code, il programma di Anthropic, faccio di più: preparo il brief prima delle riunioni, il riassunto del giorno e le bozze delle risposte\. Usa il tuo piano Claude\. Claude Code c'è su questo computer\. Accenderlo con un clic da qui è in arrivo/);
+  assert.match(c, /Passo 14 di 15 Un'ultima cosa: il cervello\. Quello che hai visto finora lo faccio da solo\. Con Claude Code, il programma di Anthropic, faccio di più: preparo il brief prima delle riunioni, il riassunto del giorno e le bozze delle risposte\. Usa il tuo piano Claude\. Claude Code c'è su questo computer\. Accenderlo con un clic da qui è in arrivo/);
   const senza = V.benvenuto({ ...d, claudeCode: { trovato: false } }, ADESSO, { benvenuto: { passo: 'cervello' } });
   assert.match(leggibile(senza), /Claude Code non c'è su questo computer\. Senza, tutto il resto funziona lo stesso\. Se lo vuoi: apri PowerShell, scrivi il comando qui sotto e premi Invio/);
   assert.match(senza, /<pre class="manifest comando-claude" data-k="comando">irm https:\/\/claude\.ai\/install\.ps1 \| iex<\/pre>/);
@@ -285,7 +285,7 @@ test('con i dati veri e il cervello spento la pagina non promette il brief; il r
 });
 
 test('Collega sta nella barra, fra Chat e Personalizza, e si apre dall\'indirizzo', () => {
-  assert.deepEqual(V.VISTE.map((v) => v.id), ['oggi', 'rispondere', 'task', 'persone', 'rete', 'chat', 'collega', 'personalizza']);
+  assert.deepEqual(V.VISTE.map((v) => v.id), ['oggi', 'rispondere', 'task', 'persone', 'rete', 'chat', 'collega', 'scrivo', 'personalizza']);
   assert.ok(V.NOMI_VISTE.includes('collega'));
   assert.equal(V.vista('collega', vero(), ADESSO, {}), V.vistaCollega(vero(), ADESSO, {}));
   assert.match(V.barra(vero(), ADESSO, 'collega'), /<li class="voce-collega"><a class="voce" href="#collega" aria-current="page">/);

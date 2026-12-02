@@ -36,6 +36,12 @@ node ../jarvis.mjs persona "<nome>"               la scheda: chi è, ruoli, prom
 node ../jarvis.mjs cerca "<domanda>"              una domanda alla memoria (le fonti sono in inglese: chiedi in inglese)
 node ../jarvis.mjs giorno | rispondere | raffreddamento | task | resoconto | stato
 
+node ../jarvis.mjs stile --persona "<Nome Cognome> <email>"   come la persona vuole che tu scriva (per tutti, e per
+                                                  quella persona): leggilo PRIMA di ogni risposta o bozza
+node ../jarvis.mjs stile campioni                 solo in /stile: i messaggi inviati da lei, letti adesso e mai salvati
+node ../jarvis.mjs stile proponi --regola "<regola>" --da "<da dove viene>" [--persona "<nome o email>"]
+                                                  una PROPOSTA di regola: la approva, la corregge o la rifiuta lei
+
 solo in modalità vero, per far entrare le fonti:
 node ../jarvis.mjs cosa-leggere                   da quando leggere, quali connettori, dove scrivere i file
 node ../jarvis.mjs fonte task|riunioni|messaggi|scheda|giorno|stato|storico lavori/<file>.json
@@ -75,6 +81,10 @@ node ../jarvis.mjs brief <id riunione> lavori/brief.json
    serve una risposta usa `decidi` oppure `chat`, e intanto lavora ad altro.
 10. **Turni corti.** Un ordine o un passo di un task per volta, poi riaccendi l'attesa. Il lavoro lungo va a un agente
     in sottofondo.
+11. **Scrivi come vuole lei.** Prima di scrivere una risposta, una bozza o un messaggio per qualcuno a nome della
+    persona, leggi `node ../jarvis.mjs stile --persona "<Nome Cognome> <email>"` (una volta per persona in un turno) e
+    seguilo: tono, lunghezza, saluti, cosa non fare. Le regole per quella persona vincono su quelle per tutti. Non
+    cambiano le altre regole: verso gli altri solo bozze. Le regole non le cambi tu: puoi solo proporle con `/stile`.
 
 ## Le due modalità
 
@@ -104,4 +114,5 @@ node ../jarvis.mjs brief <id riunione> lavori/brief.json
 - Quando l'attesa in sottofondo finisce con `ORDINI NUOVI: …`, esegui `/comandi`. Finché non finisce non la
   controlli: il suo file d'uscita non si apre (il freno lo nega), è lei che ti sveglia.
 - In modalità esempio, quando non ci sono ordini porta avanti i task con `/lavoro`.
-- In modalità vero, gli ordini `fonti` e `brief` si eseguono con `/fonti` e `/brief`.
+- In modalità vero, gli ordini `fonti` e `brief` si eseguono con `/fonti` e `/brief`. Al primo `fonti` del giorno
+  `/fonti` ti fa eseguire anche `/stile`: impara come scrive la persona, solo se lei lo ha acceso.
