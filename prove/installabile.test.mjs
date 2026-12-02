@@ -193,11 +193,13 @@ function fileDelKitInstallato() {
   return versionati.filter((f) => dentro.some((d) => f === d || (d.endsWith('/') && f.startsWith(d))));
 }
 
-test('il kit dell\'installato: solo quello che usa; niente cervello, esempi, prove, porte o nomi di chi l\'ha costruito', () => {
+test('il kit dell\'installato: solo quello che usa, il cervello compreso; niente SBK, esempi, prove, porte o nomi di chi l\'ha costruito', () => {
   const kit = fileDelKitInstallato();
-  assert.deepEqual(JSON.parse(leggi('kit.json')).dentro, ['avvia.mjs', 'ferma.mjs', 'package.json', 'lib/', 'pannello/']);
-  for (const f of ['avvia.mjs', 'ferma.mjs', 'package.json', 'lib/config.mjs', 'lib/cassaforte.mjs', 'pannello/server.mjs', 'pannello/pubblico/index.html']) assert.ok(kit.includes(f), f);
-  assert.deepEqual(kit.filter((f) => /^(cervello|sbk-|docs|esempio|prove|windows)\/|^(jarvis\.mjs|installa\.|config\.|organizzazione\.|README)/.test(f)), []);
+  assert.deepEqual(JSON.parse(leggi('kit.json')).dentro, ['avvia.mjs', 'ferma.mjs', 'package.json', 'jarvis.mjs', 'lib/', 'pannello/', 'cervello/']);
+  for (const f of ['avvia.mjs', 'ferma.mjs', 'package.json', 'jarvis.mjs', 'lib/config.mjs', 'lib/cassaforte.mjs', 'lib/accensione.mjs', 'lib/memoria.mjs', 'pannello/server.mjs', 'pannello/pubblico/index.html',
+    'cervello/sessione.mjs', 'cervello/CLAUDE.md', 'cervello/.claude/settings.json', 'cervello/ganci/freno.mjs']) assert.ok(kit.includes(f), f);
+  // fuori: l'aggancio a SBK (sbk-contenitore, sbk-windows) e i suoi dati inventati (sbk-finto), gli esempi, le prove
+  assert.deepEqual(kit.filter((f) => /^(sbk-|docs|esempio|prove|windows)\/|^(installa\.|config\.|organizzazione\.|README)/.test(f)), []);
   // porte degli altri pannelli e nomi di persone vere: in nessun file (porte e nomi scritti a pezzi, così la prova non
   // trova sé stessa)
   const vietati = [new RegExp(`(?<![0-9])(${49}${77}|${49}${91})(?![0-9])`), new RegExp(`\\b(${['Die', 'go'].join('')}|${['Pas', 'quale'].join('')}|${['Stef', 'ania'].join('')}|${['Vinc', 'enzo'].join('')}|${['wev', 'ion'].join('')}|${['ad', 'row'].join('')}|${['bhbl', 'asted'].join('')})\\b`, 'i'), /C:[\\/]+Users[\\/]+Utente/i];

@@ -13,7 +13,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { frenoVerificato, ripulisciSegnoRimasto } from './lib/cervello.mjs';
+import { chiediSpegnimentoCervello } from './lib/accensione.mjs';
+import { frenoVerificato, ripulisciSegnoRimasto, statoCervello } from './lib/cervello.mjs';
 import { applicaAspetto } from './lib/aspetto.mjs';
 import { caricaConfig } from './lib/config.mjs';
 import { apriDati } from './lib/dati.mjs';
@@ -224,6 +225,8 @@ async function principale() {
     fileConfig = preparaInstallato(casa);
   }
   const { config, file } = caricaConfig({ file: fileConfig, vero });
+  // chi parte da qui (la finestra del cervello aperta dalla pagina, i comandi) legge la stessa configurazione
+  process.env.JARVIS_SBK_CONFIG = file;
   // in modalità vero il cervello parte con il pannello: le fonti dei connettori le legge lui. L'assistente installato
   // no: Slack, posta e calendario li legge il pannello, e il cervello (una sessione del piano Claude) non parte da solo
   const conCervello = !installato && (config.modo === 'vero' || argomenti.includes('--cervello'));
@@ -255,6 +258,14 @@ async function principale() {
     if (spento) return;
     spento = true;
     interrompi.abort();
+    // nell'assistente installato il cervello vive in una finestra sua: senza il pannello non serve, si spegne anche lui
+    if (installato) {
+      try {
+        if (statoCervello(apriDati(config.cartellaDati)).acceso) chiediSpegnimentoCervello(config.cartellaDati);
+      } catch {
+        // il pannello si spegne comunque
+      }
+    }
     await acceso.ferma().catch(() => {});
     process.exit(codice);
   };

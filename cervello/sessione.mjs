@@ -11,6 +11,7 @@
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { claudeCodeQui, spegnimentoCervelloChiesto, togliRichiestaSpegnimento } from '../lib/accensione.mjs';
 import { chiudiAttesaSenzaCervello, ripulisciSegnoRimasto, statoCervello } from '../lib/cervello.mjs';
 import { caricaConfig } from '../lib/config.mjs';
 import { apriDati } from '../lib/dati.mjs';
@@ -99,7 +100,8 @@ export async function sessione({ config, fileConfig, ambiente = process.env, std
   }
 
   const [nome, ...primi] = config.cervello.comando;
-  const programma = trovaProgramma(nome, { ambiente });
+  // l'installazione ufficiale di Claude Code per Windows lo mette in ~/.local/bin, che non sempre è nel PATH
+  const programma = trovaProgramma(nome, { ambiente }) ?? (nome === 'claude' ? claudeCodeQui({ ambiente }).programma : null);
   if (!programma) {
     throw new ErroreJarvis(
       `Non trovo «${nome}». Installa Claude Code, oppure scrivi il percorso del suo eseguibile in «cervello.comando» della configurazione.`,
@@ -107,6 +109,8 @@ export async function sessione({ config, fileConfig, ambiente = process.env, std
     );
   }
 
+  // una richiesta di spegnimento rimasta da prima spegnerebbe subito questa sessione
+  togliRichiestaSpegnimento(config.cartellaDati);
   const fileImpostazioni = path.join(config.cartellaDati, 'cervello-impostazioni.json');
   scriviJson(fileImpostazioni, impostazioniDiModo(config));
 
@@ -133,8 +137,19 @@ export async function sessione({ config, fileConfig, ambiente = process.env, std
       const spegni = () => figlio.kill();
       interrompi?.addEventListener('abort', spegni, { once: true });
       if (interrompi?.aborted) spegni();
-      figlio.once('error', (errore) => reject(new ErroreJarvis(`Non riesco a lanciare Claude Code: ${errore.code ?? errore.message}.`)));
+      // «Spegni il cervello» dalla pagina dell'assistente installato: una richiesta nella cartella dati
+      const guarda = setInterval(() => {
+        if (!spegnimentoCervelloChiesto(config.cartellaDati)) return;
+        togliRichiestaSpegnimento(config.cartellaDati);
+        spegni();
+      }, 1500);
+      guarda.unref?.();
+      figlio.once('error', (errore) => {
+        clearInterval(guarda);
+        reject(new ErroreJarvis(`Non riesco a lanciare Claude Code: ${errore.code ?? errore.message}.`));
+      });
       figlio.once('exit', (codice) => {
+        clearInterval(guarda);
         interrompi?.removeEventListener('abort', spegni);
         resolve(codice ?? 1);
       });

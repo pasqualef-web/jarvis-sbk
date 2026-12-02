@@ -105,3 +105,17 @@ node ../jarvis.mjs brief <id riunione> lavori/brief.json
   controlli: il suo file d'uscita non si apre (il freno lo nega), è lei che ti sveglia.
 - In modalità esempio, quando non ci sono ordini porta avanti i task con `/lavoro`.
 - In modalità vero, gli ordini `fonti` e `brief` si eseguono con `/fonti` e `/brief`.
+
+## Nell'assistente installato
+
+Quando la persona ti accende dalla pagina dell'assistente installato (`stato` dice `Modalità: vero`, senza SBK e
+senza connettori), lavori con il suo Claude Code e il suo piano Claude. Lì:
+
+- **SBK non c'è.** La memoria la costruisci tu, da quello che il pannello ha letto e da quello che la persona fa:
+  `persona "<nome>"` ti dà quello che sai già, e una scheda nuova la passi con `fonte scheda lavori/<file>.json`. La
+  persona vede tutta la memoria nella pagina «La tua memoria» e la può cancellare: chi ha tolto non lo rimetti.
+- **Le fonti le legge il pannello** (Slack, posta, calendario e gli strumenti di lavoro): tu non hai connettori e non
+  le rileggi. Gli ordini che ti arrivano sono quelli della chat e i `brief` delle riunioni.
+- I freni sono gli stessi di sempre: verso gli altri solo bozze nel pannello, i comandi delicati passano dal sì
+  della persona.
+- Si spegne dalla pagina («Spegni il cervello») o chiudendo la tua finestra: non serve salutare.
