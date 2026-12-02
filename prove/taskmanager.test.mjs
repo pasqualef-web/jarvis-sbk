@@ -77,7 +77,9 @@ test('collegato dalla pagina: i task vengono dalle fonti, il connettore è scelt
   assert.deepEqual(c.fonti.strumentiLettura, LETTURA);
   assert.deepEqual(c.fonti.strumentiNegati, SCRITTURA);
   assert.deepEqual(c.fonti.statiTask, { ...STATI_TASK_MANAGER });
-  assert.equal(c.fonti.minuti, MINUTI_TASK);
+  // il ritmo del cervello sui task è suo: `fonti.minuti` regola anche Slack, posta e calendario, e non rallenta
+  assert.equal(c.taskManager.minuti, MINUTI_TASK);
+  assert.equal(c.fonti.minuti, 15);
   // la configurazione sul disco non si tocca: la scelta sta nella cartella dati
   assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).taskManager.tipo, 'nessuno');
   assert.ok(fs.existsSync(path.join(dati, FILE_TASK_MANAGER)));
@@ -243,6 +245,26 @@ test('la prova: «Connected» è collegato; gli altri esiti hanno la loro frase;
   assert.match(lento.messaggio, /entro un minuto/);
   const senza = await provaConnettoreTask({ programma: null, server: 'wevion' });
   assert.equal(senza.esito, 'errore');
+  // Claude Code che esce con un errore senza dire niente del connettore: non «manca» (il file l'ha appena trovato)
+  const rotto = await provaConnettoreTask({ programma: 'c', server: 'wevion', esegui: eseguiFinto('', Object.assign(new Error('uscito con 1'), { code: 1 })) });
+  assert.equal(rotto.esito, 'errore');
+  assert.match(rotto.messaggio, /si è fermato con un errore.*claude mcp list/);
+});
+
+test('la prova non resta mai appesa: se Claude Code non risponde (un connettore rimasto vivo), finisce comunque', async () => {
+  // un execFile finto che non richiama mai e non ha un processo (niente da chiudere: nessun taskkill su pid veri)
+  const muto = () => undefined;
+  const inizio = Date.now();
+  const r = await provaConnettoreTask({ programma: 'c', server: 'wevion', esegui: muto, tempoMs: 50, margineMs: 50 });
+  assert.equal(r.esito, 'errore');
+  assert.match(r.messaggio, /entro un minuto/);
+  assert.ok(Date.now() - inizio < 5000);
+  // una risposta che arriva dopo la fine non cambia niente (e non fa errori)
+  let richiamo = null;
+  const tardivo = (p, a, o, fn) => { richiamo = fn; };
+  const r2 = await provaConnettoreTask({ programma: 'c', server: 'wevion', esegui: tardivo, tempoMs: 30, margineMs: 30 });
+  assert.equal(r2.esito, 'errore');
+  richiamo(null, 'wevion: x (HTTP) - ✓ Connected\n', '');
 });
 
 test('il comando per aggiungere il connettore non porta nessun token: c\'è il posto per quello della persona', () => {
@@ -279,6 +301,9 @@ async function pannello(t, { connettore = { trovato: true, server: 'wevion', tip
 
 test('rotta: «Prova il collegamento» con il connettore che risponde lo collega; il cervello spento lo dice; «Scollega» lo stacca', async (t) => {
   const p = await pannello(t);
+  // una variabile di Claude Code nell'ambiente del pannello: la prova non la deve passare (il cervello non la vede)
+  process.env.CLAUDE_PROVA_DEL_PANNELLO = 'non-passa';
+  t.after(() => { delete process.env.CLAUDE_PROVA_DEL_PANNELLO; });
   let tutto = (await p.chiedi('/api/tutto')).json;
   assert.equal(tutto.taskManager.acceso, false);
   assert.equal(tutto.taskManager.connettore.trovato, true);
@@ -290,6 +315,8 @@ test('rotta: «Prova il collegamento» con il connettore che risponde lo collega
   // la prova ha usato il Claude Code del cervello, con `mcp list`
   assert.equal(p.esegui.chiamate[0].programma, process.execPath);
   assert.deepEqual(p.esegui.chiamate[0].argomenti.slice(-2), ['mcp', 'list']);
+  // e con l'ambiente del cervello (cervello/sessione.mjs): senza le variabili CLAUDE_* del pannello
+  assert.deepEqual(Object.keys(p.esegui.chiamate[0].opzioni.env).filter((n) => /^(CLAUDECODE$|CLAUDE_|ANTHROPIC_)/i.test(n)), []);
   // il pannello vede subito la scelta: per lui i task vengono dalle fonti, il cervello avrà gli ordini «fonti»
   assert.equal(p.config.taskManager.tipo, 'fonti');
   assert.deepEqual(p.config.fonti.connettori, ['wevion']);
@@ -451,4 +478,14 @@ test('il giro: con il task manager collegato e il cervello acceso chiede le font
   orologio.avanti(11);
   await giro.gira();
   assert.deepEqual(tipi(dati), ['fonti']);
+  // le letture del pannello (Slack, posta, calendario, strumenti) restano al loro ritmo
+  assert.equal(config.fonti.minuti, 15);
+
+  // i task letti dal cervello entrano; scollegato dalla pagina, spariscono subito (non al giro dopo)
+  importaTask(dati, { task: [{ codice: 'ES-30', titolo: 'Un task del task manager', stato: 'in corso', scopo: 'Provare.', metodo: 'A mano.' }] });
+  await giro.gira();
+  assert.ok(giro.ricalcolaTask().some((x) => x.codice === 'ES-30'));
+  salvaSceltaTask(cartellaDati, (s) => { s.acceso = false; });
+  applicaTaskManager(config);
+  assert.ok(!giro.ricalcolaTask().some((x) => x.codice === 'ES-30'));
 });

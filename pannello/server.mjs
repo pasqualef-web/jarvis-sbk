@@ -37,6 +37,7 @@ import { azioneStile, stilePerLaPagina } from '../lib/stile.mjs';
 import { COMANDO_AGGIUNGI, TASK_MANAGER, applicaTaskManager, connettoreTask, fraseConnettoreMancante, leggiSceltaTask, provaConnettoreTask, salvaSceltaTask } from '../lib/collega/taskmanager.mjs';
 import { RADICE } from '../lib/config.mjs';
 import { trovaProgramma } from '../lib/programmi.mjs';
+import { ambientePulito } from '../cervello/sessione.mjs';
 import { aspettoPieno } from './pubblico/aspetto.js';
 
 const PUBBLICO = path.join(path.dirname(fileURLToPath(import.meta.url)), 'pubblico');
@@ -342,12 +343,28 @@ function claudeCodeVisto() {
 // Il connettore del task manager nel Claude Code della persona: si riguarda al massimo ogni 20 secondi (il file di
 // Claude Code può essere grande). Solo nome e tipo: indirizzo e token non escono da lib/collega/taskmanager.mjs.
 let connettoreTenuto = { quando: 0, valore: { trovato: false, server: null, tipo: null } };
-function connettoreVisto() {
+
+/**
+ * L'ambiente con cui il cervello lancia Claude Code (cervello/sessione.mjs: senza le variabili CLAUDE_* del pannello,
+ * con quelle di `cervello.ambiente`): la prova e il connettore guardano lo stesso Claude Code che leggerà i task.
+ */
+function ambienteDelCervelloPer(config) {
+  return ambientePulito(process.env, process.env.JARVIS_SBK_CONFIG ?? '', config?.cervello?.ambiente ?? {});
+}
+const casaDi = (ambiente) => (process.platform === 'win32' ? ambiente.USERPROFILE : ambiente.HOME) || os.homedir();
+
+/** Il connettore come lo vede il Claude Code del cervello. */
+function connettoreDelCervello(config) {
+  const ambiente = ambienteDelCervelloPer(config);
+  return connettoreTask({ ambiente, casa: casaDi(ambiente), cartella: path.join(RADICE, 'cervello') });
+}
+
+function connettoreVisto(config) {
   const ora = Date.now();
   if (ora - connettoreTenuto.quando < 20000) return connettoreTenuto.valore;
   let valore = { trovato: false, server: null, tipo: null };
   try {
-    valore = connettoreTask({ cartella: path.join(RADICE, 'cervello') });
+    valore = connettoreDelCervello(config);
   } catch {
     // resta «non trovato»
   }
@@ -367,7 +384,7 @@ function taskManagerPerLaPagina(config, dati, connettore) {
     const scelta = leggiSceltaTask(config.cartellaDati);
     let c = { trovato: false, server: null };
     try {
-      c = connettore() ?? c;
+      c = connettore(config) ?? c;
     } catch {
       // resta «non trovato»
     }
@@ -779,7 +796,7 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
       }
       const cartella = path.join(RADICE, 'cervello');
       dimenticaConnettore();
-      const c = (collegamento.connettoreTask ?? (() => connettoreTask({ cartella })))();
+      const c = (collegamento.connettoreTask ?? (() => connettoreDelCervello(config)))();
       // il connettore si prova con lo stesso Claude Code che leggerà i task: quello del cervello, come lo trova
       // cervello/sessione.mjs
       const [nome, ...primi] = config.cervello.comando;
@@ -790,7 +807,7 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
         programma = null;
       }
       const risultato = c.trovato
-        ? await provaConnettoreTask({ programma, primi, server: c.server, cartella, esegui: collegamento.esegui })
+        ? await provaConnettoreTask({ programma, primi, server: c.server, cartella, ambiente: ambienteDelCervelloPer(config), esegui: collegamento.esegui })
         : { esito: 'manca', messaggio: fraseConnettoreMancante(c) };
       const ok = risultato.esito === 'ok';
       const quando = orologio().toISOString();

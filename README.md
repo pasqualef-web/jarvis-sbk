@@ -849,17 +849,21 @@ aspetta.
   claude mcp add --scope user --transport http wevion https://tasks.wevion.ai/api/mcp --header "Authorization: Bearer <IL-TUO-TOKEN>"
   ```
 
-- **«Prova il collegamento»** lancia `claude mcp list` con lo stesso Claude Code del cervello (`cervello.comando`).
-  Controlla i connettori senza chiamare il modello, quindi senza usare il piano. Della risposta si guarda solo lo stato
-  della riga del connettore: collegato, token non accettato, non risponde, oppure manca. Ogni caso ha la sua frase.
+- **«Prova il collegamento»** lancia `claude mcp list` con lo stesso Claude Code del cervello (`cervello.comando`) e
+  lo stesso ambiente (quello di `cervello/sessione.mjs`, senza le variabili `CLAUDE_*` del pannello): si guarda la
+  configurazione che userà il cervello. Controlla i connettori senza chiamare il modello, quindi senza usare il piano.
+  Della risposta si guarda solo lo stato della riga del connettore: collegato, token non accettato, non risponde,
+  manca, oppure Claude Code fermo con un errore. Ogni caso ha la sua frase. Dopo un minuto senza risposta la prova
+  chiude Claude Code e quello che ha fatto partire, e risponde comunque: non resta mai appesa.
   Se risponde, la scelta si salva in `task-manager.json` nella cartella dati: non nella configurazione, così un
   aggiornamento non la tocca.
 - **I task li legge il cervello**: serve acceso. Collegato il task manager, il giro gli manda un ordine «fonti» al
-  massimo ogni 30 minuti negli orari di lavoro, e subito alla prova se è acceso. Con `/fonti` legge con `list_tasks`
+  massimo ogni 30 minuti negli orari di lavoro (`taskManager.minuti`), e subito alla prova se è acceso. Le letture
+  del pannello (Slack, posta, calendario, strumenti) restano al loro ritmo, `fonti.minuti`. Con `/fonti` legge con `list_tasks`
   (`assignee: "me"`), al bisogno con `get_task`, e passa i task con `jarvis.mjs fonte task`. Gli stati di Wevion
   Task diventano quelli del pannello: Backlog e To do «da fare», Doing «in corso», Waiting, PR done, Stage e Prod
   «in attesa», Rilasciato e Done «fatto». «Rileggi adesso» chiede una lettura subito; «Scollega» smette di farli
-  entrare, e il connettore resta nel Claude Code com'è.
+  entrare (quelli già letti spariscono subito dal riquadro), e il connettore resta nel Claude Code com'è.
 - **Sola lettura, garantita dal programma** (`lib/collega/taskmanager.mjs`):
   - i quattro strumenti che scrivono (`create_task`, `update_task`, `add_comment`, `delete_task`) stanno sempre in
     `fonti.strumentiNegati`, anche quando il task manager non è collegato. Claude Code li nega dai permessi della

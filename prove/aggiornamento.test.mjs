@@ -308,7 +308,12 @@ test('installata sopra la 0.1.5: le fonti restano collegate, niente si perde, il
     const server = await avviaServer({
       config, dati, sbk, giro, orologio,
       info: () => ({ prossimo: null, inCorso: false }),
-      collegamento: { dirette: { fetch: nienteRete, risolvi: nienteRete, connetti: () => { throw new Error('nessuna rete nelle prove'); } } },
+      // Claude Code e il suo connettore finti: la prova non guarda i file di Claude Code di questo computer
+      collegamento: {
+        dirette: { fetch: nienteRete, risolvi: nienteRete, connetti: () => { throw new Error('nessuna rete nelle prove'); } },
+        claudeCode: () => ({ trovato: false, programma: null, collegato: false }),
+        connettoreTask: () => ({ trovato: false, server: null, tipo: null }),
+      },
     });
     let risposta;
     try {

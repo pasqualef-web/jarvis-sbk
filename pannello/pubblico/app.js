@@ -1132,7 +1132,8 @@ function azioneCervello(cosa) {
 function azioneTaskManager(cosa) {
   delete stato.ui.esiti.taskmanager;
   esegui('taskmanager', async () => {
-    const risposta = await api('/api/taskmanager', { azione: cosa });
+    // la prova aspetta «claude mcp list» fino a un minuto (più il margine per chiuderlo): la pagina aspetta di più
+    const risposta = await api('/api/taskmanager', { azione: cosa }, cosa === 'prova' ? 80000 : 15000);
     if (risposta && typeof risposta.messaggio === 'string') {
       stato.ui.esiti.taskmanager = risposta.messaggio;
       setTimeout(() => {
