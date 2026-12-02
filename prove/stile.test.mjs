@@ -370,7 +370,7 @@ test('stile campioni: i soli messaggi inviati dalla persona, da Slack e dalla po
   const detto = await comando(['stile', 'campioni'], prove);
   // l'intestazione dice quanti, da dove, che non sono salvati e cosa farne
   // (della posta inviata finta 4 messaggi hanno un testo suo: quello troppo vecchio, quello a sé stessa e l'inoltro no)
-  assert.match(detto, /^Ho letto adesso 9 messaggi inviati dalla persona \(5 da Slack, 4 dalla posta inviata, dal 8\/3 al 12\/3\)\. Non li ho salvati da nessuna parte: esistono solo in questa risposta\.\n/);
+  assert.match(detto, /^Ho letto adesso 9 messaggi inviati dalla persona \(5 da Slack, 4 dalla posta inviata, dal 8\/3 al 12\/3\)\. Jarvis non li salva da nessuna parte: restano solo nella cronologia di questa sessione di Claude Code, come tutto quello che leggi\. Non copiarli in file, in lavori\/ o in chat\.\n/);
   assert.match(detto, /node \.\.\/jarvis\.mjs stile proponi --regola "<la regola: descrive lo stile>"/);
   assert.match(detto, /Mai frasi private copiate intere nella regola/);
   // i messaggi della persona, dal più recente, con dove e a chi; i testi puliti (link, email e codice tolti)

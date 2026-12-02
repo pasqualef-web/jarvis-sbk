@@ -258,7 +258,7 @@ stile campioni                                    solo con «Impara dal mio modo
                                                   volta al giorno e, dalla sessione del cervello, solo con il freno
                                                   verificato: il testo dei soli messaggi inviati dalla persona (Slack
                                                   e posta inviata, gli ultimi 40, accorciati, senza citazioni, codice,
-                                                  link, email né l'oggetto delle mail), letto adesso e mai salvato.
+                                                  link, email né l'oggetto delle mail), letto adesso e mai salvato da Jarvis (resta solo nella cronologia della sessione di Claude Code).
                                                   Spento: lo dice e non chiama nessuno. Il gancio lo nega in sottofondo
 stile proponi --regola "…" [--persona "…"] --da "…"   una PROPOSTA in stile.json (codice 3 con l'interruttore spento o
                                                   troppe proposte in attesa); diventa regola solo dalla pagina

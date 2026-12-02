@@ -248,6 +248,11 @@ test('esempio: i comandi di Jarvis passano, quelli che toccano Jarvis o inviano 
     assert.equal(prova(config, 'Bash', { command: 'node ../jarvis.mjs stile campioni', run_in_background: true }).esito, 'nega');
     assert.match(prova(config, 'PowerShell', { command: 'node ../jarvis.mjs stile campioni', run_in_background: true }).motivo, /in primo piano/);
     assert.equal(prova(config, 'Bash', { command: 'node ../jarvis.mjs stile --persona "Giulia"', run_in_background: true }).esito, 'permetti');
+    // con le virgolette o un carattere di escape la shell lancia lo stesso «stile campioni»: no anche così
+    for (const comando of ['node ../jarvis.mjs stile "campioni"', "node ../jarvis.mjs stile 'campioni'", 'node ../jarvis.mjs "stile" campioni', 'node ..\\jarvis.mjs stile camp\\ioni', 'node ../jarvis.mjs stile camp`ioni', 'node ../jarvis.mjs stile $X']) {
+      assert.equal(prova(config, 'Bash', { command: comando, run_in_background: true }).esito, 'nega', comando);
+      assert.equal(prova(config, 'PowerShell', { command: comando, run_in_background: true }).esito, 'nega', comando);
+    }
   }
 
   const negati = [

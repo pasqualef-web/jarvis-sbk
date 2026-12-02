@@ -158,6 +158,10 @@ test('la memoria: si vede (io no), si dimentica una persona o un argomento, e ch
   // nel registro Giulia non c'è più: né fra i partecipanti, né fra le persone; il messaggio solo suo è andato
   const reg = JSON.stringify(leggiRegistro(config));
   assert.ok(!reg.includes('giulia'), 'Giulia è uscita dal registro');
+  // e subito anche dai file che SBK legge, senza aspettare la lettura dopo
+  for (const nome of ['contatti.json', 'interazioni.json', 'posta.json', 'calendario.json']) {
+    assert.ok(!fs.readFileSync(path.join(config.cartellaDati, 'sbk-ingresso', nome), 'utf8').includes('giulia'), nome);
+  }
   assert.equal(dopo.quante.messaggi, 1);
   // la lettura dopo la riporta: non entra
   aggiungiStorico({ config, json: storico(), adesso: ADESSO });
@@ -166,6 +170,12 @@ test('la memoria: si vede (io no), si dimentica una persona o un argomento, e ch
   // e il cervello non può rimetterla con una scheda
   const dati = apriDati(config.cartellaDati);
   assert.throws(() => importaScheda(dati, { nome: 'Giulia Conti', email: 'giulia.conti@globex.example' }), (e) => e instanceof ErroreJarvis && /dalla sua memoria/.test(e.message));
+  // nemmeno da un'altra strada (le schede chieste a SBK passano da ricordaPersona), e una scheda rimasta non si mostra
+  dati.ricordaPersona({ nome: 'Giulia Conti', email: 'giulia.conti@globex.example' });
+  const schede = path.join(config.cartellaDati, 'persone.json');
+  assert.ok(!fs.existsSync(schede) || !fs.readFileSync(schede, 'utf8').includes('giulia'));
+  fs.writeFileSync(path.join(config.cartellaDati, 'persone.json'), JSON.stringify({ persone: { 'giulia conti': { nome: 'Giulia Conti', email: 'giulia.conti@globex.example' } } }));
+  assert.ok(!memoriaPerLaPagina(config.cartellaDati, { io }).persone.some((p) => p.nome === 'Giulia Conti'));
   importaScheda(dati, { nome: 'Paolo Riva', email: 'paolo.riva@initech.example' });
   assert.ok(memoriaPerLaPagina(config.cartellaDati, { io }).persone.some((p) => p.nome === 'Paolo Riva' && p.scheda));
 
