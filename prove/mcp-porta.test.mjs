@@ -505,7 +505,9 @@ test('il cervello non la lancia: con il segno della sua sessione la porta non pa
     assert.match(r.errori, /non si lancia dal cervello/);
   }
   assert.equal(lanciataDalCervello({ PATH: '/usr/bin' }), false);
-  assert.equal(lanciataDalCervello({ JARVIS_SBK_SESSIONE: '' }), false);
+  // svuotata resta un segno: `JARVIS_SBK_SESSIONE= node …` non la fa partire
+  assert.equal(lanciataDalCervello({ JARVIS_SBK_SESSIONE: '' }), true);
+  assert.equal(lanciataDalCervello({ JARVIS_SBK_CONFIG: '' }), true);
 });
 
 test('senza --config (o con un percorso relativo, o una configurazione che non c\'è) non parte', async (t) => {

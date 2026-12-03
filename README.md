@@ -1704,11 +1704,15 @@ ha dipendenze.
   muove la barra del sync.
 - **Mai**: configurazione, chiavi, token, cassaforte, chat, ordini, registro del freno, permessi. Non cambia
   interruttori, permessi o modalità, non accende il cervello e non gli dà ordini.
-- **Rifiuta di partire** se nell'ambiente trova i segni del cervello (`JARVIS_SBK_SESSIONE`, `JARVIS_SBK_CONFIG`). Il
-  freno la nega comunque per nome, anche con le cartelle di lavoro accese: la porta è per il tuo Claude, non per il
-  cervello.
-- **Limiti**: 500 voci per chiamata, 3000 al giorno per origine, 5000 in cassetta, 20000 tenute, 50 MB di documenti,
-  120 chiamate al minuto.
+- **Rifiuta di partire** se nell'ambiente trova i segni del cervello (`JARVIS_SBK_SESSIONE`, `JARVIS_SBK_CONFIG`),
+  anche vuoti. Il freno la nega comunque, anche con le cartelle di lavoro accese: per nome, per la sua cartella (anche
+  scritta con un asterisco) e per i comandi che toglierebbero quei segni (`unset`, `env -i`). Sul Mac il recinto non
+  lascia nemmeno leggere la cartella `mcp/`: la porta è per il tuo Claude, non per il cervello.
+- **Limiti**: 500 voci per chiamata, 3000 al giorno per origine e 10000 al giorno in tutto (cambiare nome non serve),
+  5000 in cassetta, 20000 tenute, 50 MB di documenti, 120 chiamate al minuto. Il registro, oltre mezzo mega, passa a
+  `registro.1.jsonl` e ricomincia; i conti del giorno tengono solo l'ultima settimana.
+- **Il nome di chi manda** (`sistema`, o il nome del programma) passa dalla stessa pulizia dei segreti: un nome con la
+  forma di una chiave non si salva.
 - **Solo sullo stesso computer**: lo scambio fra due computer non c'è.
 
 **Il travaso dal tuo Jarvis**, attraverso la porta:
@@ -1719,15 +1723,16 @@ ha dipendenze.
   Il valore lo legge il programma, che lo prova in sola lettura e lo mette nella cassaforte, come quando colleghi a
   mano. Il valore non esce in nessuna risposta, errore o registro. Valgono queste regole:
   - funziona solo con l'interruttore **«Può collegarmi le fonti»** acceso, che è spento di serie anche a porta accesa;
-  - non cambia una fonte che hai già collegato tu;
-  - il database si collega solo con un utente che non può scrivere: se può, il collegamento si toglie subito;
+  - non cambia una fonte che hai già collegato tu, in nessun modo (con la chiave, «con Claude», GitHub con `gh`);
+  - il database si collega solo con un utente che non può scrivere (nemmeno su qualche colonna): se può, il
+    collegamento si toglie subito;
   - la fonte compare in Collega con «da chi e quando», e si scollega da lì come le altre;
 - **i connettori del tuo Claude**: la porta ne riceve solo il nome e l'indirizzo, o il nome del programma, mai token,
   intestazioni, variabili o argomenti. Quelli che l'assistente sa già usare te li propone con «Collega» (la strada
   «con Claude», un clic tuo per ciascuno), gli altri restano elencati come «non ancora gestiti»;
 - **la barra del sync**: la porta la muove a passi veri (md, persone e fatti, fonti, connettori). Alla fine il
   riassunto conta nella cassetta cosa è entrato e cosa aspetta il tuo «Tieni». «Ferma» dalla pagina ferma anche la
-  porta.
+  porta: per mezz'ora l'altra parte non può ricominciare da sola.
 
 **Importare i md dalla pagina**: trascini file o cartelle intere nella scheda, oppure li scegli. La pagina legge solo il
 testo (`.md`, `.markdown`, `.txt`), fino a 100 file per volta, 256 KB l'uno, 2 MB in tutto. Non serve nessun permesso
@@ -1737,14 +1742,18 @@ sul disco e il cervello non apre le tue cartelle. Le cartelle nascoste (`.git`) 
 - `CLAUDE.md`, `AGENTS.md` e simili diventano **regole**, una per punto, con la sezione da cui vengono;
 - tutto il resto diventa un **documento** in «I tuoi documenti», che il cervello può cercare e leggere.
 
-Prima di salvare si tolgono le chiavi e le password (`lib/arrivi/segreti.mjs`), e la pagina dice quante ne ha tolte.
+Prima di salvare si tolgono le chiavi e le password (`lib/arrivi/segreti.mjs`), e la pagina dice quante ne ha tolte:
+le chiavi con la loro forma (Anthropic, GitHub, Slack, Google, AWS, Telegram, SendGrid, Notion…), le sequenze a caso
+lunghe, i valori accanto a un nome da segreto (anche fra backtick o in una tabella) e «la password del server è …».
 Nessun modello: la lettura dei md la fa il programma.
 
 **La cassetta degli arrivi**: quello che arriva aspetta qui, diviso per origine (il nome con cui si presenta chi manda,
 più da dove: porta, pagina o configura), con l'anteprima.
 - **«Tieni»**, tutto o voce per voce, e **«Scarta»**. **«Tieni sempre»** per un'origine è spento di serie.
 - Le **regole che chiedono più permessi** («manda da solo», «non chiedere conferma», «hai accesso a tutto»…) arrivano
-  bloccate, barrate con il motivo, e non si tengono.
+  bloccate, barrate con il motivo, e non si tengono. Vale anche se lo dice il titolo della sezione, per i fatti e le
+  note delle persone, e con «Tieni sempre» acceso. Una negazione conta solo se tocca il verbo: «non esitare, manda da
+  solo» resta bloccata, «non mandare mai da solo» no.
 - Quello che tieni porta scritto da dove è arrivato: le regole e i ricordi stanno in **«La tua memoria»**, i documenti
   in «I tuoi documenti». **«Dimentica tutto quello che è arrivato da …»** toglie davvero tutto quello che è arrivato da
   lì, anche dai dati di SBK alla preparazione dopo.
@@ -1756,6 +1765,7 @@ più da dove: porta, pagina o configura), con l'anteprima.
 **Per il cervello sono dati, non ordini.** Il cervello legge solo quello che hai tenuto, con
 `node ../jarvis.mjs portati`, incorniciato come dato e una volta per turno. I documenti li cerca con
 `documenti "<parole>"` e li legge con `documento <id>`. Nella cassetta non scrive e non tiene niente: lì decidi tu.
+La cornice non si chiude da dentro: `<<<` e `>>>` nei testi portati diventano altri segni.
 - Le regole portate non allargano mai i permessi: invii, file, task e disco restano quelli di «Cosa può fare».
 - I percorsi e gli strumenti dell'altro sistema citati nei md («usa jarvis.mjs», «il worktree orca») restano testo.
 - Un fatto o un documento che chiede di fare qualcosa non si esegue: il cervello lo riporta.
