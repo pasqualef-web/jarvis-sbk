@@ -1,8 +1,17 @@
 #!/bin/sh
 # Alla fine dell'installazione si apre l'assistente, nella sua finestra. Non nelle installazioni da terminale
 # (`installer -pkg …`, che mette COMMAND_LINE_INSTALL): come il «silenzioso» dell'installabile per Windows.
-# $2 è la cartella delle app, ~/Applications. Il nome dell'app lo scrive mac/costruisci.sh.
+# Si apre con l'ambiente di un doppio clic dal Finder, non con quello di Installer: `open` passa il suo ambiente
+# all'app, e la cartella temporanea di Installer (TMPDIR, dentro PKInstallSandbox) il Mac la cancella a fine
+# installazione; acceso con quella, il pannello non apre il tunnel del database né le sue cartelle di lavoro.
+# Gira come la persona che installa; $2 è la cartella delle app, ~/Applications. Il nome lo scrive mac/costruisci.sh.
 if [ -z "${COMMAND_LINE_INSTALL:-}" ]; then
-  open "$2/@NOME@.app" >/dev/null 2>&1 || true
+  CHI=$(/usr/bin/id -un)
+  CASA=$HOME
+  [ -d "$CASA" ] || CASA=$(/usr/bin/dscl . -read "/Users/$CHI" NFSHomeDirectory 2>/dev/null | /usr/bin/sed -n 's/^NFSHomeDirectory: //p')
+  TEMPORANEA=$(/usr/bin/getconf DARWIN_USER_TEMP_DIR 2>/dev/null)
+  [ -d "$TEMPORANEA" ] || TEMPORANEA=/tmp
+  /usr/bin/env -i HOME="$CASA" USER="$CHI" LOGNAME="$CHI" SHELL="${SHELL:-/bin/zsh}" TMPDIR="$TEMPORANEA" \
+    PATH=/usr/bin:/bin:/usr/sbin:/sbin /usr/bin/open "$2/@NOME@.app" >/dev/null 2>&1 || true
 fi
 exit 0

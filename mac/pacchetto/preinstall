@@ -3,8 +3,15 @@
 # l'app che c'è (`--ferma`), così il pannello non resta acceso con il programma vecchio. Configurazione e dati non si
 # toccano: stanno in ~/Library/Application Support, fuori dall'app. Gira come la persona che installa (l'installabile
 # è solo per lei); $2 è la cartella delle app, ~/Applications. Il nome dell'app lo scrive mac/costruisci.sh.
+# L'app vecchia parte con l'ambiente di un doppio clic, non con quello di Installer (vedi postinstall).
 APP="$2/@NOME@.app"
 if [ -x "$APP/Contents/MacOS/AssistenteAI" ]; then
-  "$APP/Contents/MacOS/AssistenteAI" --ferma >/dev/null 2>&1 || true
+  CHI=$(/usr/bin/id -un)
+  CASA=$HOME
+  [ -d "$CASA" ] || CASA=$(/usr/bin/dscl . -read "/Users/$CHI" NFSHomeDirectory 2>/dev/null | /usr/bin/sed -n 's/^NFSHomeDirectory: //p')
+  TEMPORANEA=$(/usr/bin/getconf DARWIN_USER_TEMP_DIR 2>/dev/null)
+  [ -d "$TEMPORANEA" ] || TEMPORANEA=/tmp
+  /usr/bin/env -i HOME="$CASA" USER="$CHI" LOGNAME="$CHI" SHELL="${SHELL:-/bin/zsh}" TMPDIR="$TEMPORANEA" \
+    PATH=/usr/bin:/bin:/usr/sbin:/sbin "$APP/Contents/MacOS/AssistenteAI" --ferma >/dev/null 2>&1 || true
 fi
 exit 0

@@ -170,12 +170,61 @@ func percorsoProgrammi(_ prima: String?) -> String {
   return cartelle.filter { !$0.isEmpty && viste.insert($0).inserted }.joined(separator: ":")
 }
 
+// ───────────────────────────── l'ambiente di Installer: inizio
+// Aperta dal postinstall dell'installabile, l'app eredita l'ambiente dello script di Installer: un TMPDIR dentro
+// PKInstallSandbox, che il Mac cancella a fine installazione (con quello il pannello non apre il tunnel del database
+// né le sue cartelle di lavoro), e le variabili dell'installatore. Il postinstall apre già l'app con l'ambiente di un
+// doppio clic; questa è la seconda cintura, perché l'app si può aprire da qualunque parte. Solo Foundation: la prova
+// (prove/installatore-ambiente.test.mjs) compila questo blocco da solo.
+
+/** Le variabili che Installer mette negli script del pacchetto: all'app e al pannello non servono. */
+func variabileDellInstallatore(_ nome: String) -> Bool {
+  ["SCRIPT_NAME", "PACKAGE_PATH", "INSTALL_PKG_SESSION_ID", "SHARED_INSTALLER_TEMP", "COMMAND_LINE_INSTALL"].contains(nome)
+    || nome.hasPrefix("INSTALLER_")
+}
+
+/** La cartella temporanea della persona, quella che il Mac dà a un'app aperta dal Finder (nil se non la dice). */
+func cartellaTemporaneaDellUtente() -> String? {
+  let lunghezza = confstr(_CS_DARWIN_USER_TEMP_DIR, nil, 0)
+  guard lunghezza > 0 else { return nil }
+  var spazio = [CChar](repeating: 0, count: lunghezza)
+  guard confstr(_CS_DARWIN_USER_TEMP_DIR, &spazio, lunghezza) > 0 else { return nil }
+  let cartella = String(cString: spazio)
+  return cartella.isEmpty ? nil : cartella
+}
+
+func cartellaCheEsiste(_ percorso: String) -> Bool {
+  var cartella: ObjCBool = false
+  return FileManager.default.fileExists(atPath: percorso, isDirectory: &cartella) && cartella.boolValue
+}
+
+/**
+ * L'ambiente senza quello che lascia Installer: niente variabili dell'installatore e un TMPDIR che esiste. Se TMPDIR
+ * manca o la sua cartella non c'è più, quella della persona; se il Mac non la dice, nessuno (Node usa /tmp).
+ */
+func ambienteSenzaInstallatore(_ ambiente: [String: String], temporanea: () -> String? = cartellaTemporaneaDellUtente) -> [String: String] {
+  var pulito = ambiente.filter { !variabileDellInstallatore($0.key) }
+  if let attuale = pulito["TMPDIR"], !attuale.isEmpty, cartellaCheEsiste(attuale) { return pulito }
+  if let sua = temporanea(), cartellaCheEsiste(sua) { pulito["TMPDIR"] = sua } else { pulito.removeValue(forKey: "TMPDIR") }
+  return pulito
+}
+
+/** Lo stesso per l'app: la finestra, i processi di WebKit e i programmi che apre. */
+func ripulisciAmbienteDellApp() {
+  let prima = ProcessInfo.processInfo.environment
+  let dopo = ambienteSenzaInstallatore(prima)
+  for nome in prima.keys where dopo[nome] == nil { unsetenv(nome) }
+  for (nome, valore) in dopo where prima[nome] != valore { setenv(nome, valore, 1) }
+}
+// ───────────────────────────── l'ambiente di Installer: fine
+
 /**
  * Lancia Node dell'app con il kit, in una sessione sua (resta acceso quando l'app si chiude) e senza ereditare niente
- * dall'avviatore: niente terminale, l'uscita va persa come su Windows. Torna il pid, o nil se non parte.
+ * dall'avviatore: niente terminale, l'uscita va persa come su Windows. Torna il pid, o nil se non parte. L'ambiente è
+ * quello dell'app senza quello che lascia Installer (vedi sopra).
  */
 func lanciaNode(_ argomenti: [String], casa: String, kit: String) -> pid_t? {
-  var ambiente = ProcessInfo.processInfo.environment
+  var ambiente = ambienteSenzaInstallatore(ProcessInfo.processInfo.environment)
   ambiente["PATH"] = percorsoProgrammi(ambiente["PATH"])
   ambiente["JARVIS_SBK_CASA"] = casa
   ambiente["JARVIS_SBK_CONFIG"] = unisci(casa, "config.json")
@@ -1032,6 +1081,9 @@ final class Assistente: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNav
 }
 
 // ───────────────────────────── l'inizio ─────────────────────────────
+
+// prima di tutto: l'ambiente di Installer (se l'ha aperta il postinstall) non passa né all'app né al pannello
+ripulisciAmbienteDellApp()
 
 let argomenti = Array(CommandLine.arguments.dropFirst())
 let casa = cartellaAssistente()

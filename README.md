@@ -272,6 +272,17 @@ pannello), così l'aggiornamento non trova niente acceso. I file installati da u
 macOS, quindi il Node dentro l'app parte senza altre domande. Il `.dmg` è solo la busta: il modo solito di mandare un
 programma per Mac.
 
+**L'ambiente con cui si apre (dalla 0.5.4).** Gli script del pacchetto (`mac/pacchetto/preinstall` e `postinstall`)
+lanciano l'app con l'ambiente di un doppio clic dal Finder (`env -i` con casa, utente, shell, il `PATH` di sistema e la
+cartella temporanea della persona, `getconf DARWIN_USER_TEMP_DIR`), non con quello di Installer: `open` passa il suo
+ambiente all'app, e il `TMPDIR` di Installer (dentro `PKInstallSandbox`) il Mac lo cancella a fine installazione. Fino
+alla 0.5.3 l'assistente aperto alla fine dell'installazione restava con quel `TMPDIR`, e il tunnel del database (e
+tutto quello che usa la cartella temporanea) non partiva finché non lo si spegneva e riapriva. La seconda cintura è
+nell'avviatore (`ambienteSenzaInstallatore`, `mac/Avviatore.swift`): un `TMPDIR` che manca o non esiste diventa quello
+della persona e le variabili di Installer (`SCRIPT_NAME`, `PACKAGE_PATH`, `INSTALL_PKG_SESSION_ID`,
+`SHARED_INSTALLER_TEMP`, `INSTALLER_*`, `COMMAND_LINE_INSTALL`) non passano né all'app né al pannello. Le prove sono in
+`prove/installatore-ambiente.test.mjs`.
+
 - **La prima volta il Mac blocca il pacchetto**, perché non ha una firma Apple (la firma e la «notarizzazione» vogliono
   un account sviluppatore a pagamento: non c'è ancora). Il gesto, da fare una volta sola:
   1. doppio clic sul `.dmg`, poi doppio clic su «Installa Assistente AI.pkg»: compare «Non aperto» (o «non può essere
