@@ -5868,3 +5868,172 @@ a.pr-mini:hover {
   color: var(--testo);
   font-weight: 600;
 }
+
+/* «Il tuo SBK, il tuo Jarvis, i tuoi md» (arrivi.js): la porta per il tuo Claude, la zona dove si lasciano i md, la
+   cassetta degli arrivi con l'anteprima voce per voce, e i portati in «La tua memoria» */
+.diretta-arrivi + .diretta-arrivi-md,
+.diretta-arrivi-md + .diretta-cassetta {
+  margin-top: 12px;
+}
+
+.arrivi-zona {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 112px;
+  margin: 10px 0;
+  padding: 18px;
+  border: 1.5px dashed var(--bordo-forte);
+  border-radius: var(--raggio-medio);
+  background: var(--velo);
+  text-align: center;
+  transition: border-color 160ms var(--uscita), background-color 160ms var(--uscita);
+}
+
+.arrivi-zona-titolo {
+  margin: 0;
+  color: var(--testo);
+  font-weight: 600;
+}
+
+.arrivi-zona-sopra {
+  border-color: var(--accento);
+  background: var(--accento-tenue);
+}
+
+.arrivi-zona-ferma {
+  opacity: 0.7;
+}
+
+.arrivi-come {
+  margin: 8px 0 0;
+  padding-left: 18px;
+}
+
+.arrivi-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 4px 0 8px;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.arrivi-prompt code {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgb(var(--inchiostro) / 0.06);
+  font: 12px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+.arrivi-fonti,
+.arrivi-sempre,
+.arrivi-tenuti,
+.arrivi-connettori {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--filo);
+}
+
+.arrivi-origine {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--bordo);
+  border-radius: var(--raggio-medio);
+  background: var(--sup-2);
+}
+
+.arrivi-testa {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.arrivi-testa h4,
+.arrivi-tenuti h4,
+.arrivi-connettori h4 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.arrivi-voci {
+  display: flex;
+  flex-direction: column;
+  max-height: 320px;
+  margin: 8px 0 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.arrivi-voce {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--filo);
+}
+
+.arrivi-scelta {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.arrivi-scelta input {
+  margin-top: 3px;
+  accent-color: var(--accento);
+}
+
+.arrivi-bloccata {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding-left: 22px;
+  color: var(--testo-3);
+}
+
+.arrivi-tipo {
+  flex: none;
+  min-width: 72px;
+  color: var(--testo-3);
+  font-size: 12px;
+}
+
+.arrivi-testo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.arrivi-tenuta {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--filo);
+}
+
+.arrivi-tenuta p {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+}
+
+.arrivi-registro {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.portati .memoria-voce .memoria-testo {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

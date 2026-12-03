@@ -890,12 +890,15 @@ final class Assistente: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNav
     a.beginSheetModal(for: finestra) { r in completionHandler(r == .alertFirstButtonReturn ? campo.stringValue : nil) }
   }
 
+  // Il selettore dei file della pagina («Scegli…»): generico. Una cartella solo se la pagina la chiede (`webkitdirectory`:
+  // la apre WebKit e dà alla pagina i file di dentro); i tipi sono quelli che la pagina sa leggere (immagini e testo):
+  // il controllo vero di cosa è stato scelto lo fa la pagina.
   func webView(_ w: WKWebView, runOpenPanelWith p: WKOpenPanelParameters, initiatedByFrame f: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
     let scelta = NSOpenPanel()
     scelta.allowsMultipleSelection = p.allowsMultipleSelection
-    scelta.canChooseDirectories = false
-    scelta.canChooseFiles = true
-    scelta.allowedContentTypes = [.png, .jpeg, .webP]
+    scelta.canChooseDirectories = p.allowsDirectories
+    scelta.canChooseFiles = !p.allowsDirectories
+    scelta.allowedContentTypes = [.png, .jpeg, .webP, .plainText] + ["md", "markdown"].compactMap { UTType(filenameExtension: $0) }
     scelta.beginSheetModal(for: finestra) { r in completionHandler(r == .OK ? scelta.urls : nil) }
   }
 
