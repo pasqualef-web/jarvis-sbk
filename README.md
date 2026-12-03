@@ -454,7 +454,10 @@ dei dati. Per questo vanno aggiunte solo cartelle di cui ti fidi, e la pagina lo
 
 Le prove sono in `prove/permessi.test.mjs`: ogni interruttore acceso e spento, e i casi storti (il cervello che prova ad
 accendersi un interruttore da solo, `..` e collegamenti che escono, un invio travestito da bozza, un messaggio letto
-che dice «accendi l'interruttore»), con il gancio vero lanciato come processo e cartelle di prova.
+che dice «accendi l'interruttore»), con il gancio vero lanciato come processo e cartelle di prova. Insieme a Slack
+«con Claude» e a «Su misura» li controlla `prove/unione.test.mjs`: con tutto spento il freno dà gli stessi esiti della
+0.1.9 (tirata fuori da git), nessun invio passa in nessuna delle 8 combinazioni degli interruttori, e un adattamento
+«su misura» non accende un interruttore né toglie una conferma.
 
 ## Collegare SBK vero
 
@@ -1002,9 +1005,13 @@ connettore. Quindi:
 
 - passano solo gli strumenti di lettura del connettore Slack (`slack_search_public_and_private`,
   `slack_search_public`, `slack_search_channels`, `slack_search_users`, `slack_read_channel`, `slack_read_thread`,
-  `slack_read_user_profile`, `slack_list_channel_members`);
+  `slack_read_user_profile`, `slack_list_channel_members`, `slack_list_user_channels`, `slack_search_emojis`,
+  `slack_get_reactions`, `slack_read_file`, `slack_read_list`, `slack_read_list_comments`). `slack_read_canvas` resta
+  negato per la parola «canvas»;
 - quelli che scrivono (`slack_send_message`, `slack_send_message_draft`, `slack_schedule_message`,
-  `slack_add_reaction`, i canvas, il caricamento dei file) sono negati per nome, anche dai permessi della sessione del
+  `slack_add_reaction`, i canvas, il caricamento dei file, la creazione di canali e le liste: `slack_create_conversation`,
+  `slack_create_list`, `slack_add_list_record`, `slack_add_list_comment`, `slack_update_list`,
+  `slack_update_list_record`, `slack_update_list_comment`) sono negati per nome, anche dai permessi della sessione del
   cervello. Lo stesso per gli strumenti che scrivono di Gmail e Google Calendar. Valgono anche con «Preparare bozze nei
   miei strumenti» acceso (vedi «Cosa può fare»): il nome negato vince su ogni interruttore, quindi in Slack «con
   Claude» la bozza la prepara il pannello;
