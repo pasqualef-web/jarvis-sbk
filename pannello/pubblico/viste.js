@@ -31,6 +31,8 @@ import { conDueStrade, githubConGh, notaSlackConClaude, notaStrumentoConClaude, 
 import { vistaPermessi } from './permessi.js';
 // «Memoria SBK» (SBK incluso nell'assistente installato): la scheda in Collega e le frasi vere quando non ha ancora dati
 import { fraseSbkSenzaDati, memoriaSbkDi, schedaMemoriaSbk } from './sbk.js';
+// «Il tuo SBK, il tuo Jarvis, i tuoi md» (arrivi.js): la porta MCP, l'importazione dei md e la cassetta degli arrivi
+import { arriviDi, bloccoTenuti, rigaCollegataDa, schedaArrivi } from './arrivi.js';
 // «Su misura», lo strato personale, sta in un file suo (sumisura.js), come «Come scrivo»
 import { contenutoRiquadroSuMisura, cosaContaSuMisura, proposteSuMisura, riquadriSuMisura, titoloRiquadroSuMisura, vistaSuMisura } from './sumisura.js';
 // «Configurati da solo» e la barra del sync (configura.js): in alto nella barra mentre gira
@@ -3376,6 +3378,8 @@ function schedaDiretta(fonte, dati, adesso, u, { dove = 'pagina', soloChiave = f
   }
   if (collegata) {
     corpo += `<p class="diretta-chi" data-k="chi">${icona('spunta')}<span>Collegata${testo(s.chi) ? `: ${esc(s.chi)}` : ''}.</span></p>`;
+    // collegata dalla porta (il travaso dal proprio Jarvis): da chi e quando (arrivi.js)
+    corpo += rigaCollegataDa(fonte.id, dati, adesso);
     if (leggeAdesso(s)) corpo += avanzamentoLettura(s);
     else if (testo(s.errore)) corpo += `<p class="errore" role="alert" data-k="errore-lettura">${icona('avviso')}<span>L'ultima lettura non è riuscita: ${esc(s.errore)}</span></p>`;
     // uno strumento di lavoro dice cosa ha letto (il riassunto); le fonti quanti messaggi, riunioni e persone
@@ -3527,6 +3531,8 @@ export function vistaCollega(dati, adesso, ui = null) {
     sezione('Slack, posta e calendario', FONTI_DIRETTE.map((f) => schedaDiretta(f, dati, adesso, u)).join(''), 'dirette') +
     // SBK incluso nell'assistente installato (sbk.js): il server la manda solo lì
     (vero && memoriaSbkDi(dati) ? sezione('La memoria delle persone', schedaMemoriaSbk(dati, adesso, u), 'memoria-sbk') : '') +
+    // quello che la persona ha già (il suo SBK, il suo Jarvis, i suoi md): il server lo manda solo con i dati veri
+    (vero && arriviDi(dati) ? sezione('Il tuo SBK, il tuo Jarvis, i tuoi md', schedaArrivi(dati, adesso, u), 'arrivi') : '') +
     // gli altri connettori del suo Claude, a richiesta: solo nell'assistente installato (il server lo manda solo lì)
     (vero && dati?.altriConnettori && typeof dati.altriConnettori === 'object' ? sezione('Gli altri connettori del tuo Claude', sezioneAltriConnettori(dati, adesso, u), 'altri-connettori') : '') +
     (vero ? sezione('Cosa ho capito di te', bloccoCapito(dati, adesso) + '<p class="discreto" data-k="link-memoria"><a href="#memoria">Vedi e cancella la tua memoria</a></p>', 'capito') : '') +
@@ -3625,8 +3631,10 @@ export function vistaMemoria(dati, adesso, ui = null) {
     return intro + '<p class="nota-riga" data-k="esempio">Con i dati di esempio la memoria è quella di prova: qui non si cancella niente.</p>';
   }
   const m = dati?.tuaMemoria;
+  // le regole, i ricordi e i documenti che la persona ha portato dai suoi md o dal suo Jarvis (arrivi.js)
+  const portati = bloccoTenuti(dati, adesso, u);
   if (!m || m.vuota) {
-    return intro + vuoto('Non ho ancora imparato niente.', 'Collega una fonte da «Collega»: dopo la prima lettura qui vedi chi ho conosciuto e di cosa ti occupi.') + errore(u, 'memoria');
+    return intro + vuoto('Non ho ancora imparato niente.', 'Collega una fonte da «Collega»: dopo la prima lettura qui vedi chi ho conosciuto e di cosa ti occupi.') + errore(u, 'memoria') + portati;
   }
   const conti = [finito(m.quante?.riunioni) && m.quante.riunioni ? `${m.quante.riunioni} ${plurale(m.quante.riunioni, 'riunione', 'riunioni')}` : '',
     finito(m.quante?.messaggi) && m.quante.messaggi ? `${m.quante.messaggi} ${plurale(m.quante.messaggi, 'messaggio', 'messaggi')}` : ''].filter(Boolean).join(' e ');
@@ -3647,7 +3655,8 @@ export function vistaMemoria(dati, adesso, ui = null) {
     sezione(`Le persone (${m.personeTotali ?? elenco(m.persone).length})`, persone ? `<ul class="memoria-elenco">${persone}</ul>` : '<p class="discreto">Nessuna persona.</p>', 'm-persone') +
     sezione(`Di cosa ti occupi (${m.argomentiTotali ?? elenco(m.argomenti).length})`, argomenti ? `<ul class="memoria-elenco">${argomenti}</ul>` : '<p class="discreto">Nessun argomento che torni abbastanza.</p>', 'm-argomenti') +
     sezione('Dimentica tutto', '<p class="discreto">Cancella tutto quello che ho imparato. Le fonti restano collegate: alla prossima lettura ricomincio a imparare. Per non imparare più niente da una fonte, scollegala in «Collega».</p>' + tutto, 'm-tutto') +
-    (finito(m.dimenticati) && m.dimenticati ? `<p class="discreto" data-k="dimenticati">Hai tolto ${m.dimenticati} ${plurale(m.dimenticati, 'voce', 'voci')}: non le reimparo, nemmeno con le letture di dopo.</p>` : '');
+    (finito(m.dimenticati) && m.dimenticati ? `<p class="discreto" data-k="dimenticati">Hai tolto ${m.dimenticati} ${plurale(m.dimenticati, 'voce', 'voci')}: non le reimparo, nemmeno con le letture di dopo.</p>` : '') +
+    portati;
 }
 
 /** Il passo che viene dopo (o prima, con `verso` -1); `null` se non ce n'è. */

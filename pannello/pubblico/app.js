@@ -9,6 +9,7 @@ import * as A from './aspetto.js';
 // Slack «con Claude»: i clic delle due strade stanno in un file suo
 import { azioneConnettore } from './connettori-azioni.js';
 import { azioneSbk } from './sbk.js';
+import { azioneArrivi, collegaTrascinamento, sceltaArrivi } from './arrivi-azioni.js';
 // «Configurati da solo» (configura.js): i clic stanno in un file suo
 import { azioneConfigura } from './configura.js';
 // «Su misura»: i clic della sua pagina stanno in un file suo
@@ -1526,6 +1527,11 @@ function alClic(evento) {
     azioneTaskManager(azione.slice('task-manager-'.length));
     return;
   }
+  // «Il tuo SBK, il tuo Jarvis, i tuoi md» in Collega e i portati in «La tua memoria» (arrivi.js)
+  if (azione.startsWith('arrivi-')) {
+    azioneArrivi(azione, bersaglio, { stato, api, esegui, disegna });
+    return;
+  }
   // «Configurati da solo» (configura.js)
   if (azione.startsWith('configura-')) {
     azioneConfigura(azione, bersaglio, { stato, api, esegui, disegna });
@@ -1718,7 +1724,10 @@ document.addEventListener('input', allaScrittura);
 document.addEventListener('keydown', alTasto);
 document.addEventListener('change', (evento) => {
   if (evento.target instanceof HTMLInputElement && evento.target.dataset.azioneFile === 'aspetto-immagine') sceltaImmagine(evento.target);
+  if (evento.target instanceof HTMLInputElement && evento.target.dataset.azioneFile === 'arrivi-file') sceltaArrivi(evento.target, { stato, api, esegui, disegna });
 });
+// i md trascinati sulla zona di «Importa i tuoi md»; fuori dalla zona un file lasciato cadere non apre niente
+collegaTrascinamento(document, { stato, api, esegui, disegna });
 nodi.contenuto.addEventListener('pointerdown', inizioGesto);
 document.addEventListener('pointermove', muoviGesto);
 document.addEventListener('pointerup', fineGesto);
