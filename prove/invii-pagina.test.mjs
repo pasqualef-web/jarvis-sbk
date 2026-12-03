@@ -11,6 +11,7 @@ import {
   INVIARE_IN_AUTOMATICO, NEGATO_SEMPRE, SPIEGAZIONI, SPIEGAZIONI_INVII, inviiDi, negatoSempre, vistaPermessi,
 } from '../pannello/pubblico/permessi.js';
 import { azioneInviati, contoAllaRovescia, inviiInAttesa, secondiCheMancano, vistaInviati } from '../pannello/pubblico/inviati.js';
+import * as libInvii from '../lib/invii.mjs';
 import { accoda, annullaInvio, inviiPerLaPagina, inviiPuliti } from '../lib/invii.mjs';
 import { permessiPerLaPagina, salvaPermessi } from '../lib/permessi.mjs';
 import { cartellaTemporanea } from './aiuti.mjs';
@@ -23,16 +24,16 @@ const ms = (iso) => Date.parse(iso);
 const ENTITA = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'" };
 const leggibile = (html) => html.replace(/<[^>]*>/g, ' ').replace(/&(amp|lt|gt|quot|#39);/g, (e) => ENTITA[e]).replace(/\s+/g, ' ');
 const conta = (html, pezzo) => html.split(pezzo).length - 1;
-const LIMITI = { attesa: { base: 2, minimo: 1, massimo: 60 }, tetto: { base: 20, minimo: 1, massimo: 200 }, domini: 20 };
+const LIMITI = { attesa: { base: 2, minimo: 1, massimo: 60 }, tetto: { base: 20, minimo: 1, massimo: 200 }, domini: 20, conversazioni: 20 };
 
 /** «Come mando i messaggi» come lo manda permessiPerLaPagina. */
-function invii({ automatico = false, slack = false, posta = false, commenti = false, domini = [], attesaMinuti = 2, tetto = 20, possibili = {} } = {}) {
+function invii({ automatico = false, slack = false, posta = false, commenti = false, domini = [], conversazioni = [], slackConChiave = true, attesaMinuti = 2, tetto = 20, possibili = {}, limiti = {} } = {}) {
   const perche = { slack: '', posta: '', commenti: 'Il task manager non è collegato in «Collega».', ...possibili };
   const canale = (id, nome, acceso) => ({ id, nome, acceso, possibile: !perche[id], perche: perche[id] });
   return {
-    automatico, slack, posta, commenti, domini, attesaMinuti, tetto,
+    automatico, slack, posta, commenti, domini, conversazioni, slackConChiave, attesaMinuti, tetto,
     canali: [canale('slack', 'Slack', slack), canale('posta', 'Posta', posta), canale('commenti', 'Commenti ai task', commenti)],
-    limiti: LIMITI,
+    limiti: { ...LIMITI, ...limiti },
   };
 }
 
@@ -115,7 +116,8 @@ test('Automatico si accende solo dal riquadro del passo: il primo clic lo apre, 
   // la verità, semplice: solo i canali accesi, solo i colleghi, l'attesa con «Annulla», pannello spento, tetto, allegati
   assert.match(t, /solo nei canali che accendi tu, uno per uno/);
   assert.match(t, /Passare ad Automatico non accende nessun canale/);
-  assert.match(t, /Mando solo ai tuoi colleghi: su Slack alle persone del tuo stesso spazio di lavoro, non agli ospiti e mai in una conversazione condivisa con un'altra azienda; per email solo agli indirizzi dei domini che scrivi in «I miei colleghi»/);
+  assert.match(t, /Mando solo ai tuoi colleghi: su Slack nelle conversazioni che scegli tu in «Dove posso mandare da solo» oppure, con la chiave di Slack, alle persone del tuo stesso spazio di lavoro, non agli ospiti e mai in una conversazione condivisa con un'altra azienda; per email solo agli indirizzi dei domini che scrivi in «I miei colleghi»/);
+  assert.match(t, /nemmeno per un adattamento «Su misura»/);
   assert.match(t, /aspetta 3 minuti qui nel pannello, in «Inviati da me», con il testo intero, a chi va e il tasto «Annulla»/);
   assert.match(t, /Con il pannello spento non parte niente/);
   assert.match(t, /Al massimo 15 invii al giorno per canale: oltre, il messaggio resta una bozza\. Niente allegati\./);
@@ -134,8 +136,8 @@ test('app.js manda «capito» solo dal sì dei riquadri: Automatico e ogni canal
   const app = leggi('../pannello/pubblico/app.js');
   const corpo = /function azioneInvii\(azione, bersaglio, id\) \{([\s\S]*?)\n\}\n/.exec(app)?.[1];
   assert.ok(corpo, 'azioneInvii in app.js');
-  // `capito: true` due volte sole, ognuna nel ramo del sì
-  assert.equal(conta(corpo, 'capito: true'), 2);
+  // `capito: true` tre volte sole, ognuna nel ramo del sì: Automatico, un canale, una conversazione di Slack (TAPPA D)
+  assert.equal(conta(corpo, 'capito: true'), 3);
   assert.match(corpo, /case 'permessi-invii-automatico-si':\s*salvaPermessi\('permessi:invii-modo', \{ azione: 'invii-modo', automatico: true, capito: true \}/);
   assert.match(corpo, /case 'permessi-invii-canale-si':\s*if \(canale\) salvaPermessi\(`permessi:invii-canale:\$\{canale\}`, \{ azione: 'invii-canale', canale, acceso: true, capito: true \}/);
   assert.equal(conta(corpo, 'automatico: true'), 1);
@@ -179,7 +181,8 @@ test('in Automatico: i tre canali, ognuno con il suo interruttore e il suo riqua
   assert.match(leggibile(riquadro), /Ogni invio aspetta 2 minuti in «Inviati da me», dove lo puoi annullare, e al massimo 20 al giorno\. Accenderlo vale dalla prossima accensione del cervello; spegnerlo vale subito\./);
   // quello di Slack ha le sue frasi
   const slack = vistaPermessi(dati({ ...scelte, slack: false }), ADESSO, { permessi: { passoCanale: 'slack' } });
-  assert.match(leggibile(slack), /non agli ospiti, non a chi è di un'altra azienda, mai in una conversazione condivisa con fuori/);
+  assert.match(leggibile(slack), /nelle conversazioni che scegli tu qui sotto, in «Dove posso mandare da solo», e con la chiave di Slack di sola lettura controllo anche che non ci siano ospiti/);
+  assert.match(leggibile(slack), /senza la chiave no, perché non so di chi è il messaggio/);
   assert.match(slack, /<span>Sì, accendi Slack<\/span>/);
   // un canale già acceso non apre riquadri: si spegne con un clic sull'interruttore
   assert.doesNotMatch(vistaPermessi(dati(scelte), ADESSO, { permessi: { passoCanale: 'slack' } }), /canale-passo/);
@@ -262,6 +265,192 @@ test('«Come mando i messaggi» non c\'è con i dati di esempio, né con un serv
   assert.equal(inviiDi(null).letto, false);
 });
 
+// ───────────────────────────── TAPPA D: «Dove posso mandare da solo» (Slack) ─────────────────────────────
+
+const SENZA_CHIAVE = 'Senza la chiave di Slack non posso controllare chi c\'è in queste conversazioni: mettici solo conversazioni con i tuoi colleghi. Se in un canale c\'è o entra un ospite o un cliente, il messaggio lo legge anche lui.';
+const CONVERSAZIONI = [{ id: 'C0TEAM1234', nome: '#team' }, { id: 'D0MARCO123', nome: null }, { id: 'G0GRUPPO12', nome: 'Gruppo progetto' }];
+const PERCHE_SLACK_SENZA = 'Per mandare da solo su Slack ho due strade: scegli qui sotto le conversazioni dove posso farlo («Dove posso mandare da solo»), oppure collega in «Collega» la chiave di Slack di sola lettura. Finché non c\'è nessuna delle due, preparo solo bozze.';
+const dalla = (html, da, a) => html.slice(html.indexOf(da), a ? html.indexOf(a) : undefined);
+const riquadroConversazione = (html) => /<div class="permessi-passo" role="group" aria-label="Aggiungere una conversazione di Slack" data-k="conversazione-passo">[\s\S]*?<\/div><\/div>/.exec(html)?.[0];
+const corpoDi = (app, etichetta) => new RegExp(`case '${etichetta}':([\\s\\S]*?)\\n {4}case `).exec(app)?.[1];
+
+test('«Dove posso mandare da solo» c\'è solo in Automatico, nella scheda di Slack, anche quando Slack qui non è ancora possibile', () => {
+  // Manuale: niente, anche se il file ha già delle conversazioni e il riquadro risultasse aperto
+  for (const html of [vistaPermessi(dati({ conversazioni: CONVERSAZIONI }), ADESSO, { permessi: { passoConversazione: true } }), vistaPermessi(dati(), ADESSO, {})]) {
+    assert.doesNotMatch(html, /dove-slack|Dove posso mandare da solo|permessi-conversazione|permessi-invii-conversazione|C0TEAM1234/);
+  }
+  // Automatico con Slack possibile: il blocco sta nella scheda di Slack, una volta sola
+  const html = vistaPermessi(dati({ automatico: true, slack: true }), ADESSO, {});
+  assert.equal(conta(html, 'data-k="dove-slack"'), 1);
+  const slack = dalla(html, 'data-k="canale-slack"', 'data-k="canale-posta"');
+  assert.match(slack, /<div class="invii-dove" data-k="dove-slack"><p class="mini-titolo" data-k="titolo-dove-slack">Dove posso mandare da solo<\/p>/);
+  assert.match(slack, /<input class="casella" id="permessi-conversazione-link" type="text" maxlength="500"[^>]*data-permessi-campo="conversazione-link"[^>]*value="">/);
+  assert.match(slack, /<input class="casella" id="permessi-conversazione-nome" type="text" maxlength="60"[^>]*data-permessi-campo="conversazione-nome"[^>]*value="">/);
+  assert.match(leggibile(slack), /Link o identificativo della conversazione/);
+  assert.match(leggibile(slack), /Un nome per riconoscerla/);
+  assert.match(slack, /data-azione="permessi-invii-conversazione-apri"><svg[\s\S]*?<span>Aggiungi…<\/span>/);
+  // elenco vuoto, con la chiave: vale il controllo con la chiave, in qualunque conversazione
+  assert.match(leggibile(slack), /Nessuna conversazione scelta: finché l'elenco è vuoto, su Slack mando ai tuoi colleghi in qualunque conversazione, dopo aver controllato chi c'è con la chiave di Slack\./);
+
+  // Automatico senza chiave e senza conversazioni: Slack qui non è possibile (il perché del server), il blocco c'è lo stesso
+  const senza = vistaPermessi(dati({ automatico: true, slackConChiave: false, possibili: { slack: PERCHE_SLACK_SENZA } }), ADESSO, {});
+  assert.doesNotMatch(senza, /interruttore-invii-slack/);
+  const scheda = dalla(senza, 'data-k="canale-slack"', 'data-k="canale-posta"');
+  assert.ok(leggibile(scheda).includes(PERCHE_SLACK_SENZA));
+  assert.match(scheda, /data-k="dove-slack"/);
+  assert.match(scheda, /data-azione="permessi-invii-conversazione-apri"/);
+  assert.match(leggibile(scheda), /Nessuna conversazione scelta: senza la chiave di Slack, finché l'elenco è vuoto, su Slack preparo solo bozze\./);
+  // le altre schede non ce l'hanno
+  assert.doesNotMatch(dalla(senza, 'data-k="canale-posta"', 'data-k="titolo-colleghi"'), /dove-slack|conversazione/);
+
+  // le caselle scritte restano al ridisegno (le tiene app.js in ui.permessi)
+  const scritte = vistaPermessi(dati({ automatico: true, slack: true }), ADESSO, { permessi: { conversazioneLink: 'https://acme.slack.com/archives/C0NUOVO123', conversazioneNome: '#nuovo' } });
+  assert.match(scritte, /id="permessi-conversazione-link"[^>]*value="https:\/\/acme\.slack\.com\/archives\/C0NUOVO123">/);
+  assert.match(scritte, /id="permessi-conversazione-nome"[^>]*value="#nuovo">/);
+});
+
+test('senza la chiave di Slack la frase esatta sta accanto all\'elenco e nel riquadro; con la chiave non c\'è', () => {
+  assert.equal(SPIEGAZIONI_INVII.conversazioni.senzaChiave, SENZA_CHIAVE);
+  // la stessa di lib/invii.mjs, se lib la esporta
+  if ('SENZA_CHIAVE_SLACK' in libInvii) assert.equal(libInvii.SENZA_CHIAVE_SLACK, SENZA_CHIAVE);
+
+  const senza = vistaPermessi(dati({ automatico: true, slack: true, slackConChiave: false, conversazioni: CONVERSAZIONI }), ADESSO, {});
+  assert.equal(conta(leggibile(senza), SENZA_CHIAVE), 1);
+  assert.match(senza, /<p class="invii-senza-chiave" data-k="senza-chiave">Senza la chiave di Slack non posso controllare chi c&#39;è in queste conversazioni/);
+  // accanto all'elenco: dopo il titolo, subito prima delle conversazioni
+  assert.ok(senza.indexOf('data-k="titolo-dove-slack"') < senza.indexOf('data-k="senza-chiave"'));
+  assert.ok(senza.indexOf('data-k="senza-chiave"') < senza.indexOf('data-k="conversazioni"'));
+  // anche a elenco vuoto, prima di aggiungerne una
+  assert.equal(conta(leggibile(vistaPermessi(dati({ automatico: true, slackConChiave: false }), ADESSO, {})), SENZA_CHIAVE), 1);
+  // e nel riquadro del passo
+  const passo = vistaPermessi(dati({ automatico: true, slack: true, slackConChiave: false, conversazioni: CONVERSAZIONI }), ADESSO, { permessi: { passoConversazione: true } });
+  assert.equal(conta(leggibile(passo), SENZA_CHIAVE), 2);
+  assert.ok(leggibile(riquadroConversazione(passo)).includes(SENZA_CHIAVE));
+
+  // con la chiave: mai, né accanto all'elenco né nel riquadro
+  for (const ui of [{}, { permessi: { passoConversazione: true } }]) {
+    const con = vistaPermessi(dati({ automatico: true, slack: true, slackConChiave: true, conversazioni: CONVERSAZIONI }), ADESSO, ui);
+    assert.ok(!leggibile(con).includes(SENZA_CHIAVE));
+    assert.doesNotMatch(con, /invii-senza-chiave|data-k="senza-chiave"/);
+  }
+  // un server che non dice se c'è la chiave vale «senza»: la pagina avvisa invece di promettere un controllo
+  const dubbio = dati({ automatico: true, slack: true });
+  delete dubbio.permessi.invii.slackConChiave;
+  assert.equal(conta(leggibile(vistaPermessi(dubbio, ADESSO, {})), SENZA_CHIAVE), 1);
+  assert.equal(inviiDi({}).slackConChiave, false);
+  assert.deepEqual(inviiDi({}).conversazioni, []);
+  assert.equal(inviiDi({}).limiti.conversazioni, 20);
+});
+
+test('aggiungere una conversazione è un passo esplicito: «Aggiungi…» e Invio aprono solo il riquadro, «capito» parte solo dal sì', () => {
+  const scelte = { automatico: true, slack: true, conversazioni: CONVERSAZIONI, attesaMinuti: 3 };
+  // senza il riquadro aperto: nessun sì nella pagina
+  const chiuso = vistaPermessi(dati(scelte), ADESSO, { permessi: { passoConversazione: false } });
+  assert.doesNotMatch(chiuso, /conversazione-passo|permessi-invii-conversazione-si/);
+  assert.match(chiuso, /data-azione="permessi-invii-conversazione-apri"/);
+  // il riquadro: cosa vuol dire, il sì e Annulla; «Aggiungi…» non c'è più finché è aperto
+  const aperto = vistaPermessi(dati(scelte), ADESSO, { permessi: { passoConversazione: true } });
+  assert.equal(conta(aperto, 'data-k="conversazione-passo"'), 1);
+  assert.doesNotMatch(aperto, /data-azione="permessi-invii-conversazione-apri"/);
+  const riquadro = riquadroConversazione(aperto);
+  assert.ok(riquadro, 'il riquadro del passo');
+  assert.match(riquadro, /<button type="button" class="bottone" data-k="permessi-invii-conversazione-si" data-azione="permessi-invii-conversazione-si"><svg[\s\S]*?<span>Sì, aggiungi<\/span><\/button>/);
+  assert.match(riquadro, /data-azione="permessi-invii-conversazione-annulla"><span>Annulla<\/span>/);
+  const t = leggibile(riquadro);
+  assert.match(t, /Prima di aggiungerla, leggi cosa vuol dire\./);
+  assert.match(t, /In questa conversazione, con Slack acceso, potrò mandare da solo messaggi a nome tuo: li legge chiunque ci sia dentro\./);
+  assert.match(t, /prima aspetta 3 minuti in «Inviati da me», dove lo puoi annullare/);
+  assert.match(t, /Da quando l'elenco non è vuoto, su Slack mando da solo soltanto nelle conversazioni dell'elenco: in tutte le altre preparo solo bozze\./);
+  // il riquadro sta sotto le caselle, dentro «Dove posso mandare da solo»
+  assert.ok(aperto.indexOf('id="permessi-conversazione-nome"') < aperto.indexOf('data-k="conversazione-passo"'));
+  // fermo mentre la richiesta viaggia
+  assert.match(vistaPermessi(dati(scelte), ADESSO, { permessi: { passoConversazione: true }, inCorso: { 'permessi:invii-conversazione': true } }),
+    /data-azione="permessi-invii-conversazione-si" disabled><svg[\s\S]*?<span>Aggiungo…<\/span>/);
+  // la frase del server e l'errore restano sotto
+  const esiti = vistaPermessi(dati(scelte), ADESSO, { esiti: { 'permessi:invii-conversazione': 'Aggiunta: #nuovo.' }, errori: { 'permessi:invii-conversazione': 'Questo non è un link di Slack.' } });
+  const nuova = dalla(esiti, 'data-k="nuova-conversazione"', 'data-k="canale-posta"');
+  assert.match(nuova, /role="status" data-k="esito">Aggiunta: #nuovo\.<\/p>/);
+  assert.match(nuova, /role="alert" data-k="errore">[\s\S]*?Questo non è un link di Slack\./);
+
+  // app.js: il sì è l'unico che manda `capito`, con il link e il nome scritti
+  const app = leggi('../pannello/pubblico/app.js');
+  const corpo = /function azioneInvii\(azione, bersaglio, id\) \{([\s\S]*?)\n\}\n/.exec(app)[1];
+  assert.match(corpo, /case 'permessi-invii-conversazione-si': \{[\s\S]*?salvaPermessi\('permessi:invii-conversazione', \{ azione: 'invii-conversazione-aggiungi', link, nome, capito: true \}/);
+  assert.equal(conta(app, "azione: 'invii-conversazione-aggiungi'"), 1);
+  assert.equal(conta(app, "'permessi-invii-conversazione-si'"), 1);
+  // «Aggiungi…» apre solo il riquadro: niente rete, niente capito (senza link o senza nome, la frase e basta)
+  const apri = corpoDi(corpo, 'permessi-invii-conversazione-apri');
+  assert.ok(apri, 'il ramo di «Aggiungi…»');
+  assert.doesNotMatch(apri, /salvaPermessi|capito|api\(/);
+  assert.match(apri, /if \(!link\) stato\.ui\.errori\['permessi:invii-conversazione'\] = [^\n]*\n\s*else if \(!nome\) stato\.ui\.errori\['permessi:invii-conversazione'\] = [^\n]*\n\s*else p\.passoConversazione = true;/);
+  const annulla = corpoDi(corpo, 'permessi-invii-conversazione-annulla');
+  assert.match(annulla, /p\.passoConversazione = false;/);
+  assert.doesNotMatch(annulla, /salvaPermessi|capito/);
+  // Invio nel nome apre il riquadro, non il sì
+  assert.match(app, /if \(casella instanceof HTMLInputElement && casella\.dataset\.permessiCampo === 'conversazione-nome'\) \{\s*evento\.preventDefault\(\);\s*azionePermessi\('permessi-invii-conversazione-apri', casella\);/);
+  // le caselle scritte non si perdono al ridisegno; il riquadro parte chiuso e si chiude tornando a Manuale
+  assert.match(app, /stato\.ui\.permessi\[casella\.dataset\.permessiCampo === 'conversazione-link' \? 'conversazioneLink' : 'conversazioneNome'\] = casella\.value;/);
+  assert.match(app, /passoConversazione: false, conversazioneLink: '', conversazioneNome: ''/);
+  assert.match(corpoDi(corpo, 'permessi-invii-manuale'), /p\.passoConversazione = false;/);
+});
+
+test('l\'elenco delle conversazioni: nome scritto, ID in piccolo, «Togli» con l\'id in un clic; sotto, «solo in queste»', () => {
+  const html = vistaPermessi(dati({ automatico: true, slack: true, conversazioni: CONVERSAZIONI }), ADESSO, {
+    inCorso: { 'permessi:invii-conversazione-togli:G0GRUPPO12': true }, errori: { 'permessi:invii-conversazione-togli:D0MARCO123': 'Non riesco a toglierla.' },
+  });
+  const elenco = /<ul class="invii-conversazioni" data-k="conversazioni">([\s\S]*?)<\/ul>/.exec(html)[1];
+  // nell'ordine in cui sono arrivate
+  const posti = CONVERSAZIONI.map((c) => elenco.indexOf(`data-k="conversazione-${c.id}"`));
+  assert.ok(posti.every((p) => p >= 0) && posti[0] < posti[1] && posti[1] < posti[2], String(posti));
+  assert.match(elenco, /<li class="invii-conversazione" data-k="conversazione-C0TEAM1234"><p class="invii-conversazione-nome">#team <span class="invii-conversazione-id">C0TEAM1234<\/span><\/p>/);
+  // senza nome: solo l'ID
+  assert.match(elenco, /<p class="invii-conversazione-nome"><span class="invii-conversazione-id">D0MARCO123<\/span><\/p>/);
+  // «Togli» con l'id; fermo mentre viaggia; l'errore accanto
+  assert.match(elenco, /<button type="button" class="bottone bottone-quieto" data-k="permessi-invii-conversazione-togli" data-azione="permessi-invii-conversazione-togli" data-id="C0TEAM1234"><svg[\s\S]*?<span>Togli<\/span><\/button>/);
+  assert.match(elenco, /data-azione="permessi-invii-conversazione-togli" data-id="G0GRUPPO12" disabled><svg[\s\S]*?<span>Tolgo…<\/span>/);
+  assert.match(/data-k="conversazione-D0MARCO123">([\s\S]*?)<\/li>/.exec(elenco)[1], /role="alert" data-k="errore">[\s\S]*?Non riesco a toglierla\./);
+  // sotto l'elenco, in parole semplici
+  assert.match(html, /<\/ul><p class="discreto" data-k="conversazioni-solo">Su Slack mando da solo soltanto in queste conversazioni: in tutte le altre preparo solo bozze\.<\/p>/);
+  assert.doesNotMatch(html, /nessuna-conversazione/);
+
+  // app.js: un clic, l'id e basta, senza passo né capito
+  const app = leggi('../pannello/pubblico/app.js');
+  assert.match(app, /case 'permessi-invii-conversazione-togli':\s*if \(id\) salvaPermessi\(`permessi:invii-conversazione-togli:\$\{id\}`, \{ azione: 'invii-conversazione-togli', id \}\);\s*return;/);
+});
+
+test('al massimo 20 conversazioni: con 20 niente caselle né «Aggiungi…», e la pagina dice che il massimo è 20', () => {
+  const venti = Array.from({ length: 20 }, (_, i) => ({ id: `C0CANALE${String(i).padStart(2, '0')}`, nome: `#canale-${i}` }));
+  for (const ui of [{}, { permessi: { passoConversazione: true } }]) {
+    const pieno = vistaPermessi(dati({ automatico: true, slack: true, conversazioni: venti }), ADESSO, ui);
+    assert.equal(conta(pieno, 'data-azione="permessi-invii-conversazione-togli"'), 20);
+    assert.doesNotMatch(pieno, /permessi-conversazione-link|permessi-conversazione-nome|permessi-invii-conversazione-apri|permessi-invii-conversazione-si|conversazione-passo/);
+    assert.match(pieno, /<p class="discreto" data-k="conversazioni-piene">Il massimo è 20 conversazioni: togline una per aggiungerne un&#39;altra\.<\/p>/);
+  }
+  // con 19 si aggiunge ancora
+  const diciannove = vistaPermessi(dati({ automatico: true, slack: true, conversazioni: venti.slice(1) }), ADESSO, {});
+  assert.match(diciannove, /id="permessi-conversazione-link"/);
+  assert.match(diciannove, /data-azione="permessi-invii-conversazione-apri"/);
+  assert.doesNotMatch(diciannove, /conversazioni-piene/);
+  // il massimo è quello del server
+  const tre = vistaPermessi(dati({ automatico: true, slack: true, conversazioni: CONVERSAZIONI, limiti: { conversazioni: 3 } }), ADESSO, {});
+  assert.match(leggibile(tre), /Il massimo è 3 conversazioni/);
+  assert.doesNotMatch(tre, /id="permessi-conversazione-link"/);
+});
+
+test('nome e ID delle conversazioni restano testo: niente HTML dal file, dalle caselle o dalle frasi del server', () => {
+  const ostile = { id: 'C0"><img src=x onerror=alert(1)>', nome: '<script>alert(1)</script>' };
+  const html = vistaPermessi(dati({ automatico: true, slack: true, slackConChiave: false, conversazioni: [ostile, { id: 'C0TEAM1234', nome: '<b>team</b>' }] }), ADESSO, {
+    permessi: { passoConversazione: true, conversazioneLink: '"><script>x</script>', conversazioneNome: '<img src=y>' },
+    esiti: { 'permessi:invii-conversazione': '<i>ok</i>' }, errori: { 'permessi:invii-conversazione-togli:C0TEAM1234': '<u>no</u>' },
+  });
+  assert.doesNotMatch(html, /<script|<img|<b>|<i>|<u>/);
+  assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt; <span class="invii-conversazione-id">C0&quot;&gt;&lt;img src=x onerror=alert\(1\)&gt;<\/span>/);
+  assert.match(html, /data-id="C0&quot;&gt;&lt;img src=x onerror=alert\(1\)&gt;"/);
+  assert.match(html, /data-k="conversazione-C0&quot;&gt;&lt;img src=x onerror=alert\(1\)&gt;"/);
+  assert.match(html, /value="&quot;&gt;&lt;script&gt;x&lt;\/script&gt;"/);
+  assert.ok(leggibile(html).includes('<script>alert(1)</script>'));
+});
+
 // ───────────────────────────── «Inviati da me» ─────────────────────────────
 
 test('«Inviati da me»: chi aspetta con canale, destinatari, testo intero, perché, da dove nasce, il conto alla rovescia e «Annulla» con l\'id', () => {
@@ -301,6 +490,34 @@ test('«Inviati da me»: chi aspetta con canale, destinatari, testo intero, perc
   assert.match(ferma, /data-id="inv_attesa0001" disabled><svg[\s\S]*?<span>Annullo…<\/span>/);
   assert.match(/data-k="invio-inv_pronto0001">([\s\S]*?)<\/li>/.exec(ferma)[1], /role="alert" data-k="errore">[\s\S]*?Troppo tardi: questo invio è già partito\./);
   assert.match(ferma, /<\/header><p class="fonte-esito" role="status" data-k="esito">Annullato: non parte\.<\/p>/);
+});
+
+test('«Inviati da me»: su Slack la conversazione si legge «nome (ID)», o solo l\'ID se il nome manca, in attesa e nella storia', () => {
+  const conDove = {
+    ...INVIATI,
+    inAttesa: [{ ...ATTESA_SLACK, dove: { id: 'C0TEAM1234', nome: '#team' } }, { ...ATTESA_SLACK, id: 'inv_attesa0002', destinatari: ['D0MARCO123'], dove: { id: 'D0MARCO123', nome: null } }],
+    storia: [
+      { ...STORIA[1], dove: { id: 'D0MARCO123', nome: 'Marco' } },
+      { ...STORIA[1], id: 'inv_annul00002', dove: { id: 'G0GRUPPO12' } },
+      // un'altra conversazione senza `dove` (un invio di prima): restano i destinatari
+      { ...STORIA[1], id: 'inv_annul00003' },
+      // `dove` vale solo per Slack: la posta resta con i suoi indirizzi
+      { ...STORIA[0], dove: { id: 'C0ALTRO123', nome: 'non conta' } },
+    ],
+  };
+  const html = vistaInviati(dati({ automatico: true, slack: true, posta: true, domini: ['acme.example'] }, conDove), ADESSO, {});
+  const voce = (k) => new RegExp(`data-k="${k}">([\\s\\S]*?)<\\/li>`).exec(html)[1];
+  assert.match(voce('invio-inv_attesa0001'), /<span class="inviati-cosa">Conversazione di Slack:<\/span> #team \(C0TEAM1234\)<\/p>/);
+  assert.match(voce('invio-inv_attesa0002'), /<span class="inviati-cosa">Conversazione di Slack:<\/span> D0MARCO123<\/p>/);
+  assert.match(voce('storia-inv_annul00001'), /<span class="inviati-cosa">Conversazione di Slack:<\/span> Marco \(D0MARCO123\)<\/p>/);
+  assert.match(voce('storia-inv_annul00002'), /<span class="inviati-cosa">Conversazione di Slack:<\/span> G0GRUPPO12<\/p>/);
+  assert.match(voce('storia-inv_annul00003'), /<span class="inviati-cosa">Conversazione di Slack:<\/span> D0MARCO123<\/p>/);
+  assert.match(voce('storia-inv_bozza00001'), /<span class="inviati-cosa">A:<\/span> cliente@fuori\.example<\/p>/);
+  assert.doesNotMatch(html, /non conta|C0ALTRO123/);
+  // un nome ostile resta testo
+  const ostile = vistaInviati(dati({ automatico: true, slack: true }, { ...INVIATI, inAttesa: [{ ...ATTESA_SLACK, dove: { id: 'C0TEAM1234', nome: '<script>alert(1)</script>' } }], storia: [] }), ADESSO, {});
+  assert.doesNotMatch(ostile, /<script/);
+  assert.match(ostile, /Conversazione di Slack:<\/span> &lt;script&gt;alert\(1\)&lt;\/script&gt; \(C0TEAM1234\)<\/p>/);
 });
 
 test('«Inviati da me»: oggi rispetto al tetto per canale, poi la storia dalla più recente, con il perché delle bozze', () => {
@@ -417,6 +634,12 @@ test('ogni classe delle due pagine ha il suo stile; testi ostili restano testo',
     vistaInviati(dati({ automatico: true }, INVIATI), ADESSO, {}),
     vistaInviati({ modo: 'esempio' }, ADESSO, {}),
     vistaInviati(dati({}, null), ADESSO, {}),
+    // TAPPA D: «Dove posso mandare da solo», con e senza chiave, con il riquadro, vuoto e pieno
+    vistaPermessi(dati({ automatico: true, slack: true, slackConChiave: false, conversazioni: CONVERSAZIONI }), ADESSO, {
+      permessi: { passoConversazione: true }, errori: { 'permessi:invii-conversazione-togli:C0TEAM1234': 'no', 'permessi:invii-conversazione': 'no' }, esiti: { 'permessi:invii-conversazione': 'ok' },
+    }),
+    vistaPermessi(dati({ automatico: true, possibili: { slack: 'non qui' } }), ADESSO, {}),
+    vistaPermessi(dati({ automatico: true, slack: true, conversazioni: Array.from({ length: 20 }, (_, i) => ({ id: `C0CANALE${String(i).padStart(2, '0')}`, nome: null })) }), ADESSO, {}),
   ];
   for (const html of pagine.slice(0, 1).concat(pagine[4])) assert.doesNotMatch(html, /<img|<script|<b>|<i>|<u>|<s>/);
   const css = leggi('../pannello/pubblico/stile.css');
@@ -425,7 +648,8 @@ test('ogni classe delle due pagine ha il suo stile; testi ostili restano testo',
   // le sezioni di «Cosa può fare» senza regola propria sono appigli (come nelle prove di permessi)
   const mancanti = [...usate].filter((c) => !/^sez-permessi-(file|bozze|task|dove)$/.test(c) && !new RegExp(`\\.${c}(?![A-Za-z0-9_-])`).test(css));
   assert.deepEqual(mancanti, []);
-  for (const c of ['invii-scelta', 'invii-modo', 'invii-canale', 'casella-numero', 'sez-permessi-invii', 'inviati-in-attesa', 'inviati-testo', 'inviati-conto', 'inviati-perche-bozza', 'inviati-oggi', 'voce-inviati']) {
+  for (const c of ['invii-scelta', 'invii-modo', 'invii-canale', 'casella-numero', 'sez-permessi-invii', 'inviati-in-attesa', 'inviati-testo', 'inviati-conto', 'inviati-perche-bozza', 'inviati-oggi', 'voce-inviati',
+    'invii-dove', 'invii-senza-chiave', 'invii-conversazioni', 'invii-conversazione', 'invii-conversazione-nome', 'invii-conversazione-id', 'invii-dove-nuova']) {
     assert.ok(usate.has(c) || c === 'voce-inviati', c);
     assert.match(css, new RegExp(`\\.${c}(?![A-Za-z0-9_-])`), c);
   }

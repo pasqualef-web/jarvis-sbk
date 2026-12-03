@@ -13,6 +13,7 @@ import { leggiGh } from '../lib/collega/gh.mjs';
 import { tieni } from '../lib/arrivi/cassetta.mjs';
 import { chiediFermo, creaAvanzamento, leggiAvanzamento } from '../lib/configura/avanzamento.mjs';
 import { FILE_PROPOSTA, PASSI_CERCA, applica, cerca, fontiNeiNomi, leggiProposta, propostaPerLaPagina } from '../lib/configura/cerca.mjs';
+import { salvaPermessi } from '../lib/permessi.mjs';
 import { cartellaTemporanea } from './aiuti.mjs';
 import { LIMITI, VALORI, casaInventata, datiSenzaValori, posthogFinto, strumenti } from './finti/casa-configura.mjs';
 
@@ -171,4 +172,123 @@ test('una casa vuota: lo dice, niente di esempio; una cartella che il Mac non ap
   assert.deepEqual(a.riassunto.note, ['Non ho trovato niente da portare dentro.']);
   await assert.rejects(applica({ config, ids: null, casa }), /niente da collegare/);
   await assert.rejects(cerca({ config: { ...config, modo: 'esempio' }, casa }), /dati di esempio/);
+});
+
+// ----- le correzioni dopo la revisione di sicurezza del 3/12 (referto revisione-wv197-configura-mcp-0312) ---------------
+
+test('M2: la ricerca non guarda le cartelle chiuse dalla persona, le protette, gli altri assistenti e SBK, e al sì non le apre', async (t) => {
+  const casa = casaInventata(t);
+  const chiusa = path.join(casa.casa, 'Progetti', 'api');
+  // la persona chiude il progetto api (che ha un .env con la chiave di Sentry) e la seconda cartella di Claude
+  salvaPermessi(casa.dati, (s) => { s.file.chiuse.push(chiusa, path.join(casa.casa, '.claude-lavoro')); });
+  const config = { ...casa.config, protetti: { cartelle: [path.join(casa.casa, 'Desktop', 'Jarvis')] }, sbk: { tipo: 'incluso', cartellaDati: path.join(casa.casa, '.sbk-data') } };
+  const chiuse = [chiusa, path.join(casa.casa, '.claude-lavoro'), path.join(casa.casa, 'Desktop', 'Jarvis'), path.join(casa.casa, '.sbk-data')];
+  const dentroChiuse = (p) => chiuse.some((c) => String(p) === c || String(p).startsWith(`${c}${path.sep}`));
+  const aperti = [];
+  for (const [obj, nome] of [[fs, 'readFileSync'], [fs, 'readdirSync'], [fs, 'statSync'], [fs.promises, 'readdir'], [fs, 'openSync']]) {
+    const prima = obj[nome];
+    t.mock.method(obj, nome, function (...a) {
+      if (dentroChiuse(a[0]) && !(nome === 'statSync' && chiuse.includes(String(a[0])))) aperti.push(`${nome} ${path.relative(casa.casa, String(a[0]))}`);
+      return prima.apply(this, a);
+    });
+  }
+  const { opzioni } = strumenti(casa);
+  const p = await cerca({ config, ...opzioni });
+  const per = Object.fromEntries(p.voci.map((v) => [v.id, v]));
+  assert.equal(per['fonte-sentry'], undefined, 'il .env del progetto chiuso non si guarda');
+  assert.deepEqual(per['md-claude'].dove, ['~/.claude'], 'la cartella di Claude chiusa non si guarda');
+  assert.deepEqual(per.jarvis.trovati.map((x) => x.dove), ['~/orca'], 'il Jarvis protetto non si guarda');
+  assert.equal(per.sbk, undefined, 'la cartella di SBK dell\'assistente non si guarda');
+  assert.ok(per['fonte-posthog'], 'il resto sì');
+  // la persona chiude il sito dopo la ricerca: al sì i suoi md non si aprono
+  salvaPermessi(casa.dati, (s) => { s.file.chiuse.push(casa.sito); });
+  chiuse.push(casa.sito);
+  await applica({ config, ids: ['md-progetti'], ...opzioni, prove: {} });
+  t.mock.restoreAll();
+  assert.deepEqual(aperti, [], 'niente aperto nelle cartelle chiuse');
+});
+
+test('Slack con la chiave trovato in un .env: la proposta lo elenca soltanto, «Sì a tutte» non lo collega', async (t) => {
+  const casa = casaInventata(t);
+  fs.mkdirSync(path.join(casa.casa, 'Progetti', 'chat'), { recursive: true });
+  fs.writeFileSync(path.join(casa.casa, 'Progetti', 'chat', '.env'), 'SLACK_USER_TOKEN=xoxp-0000-finta-per-le-prove-di-configura\n');
+  const { opzioni } = strumenti(casa);
+  const chiamate = [];
+  const ph = posthogFinto();
+  const fetch = async (url, o) => {
+    if (String(url).includes('slack.com')) chiamate.push(String(url));
+    return ph.fetch(url, o);
+  };
+  await cerca({ config: casa.config, ...opzioni });
+  const slack = propostaPerLaPagina(casa.dati).voci.find((v) => v.id === 'fonte-slack');
+  assert.equal(slack.aMano, true);
+  assert.equal(slack.si, false, 'senza spunta');
+  assert.equal(slack.dove, '~/Progetti/chat/.env');
+  const { esiti } = await applica({ config: casa.config, tutte: true, ...opzioni, prove: { fetch } });
+  assert.equal(esiti['fonte-slack'], undefined);
+  // nemmeno chiedendolo per nome
+  await assert.rejects(applica({ config: casa.config, ids: ['fonte-slack'], ...opzioni, prove: { fetch } }), /niente da collegare/);
+  assert.deepEqual(chiamate, []);
+  assert.equal(statoDirette(casa.dati).slack.collegata, false);
+  assert.equal(fs.existsSync(path.join(casa.dati, 'permessi.json')), false, 'permessi.json non nasce');
+});
+
+test('B6: con tanti md e tanti .env la ricerca lascia respirare il pannello, al massimo ogni 20 file letti', async (t) => {
+  const casa = casaInventata(t);
+  const memoria = path.join(casa.casa, '.claude', 'projects', '-casa-tanti', 'memory');
+  fs.mkdirSync(memoria, { recursive: true });
+  for (let i = 0; i < 70; i += 1) fs.writeFileSync(path.join(memoria, `ricordo-${i}.md`), `---\nname: r${i}\ndescription: ricordo ${i}\nmetadata:\n  type: project\n---\nUn ricordo inventato numero ${i}.\n`);
+  for (let i = 0; i < 45; i += 1) {
+    fs.mkdirSync(path.join(casa.casa, 'Tanti', `p${i}`), { recursive: true });
+    fs.writeFileSync(path.join(casa.casa, 'Tanti', `p${i}`, '.env'), `NIENTE_${i}=1\n`);
+  }
+  const eventi = [];
+  const prima = fs.readFileSync;
+  const vere = [casa.casa, fs.realpathSync(casa.casa)];
+  t.mock.method(fs, 'readFileSync', function (...a) {
+    const f = String(a[0]);
+    if (vere.some((c) => f.startsWith(c)) && (f.endsWith('.md') || f.endsWith('.env'))) eventi.push('leggo');
+    return prima.apply(this, a);
+  });
+  const statPrima = fs.statSync;
+  t.mock.method(fs, 'statSync', function (...a) {
+    if (String(a[0]).includes(`${path.sep}-casa-tanti${path.sep}memory`)) eventi.push('guardo');
+    return statPrima.apply(this, a);
+  });
+  let fine = false;
+  const gira = () => {
+    eventi.push('giro');
+    if (!fine) setImmediate(gira);
+  };
+  setImmediate(gira);
+  const { opzioni } = strumenti(casa);
+  await cerca({ config: casa.config, ...opzioni });
+  fine = true;
+  t.mock.restoreAll();
+  let fila = 0;
+  let massimo = 0;
+  for (const e of eventi) {
+    fila = e === 'giro' ? 0 : fila + 1;
+    massimo = Math.max(massimo, fila);
+  }
+  assert.ok(eventi.filter((e) => e === 'leggo').length >= 100, 'ha letto davvero tanti file');
+  // per ogni file al più un'occhiata e una lettura: una ventina di file di fila, poi il pannello risponde
+  assert.ok(massimo <= 2 * 20 + 2, `al massimo una ventina di file di fila senza respiro: ${massimo}`);
+});
+
+test('B7: una cartella di rete appesa dentro la casa non tiene ferma la ricerca: il tetto del tempo vale anche lì', { timeout: 10000 }, async (t) => {
+  const casa = casaInventata(t);
+  const rete = path.join(casa.casa, 'Rete');
+  fs.mkdirSync(rete, { recursive: true });
+  const prima = fs.promises.readdir;
+  t.mock.method(fs.promises, 'readdir', function (...a) {
+    if (String(a[0]) === rete) return new Promise(() => {});
+    return prima.apply(this, a);
+  });
+  const { opzioni } = strumenti(casa, { limiti: { ...LIMITI, ms: 400 } });
+  const p = await cerca({ config: casa.config, ...opzioni });
+  t.mock.restoreAll();
+  assert.equal(p.tagliata, 'tempo');
+  assert.ok(p.saltati.some((s) => /Una parte delle tue cartelle/.test(s.cosa) && /più di 0 secondi|più di/.test(s.perche)));
+  assert.ok(p.voci.some((v) => v.id === 'md-claude'), 'quello trovato prima resta');
 });

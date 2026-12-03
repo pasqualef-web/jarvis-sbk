@@ -12,7 +12,7 @@ import { normalizzaConfig } from '../lib/config.mjs';
 import { creaAvanzamento } from '../lib/configura/avanzamento.mjs';
 import { avviaServer } from '../pannello/server.mjs';
 import { barra, benvenuto, vista } from '../pannello/pubblico/viste.js';
-import { barraSync, bloccoAvanzamento, schedaConfigura } from '../pannello/pubblico/configura.js';
+import { azioneConfigura, barraSync, bloccoAvanzamento, schedaConfigura } from '../pannello/pubblico/configura.js';
 import { cartellaTemporanea } from './aiuti.mjs';
 import { cassaforteFinta } from './finti/cassaforte-finta.mjs';
 
@@ -165,7 +165,10 @@ test('dalla pagina: «Configurati da solo» cerca, la proposta arriva con /api/t
 
   // il token serve anche qui
   assert.equal((await conCasa.chiedi('/api/configura', { azione: 'cerca' }, { token: 'x'.repeat(64) })).codice, 403);
-  const r = await conCasa.chiedi('/api/configura', { azione: 'cerca' });
+  // la spunta dei connettori c'è, spenta di serie, con la frase prima del clic
+  assert.match(scheda, /data-azione="configura-connettori"(?! checked)[^>]*>/);
+  // con la spunta, come la manda la pagina
+  const r = await conCasa.chiedi('/api/configura', { azione: 'cerca', connettori: true });
   assert.equal(r.codice, 200);
   assert.match(r.json.messaggio, /Non collego niente finché non me lo dici tu/);
   // un secondo clic mentre gira: un sync alla volta
@@ -220,7 +223,61 @@ test('il passo del benvenuto: subito dopo il cervello, due righe su cosa guarda 
   assert.match(l, /La prima volta il Mac ti chiede il permesso per Scrivania, Documenti e Scaricati/);
   assert.match(passo, /data-azione="configura-cerca" data-poi="avanti"[^>]*>Sì, fallo/);
   assert.match(passo, /data-azione="benvenuto-avanti">Più tardi/);
+  // M3: prima del clic dice che i connettori che sono programmi partono, e la spunta per saltarli (spenta di serie)
+  const FRASE = /Guarda anche i connettori del mio Claude Per vedere i tuoi connettori chiedo l'elenco a Claude, che li controlla uno per uno: quelli che sono programmi sul tuo computer partono per un momento\./;
+  assert.match(l, FRASE);
+  assert.match(passo, /<input type="checkbox" data-azione="configura-connettori">/, 'spenta di serie');
+  assert.ok(passo.indexOf('configura-connettori') < passo.indexOf('Sì, fallo'), 'prima di «Sì, fallo»');
+  assert.match(benvenuto(stato, Date.now(), { benvenuto: { passo: 'configura' }, configura: { tolte: {}, connettori: true } }), /data-azione="configura-connettori" checked/);
   // la pagina di «Configurati da solo» e la sezione in Personalizza
+  const pagina = vista('configura', stato, Date.now(), {});
+  assert.match(leggibile(pagina), FRASE);
+  assert.match(pagina, /<input type="checkbox" data-azione="configura-connettori">/);
+  assert.ok(pagina.indexOf('configura-connettori') < pagina.indexOf('data-azione="configura-cerca"'), 'prima del tasto');
   assert.match(vista('configura', stato, Date.now(), {}), /<h1>Configurati da solo<\/h1>/);
   assert.match(vista('personalizza', stato, Date.now(), {}), /data-k="sez-configura"|Configurati da solo/);
+});
+
+test('M3: la spunta dei connettori nella pagina: spenta di serie, il clic la cambia, «cerca» manda `connettori` com\'è', () => {
+  const mandati = [];
+  const stato = { dati: {}, ui: { esiti: {}, errori: {} } };
+  let disegni = 0;
+  const strumenti = {
+    stato,
+    api: async (url, corpo) => { mandati.push([url, corpo]); return { ok: true, messaggio: 'ok' }; },
+    esegui: (chi, lavoro) => { lavoro(); },
+    disegna: () => { disegni += 1; },
+    avanti: () => {},
+  };
+  azioneConfigura('configura-cerca', { dataset: {} }, strumenti);
+  assert.deepEqual(mandati.at(-1), ['/api/configura', { azione: 'cerca', connettori: false }], 'di serie non li guarda');
+  azioneConfigura('configura-connettori', { dataset: {} }, strumenti);
+  assert.equal(stato.ui.configura.connettori, true);
+  assert.equal(disegni, 1);
+  azioneConfigura('configura-cerca', { dataset: { poi: 'avanti' } }, strumenti);
+  assert.deepEqual(mandati.at(-1), ['/api/configura', { azione: 'cerca', connettori: true }]);
+  azioneConfigura('configura-connettori', { dataset: {} }, strumenti);
+  assert.equal(stato.ui.configura.connettori, false);
+  // dopo un clic su una voce la spunta resta com'era
+  azioneConfigura('configura-connettori', { dataset: {} }, strumenti);
+  azioneConfigura('configura-scegli', { dataset: { id: 'md-claude' } }, strumenti);
+  assert.equal(stato.ui.configura.connettori, true);
+});
+
+test('Slack con la chiave nella proposta: «Da collegare tu», senza spunta e senza tasto', () => {
+  const proposta = {
+    cercato: '2026-12-03T17:00:00.000Z', finito: '2026-12-03T17:00:05.000Z', applicata: null, negati: [], saltati: [],
+    voci: [
+      { id: 'fonte-posthog', tipo: 'fonte', nome: 'PostHog', fonte: 'posthog', dove: '~/Progetti/sito/.env', nomi: ['POSTHOG_PERSONAL_API_KEY'], manca: [], altri: [], gia: false, si: true, aMano: false, esito: null },
+      { id: 'fonte-slack', tipo: 'fonte', nome: 'Slack', fonte: 'slack', dove: '~/Progetti/chat/.env', nomi: ['SLACK_USER_TOKEN'], manca: [], altri: [], gia: false, si: false, aMano: true, esito: null },
+    ],
+  };
+  const html = schedaConfigura({ configura: { proposta } }, new Date('2026-12-03T17:01:00Z'), { esiti: {}, errori: {}, inCorso: {} });
+  assert.match(html, /<h4>Da collegare tu<\/h4>/);
+  assert.match(html, /Ho trovato una chiave di Slack in ~\/Progetti\/chat\/\.env: se è tua collegala tu da «Collega», dove vedi di chi è\./);
+  const voceSlack = html.slice(html.indexOf('data-k="a-mano-fonte-slack"'));
+  assert.doesNotMatch(voceSlack.slice(0, voceSlack.indexOf('</li>')), /<input|<button/, 'niente spunta, niente tasto');
+  assert.doesNotMatch(html, /data-id="fonte-slack"/, 'non fra le voci da scegliere');
+  assert.match(html, /data-id="fonte-posthog"/, 'PostHog sì');
+  assert.match(html, /Sì, collega quelle scelte \(1\)/);
 });

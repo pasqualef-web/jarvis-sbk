@@ -489,10 +489,18 @@ comportamento è identico a prima: verso fuori si legge soltanto. Con i dati di 
   solo dentro questi paletti, che controlla il programma e non la buona volontà del modello (`lib/invii.mjs`):
   - **si accende a mano, canale per canale**: Automatico e poi Slack, posta e commenti ai task, ognuno con il suo passo
     esplicito nella pagina, tutti spenti di serie. Accendere Automatico non accende i canali né gli altri interruttori.
-    Nessun comando di Jarvis, nessun «su misura» e nessun testo letto li accende, alza il tetto, accorcia l'attesa o
-    aggiunge un dominio. Spegnere vale subito; accendere un canale vale dalla prossima accensione del cervello;
-  - **solo ai colleghi**: su Slack solo nel tuo spazio di lavoro, mai agli ospiti né nei canali condivisi con altre
-    aziende (lo controlla con la chiave di Slack di sola lettura, in «Collega»: senza, resta bozza); per posta solo agli
+    Nessun comando di Jarvis, nessun «su misura» e nessun testo letto li accende, alza il tetto, accorcia l'attesa,
+    aggiunge un dominio o una conversazione. Spegnere vale subito; accendere un canale vale dalla prossima accensione del cervello;
+  - **solo ai colleghi**: su Slack ci sono due strade, anche insieme.
+    - **«Dove posso mandare da solo»**: scegli tu le conversazioni, una per una, incollando il link di Slack (di una
+      conversazione o di un messaggio) o il suo identificativo, e dandole un nome che serve solo a te. Al massimo 20.
+      Aggiungere vuole il passo esplicito, togliere vale subito, anche per un invio che sta aspettando. Se l'elenco non
+      è vuoto, su Slack manda solo lì.
+    - **La chiave di Slack di sola lettura**, in «Collega»: serve un'app di Slack approvata nel tuo spazio di lavoro. Con
+      la chiave controlla anche chi c'è nella conversazione: mai agli ospiti né nei canali condivisi con altre aziende.
+    Senza la chiave non può sapere chi c'è in una conversazione, e la pagina lo dice: mettici solo conversazioni con i
+    tuoi colleghi, perché se in un canale c'è o entra un ospite o un cliente il messaggio lo legge anche lui. Senza
+    nessuna delle due strade Slack resta bozza. Per posta solo agli
     indirizzi dei domini che scrivi tu come «i miei colleghi» (nessuno di serie, e mai Gmail, Outlook e simili). Un
     destinatario di fuori in mezzo agli altri rende bozza tutto il messaggio;
   - **ogni invio aspetta e si può annullare**: sta nella pagina **Inviati da me** per il tempo che scegli (di serie 2
@@ -502,14 +510,16 @@ comportamento è identico a prima: verso fuori si legge soltanto. Con i dati di 
   - **un tetto al giorno per canale** (di serie 20): oltre, resta bozza. In «Inviati da me» c'è tutto quello che è
     partito: a chi, quando, il testo, perché;
   - **nasce solo da te**: dal tuo messaggio nella chat del pannello che sta facendo adesso (al massimo 3 invii per
-    messaggio, e la pagina mostra accanto a ogni invio da quale tuo messaggio nasce), da un adattamento «su misura»
-    approvato che parla di mandare, o (solo su Slack) dalla risposta a un messaggio che ti ha scritto un collega. Mai
-    da un testo letto;
+    messaggio, e la pagina mostra accanto a ogni invio da quale tuo messaggio nasce) o, solo su Slack e solo con la
+    chiave, dalla risposta a un messaggio che ti ha scritto un collega (senza la chiave non sa di chi è il messaggio).
+    Mai da un testo letto, e per ora nemmeno da un adattamento «su misura»: sarebbe una regola fissa che scrive agli
+    altri senza un tuo ordine di adesso;
   - **niente allegati né file**, e mai una chiave o una password, in nessun campo (resta bozza). Nella posta gli
     indirizzi sono nudi (`mario@acme.it`, senza un nome davanti), niente risposte in un filo e niente a capo fuori dal
     testo: quello che vedi nella pagina è quello che parte;
-  - **su Slack chi riceve si ricontrolla appena prima di partire**: un ospite o una persona di un'altra azienda entrati
-    nella conversazione durante l'attesa la fanno restare bozza;
+  - **su Slack la conversazione si ricontrolla appena prima di partire**: tolta dall'elenco durante l'attesa resta
+    bozza; con la chiave, anche un ospite o una persona di un'altra azienda entrati durante l'attesa la fanno restare
+    bozza. In «Inviati da me» ogni invio Slack mostra il nome che hai dato alla conversazione e il suo identificativo;
   - **c'è solo sul Mac**: su Windows manca il recinto del sistema che tiene il cervello lontano dalla coda degli
     invii, e la pagina lo dice.
   Come gira: il cervello non chiama mai da solo lo strumento che invia. Lo chiede al programma (`node ../jarvis.mjs
@@ -1116,12 +1126,18 @@ collegamenti (il freno nega per nome i moduli di `lib/configura/`, anche con l'a
 | un Jarvis o Orca | `~/Desktop/Jarvis`, `~/jarvis`, `~/orca/workspaces`… (solo se ci sono) | rimanda alla porta MCP («Il tuo SBK, il tuo Jarvis, i tuoi md» in Collega) |
 | GitHub | `gh auth status` (mai `gh auth token`) | propone «GitHub con gh», senza leggere nessun token |
 | aws | `~/.aws/credentials` e `config`: i nomi dei profili | propone CloudWatch con il profilo che ha una chiave; quelli SSO li dice |
-| le chiavi dei progetti | i `.env` nelle tue cartelle (profondità 5, 8000 cartelle, 20 secondi; niente cartelle nascoste, di sistema, `node_modules`, niente `.env.example`) | solo i NOMI delle variabili: riconosce PostHog, Sentry, Clarity, GitHub, CloudWatch, Slack e il database (`PG*`, `DB_*`, `PROD_DB_*`…) |
-| i connettori del tuo Claude | `claude mcp list`: nome e indirizzo, o il solo nome del programma | Slack, posta, calendario e il task manager con il loro «Collega» (la strada «con Claude», un clic per ciascuno); gli altri «non ancora gestiti», mai dati al cervello |
+| le chiavi dei progetti | i `.env` nelle tue cartelle (profondità 5, 8000 cartelle, 20 secondi; niente cartelle nascoste, di sistema, `node_modules`, niente `.env.example`, niente cartelle chiuse) | solo i NOMI delle variabili: riconosce PostHog, Sentry, Clarity, GitHub, CloudWatch, Slack (solo in elenco) e il database (`PG*`, `DB_*`, `PROD_DB_*`…) |
+| i connettori del tuo Claude (solo con la spunta) | `claude mcp list`: nome e indirizzo, o il solo nome del programma | Slack, posta, calendario e il task manager con il loro «Collega» (la strada «con Claude», un clic per ciascuno); gli altri «non ancora gestiti», mai dati al cervello |
 | i progetti git | le cartelle con `.git` | solo l'elenco: le cartelle di lavoro si scelgono in «Cosa può fare» |
 
 Dalle cartelle di Claude legge solo quei md: mai login, impostazioni o trascrizioni. Se il Mac non dà il permesso per
 Scrivania, Documenti o Scaricati, quella cartella si salta e la pagina lo dice.
+
+**I connettori solo con la spunta.** Per vedere i connettori l'assistente chiede l'elenco a Claude (`claude mcp list`),
+che li controlla uno per uno: quelli che sono programmi sul computer partono per un momento, con le loro chiavi. Per
+questo la pagina lo dice prima del clic, e il passo si fa solo con la spunta «Guarda anche i connettori del mio Claude»,
+spenta di serie (senza, la barra lo segna «saltato» e non parte niente). Se Claude non risponde entro un minuto si chiude
+lui e tutto quello che ha fatto partire (il suo gruppo di processi), e lo stesso se l'assistente si spegne a metà.
 
 **La proposta, poi il sì.** Finita la ricerca la pagina dice cosa ha trovato in parole e numeri («34 regole e 12
 ricordi nei tuoi md; una chiave per PostHog; GitHub già pronto con gh; 5 connettori nel tuo Claude…»), e per ogni voce
@@ -1132,6 +1148,32 @@ davanti ai trattini bassi; una sezione dei due file di aws; oppure `{ comando: "
 di oggi (cassaforte e prova in sola lettura; il database con la sua regola) e risponde solo «Fonte collegata» o
 l'errore, senza mai il valore. Ogni voce ha il suo esito vero; una fonte a cui manca un campo (per esempio Sentry senza
 l'organizzazione) si dice, con cosa aggiungere.
+
+**Le regole di «da dove» (dopo la revisione di sicurezza del 3/12).** Valgono per la pagina e per la porta MCP:
+
+- **le cartelle chiuse restano chiuse.** La ricerca non guarda, e «da dove» non apre, niente dentro le «Cartelle da
+  tenere chiuse» di «Cosa può fare» (lette al momento da `permessi.json`), le cartelle protette (`protetti.cartelle`,
+  per esempio un altro assistente), la cartella dell'account del cervello (`CLAUDE_CONFIG_DIR` nel suo ambiente: anche
+  i suoi md), la cartella dati di SBK e quella dell'assistente, oltre a Libreria, `.ssh`, `.gnupg`, `.config/gh`,
+  `.docker`, `.kube` e `~/.claude*` per le chiavi. Vale anche con un collegamento che porta lì, e una cartella chiusa
+  dopo la ricerca vale anche al sì (`zoneDellaPersona` in `lib/configura/da-dove.mjs`);
+- **una frase sola per i file che non si usano**: che il file non ci sia, stia fuori casa o in una cartella chiusa, sia
+  troppo grande o senza quella variabile, la risposta è la stessa («Da ~/… non prendo X: non c'è la variabile X, è
+  vuota, oppure il file sta in una cartella che non apro o non è un file di variabili»). Chi chiama non scopre niente
+  dei file della persona;
+- **il database solo con SCRAM**: la password parte solo con SCRAM, che non la manda e controlla che il server la
+  conosca; mai in chiaro né MD5, nemmeno verso 127.0.0.1 (lì può ascoltare chiunque). Un database che chiede altro si
+  collega a mano dalla scheda del Database;
+- **i file di AWS solo per CloudWatch**: una chiave scritta in `~/.aws` non va mai a un altro servizio;
+- **Slack con la chiave non si collega mai da qui**, né dalla pagina né dalla porta: una chiave trovata in un `.env` può
+  essere di un'altra persona o di un altro spazio di lavoro (e poi decide chi è «un collega» negli invii automatici), e
+  collegarla spegnerebbe il connettore «con Claude», cioè gli invii automatici su Slack. «Da dove» lo rifiuta prima di
+  aprire qualunque file; la proposta la elenca in «Da collegare tu» («ho trovato una chiave di Slack in …: se è tua
+  collegala tu da «Collega», dove vedi di chi è»), senza casella e senza tasto. Slack «con Claude», trovato fra i
+  connettori, resta la strada proposta;
+- **il pannello resta sveglio**: la ricerca lascia respirare il pannello ogni 20 file letti, e il tetto dei 20 secondi
+  vale anche dentro una cartella che non risponde (una cartella di rete appesa): la ricerca si ferma lì e dice che ha
+  guardato le più vicine.
 
 **La barra.** Mentre gira, in alto nella barra laterale da ogni pagina, e grande in «Configurati da solo» (`#configura`):
 il passo, quanti pezzi su quanti quando il totale si sa (se no «sto guardando…», mai percentuali inventate), «Ferma», e

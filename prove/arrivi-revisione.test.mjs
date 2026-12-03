@@ -20,11 +20,13 @@ import {
   tieniSempre,
 } from '../lib/arrivi/cassetta.mjs';
 import { comandoPortati } from '../lib/arrivi/comandi.mjs';
-import { SENZA_RECINTO, SLACK_SOLO_DALLA_PAGINA, collegaFonte, fontiPerLaPorta } from '../lib/arrivi/travaso.mjs';
+import { SENZA_RECINTO, collegaFonte, fontiPerLaPorta } from '../lib/arrivi/travaso.mjs';
 import { arriviPerLaPagina } from '../lib/arrivi/pagina.mjs';
+import { SLACK_A_MANO } from '../lib/configura/da-dove.mjs';
 import { cartellaTemporanea } from './aiuti.mjs';
 import { cassaforteFinta } from './finti/cassaforte-finta.mjs';
-import { apriClient } from './finti/client-mcp.mjs';
+import { ambienteSenzaCervello, apriClient } from './finti/client-mcp.mjs';
+import { salvaPermessi } from '../lib/permessi.mjs';
 import { FILE_PERMESSI } from '../lib/permessi.mjs';
 import { FILE_INVII } from '../lib/invii.mjs';
 
@@ -214,7 +216,7 @@ test('dalla porta non si cambia Slack collegato «con Claude», né GitHub colle
   // X2: Slack con la chiave mai dalla porta, con una frase sola, e il file non si apre: anche con un file che non c'è
   // la risposta è la stessa
   for (const file of [env, path.join(casa, 'non-esiste', '.env')]) {
-    await assert.rejects(collega('slack', { token: { file, variabile: 'SLACK_USER_TOKEN' } }), (e) => e.http === 403 && e.message === SLACK_SOLO_DALLA_PAGINA);
+    await assert.rejects(collega('slack', { token: { file, variabile: 'SLACK_USER_TOKEN' } }), (e) => e.http === 403 && e.message === SLACK_A_MANO);
   }
   assert.equal(statoDirette(d).slack.collegata, false);
   // GitHub dalla configurazione (`fonti.github.attivo`)
@@ -380,4 +382,49 @@ test('«Sblocca» dalla pagina: una voce bloccata letta dalla persona si può te
   sblocca(d, { origine: 'pagina-i-miei-md', id: voce.id, adesso: ADESSO });
   assert.equal(tieni(d, { origine: 'pagina-i-miei-md', adesso: ADESSO }).tenute, 1);
   assert.throws(() => sblocca(d, { origine: 'pagina-i-miei-md', id: voce.id, adesso: ADESSO }), (e) => e.http === 409);
+});
+
+test('dalla porta: Slack con la frase di configura senza aprire file, e le cartelle chiuse dalla persona restano chiuse', { skip: process.platform === 'darwin' ? false : 'serve il recinto del Mac' }, async (t) => {
+  // una casa inventata con la cartella dell'assistente di prova: la porta lanciata con HOME lì è «l'installato»
+  const casa = fs.realpathSync.native(cartellaTemporanea(t, 'revisione-porta-casa-'));
+  const supporto = path.join(casa, 'Library', 'Application Support', 'Assistente AI Prova');
+  const d = path.join(supporto, 'dati');
+  fs.mkdirSync(d, { recursive: true });
+  const file = path.join(supporto, 'config.json');
+  fs.writeFileSync(file, `${JSON.stringify({ modo: 'vero', installato: true, pannello: { porta: 4999 }, cartellaDati: d, taskManager: { tipo: 'nessuno' }, sbk: { tipo: 'nessuno' } }, null, 2)}\n`);
+  scriviPorta(d, { acceso: true }, ADESSO);
+  scriviPorta(d, { fonti: true }, ADESSO);
+  // un .env in una cartella che la persona ha chiuso in «Cosa può fare» (l'host è questo computer: niente internet)
+  const chiusa = path.join(casa, 'Riservato');
+  const envChiuso = path.join(chiusa, '.env');
+  fs.mkdirSync(chiusa, { recursive: true });
+  fs.writeFileSync(envChiuso, `POSTHOG_PERSONAL_API_KEY=${CHIAVE_PH}\nPOSTHOG_HOST=http://127.0.0.1:9\nPOSTHOG_PROJECT_ID=12345\n`);
+  salvaPermessi(d, (s) => { s.file.chiuse.push(chiusa); });
+  // per Slack un file che non si può aprire e uno che non c'è: se la porta li aprisse, le risposte sarebbero diverse
+  const illeggibile = path.join(casa, 'Progetti', '.env');
+  fs.mkdirSync(path.dirname(illeggibile), { recursive: true });
+  fs.writeFileSync(illeggibile, `SLACK_USER_TOKEN=xoxp-1111111111-2222222222-3333333333-${'ab12'.repeat(8)}\n`);
+  fs.chmodSync(illeggibile, 0o000);
+  t.after(() => {
+    try {
+      fs.chmodSync(illeggibile, 0o600);
+    } catch {
+      // la cartella temporanea è già stata tolta
+    }
+  });
+
+  const c = apriClient({ config: file, ambiente: ambienteSenzaCervello({ HOME: casa }) });
+  t.after(() => c.chiudi());
+  await c.presentati();
+  for (const f of [illeggibile, path.join(casa, 'non-esiste', '.env')]) {
+    const r = await c.strumento('collega_fonte', { sistema: 'il mio Jarvis', fonte: 'slack', campi: { token: { file: f, variabile: 'SLACK_USER_TOKEN' } } });
+    assert.equal(r.isError, true);
+    assert.equal(r.content[0].text, SLACK_A_MANO);
+  }
+  const campi = { chiave: { file: envChiuso, variabile: 'POSTHOG_PERSONAL_API_KEY' }, host: { file: envChiuso, variabile: 'POSTHOG_HOST' }, progetto: { file: envChiuso, variabile: 'POSTHOG_PROJECT_ID' } };
+  const r = await c.strumento('collega_fonte', { sistema: 'il mio Jarvis', fonte: 'posthog', campi });
+  assert.equal(r.isError, true, JSON.stringify(r));
+  assert.match(r.content[0].text, /non prendo|cartella che non apro/);
+  assert.equal(statoDirette(d).posthog?.collegata ?? false, false);
+  assert.ok(!`${c.righe.join('\n')}\n${c.stderr()}`.includes(CHIAVE_PH), 'il valore della chiave è uscito');
 });

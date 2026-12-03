@@ -121,7 +121,19 @@ export function bloccoAvanzamento(dati, adesso, u) {
 
 // ───────────────────────────── la scheda, la proposta, il benvenuto ─────────────────────────────
 
-const COSA_GUARDO = 'Guardo sul tuo computer cosa hai già: i tuoi md di Claude Code (regole, memoria, passaggi), i .env dei tuoi progetti (solo i nomi delle variabili), gh e aws, i connettori del tuo Claude, un SBK o un Jarvis. Poi ti propongo cosa collegare.';
+const COSA_GUARDO = 'Guardo sul tuo computer cosa hai già: i tuoi md di Claude Code (regole, memoria, passaggi), i .env dei tuoi progetti (solo i nomi delle variabili), gh e aws, un SBK o un Jarvis, e i connettori del tuo Claude solo se lo spunti qui sotto. Poi ti propongo cosa collegare.';
+const FRASE_CONNETTORI = 'Per vedere i tuoi connettori chiedo l\'elenco a Claude, che li controlla uno per uno: quelli che sono programmi sul tuo computer partono per un momento.';
+
+/**
+ * La spunta «Guarda anche i connettori del mio Claude», spenta di serie: `claude mcp list` fa partire per un momento i
+ * connettori che sono programmi sul computer (con le loro chiavi, fuori dal recinto), quindi lo fa solo chi lo sceglie.
+ */
+function spuntaConnettori(u, fermo) {
+  const si = u?.configura?.connettori === true;
+  return `<label class="configura-spunta" data-k="spunta-connettori">` +
+    `<input type="checkbox" data-azione="configura-connettori"${si ? ' checked' : ''}${fermo ? ' disabled' : ''}>` +
+    `<span><strong>Guarda anche i connettori del mio Claude</strong><span class="discreto" data-k="frase-connettori">${esc(FRASE_CONNETTORI)}</span></span></label>`;
+}
 const COSA_NO = 'Non guardo login, impostazioni e conversazioni di Claude, né il portachiavi. Le chiavi le legge il programma, mai Claude, e non collego niente finché non mi dici di sì.';
 const PERMESSO_MAC = 'La prima volta il Mac ti chiede il permesso per Scrivania, Documenti e Scaricati: è normale. Se dici no, salto quella cartella e te lo dico.';
 
@@ -228,7 +240,9 @@ function bloccoProposta(dati, adesso, u) {
   const fermo = u?.inCorso?.configura === true || inCorsoOra(dati);
   const daFare = voci.filter((v) => v.si);
   const gia = voci.filter((v) => (v.tipo === 'fonte' || v.tipo === 'gh' || v.tipo === 'md') && v.gia);
-  const incomplete = voci.filter((v) => v.tipo === 'fonte' && !v.gia && lista(v.manca).length);
+  const incomplete = voci.filter((v) => v.tipo === 'fonte' && !v.gia && v.aMano !== true && lista(v.manca).length);
+  // Slack con la chiave: solo in elenco, senza spunta né tasto (la chiave di un .env può essere di un altro)
+  const aMano = voci.filter((v) => v.tipo === 'fonte' && !v.gia && v.aMano === true);
   const conn = voci.filter((v) => v.tipo === 'connettore');
   const sbk = voci.find((v) => v.tipo === 'sbk');
   const jarvis = voci.find((v) => v.tipo === 'jarvis');
@@ -249,6 +263,10 @@ function bloccoProposta(dati, adesso, u) {
   if (incomplete.length) {
     html += '<h4>Da completare</h4>' + `<ul class="configura-voci" data-k="incomplete">${incomplete.map((v) => `<li class="configura-voce"><span class="configura-voce-testo"><span><strong>${esc(testo(v.nome))}</strong>` +
       `<span class="discreto">${esc(`Ho trovato la chiave in ${testo(v.dove)}, ma non ${elencoParole(lista(v.manca).map((m) => `«${testo(m)}»`))}: aggiungilo in quel file e rifallo, oppure collegala da «Collega».`)}</span></span></span></li>`).join('')}</ul>`;
+  }
+  if (aMano.length) {
+    html += '<h4>Da collegare tu</h4>' + `<ul class="configura-voci" data-k="a-mano">${aMano.map((v) => `<li class="configura-voce" data-k="a-mano-${esc(v.id)}"><span class="configura-voce-testo"><span><strong>${esc(testo(v.nome))}</strong>` +
+      `<span class="discreto">${esc(`Ho trovato una chiave di ${testo(v.nome)} in ${testo(v.dove)}: se è tua collegala tu da «Collega», dove vedi di chi è.`)}</span></span></span></li>`).join('')}</ul>`;
   }
   if (conn.length) {
     const gestiti = conn.filter((c) => c.gestito);
@@ -296,6 +314,7 @@ export function schedaConfigura(dati, adesso, u) {
   return `<div class="configura" data-k="configura">` +
     `<p class="discreto">${esc(COSA_GUARDO)}</p><p class="discreto">${esc(COSA_NO)}</p>` +
     (dati?.mac ? `<p class="nota-riga" data-k="permesso-mac">${esc(PERMESSO_MAC)}</p>` : '') +
+    spuntaConnettori(u, fermo || inCorso) +
     `<div class="azioni" data-k="azioni-configura">${bottone({ azione: 'configura-cerca', etichetta: inCorso ? 'Sto lavorando…' : gia ? 'Rifallo' : 'Configurati da solo', icona: 'scintilla', classe: gia ? '' : 'bottone-pieno', fermo: fermo || inCorso })}</div>` +
     (esito ? `<p class="fonte-esito" role="status" data-k="esito-configura">${esc(esito)}</p>` : '') +
     (avanzamentoDi(dati) ? bloccoAvanzamento(dati, adesso, u) : errore(u ?? { errori: {} }, 'configura')) +
@@ -317,6 +336,7 @@ export function passoConfigura(dati, u) {
     `<p class="benvenuto-sotto">${esc(COSA_GUARDO)}</p>` +
     `<p class="benvenuto-sotto">${esc(COSA_NO)}</p>` +
     (dati?.mac ? `<p class="nota-riga" data-k="permesso-mac">${esc(PERMESSO_MAC)}</p>` : '') +
+    spuntaConnettori(u, fermo || inCorso) +
     (inCorso ? '<p class="fonte-esito" role="status" data-k="gia-in-corso">Sto già guardando: la barra in alto ti dice a che punto sono.</p>' : '') +
     errore(u ?? { errori: {} }, 'configura') +
     '<div class="benvenuto-azioni"><button type="button" class="bottone bottone-quieto" data-k="indietro" data-azione="benvenuto-indietro">Indietro</button>' +
@@ -331,12 +351,12 @@ export function rigaFineConfigura(dati) {
 }
 
 /**
- * I clic di «Configurati da solo»: «cerca» (dal benvenuto anche il passo dopo), le caselle delle voci, «applica» con
- * le voci scelte o «tutte», «Ferma». La rete gliela dà app.js (`api`, `esegui`).
+ * I clic di «Configurati da solo»: la spunta dei connettori, «cerca» (dal benvenuto anche il passo dopo), le caselle
+ * delle voci, «applica» con le voci scelte o «tutte», «Ferma». La rete gliela dà app.js (`api`, `esegui`).
  */
 export function azioneConfigura(azione, bersaglio, { stato, api, esegui, disegna, avanti }) {
   const cosa = azione.slice('configura-'.length);
-  if (!stato.ui.configura) stato.ui.configura = { tolte: {} };
+  if (!stato.ui.configura) stato.ui.configura = { tolte: {}, connettori: false };
   const ui = stato.ui.configura;
   const tieniEsito = (r) => {
     if (r && typeof r.messaggio === 'string') stato.ui.esiti.configura = r.messaggio;
@@ -348,8 +368,15 @@ export function azioneConfigura(azione, bersaglio, { stato, api, esegui, disegna
   if (cosa === 'cerca') {
     delete stato.ui.esiti.configura;
     ui.tolte = {};
-    esegui('configura', async () => tieniEsito(await api('/api/configura', { azione: 'cerca' })));
+    // i connettori solo con la spunta (spenta di serie)
+    const corpo = { azione: 'cerca', connettori: ui.connettori === true };
+    esegui('configura', async () => tieniEsito(await api('/api/configura', corpo)));
     if (bersaglio?.dataset?.poi === 'avanti' && typeof avanti === 'function') avanti();
+    return;
+  }
+  if (cosa === 'connettori') {
+    ui.connettori = ui.connettori !== true;
+    if (typeof disegna === 'function') disegna();
     return;
   }
   if (cosa === 'scegli') {

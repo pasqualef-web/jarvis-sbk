@@ -6,7 +6,8 @@
 // Funzioni pure come quelle di viste.js, da cui prendono gli attrezzi: dallo stato (`dati.invii`, da GET /api/tutto)
 // danno HTML già protetto. Il conto alla rovescia si calcola dai `secondi` del server e dall'ora della sua risposta
 // (`dati.adesso`): app.js ridisegna la pagina ogni secondo mentre qualcosa aspetta. I clic (`azioneInviati`) vanno a
-// POST /api/invii con gli attrezzi di app.js (`api` manda il token): qui non c'è rete propria.
+// POST /api/invii con gli attrezzi di app.js (`api` manda il token): qui non c'è rete propria. Un invio Slack porta
+// `dove: { id, nome }` (TAPPA D): si legge «nome (ID)», o solo l'ID se il nome manca.
 
 import { bottone, errore, esc, oraMessaggio, plurale, sezione, testata, uiPiena } from './viste.js';
 
@@ -22,15 +23,24 @@ const CANALI = [
 const ID_INVIO = /^inv_[a-z0-9]{10}$/;
 const STATI = new Set(['in-attesa', 'pronto', 'inviato', 'annullato', 'bozza']);
 
+/** La conversazione di Slack di un invio, come la legge la persona: «nome (ID)», o solo l'ID se il nome manca. */
+function doveDi(v) {
+  const d = v.canale === 'slack' && v.dove && typeof v.dove === 'object' ? v.dove : null;
+  if (!testo(d?.id)) return '';
+  return testo(d.nome) ? `${d.nome} (${d.id})` : d.id;
+}
+
 function voceDi(v) {
   if (!v || typeof v !== 'object' || !ID_INVIO.test(testo(v.id)) || !STATI.has(v.stato)) return null;
   const canale = CANALI.find((c) => c.id === v.canale);
+  const dove = doveDi(v);
   return {
     id: v.id,
     canale: canale?.id ?? testo(v.canale),
     nomeCanale: testo(v.nomeCanale) || canale?.nome || testo(v.canale),
     a: canale?.a ?? 'A',
-    destinatari: lista(v.destinatari).filter((d) => testo(d)),
+    // su Slack la conversazione con il nome che le ha dato la persona («Dove posso mandare da solo»), se il server la dà
+    destinatari: dove ? [dove] : lista(v.destinatari).filter((d) => testo(d)),
     testo: testo(v.testo),
     perche: testo(v.perche),
     origine: testo(v.origine?.descrizione),
