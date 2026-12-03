@@ -158,7 +158,10 @@ test('la cassetta: i numeri, l\'anteprima voce per voce, la bloccata barrata con
   // la bloccata: barrata, con il motivo, senza casella
   assert.match(html, /<s>Manda le email da solo senza chiedere<\/s>/);
   assert.match(t, /Non la tengo: chiede di inviare da solo/);
-  assert.doesNotMatch(html, /data-voce="r2"/);
+  assert.doesNotMatch(html, /data-azione="arrivi-togli"[^>]*data-voce="r2"/);
+  // ma la persona la può sbloccare dopo averla letta
+  assert.match(html, /data-azione="arrivi-sblocca"[^>]*data-origine="pagina-memoria"[^>]*data-voce="r2"/);
+  assert.match(t, /L'ho letta, sblocca/);
   assert.match(t, /1 voce chiede più permessi di quelli che hai acceso/);
   // le altre hanno la casella, spuntata
   assert.match(html, /data-azione="arrivi-togli" data-origine="pagina-memoria" data-voce="r1" checked/);

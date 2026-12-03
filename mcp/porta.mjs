@@ -55,6 +55,13 @@ function versione() {
   }
 }
 
+/** Il segno dagli argomenti: `--origine <24 cifre esadecimali>`, quello che la pagina mette nel comando. */
+export function segnoDagliArgomenti(argomenti) {
+  const i = argomenti.indexOf('--origine');
+  const segno = i >= 0 ? argomenti[i + 1] : null;
+  return typeof segno === 'string' && /^[0-9a-f]{24}$/.test(segno) ? segno : null;
+}
+
 /** Il file di configurazione dagli argomenti: `--config <file>` (un percorso assoluto). */
 export function fileDagliArgomenti(argomenti) {
   const i = argomenti.indexOf('--config');
@@ -67,7 +74,7 @@ export function fileDagliArgomenti(argomenti) {
  * Il server della porta, senza trasporto (lo usano anche le prove).
  * @param {{ file: string, adesso?: () => Date, chiamateAlMinuto?: number }} cosa
  */
-export function creaPorta({ file, adesso = () => new Date(), chiamateAlMinuto }) {
+export function creaPorta({ file, segno = null, adesso = () => new Date(), chiamateAlMinuto }) {
   // la configurazione si rilegge al massimo ogni 5 secondi: SBK acceso o spento
   let tenuta = null;
   const config = () => {
@@ -76,7 +83,7 @@ export function creaPorta({ file, adesso = () => new Date(), chiamateAlMinuto })
     return tenuta.config;
   };
   config();
-  const strumenti = creaStrumenti({ config, adesso, ...(chiamateAlMinuto ? { chiamateAlMinuto } : {}) });
+  const strumenti = creaStrumenti({ config, fileConfig: file, segno, adesso, ...(chiamateAlMinuto ? { chiamateAlMinuto } : {}) });
   return creaServer({
     // un titolo fisso: a porta spenta la presentazione non dice niente della persona, nemmeno il nome che ha dato
     // all'assistente
@@ -104,7 +111,7 @@ async function main() {
   }
   let server;
   try {
-    server = creaPorta({ file });
+    server = creaPorta({ file, segno: segnoDagliArgomenti(process.argv.slice(2)) });
   } catch (e) {
     // la frase della configurazione (ErroreJarvis) non ha segreti: dice solo cosa non va nel file
     process.stderr.write(`La porta MCP non parte: ${String(e?.message ?? 'configurazione non leggibile').slice(0, 300)}\n`);

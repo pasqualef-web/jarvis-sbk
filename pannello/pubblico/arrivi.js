@@ -185,7 +185,9 @@ function rigaVoce(v, origine, tolti, fermo) {
   const sotto = [testo(v?.sotto), v?.aggiornata === true ? 'cambiata da quella che hai già' : ''].filter(Boolean).join(' · ');
   if (testo(v?.bloccata)) {
     return `<li class="arrivi-voce arrivi-bloccata" data-k="v-${esc(testo(v.id))}"><span class="arrivi-tipo">${esc(tipo)}</span>` +
-      `<span class="arrivi-testo"><s>${esc(titolo)}</s><span class="discreto">${esc(`Non la tengo: ${v.bloccata}`)}</span></span></li>`;
+      `<span class="arrivi-testo"><s>${esc(titolo)}</s><span class="discreto">${esc(`Non la tengo: ${v.bloccata}`)}</span></span>` +
+      // la persona la può sbloccare dopo averla letta: poi la tiene o la scarta come le altre
+      bottone({ azione: 'arrivi-sblocca', etichetta: 'L\'ho letta, sblocca', classe: 'bottone-quieto', dati: { origine, voce: testo(v.id) }, fermo }) + '</li>';
   }
   const id = testo(v?.id);
   const tenuta = !tolti.has(id);
@@ -225,6 +227,7 @@ function origineInArrivo(o, adesso, u) {
   const sempre = o?.tieniSempre === true;
   corpo += '<div class="arrivi-sempre" data-k="sempre">' +
     `<p class="campo-aiuto"><strong>Tieni sempre quello che arriva da qui:</strong> ${sempre ? 'acceso. Quello che arriva da questa origine lo tengo da solo, e lo vedi nel registro.' : 'spento. Ogni volta lo guardi tu prima.'}</p>` +
+    '<p class="campo-aiuto">Acceso, tutto quello che manda questa origine entra senza passare da te (tranne le regole bloccate). Dalla porta vale solo per il comando copiato da questa pagina: chi si presenta con lo stesso nome senza quel comando aspetta il tuo «Tieni».</p>' +
     `<div class="azioni">${bottone({ azione: 'arrivi-sempre', etichetta: sempre ? 'Spegni' : 'Accendi', classe: 'bottone-quieto', dati: { origine: id, acceso: sempre ? 'no' : 'si' }, fermo })}</div></div>`;
   return `<article class="arrivi-origine" data-k="arrivi-o-${esc(id)}">${corpo}</article>`;
 }

@@ -196,7 +196,9 @@ test('invio di persone e fatti: arrivano nella cassetta con l\'origine, rimandat
   const r1 = await c.strumento('manda_persone', { sistema: 'il mio SBK', persone });
   assert.equal(r1.structuredContent.nuove, 2);
   assert.match(testoDi(r1), /«il mio SBK»/);
-  assert.match(testoDi(r1), /«Tieni»/);
+  // non dice mai se per questa origine c'è «tieni sempre»
+  assert.match(testoDi(r1), /lo decide la persona/);
+  assert.doesNotMatch(testoDi(r1), /tieni sempre/i);
   const r2 = await c.strumento('manda_persone', { sistema: 'il mio SBK', persone });
   assert.equal(r2.structuredContent.nuove, 0);
   assert.equal(r2.structuredContent.uguali, 2);
@@ -407,7 +409,9 @@ test('fonti e collega_fonte: solo nomi dei campi; spento di serie; il valore let
   assert.equal(r.isError, true, testoDi(r));
   const varie = await c.strumento('collega_fonte', { fonte: 'non-esiste', campi: { token: { file: env, variabile: 'NON_C_E' } } });
   assert.equal(varie.isError, true);
-  assert.match(testoDi(varie), /Fonte sconosciuta|non è ancora disponibile/);
+  // B4: questa prova non è nella cartella dell'assistente installato, e dalla porta non si collega niente
+  assert.match(testoDi(varie), /solo nell'assistente installato|non è ancora disponibile/);
+  assert.match(testoDi(r), /solo nell'assistente installato|non è ancora disponibile/);
   // un valore scritto a mano non torna indietro, nemmeno nell'errore
   const scritto = await c.strumento('collega_fonte', { fonte: 'posthog', campi: { chiave: { valore: DA_ENV } } });
   assert.equal(scritto.isError, true);

@@ -272,6 +272,44 @@ test('restano: sha, uuid, percorsi, date, «la password è quella di sempre», l
   }
 });
 
+test('M5: gli indirizzi con una / o una @ nella password, Azure, psw e pw, il webhook di Slack, Mailgun, Bearer senza cifre', () => {
+  const pw = `Pw-${finto(10)}`;
+  const casi = [
+    [`postgres://admin:pa/${pw}@db.example/x`, `postgres://${SEGNO}@db.example/x`],
+    [`postgres://admin:p@${pw}:w0@db.example/x`, `postgres://${SEGNO}@db.example/x`],
+    [`DefaultEndpointsProtocol=https;AccountName=finto;AccountKey=${aCaso(86, 3)}==;EndpointSuffix=core.windows.net`, null],
+    [`chiave ${aCaso(88, 5)}`, `chiave ${SEGNO}`],
+    [`psw: ${pw}`, `psw: ${SEGNO}`],
+    [`DB_PW=${pw}`, `DB_PW=${SEGNO}`],
+    [`il webhook è https://hooks.slack.com/services/T${finto(8)}/B${finto(8)}/${finto(24)} per gli avvisi`, `il webhook è ${SEGNO} per gli avvisi`],
+    [`MAILGUN key-${aCaso(32, 9, '0123456789abcdef')}`, `MAILGUN ${SEGNO}`],
+    [`Authorization: Bearer ${aCaso(24, 4, 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz')}`, `Authorization: Bearer ${SEGNO}`],
+  ];
+  for (const [prima, dopo] of casi) {
+    const r = togliSegreti(prima);
+    assert.ok(r.tolti >= 1, prima);
+    if (dopo) assert.equal(r.testo, dopo, prima);
+    assert.ok(!r.testo.includes(pw), prima);
+    assert.equal(togliSegreti(r.testo).tolti, 0, prima);
+  }
+  // Azure: la chiave non resta, il resto della stringa sì
+  const azure = togliSegreti(`AccountName=finto;AccountKey=${aCaso(86, 3)}==;EndpointSuffix=core.windows.net`).testo;
+  assert.ok(!azure.includes(aCaso(86, 3)) && azure.includes('AccountName=finto') && azure.includes('EndpointSuffix=core.windows.net'), azure);
+  // restano
+  for (const t of [
+    'https://host.example:8080/path?x=a@b',
+    'https://medium.example/@autore/articolo',
+    'ssh://git@github.com/org/repo.git',
+    'mailto:anna@esempio.it',
+    'https://u:${PASSWORD}@host.example/x',
+    'PW_TIMEOUT=30',
+    'PW_TEST_HTML_REPORT_OPEN=never',
+    'lancia pwd per vedere la cartella',
+    'monkey-business',
+    'Bearer authenticationmechanism',
+  ]) assert.deepEqual(togliSegreti(t), { testo: t, tolti: 0 }, t);
+});
+
 test('quello che non è testo dà un testo vuoto, senza errori', () => {
   assert.deepEqual(togliSegreti(undefined), { testo: '', tolti: 0 });
   assert.deepEqual(togliSegreti(42), { testo: '', tolti: 0 });

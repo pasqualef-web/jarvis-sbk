@@ -173,6 +173,9 @@ export function azioneArrivi(azione, bersaglio, ctx) {
     case 'scarta':
       if (!origine) return undefined;
       return manda({ azione: 'scarta', origine });
+    case 'sblocca':
+      if (!origine || !bersaglio?.dataset?.voce) return undefined;
+      return manda({ azione: 'sblocca', origine, id: bersaglio.dataset.voce });
     case 'sempre':
       if (!origine) return undefined;
       return manda({ azione: 'tieni-sempre', origine, acceso: bersaglio?.dataset?.acceso === 'si' });
