@@ -139,6 +139,7 @@ test('/api/spegni fuori dall\'installato: rifiutata con una frase chiara, e non 
 test('/api/tutto: nell\'installato la pagina sa dopo quante ore si spegne da solo; fuori la voce non c\'è', async (t) => {
   const installato = await accendi(t);
   assert.deepEqual((await installato.chiedi('/api/tutto')).json.installato, { spegniDopoOre: 3 });
+  assert.equal((await installato.chiedi('/api/tutto')).json.mac, process.platform === 'darwin' ? true : undefined, 'la voce «mac» solo sul Mac');
   const mai = await accendi(t, { pannello: { spegniDopoOre: 0 } });
   assert.deepEqual((await mai.chiedi('/api/tutto')).json.installato, { spegniDopoOre: 0 });
   const kit = await accendi(t, { installato: false });
@@ -326,6 +327,33 @@ test('viste: spento, la pagina dice che è spento, come riaccenderlo e di chiude
   assert.match(html, /<h2 id="spento-titolo" tabindex="-1">Orsa &lt;b&gt; è spento\.<\/h2>/);
   assert.equal(leggibile(html).trim(), 'Orsa <b> è spento. Non rileggo più le fonti. Per riaccendermi apri l\'assistente dal collegamento sul Desktop o dal menu Start. Puoi chiudere questa finestra.');
   assert.doesNotMatch(html, /data-azione|<a |href=/, 'niente da premere: il pannello è spento');
+});
+
+test('viste sul Mac (il server manda «mac: true»): Launchpad, Dock e Terminale al posto di menu Start e PowerShell', () => {
+  const mac = (d) => ({ ...d, mac: true });
+  const riaccendi = 'da Launchpad, dal Dock o con Spotlight (Cmd+Spazio, poi il nome dell\'assistente)';
+  // «Spegni» in Personalizza, e la pagina «spento»
+  const sezione = (d) => leggibile(V.vistaPersonalizza(d, ADESSO, {}).split('<section class="sezione sez-spegni"')[1]);
+  assert.match(sezione(mac(conInstallato())), new RegExp(`mi spengo da solo\\. Mi riaccendi ${riaccendi.replace(/[()+]/g, '\\$&')}\\. Spegni`));
+  assert.equal(leggibile(V.spento(mac({ ...conInstallato(), aspetto: { assistente: 'Orsa' } }))).trim(),
+    `Orsa è spento. Non rileggo più le fonti. Per riaccendermi apri l'assistente ${riaccendi}. Puoi chiudere questa finestra.`);
+  assert.equal(V.fraseSpegnimentoCorta(0, true), `Chiusa la finestra resto acceso per rileggere le fonti, finché non mi spegni da qui. Mi riaccendi ${riaccendi}.`);
+  // l'icona va anche nel Dock (con «desktop»: l'installato ha il file dell'icona)
+  const icona = (d) => leggibile(V.vistaPersonalizza({ ...d, aspetto: { ...d.aspetto, desktop: true } }, ADESSO, {}));
+  assert.match(icona(mac(conInstallato())), /La stessa icona va anche nel Dock, mentre l'assistente è aperto\./);
+  assert.match(icona(conInstallato()), /collegamento del Desktop \(Windows può metterci un momento ad aggiornarla\)/, 'su Windows come prima');
+  // il cervello: Claude Code che manca si installa dal Terminale con il comando per Mac; per entrare, il Terminale
+  const passo = (d) => V.benvenuto(d, ADESSO, { benvenuto: { passo: 'cervello' } });
+  const senza = passo(mac({ ...conInstallato(), cervello: { acceso: false }, claudeCode: { trovato: false, collegato: false } }));
+  assert.match(leggibile(senza), /apri il Terminale, scrivi il comando qui sotto e premi Invio/);
+  assert.match(senza, /<pre class="manifest comando-claude" data-k="comando-[a-z]+">curl -fsSL https:\/\/claude\.ai\/install\.sh \| bash<\/pre>/);
+  assert.doesNotMatch(senza, /PowerShell|install\.ps1/);
+  assert.match(passo({ ...conInstallato(), cervello: { acceso: false }, claudeCode: { trovato: false, collegato: false } }), /irm https:\/\/claude\.ai\/install\.ps1 \| iex/, 'su Windows come prima');
+  assert.match(leggibile(passo(mac({ ...conInstallato(), cervello: { acceso: false }, claudeCode: { trovato: true, collegato: false } }))), /Non sei ancora entrato con il tuo account: apri il Terminale, scrivi il comando qui sotto/);
+  // niente «menu Start» né «PowerShell» in nessuna pagina del Mac
+  for (const html of [V.vistaPersonalizza(mac(conInstallato()), ADESSO, {}), V.vistaCollega(mac(conInstallato()), ADESSO, {}), senza]) {
+    assert.doesNotMatch(html, /menu Start|PowerShell/);
+  }
 });
 
 test('app.js: «Spegni» va alla rotta, poi la pagina smette di chiedere, mostra «spento» e chiede di chiudere la finestra', () => {

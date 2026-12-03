@@ -2832,6 +2832,7 @@ function aspettoDi(dati) {
     icona: a.icona && typeof a.icona === 'object' ? a.icona : { forma: 'punto', immagine: null },
     home: homeDi(dati),
     desktop: a.desktop === true,
+    mac: suMac(dati),
   };
 }
 
@@ -2868,14 +2869,22 @@ function sceltaIcona(a, dove) {
     `<label class="bottone" for="${id}">${icona('immagine')}<span>${a.icona.immagine ? 'Cambia l\'immagine' : 'Usa una tua immagine'}</span></label>` +
     (a.icona.immagine ? `<button type="button" class="bottone bottone-quieto" data-k="togli-immagine" data-azione="aspetto-togli-immagine">${icona('chiudi')}<span>Togli l'immagine</span></button>` : '') +
     '</div><p class="campo-aiuto">Un\'immagine tua resta su questo computer: la rimpicciolisco a 128 pixel.' +
-    (a.desktop ? ' La stessa icona va anche sul collegamento del Desktop (Windows può metterci un momento ad aggiornarla).' : '') + '</p>';
+    (a.desktop ? (a.mac ? ' La stessa icona va anche nel Dock, mentre l\'assistente è aperto.' : ' La stessa icona va anche sul collegamento del Desktop (Windows può metterci un momento ad aggiornarla).') : '') + '</p>';
 }
 
 // ───────────────────────────── acceso e spento (solo l'assistente installato) ─────────────────────────────
 //
 // L'assistente installato con l'installabile per Windows resta acceso anche a finestra chiusa, per rileggere le fonti.
 // Si spegne con «Spegni» in Personalizza, oppure da solo dopo un po' di ore senza la finestra aperta; si riaccende dal
-// collegamento sul Desktop o dal menu Start. Fuori dall'installato niente di tutto questo: si spegne dal terminale.
+// collegamento sul Desktop o dal menu Start. Sul Mac lo stesso, e si riaccende da Launchpad, dal Dock o con Spotlight.
+// Fuori dall'installato niente di tutto questo: si spegne dal terminale.
+
+/** Il pannello gira su un Mac: il server lo dice con la voce `mac` (altrove non c'è). */
+function suMac(dati) {
+  return dati?.mac === true;
+}
+
+const RIACCENDI_MAC = 'da Launchpad, dal Dock o con Spotlight (Cmd+Spazio, poi il nome dell\'assistente)';
 
 /**
  * L'assistente installato: `{ ore }`, dopo quante ore senza la finestra aperta si spegne da solo (0 = mai). `null` fuori
@@ -2899,12 +2908,12 @@ export function fraseSpegnimento(ore) {
     ' Puoi spegnermi quando vuoi da «Personalizza», «Spegni».';
 }
 
-/** Accanto al pulsante «Spegni»: lo stesso, più corto, e come mi riaccendi. */
-export function fraseSpegnimentoCorta(ore) {
+/** Accanto al pulsante «Spegni»: lo stesso, più corto, e come mi riaccendi (`mac`: l'installato sul Mac). */
+export function fraseSpegnimentoCorta(ore, mac = false) {
   return (ore > 0
     ? `Chiusa la finestra resto acceso per rileggere le fonti; ${dopoOre(ore)} senza la finestra mi spengo da solo.`
     : 'Chiusa la finestra resto acceso per rileggere le fonti, finché non mi spegni da qui.') +
-    ' Mi riaccendi dal collegamento sul Desktop o dal menu Start.';
+    (mac ? ` Mi riaccendi ${RIACCENDI_MAC}.` : ' Mi riaccendi dal collegamento sul Desktop o dal menu Start.');
 }
 
 /**
@@ -2916,7 +2925,7 @@ export function spento(dati) {
     '<div class="benvenuto spento" role="dialog" aria-modal="true" aria-labelledby="spento-titolo" data-k="spento">' +
     `<div class="benvenuto-dentro" data-k="spento-dentro"><div class="benvenuto-segno" aria-hidden="true">${segnoIcona(dati)}</div>` +
     `<h2 id="spento-titolo" tabindex="-1">${esc(nomeAssistente(dati))} è spento.</h2>` +
-    '<p class="benvenuto-sotto">Non rileggo più le fonti. Per riaccendermi apri l\'assistente dal collegamento sul Desktop o dal menu Start.</p>' +
+    `<p class="benvenuto-sotto">Non rileggo più le fonti. Per riaccendermi apri l'assistente ${suMac(dati) ? RIACCENDI_MAC : 'dal collegamento sul Desktop o dal menu Start'}.</p>` +
     '<p class="benvenuto-sotto">Puoi chiudere questa finestra.</p></div></div>';
 }
 
@@ -2945,7 +2954,7 @@ export function vistaPersonalizza(dati, adesso, ui = null) {
     sezione('Il benvenuto', '<p class="discreto">Le stesse domande del primo avvio, una alla volta.</p>' +
       `<div class="azioni"><button type="button" class="bottone" data-k="riapri" data-azione="benvenuto-apri">${icona('scintilla')}<span>Rivedi il benvenuto</span></button></div>`, 'benvenuto') +
     (installato
-      ? sezione('Lo spegnimento', `<p class="discreto">${esc(fraseSpegnimentoCorta(installato.ore))}</p>` +
+      ? sezione('Lo spegnimento', `<p class="discreto">${esc(fraseSpegnimentoCorta(installato.ore, suMac(dati)))}</p>` +
         `<div class="azioni">${bottone({ azione: 'spegni', etichetta: 'Spegni', icona: 'spegni', fermo: u.inCorso.spegni === true })}</div>` +
         errore(u, 'spegni'), 'spegni')
       : '');
@@ -3398,7 +3407,7 @@ function schedaTaskManager(dati, adesso, u) {
     corpo += c.trovato === true
       ? `<p class="diretta-chi" data-k="connettore">${icona('spunta')}<span>Nel tuo Claude Code c'è il connettore «${esc(testo(c.server))}».</span></p>` +
         '<p class="diretta-cosa"><strong>Cosa ti serve.</strong> Niente da incollare: uso quel connettore, con il tuo token, che non leggo e non copio.</p>'
-      : `<p class="diretta-cosa"><strong>Cosa ti serve.</strong> Il connettore di ${esc(prodotto)} nel tuo Claude Code. Se non c'è, aggiungilo una volta: apri PowerShell, incolla il comando qui sotto mettendo il tuo token di ${esc(prodotto)} al posto di &lt;IL-TUO-TOKEN&gt;, premi Invio.</p>` +
+      : `<p class="diretta-cosa"><strong>Cosa ti serve.</strong> Il connettore di ${esc(prodotto)} nel tuo Claude Code. Se non c'è, aggiungilo una volta: apri ${suMac(dati) ? 'il Terminale' : 'PowerShell'}, incolla il comando qui sotto mettendo il tuo token di ${esc(prodotto)} al posto di &lt;IL-TUO-TOKEN&gt;, premi Invio.</p>` +
         (testo(t?.comando) ? `<pre class="manifest comando-claude" data-k="comando-task">${esc(t.comando)}</pre>` : '');
     corpo += '<p class="discreto">Solo in lettura: non creo, non cambio, non commento e non cancello i task. Gli strumenti che scrivono sono negati dal programma.</p>' +
       '<div class="azioni">' + bottone({ azione: 'task-manager-prova', etichetta: fermo ? 'Provo il collegamento…' : 'Prova il collegamento', icona: 'scudo', classe: 'bottone-pieno', fermo }) + '</div>' +
@@ -3472,8 +3481,8 @@ function bloccoCervello(dati, ui, dove) {
   }
   if (claude.trovato !== true) {
     return '<p class="nota-riga" data-k="claude">Claude Code non c\'è su questo computer. Senza, tutto il resto funziona lo stesso.</p>' +
-      '<p class="benvenuto-sotto">Se lo vuoi: apri PowerShell, scrivi il comando qui sotto e premi Invio; poi entra con il tuo account Claude e riapri l\'assistente.</p>' +
-      `<pre class="manifest comando-claude" data-k="comando-${dove}">irm https://claude.ai/install.ps1 | iex</pre>` + coda;
+      `<p class="benvenuto-sotto">Se lo vuoi: apri ${suMac(dati) ? 'il Terminale' : 'PowerShell'}, scrivi il comando qui sotto e premi Invio; poi entra con il tuo account Claude e riapri l'assistente.</p>` +
+      `<pre class="manifest comando-claude" data-k="comando-${dove}">${suMac(dati) ? 'curl -fsSL https://claude.ai/install.sh | bash' : 'irm https://claude.ai/install.ps1 | iex'}</pre>` + coda;
   }
   if (!installato) {
     return `<p class="diretta-chi" data-k="claude">${icona('spunta')}<span>Claude Code c'è su questo computer.</span></p>` +
@@ -3481,7 +3490,7 @@ function bloccoCervello(dati, ui, dove) {
   }
   if (claude.collegato !== true) {
     return `<p class="diretta-chi" data-k="claude">${icona('spunta')}<span>Claude Code c'è su questo computer.</span></p>` +
-      '<p class="nota-riga" data-k="claude-entra">Non sei ancora entrato con il tuo account: apri PowerShell, scrivi il comando qui sotto, premi Invio ed entra con il tuo account Claude. Poi torna qui.</p>' +
+      `<p class="nota-riga" data-k="claude-entra">Non sei ancora entrato con il tuo account: apri ${suMac(dati) ? 'il Terminale' : 'PowerShell'}, scrivi il comando qui sotto, premi Invio ed entra con il tuo account Claude. Poi torna qui.</p>` +
       `<pre class="manifest comando-claude" data-k="comando-${dove}">claude</pre>` + coda;
   }
   return `<p class="diretta-chi" data-k="claude">${icona('spunta')}<span>Claude Code c'è su questo computer, ed è collegato al tuo account.</span></p>` +

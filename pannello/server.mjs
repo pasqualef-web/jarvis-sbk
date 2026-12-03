@@ -42,6 +42,9 @@ import { aspettoPieno } from './pubblico/aspetto.js';
 
 const PUBBLICO = path.join(path.dirname(fileURLToPath(import.meta.url)), 'pubblico');
 const MASSIMO_CORPO = 64 * 1024;
+// sul Mac le frasi dicono «il Terminale» dove su Windows dicono «PowerShell»
+const SU_MAC = process.platform === 'darwin';
+const TERMINALE = SU_MAC ? 'il Terminale' : 'PowerShell';
 const TIPI = {
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -320,6 +323,9 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
     // solo nell'assistente installato (fuori la voce non c'è): la pagina mostra «Spegni» e dice dopo quante ore senza
     // la finestra aperta il pannello si spegne da solo (0 = mai)
     ...(config.installato === true ? { installato: { spegniDopoOre: oreSenzaPagina(config) } } : {}),
+    // solo sul Mac (altrove la voce non c'è): la pagina parla di Dock, Launchpad e Terminale al posto di menu Start e
+    // PowerShell
+    ...(SU_MAC ? { mac: true } : {}),
   };
 }
 
@@ -764,7 +770,7 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
     if (statoCervello(dati).acceso) throw new ErroreJarvis('Il cervello è già acceso.', { http: 409 });
     const claude = (collegamento.claudeCode ?? claudeCodeVisto)();
     if (!claude.trovato) throw new ErroreJarvis('Claude Code non c\'è su questo computer: installalo, entra con il tuo account e poi riprova.', { http: 409 });
-    if (!claude.collegato) throw new ErroreJarvis('Claude Code c\'è ma non sei ancora entrato con il tuo account: apri PowerShell, scrivi claude, entra, poi riprova.', { http: 409 });
+    if (!claude.collegato) throw new ErroreJarvis(`Claude Code c'è ma non sei ancora entrato con il tuo account: apri ${TERMINALE}, scrivi claude, entra, poi riprova.`, { http: 409 });
     await accendiCervello({ config, fileConfig: collegamento.fileConfig ?? process.env.JARVIS_SBK_CONFIG, apriTerminale });
     return rispondi(res, 200, { ok: true, messaggio: 'Accendo il cervello: si apre la sua finestra. Per spegnerlo, «Spegni il cervello» qui oppure chiudi quella finestra.' });
   }
@@ -805,7 +811,7 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
         throw new ErroreJarvis('Il task manager lo leggo con il tuo Claude Code, che su questo computer non c\'è: installalo (Personalizza, «Il cervello»), entra con il tuo account e riprova.', { http: 409 });
       }
       if (!claude.collegato) {
-        throw new ErroreJarvis('Claude Code c\'è ma non sei ancora entrato con il tuo account: apri PowerShell, scrivi claude, entra, poi riprova.', { http: 409 });
+        throw new ErroreJarvis(`Claude Code c'è ma non sei ancora entrato con il tuo account: apri ${TERMINALE}, scrivi claude, entra, poi riprova.`, { http: 409 });
       }
       const cartella = path.join(RADICE, 'cervello');
       dimenticaConnettore();

@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { ErroreJarvis } from '../lib/errori.mjs';
-import { apriTerminale, programmaPerTerminale, rigaTerminale, testoComando } from '../lib/terminale.mjs';
+import { DA_PORTARE, apriTerminale, programmaPerTerminale, rigaTerminale, testoComando } from '../lib/terminale.mjs';
 
 /** Un `spawn` finto: registra programma, argomenti e opzioni, e dice «partito» (oppure «errore»). */
 function lanciatoreFinto({ fallisce = false } = {}) {
@@ -40,18 +40,81 @@ test('su Windows: una console nuova con il comando, poi la frase finale e «prem
   ]);
 });
 
-test('su Mac: Terminal con osascript, ogni pezzo fra apici', () => {
-  const riga = rigaTerminale({ programma: '/opt/homebrew/bin/gh', argomenti: ['auth', 'login', '--web'], titolo: 'GitHub', sistema: 'darwin' });
-  assert.equal(riga.programma, 'osascript');
-  assert.equal(riga.verbatim, false);
-  assert.deepEqual(riga.argomenti, [
-    '-e', 'tell application "Terminal"',
-    '-e', 'activate',
-    '-e', 'do script "\'/opt/homebrew/bin/gh\' \'auth\' \'login\' \'--web\'; echo; echo \'Fatto? Torna nel pannello e premi Verifica adesso.\'"',
-    '-e', 'end tell',
-  ]);
+test('su Mac: Terminal apre uno script .command che si cancella da solo, ogni pezzo fra apici, il titolo nel nome del file', () => {
+  const riga = rigaTerminale({ programma: '/opt/homebrew/bin/gh', argomenti: ['auth', 'login', '--web'], titolo: 'GitHub "prova" & altro', sistema: 'darwin' });
+  assert.deepEqual([riga.programma, riga.argomenti, riga.verbatim], ['open', ['-a', 'Terminal'], false]);
+  assert.equal(riga.script.nome, 'GitHub prova altro.command');
+  assert.equal(riga.script.testo, [
+    '#!/bin/sh',
+    '# GitHub prova altro: aperto dall\'assistente. Si cancella da solo appena parte.',
+    'rm -f -- "$0"; rmdir -- "${0%/*}" 2>/dev/null',
+    'clear',
+    "'/opt/homebrew/bin/gh' 'auth' 'login' '--web'",
+    'echo',
+    "echo 'Fatto? Torna nel pannello e premi Verifica adesso.'",
+    '',
+  ].join('\n'));
   // altrove non si sa aprire una finestra
   assert.equal(rigaTerminale({ programma: '/usr/bin/gh', argomenti: ['auth'], sistema: 'linux' }), null);
+});
+
+test('su Mac la shell di Terminal non eredita niente: lo script porta la cartella e le sole variabili che servono; il cervello senza frase finale', () => {
+  const riga = rigaTerminale({
+    programma: '/Users/ada/Applications/Assistente AI.app/Contents/Helpers/node',
+    argomenti: ['cervello/sessione.mjs'],
+    titolo: 'Jarvis - cervello',
+    sistema: 'darwin',
+    finale: null,
+    cartella: '/Users/ada/Library/Application Support/Assistente AI/programma/kit',
+    ambiente: { PATH: '/app/Helpers:/usr/bin', JARVIS_SBK_CONFIG: "/Users/d'angelo/config.json", SEGRETO: 'non-va', CLAUDE_CONFIG_DIR: '/x' },
+  });
+  assert.equal(riga.script.nome, 'Jarvis - cervello.command');
+  assert.deepEqual(riga.script.testo.split('\n').slice(3), [
+    "cd '/Users/ada/Library/Application Support/Assistente AI/programma/kit' || exit 1",
+    "export PATH='/app/Helpers:/usr/bin' JARVIS_SBK_CONFIG='/Users/d'\\''angelo/config.json'",
+    'clear',
+    "'/Users/ada/Applications/Assistente AI.app/Contents/Helpers/node' 'cervello/sessione.mjs'",
+    '',
+  ]);
+  assert.doesNotMatch(riga.script.testo, /SEGRETO|CLAUDE_CONFIG_DIR/, 'solo le variabili di DA_PORTARE');
+  assert.deepEqual(DA_PORTARE, ['PATH', 'JARVIS_SBK_CONFIG', 'JARVIS_SBK_CASA']);
+  // un a capo in una variabile o nella cartella non passa: sarebbe un secondo comando
+  assert.throws(() => rigaTerminale({ programma: '/bin/x', argomenti: [], sistema: 'darwin', cartella: '/tmp\nrm -rf ~' }), ErroreJarvis);
+  assert.throws(() => rigaTerminale({ programma: '/bin/x', argomenti: [], sistema: 'darwin', ambiente: { PATH: '/bin\n; open -a Calculator' } }), ErroreJarvis);
+  // su Windows la console eredita cartella e ambiente: la riga resta quella di sempre
+  const win = rigaTerminale({ programma: 'C:\\node.exe', argomenti: ['cervello/sessione.mjs'], sistema: 'win32', finale: null, cartella: 'C:\\kit', ambiente: { PATH: 'C:\\x' } });
+  assert.deepEqual(win.argomenti, ['/d /s /c "start "Assistente" cmd.exe /d /s /c ""C:\\node.exe" cervello/sessione.mjs""']);
+});
+
+test('aprire la finestra sul Mac: lo script sta in una cartella temporanea solo sua, eseguibile solo da chi lo lancia; se non parte si toglie', async (t) => {
+  // uno script di più di un'ora fa che la shell non ha mai lanciato si toglie; uno appena scritto resta
+  const vecchio = fs.mkdtempSync(path.join(os.tmpdir(), 'assistente-terminale-'));
+  const fresco = fs.mkdtempSync(path.join(os.tmpdir(), 'assistente-terminale-'));
+  t.after(() => fs.rmSync(fresco, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(vecchio, 'x.command'), '#!/bin/sh\n');
+  const dueOreFa = new Date(Date.now() - 2 * 60 * 60 * 1000);
+  fs.utimesSync(vecchio, dueOreFa, dueOreFa);
+  const { lancia, lanciati } = lanciatoreFinto();
+  await apriTerminale({ comando: [process.execPath, 'cervello/sessione.mjs'], titolo: 'Prova - cervello', sistema: 'darwin', finale: null, cartella: '/kit', ambiente: { PATH: '/app/Helpers', JARVIS_SBK_CONFIG: '/c.json' }, lancia });
+  assert.equal(lanciati.length, 1);
+  assert.equal(fs.existsSync(vecchio), false, 'lo script vecchio rimasto si toglie');
+  assert.equal(fs.existsSync(fresco), true, 'quello di un altro avvio appena fatto resta');
+  const { programma, argomenti } = lanciati[0];
+  assert.deepEqual([programma, argomenti.slice(0, 2)], ['open', ['-a', 'Terminal']]);
+  const file = argomenti[2];
+  assert.equal(path.basename(file), 'Prova - cervello.command');
+  assert.ok(path.basename(path.dirname(file)).startsWith('assistente-terminale-'));
+  {
+    const testo = fs.readFileSync(file, 'utf8');
+    assert.match(testo, /^cd '\/kit' \|\| exit 1$/m);
+    assert.match(testo, /^export PATH='\/app\/Helpers' JARVIS_SBK_CONFIG='\/c\.json'$/m);
+    if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o777, 0o700);
+    fs.rmSync(path.dirname(file), { recursive: true, force: true });
+  }
+  // la finestra non parte: lo script non resta
+  const rotto = lanciatoreFinto({ fallisce: true });
+  await assert.rejects(() => apriTerminale({ comando: [process.execPath, 'x'], sistema: 'darwin', lancia: rotto.lancia }), /non si è aperta/);
+  assert.equal(fs.existsSync(path.dirname(rotto.lanciati[0].argomenti[2])), false);
 });
 
 test('nella riga del terminale non si infila un secondo comando', () => {
