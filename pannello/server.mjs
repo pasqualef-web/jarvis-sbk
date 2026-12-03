@@ -30,7 +30,7 @@ import { mattinoDaSbk } from '../lib/sbk/mattino.mjs';
 import { avvisiDaJarvis } from '../lib/sbk/avvisi.mjs';
 import { azioneMemoriaSbk, statoMemoriaSbk } from '../lib/sbk/collega-sbk.mjs';
 import { arricchisciScheda, leggiMemoria, voceDellaMemoria } from '../lib/sbk/memoria.mjs';
-import { leggiSveglia } from '../lib/sveglia.mjs';
+import { cervelloPartito, leggiSveglia } from '../lib/sveglia.mjs';
 import { giornoLocale } from '../lib/ore.mjs';
 import { applicaAspetto, baseDi, icoDaPagina, leggiScelte, salvaScelte, scriviIconaDesktop } from '../lib/aspetto.mjs';
 import { capito, collegataNelFile, creaLettoreDiretto, credenzialiDi, ioDalleDirette, provaDiretta, scollegaDiretta, statoDirette } from '../lib/collega/dirette.mjs';
@@ -329,7 +329,9 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
     chat: dati.chat(200),
     ordini: { aperti: dati.ordiniAperti().length },
     // `fermo`: il cervello acceso che non prende gli ordini (lib/sveglia.mjs), con il motivo se si sa; altrimenti null
-    cervello: { ...statoCervello(dati), inCoda: dati.ordiniPerCervello({ tutti: true }).length, freno: frenoVerificato(dati), fermo: leggiSveglia(dati, statoCervello(dati), adesso), ...problemaPerLaPagina(config, dati, claudeCode) },
+    // `vivo` (solo acceso): partito davvero, cioè con un segno di vita da questa accensione; `altroAccount`: è partito
+    // con un account diverso da quello scritto adesso nella configurazione (cambiato a cervello acceso)
+    cervello: { ...statoCervello(dati), ...partenzaPerLaPagina(config, dati), inCoda: dati.ordiniPerCervello({ tutti: true }).length, freno: frenoVerificato(dati), fermo: leggiSveglia(dati, statoCervello(dati), adesso), ...problemaPerLaPagina(config, dati, claudeCode) },
     // solo in modalità vero hanno qualcosa dentro
     pr: prDaGithub ? prDalRiassunto(dirette.github.riassunto) : dati.leggiPr(),
     sessioni: dati.leggiSessioni(),
@@ -497,6 +499,28 @@ async function claudeCodeAdesso(config) {
   claudeVisto.valore = perLaPagina(c, config);
   claudeVisto.quando = Date.now();
   return c;
+}
+
+/**
+ * Il cervello acceso, per la pagina: se è partito davvero (`vivo`: Claude Code ha superato le sue domande della prima
+ * volta e il gancio ha lasciato un segno di vita) e, se l'account è cambiato mentre era acceso, con quale è partito.
+ * Con il cervello spento niente. Un segno di prima della 0.6.0 non dice l'account: allora non si dice niente.
+ */
+function partenzaPerLaPagina(config, dati) {
+  try {
+    const stato = statoCervello(dati);
+    if (!stato.acceso) return {};
+    const fuori = { vivo: cervelloPartito(dati, stato) === true };
+    const segno = dati.leggiCervello();
+    if (segno && Object.hasOwn(segno, 'account')) {
+      const scritto = config?.cervello?.ambiente?.CLAUDE_CONFIG_DIR;
+      const adesso = typeof scritto === 'string' && scritto.trim() ? scritto : null;
+      if ((segno.account ?? null) !== adesso) fuori.altroAccount = { cartella: nomeCartella(segno.account, casaDi(process.env)) };
+    }
+    return fuori;
+  } catch {
+    return {};
+  }
 }
 
 /**

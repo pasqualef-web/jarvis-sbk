@@ -18,6 +18,7 @@ import {
   FILE_PROBLEMA_CERVELLO, FILE_SPEGNI_CERVELLO, loginClaudeCode, segnaProblemaCervello,
 } from '../lib/accensione.mjs';
 import { statoCervello } from '../lib/cervello.mjs';
+import { cervelloPartito, segnaVita } from '../lib/sveglia.mjs';
 import { normalizzaConfig, RADICE } from '../lib/config.mjs';
 import { apriDati } from '../lib/dati.mjs';
 import { ErroreJarvis } from '../lib/errori.mjs';
@@ -483,10 +484,95 @@ test('la sessione del cervello con Claude Code non collegato non parte: il motiv
   await assert.rejects(() => sessione({ config, fileConfig: file, ambiente: { ...ambiente, FINTO_CLAUDE_LOGIN: 'scaduto' }, stdio: 'ignore' }),
     (e) => e.codice === 4 && /Il login di Claude Code è scaduto/.test(e.message));
   assert.equal(JSON.parse(fs.readFileSync(problema, 'utf8')).motivo, 'login-scaduto');
-  // entrato: parte come sempre, e il problema di prima sparisce
-  assert.equal(await sessione({ config, fileConfig: file, ambiente: { ...ambiente, FINTO_CLAUDE_LOGIN: 'si' }, stdio: 'ignore' }), 0);
+  // entrato: parte come sempre (e lavora: il gancio lascia il segno di vita), e il problema di prima sparisce
+  assert.equal(await sessione({ config, fileConfig: file, ambiente: { ...ambiente, FINTO_CLAUDE_LOGIN: 'si', FINTO_CLAUDE_FRENO: '1' }, stdio: 'ignore' }), 0);
   assert.equal(fs.existsSync(problema), false);
   assert.equal(fs.readFileSync(registro, 'utf8').trim().split('\n').length, 1, 'una sessione sola');
+});
+
+test('Claude Code che si chiude senza un segno di vita («No, exit» alla prima domanda): il perché va nella pagina e nel terminale; spento da qui no', async (t) => {
+  const cartella = cartellaTemporanea(t);
+  const grezzo = {
+    modo: 'vero', installato: true, persona: 'Anna Verdi', pannello: { porta: 0 }, cartellaDati: path.join(cartella, 'dati'),
+    giro: { minuti: 5, minutiPrimaRiunione: 30, giorniSilenzio: 7 }, sbk: { tipo: 'nessuno' }, taskManager: { tipo: 'nessuno' },
+    protetti: { cartelle: [], porte: [] },
+    cervello: { comando: ['node', CLAUDE_FINTO], argomenti: [], ambiente: { CLAUDE_CONFIG_DIR: path.join(cartella, 'conti', 'lavoro') } },
+  };
+  const file = path.join(cartella, 'config.json');
+  fs.writeFileSync(file, JSON.stringify(grezzo));
+  const config = normalizzaConfig(grezzo, cartella);
+  const dati = apriDati(config.cartellaDati);
+  const problema = path.join(config.cartellaDati, FILE_PROBLEMA_CERVELLO);
+  const base = { ...process.env, FINTO_CLAUDE_LOGIN: 'si' };
+  const finoA = async (condizione) => {
+    for (let i = 0; i < 300 && !condizione(); i++) await pausa(50);
+    assert.ok(condizione(), 'non è successo in 15 secondi');
+  };
+
+  // si chiude subito, senza mai passare dal gancio: il perché più probabile, con il gesto giusto per la volta dopo
+  assert.equal(await sessione({ config, fileConfig: file, ambiente: { ...base, FINTO_CLAUDE_MS: '0' }, stdio: 'ignore' }), 0);
+  const scritto = JSON.parse(fs.readFileSync(problema, 'utf8'));
+  assert.equal(scritto.motivo, 'non-partito');
+  assert.match(scritto.testo, /^Il cervello si è chiuso prima di cominciare\. Il motivo più probabile: alla domanda di Claude Code «Is this a project you created or one you trust\?» è stato scelto «No, exit» \(il cursore parte lì: basta Invio\), oppure la sua finestra è stata chiusa\. Premi di nuovo «Accendi il cervello» e, se te lo chiede, scegli «Yes, I trust this folder»: freccia giù, poi Invio\.$/);
+  assert.equal(statoCervello(dati).acceso, false);
+  // la pagina lo mostra accanto ad «Accendi il cervello», anche fuori dal benvenuto (Personalizza)
+  const pagina = { modo: 'vero', installato: { spegniDopoOre: 3 }, claudeCode: { trovato: true, collegato: true }, cervello: { acceso: false, dal: null, problema: scritto } };
+  assert.match(leggibile(V.vista('personalizza', pagina, ADESSO)), /Il cervello si è chiuso prima di cominciare\./);
+
+  // fermo alle domande della prima volta: acceso ma non partito; il segno dice con quale account è partito
+  const ferma = new AbortController();
+  const fermo = sessione({ config, fileConfig: file, ambiente: { ...base, FINTO_CLAUDE_PRIMA_MS: '30000' }, stdio: 'ignore', interrompi: ferma.signal });
+  await finoA(() => statoCervello(dati).acceso);
+  assert.equal(fs.existsSync(problema), false, 'il problema di prima sparisce all\'accensione');
+  assert.equal(cervelloPartito(dati), false);
+  assert.equal(dati.leggiCervello().account, path.join(cartella, 'conti', 'lavoro'));
+  // spento da qui («Spegni il cervello», o il pannello che si spegne) prima che parta: non è un problema
+  ferma.abort();
+  await fermo;
+  assert.equal(statoCervello(dati).acceso, false);
+  assert.equal(fs.existsSync(problema), false);
+
+  // risponde alle domande e lavora: il gancio lascia il segno di vita, e quando si chiude non c'è nessun problema
+  const lavora = sessione({ config, fileConfig: file, ambiente: { ...base, FINTO_CLAUDE_PRIMA_MS: '300', FINTO_CLAUDE_FRENO: '1', FINTO_CLAUDE_MS: '1500' }, stdio: 'ignore' });
+  await finoA(() => statoCervello(dati).acceso);
+  await finoA(() => cervelloPartito(dati) === true);
+  assert.equal(await lavora, 0);
+  assert.equal(fs.existsSync(problema), false);
+  // un account di serie (nessun CLAUDE_CONFIG_DIR) si segna come null
+  const diSerie = normalizzaConfig({ ...grezzo, cervello: { ...grezzo.cervello, ambiente: {} } }, cartella);
+  const breve = sessione({ config: diSerie, fileConfig: file, ambiente: { ...base, FINTO_CLAUDE_FRENO: '1', FINTO_CLAUDE_MS: '1500' }, stdio: 'ignore' });
+  await finoA(() => statoCervello(dati).acceso);
+  assert.equal(dati.leggiCervello().account, null);
+  await breve;
+});
+
+test('la pagina sa se il cervello acceso è partito davvero, e con quale account è partito se nel frattempo è cambiato', async (t) => {
+  const p = await pannello(t);
+  p.config.cervello.ambiente.CLAUDE_CONFIG_DIR = '/conti/uno';
+  const cervello = async () => (await p.chiedi('/api/tutto')).json.cervello;
+  // spento: niente `vivo`
+  assert.equal(Object.hasOwn(await cervello(), 'vivo'), false);
+  // un segno di vita di prima dell'accensione non conta
+  segnaVita(p.dati, new Date(Date.now() - 60000));
+  p.dati.scriviCervello(process.pid, { account: '/conti/uno' });
+  t.after(() => p.dati.togliCervello(process.pid));
+  let c = await cervello();
+  assert.deepEqual([c.acceso, c.vivo, Object.hasOwn(c, 'altroAccount')], [true, false, false]);
+  // il gancio lascia il segno: partito
+  segnaVita(p.dati);
+  c = await cervello();
+  assert.deepEqual([c.acceso, c.vivo], [true, true]);
+  // l'account cambia a cervello acceso («--usa-questo-claude»): la pagina sa con quale gira davvero
+  p.config.cervello.ambiente.CLAUDE_CONFIG_DIR = '/conti/due';
+  assert.deepEqual((await cervello()).altroAccount, { cartella: '/conti/uno' });
+  delete p.config.cervello.ambiente.CLAUDE_CONFIG_DIR;
+  assert.deepEqual((await cervello()).altroAccount, { cartella: '/conti/uno' });
+  p.config.cervello.ambiente.CLAUDE_CONFIG_DIR = '/conti/uno';
+  assert.equal(Object.hasOwn(await cervello(), 'altroAccount'), false);
+  // un segno scritto da una versione di prima (senza l'account): non si dice niente
+  p.dati.scriviCervello(process.pid);
+  p.config.cervello.ambiente.CLAUDE_CONFIG_DIR = '/conti/due';
+  assert.equal(Object.hasOwn(await cervello(), 'altroAccount'), false);
 });
 
 test('la pagina: il cancello chiede il login adesso, il motivo se è scaduto, e il problema della sessione si vede subito', async (t) => {

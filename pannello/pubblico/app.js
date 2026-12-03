@@ -11,7 +11,7 @@ import { azioneConnettore } from './connettori-azioni.js';
 import { azioneSbk } from './sbk.js';
 import { azioneArrivi, collegaTrascinamento, sceltaArrivi } from './arrivi-azioni.js';
 // «Configurati da solo» (configura.js): i clic stanno in un file suo
-import { avanzamentoDi, azioneConfigura } from './configura.js';
+import { avanzamentoDi, azioneConfigura, propostaDi as propostaConfigura } from './configura.js';
 // «Su misura»: i clic della sua pagina stanno in un file suo
 import { azioneSuMisura } from './sumisura-azioni.js';
 // «Inviati da me»: gli invii automatici che aspettano (con «Annulla») e quelli partiti; la pagina e i suoi clic
@@ -210,7 +210,8 @@ function accogli(dati) {
   // il benvenuto si apre da solo al primo avvio, finché non è fatto o non l'hai rimandato
   if (!stato.benvenutoGuardato && dati.aspetto && typeof dati.aspetto === 'object') {
     stato.benvenutoGuardato = true;
-    if (dati.aspetto.benvenuto?.fatto !== true && dati.aspetto.benvenuto?.chiuso !== true) apriBenvenuto(V.primoPasso(dati));
+    // ricaricando a metà (o riaprendo la finestra) con il cervello già partito si riprende da «Mi configuro da solo»
+    if (dati.aspetto.benvenuto?.fatto !== true && dati.aspetto.benvenuto?.chiuso !== true) apriBenvenuto(V.passoDiRipresa(dati));
   }
   seguiBenvenuto();
   disegna();
@@ -887,23 +888,24 @@ function guardaLarghezza() {
 
 function apriBenvenuto(passo) {
   const prima = stato.ui.benvenuto;
-  // `daSpento`: il passo di Claude aperto con il cervello spento; quando si accende si va avanti da soli.
+  // `daSpento`: il passo di Claude aperto con il cervello non ancora partito; quando parte si va avanti da soli.
   // `avviata`: la ricerca di «Mi configuro da solo» è già partita (o già trovata in corso) in questo benvenuto.
   stato.ui.benvenuto = {
     passo, fuoco: true,
-    daSpento: prima?.daSpento === true || stato.dati?.cervello?.acceso !== true,
+    daSpento: prima?.daSpento === true || !V.cervelloPartito(stato.dati),
     ...(prima?.avviata ? { avviata: true, partita: prima.partita, connettori: prima.connettori } : {}),
   };
   delete stato.ui.errori.aspetto;
   seguiBenvenuto();
 }
 
-// Il benvenuto va avanti da solo: dal passo di Claude a «Mi configuro da solo» appena il cervello si accende, e lì la
-// ricerca parte senza un clic (con i connettori del suo Claude: il cervello acceso li ha già aperti, vedi configura.js).
+// Il benvenuto va avanti da solo: dal passo di Claude a «Mi configuro da solo» appena il cervello è partito davvero (un
+// segno di vita dopo le domande di Claude Code nella sua finestra: «acceso» nasce prima), e lì la ricerca parte senza
+// un clic (con i connettori del suo Claude: il cervello acceso li ha già aperti, vedi configura.js).
 function seguiBenvenuto() {
   const b = stato.ui.benvenuto;
   if (!b || !stato.dati) return;
-  if (b.passo === 'claude' && b.daSpento && stato.dati.cervello?.acceso === true) {
+  if (b.passo === 'claude' && b.daSpento && V.cervelloPartito(stato.dati)) {
     const prossimo = V.passoDopo('claude', stato.dati, 1);
     if (prossimo === 'configura') {
       stato.ui.benvenuto = { ...b, passo: prossimo, fuoco: true };
@@ -914,6 +916,9 @@ function seguiBenvenuto() {
     b.avviata = true;
     // una ricerca o un collegamento già in corso (partito da Personalizza): si guarda quello
     if (avanzamentoDi(stato.dati)?.stato === 'in-corso') return;
+    // una ricerca già fatta (la pagina ricaricata a metà, la finestra riaperta): si mostra quella, con le scelte o con i
+    // tre numeri, senza rifarla da capo. Una ricerca nuova resta «Rifallo» in Personalizza
+    if (propostaConfigura(stato.dati)?.cercato) return;
     azioneConfigura('configura-cerca', null, { stato, api, esegui, disegna, connettori: stato.dati.cervello?.acceso === true });
   }
 }

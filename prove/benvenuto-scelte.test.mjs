@@ -244,12 +244,13 @@ test('il passo «Mi configuro da solo»: parte, gira, le scelte, il lavoro dopo 
   assert.equal(benvenuto({ modo: 'esempio', claudeCode: { trovato: false } }, adesso, { benvenuto: { passo: 'configura' } }), '');
 });
 
-test('app.js: il benvenuto si apre su Claude, va avanti da solo quando il cervello si accende, lancia la ricerca, «Più tardi» lo chiude', () => {
+test('app.js: il benvenuto si apre su Claude, va avanti da solo quando il cervello è partito, lancia la ricerca, «Più tardi» lo chiude', () => {
   const app = leggi('../pannello/pubblico/app.js').replace(/^\s*\/\/.*$/gm, '');
-  assert.match(app, /apriBenvenuto\(V\.primoPasso\(dati\)\)/);
+  // aperto da solo: dal passo 1, o da «Mi configuro da solo» se il cervello è già partito (vedi benvenuto-partito)
+  assert.match(app, /apriBenvenuto\(V\.passoDiRipresa\(dati\)\)/);
   assert.match(app, /case 'benvenuto-apri':\s+apriBenvenuto\(V\.primoPasso\(stato\.dati\)\);/);
-  assert.match(app, /if \(b\.passo === 'claude' && b\.daSpento && stato\.dati\.cervello\?\.acceso === true\) \{/);
-  assert.match(app, /if \(b\.passo === 'configura' && !b\.avviata\) \{\s+b\.avviata = true;\s+if \(avanzamentoDi\(stato\.dati\)\?\.stato === 'in-corso'\) return;\s+azioneConfigura\('configura-cerca', null, \{ stato, api, esegui, disegna, connettori: stato\.dati\.cervello\?\.acceso === true \}\);/);
+  assert.match(app, /if \(b\.passo === 'claude' && b\.daSpento && V\.cervelloPartito\(stato\.dati\)\) \{/);
+  assert.match(app, /if \(b\.passo === 'configura' && !b\.avviata\) \{\s+b\.avviata = true;\s+if \(avanzamentoDi\(stato\.dati\)\?\.stato === 'in-corso'\) return;\s+if \(propostaConfigura\(stato\.dati\)\?\.cercato\) return;\s+azioneConfigura\('configura-cerca', null, \{ stato, api, esegui, disegna, connettori: stato\.dati\.cervello\?\.acceso === true \}\);/);
   assert.match(app, /seguiBenvenuto\(\);\s+disegna\(\);\s+\}/, 'a ogni dato nuovo');
   assert.match(app, /if \(azione === 'claude-entra' \|\| azione === 'claude-ricontrolla'\) \{\s+azioneCervello\(azione === 'claude-entra' \? 'entra' : 'ricontrolla'\);/);
   assert.match(app, /if \(cosa === 'ricontrolla' && risposta\?\.trovato === true\) return;/, '«Ricontrolla»: niente frase doppia');

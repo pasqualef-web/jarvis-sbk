@@ -918,6 +918,8 @@ function statoCervello(dati) {
   }
   // acceso ma fermo (limite d'uso, login, ordini che nessuno prende): lo dice prima di tutto, il perché è nell'avviso
   if (c.fermo && typeof c.fermo === 'object' && testo(c.fermo.breve)) return testo(c.fermo.breve);
+  // acceso ma non ancora partito: Claude Code aspetta una risposta alle sue domande della prima volta
+  if (c.vivo === false) return 'cervello acceso · aspetta una tua risposta nella sua finestra';
   // il gancio che lo frena deve dimostrare di essere attivo in questa sessione: finché non l'ha fatto, si dice
   if (c.freno === false) {
     return modoDi(dati) === 'vero' ? 'cervello acceso · freno non ancora verificato: le fonti non si leggono' : 'cervello acceso · freno non ancora verificato';
@@ -3633,12 +3635,43 @@ function bloccoAltraSessione(claude, dove, titolo, u = null) {
 }
 
 /**
+ * Il cervello è partito davvero: acceso e con un segno di vita da questa accensione (`vivo`, lo manda il server). Un
+ * server di prima non manda `vivo`: allora vale «acceso».
+ */
+export function cervelloPartito(dati) {
+  return dati?.cervello?.acceso === true && dati.cervello.vivo !== false;
+}
+
+/** Acceso ma non ancora partito: Claude Code aspetta una risposta alle sue domande della prima volta. */
+function cervelloAccendendo(dati) {
+  return dati?.cervello?.acceso === true && dati.cervello.vivo === false;
+}
+
+/** Dopo quanto, con il cervello acceso ma ancora zitto, il passo 1 del benvenuto offre «Avanti lo stesso». */
+export const MS_AVANTI_LO_STESSO = 60000;
+
+/**
+ * Le domande in inglese che Claude Code fa la prima volta nella finestra del cervello, con le parole dello schermo e i
+ * tasti. Alla prima il cursore parte su «No, exit»: con Invio il cervello si chiude. Non si risponde mai al posto della
+ * persona: qui si spiega soltanto.
+ */
+function istruzioniPrimaVolta(dati) {
+  const finestra = suMac(dati) ? 'nella sua finestra del Terminale' : 'nella sua finestra';
+  return `<div class="prima-volta" data-k="prima-volta"><p class="prima-volta-titolo">La prima volta Claude Code ti fa una o due domande in inglese, ${finestra}:</p>` +
+    '<ol class="prima-volta-passi">' +
+    '<li data-k="domanda-fiducia">«Is this a project you created or one you trust?»: scegli <strong>«Yes, I trust this folder»</strong> con <kbd>↓</kbd> (freccia giù), poi <kbd>Invio</kbd>. ' +
+    'È la cartella del cervello, dentro l\'assistente. Con Invio su «No, exit» il cervello si chiude.</li>' +
+    '<li data-k="domanda-chrome">Se chiede del browser («Claude in Chrome extension detected»): basta <kbd>Invio</kbd>.</li>' +
+    '</ol></div>';
+}
+
+/**
  * Claude Code e il cervello, in uno solo dei suoi casi, con il suo pulsante: non c'è (come si installa, «Ho fatto,
  * ricontrolla»); c'è ma non sei entrato, o il login è scaduto («Entra adesso», oppure la frase per un'altra sessione);
  * c'è e sei entrato (con quale account, «Accendi il cervello»); il cervello è acceso. Nel benvenuto (`dove` 'benv')
  * con «Più tardi»; in Personalizza ('pers') con «Spegni il cervello» e l'account che si cambia.
  */
-function bloccoCervello(dati, ui, dove) {
+function bloccoCervello(dati, ui, dove, adesso = Date.now()) {
   const u = uiPiena(ui);
   const claude = dati?.claudeCode ?? {};
   const installato = installatoDi(dati);
@@ -3663,16 +3696,38 @@ function bloccoCervello(dati, ui, dove) {
   const cambia = !benv && testo(claude.altraSessione)
     ? ` · <button type="button" class="collegamento-bottone" data-k="claude-cambia" data-azione="claude-cambia" aria-expanded="${u.claudeCambia ? 'true' : 'false'}">Cambia</button>`
     : '';
+  // il cervello acceso con un account diverso da quello scritto adesso (cambiato mentre era acceso): quello vero
+  const partitoCon = acceso ? testo(dati.cervello.altroAccount?.cartella) : '';
   const rigaAccount = (segno) => `<p class="diretta-chi" data-k="claude">${segno ? icona('spunta') : ''}<span>Claude Code: account <strong data-k="account">${esc(accountInParole(claude))}</strong>${cambia}</span></p>` +
+    (partitoCon
+      ? `<p class="nota-riga" data-k="account-dopo">Il cervello acceso usa ancora l'account con cui è partito (${esc(partitoCon)}): ${esc(accountInParole(claude))} vale dalla prossima accensione. Per passare subito, spegnilo e riaccendilo.</p>`
+      : '') +
     (u.claudeCambia && !benv
       ? bloccoAltraSessione(claude, dove, 'Per usare un altro account, di\' questo alla sessione di Claude Code che lo usa:', u) +
-        (acceso ? '<p class="campo-aiuto" data-k="cambia-dopo">Il cervello acceso resta con l\'account con cui è partito: quello nuovo vale dalla prossima accensione.</p>' : '')
+        (acceso && !partitoCon ? '<p class="campo-aiuto" data-k="cambia-dopo">Il cervello acceso resta con l\'account con cui è partito: quello nuovo vale dalla prossima accensione.</p>' : '')
       : '');
+  const dal = acceso && testo(dati.cervello.dal) ? ` dalle ${esc(ora(dati.cervello.dal))}` : '';
+
+  // acceso ma non ancora partito: Claude Code aspetta, nella sua finestra, le risposte alle domande della prima volta.
+  // Si dice qui, con le istruzioni, finché il gancio non dà un segno di vita; dopo un po' il benvenuto va avanti lo
+  // stesso, se lo vuoi (il cervello può lavorare anche senza che il segno arrivi, per esempio con un gancio rotto)
+  if (cervelloAccendendo(dati)) {
+    const testa = `<p class="nota-riga" role="status" data-k="cervello-accendendo">Il cervello si sta accendendo${dal}: comincia appena rispondi alle domande nella sua finestra.</p>`;
+    if (benv) {
+      const partenza = millisecondi(dati.cervello.dal);
+      const daTanto = Number.isFinite(partenza) && millisecondi(adesso) - partenza >= MS_AVANTI_LO_STESSO;
+      return testa + istruzioniPrimaVolta(dati) +
+        (daTanto ? '<p class="campo-aiuto" data-k="non-parte">Non vedo ancora il cervello al lavoro. Se nella sua finestra ha già risposto e lavora, vai avanti lo stesso.</p>' : '') +
+        coda + azioni(daTanto ? '<button type="button" class="bottone bottone-pieno" data-k="avanti-lo-stesso" data-azione="benvenuto-avanti">Avanti lo stesso</button>' : '');
+    }
+    return testa + istruzioniPrimaVolta(dati) + rigaAccount(false) +
+      (installato ? coda + azioni(bottone({ azione: 'cervello-spegni', etichetta: 'Spegni il cervello', icona: 'spegni', fermo })) : coda);
+  }
 
   if (acceso) {
-    const dal = testo(dati.cervello.dal) ? ` dalle ${esc(ora(dati.cervello.dal))}` : '';
     if (benv) {
-      return `<p class="diretta-chi" data-k="claude">${icona('spunta')}<span>Il cervello è acceso${dal}, con ${esc(accountInParole(claude))}.</span></p>` +
+      return `<p class="diretta-chi" data-k="claude">${icona('spunta')}<span>Il cervello è acceso${dal}, con ${partitoCon ? `l'account con cui è partito (${esc(partitoCon)})` : esc(accountInParole(claude))}.</span></p>` +
+        (partitoCon ? `<p class="campo-aiuto" data-k="account-dopo">${esc(accountInParole(claude))} vale dalla prossima accensione.</p>` : '') +
         coda + '<div class="benvenuto-azioni"><span></span><span class="benvenuto-destra">' + avanti + '</span></div>';
     }
     return `<p class="diretta-chi" data-k="cervello-acceso">${icona('spunta')}<span>Il cervello è acceso${dal}.</span></p>` + rigaAccount(false) +
@@ -3703,7 +3758,8 @@ function bloccoCervello(dati, ui, dove) {
   const account = rigaAccount(true);
   const accendi = bottone({ azione: 'cervello-accendi', etichetta: fermo ? 'Accendo…' : 'Accendi il cervello', icona: 'scintilla', classe: `bottone-pieno${benv ? ' bottone-grande' : ''}`, fermo });
   if (benv) {
-    return account + '<p class="benvenuto-sotto">Si apre una finestra sua e usa il tuo piano Claude: lasciala aperta. La spegni quando vuoi.</p>' + coda + azioni(accendi);
+    return account + '<p class="benvenuto-sotto">Si apre una finestra sua e usa il tuo piano Claude: lasciala aperta. La spegni quando vuoi.</p>' +
+      coda + istruzioniPrimaVolta(dati) + azioni(accendi);
   }
   return account +
     '<ul class="cervello-cosa" data-k="cervello-cosa">' +
@@ -3714,11 +3770,32 @@ function bloccoCervello(dati, ui, dove) {
 }
 
 /** Il passo 1 del benvenuto: collega Claude e accendi il cervello. */
-function passoClaude(dati, u) {
+function passoClaude(dati, u, adesso) {
   const acceso = dati?.cervello?.acceso === true;
-  return `<h2 id="benvenuto-titolo" tabindex="-1">${acceso ? 'Il cervello è acceso' : 'Collega Claude e accendi il cervello'}</h2>` +
-    (acceso ? '' : '<p class="benvenuto-sotto">Il cervello è Claude Code, il programma di Anthropic, con il tuo piano Claude. Appena è acceso mi configuro da solo.</p>') +
-    bloccoCervello(dati, u, 'benv');
+  const titolo = cervelloAccendendo(dati) ? 'Il cervello si sta accendendo' : acceso ? 'Il cervello è acceso' : 'Collega Claude e accendi il cervello';
+  return `<h2 id="benvenuto-titolo" tabindex="-1">${titolo}</h2>` +
+    (acceso ? '' : '<p class="benvenuto-sotto">Il cervello è Claude Code, il programma di Anthropic, con il tuo piano Claude. Appena è partito mi configuro da solo.</p>') +
+    bloccoCervello(dati, u, 'benv', adesso);
+}
+
+/**
+ * Nei passi dopo il primo, il cervello che non è (più) partito: si è spento (con il perché più probabile e il pulsante
+ * per riaccenderlo) oppure si sta ancora accendendo (con le istruzioni). Solo nell'assistente installato, dove il
+ * cervello si accende da qui; vuoto con il cervello partito.
+ */
+function cervelloNelBenvenuto(dati, u) {
+  if (!installatoDi(dati) || !passiDi(dati).includes('claude') || cervelloPartito(dati)) return '';
+  if (cervelloAccendendo(dati)) {
+    return '<div class="cervello-avviso" role="status" data-k="cervello-accendendo"><p><strong>Il cervello si sta ancora accendendo</strong>: comincia appena rispondi alle domande nella sua finestra.</p>' +
+      `${istruzioniPrimaVolta(dati)}</div>`;
+  }
+  const problema = dati?.cervello?.problema;
+  const perche = testo(problema?.testo) || 'Forse si è chiusa la sua finestra, o l\'hai spento tu.';
+  const fermo = u.inCorso.cervello === true;
+  return `<div class="cervello-avviso cervello-avviso-spento" role="alert" data-k="cervello-spento"><p><strong>Il cervello si è spento.</strong> ${esc(perche)}</p>` +
+    (problema?.motivo === 'non-partito' ? istruzioniPrimaVolta(dati) : '') +
+    `<div class="azioni">${bottone({ azione: 'cervello-accendi', etichetta: fermo ? 'Accendo…' : 'Riaccendi il cervello', icona: 'scintilla', classe: 'bottone-pieno', fermo })}</div>` +
+    errore(u, 'cervello') + '</div>';
 }
 
 /** La guida, una schermata: una riga per gesto, con i nomi e le scorciatoie veri dell'installazione. */
@@ -3738,7 +3815,10 @@ function passoFine(dati) {
       : '<li data-k="guida-personalizza"><strong>Nome, colori e home</strong> li cambi in «Personalizza».</li>',
   ].filter(Boolean).join('');
   return `<div class="benvenuto-segno" aria-hidden="true">${segnoIcona(dati)}</div>` +
-    `<h2 id="benvenuto-titolo" tabindex="-1">Fatto: ${esc(a.assistente)} è pronto.</h2>` +
+    // «pronto» solo con il cervello partito: spento o ancora fermo alle sue domande lo dice (e l'avviso sotto il perché)
+    `<h2 id="benvenuto-titolo" tabindex="-1">${!installatoDi(dati) || !passiDi(dati).includes('claude') || cervelloPartito(dati)
+      ? `Fatto: ${esc(a.assistente)} è pronto.`
+      : cervelloAccendendo(dati) ? 'Quasi fatto: il cervello si sta ancora accendendo.' : 'Quasi fatto: il cervello è spento.'}</h2>` +
     `<ul class="guida" data-k="guida">${righe}</ul>` +
     '<div class="benvenuto-azioni"><span></span><span class="benvenuto-destra">' +
     '<button type="button" class="bottone bottone-pieno bottone-grande" data-k="avanti" data-azione="benvenuto-fine">Comincia</button></span></div>';
@@ -3798,6 +3878,15 @@ export function primoPasso(dati) {
   return passiDi(dati)[0] ?? 'fine';
 }
 
+/**
+ * Da dove riapre il benvenuto che si apre da solo (la pagina ricaricata, la finestra riaperta): con il cervello già
+ * partito il passo 1 non ha più niente da chiedere, si riprende da «Mi configuro da solo» (con quello che c'era).
+ */
+export function passoDiRipresa(dati) {
+  const passi = passiDi(dati);
+  return cervelloPartito(dati) && passi.includes('claude') && passi.includes('configura') ? 'configura' : primoPasso(dati);
+}
+
 function passiPuntini(passo, dati) {
   const passi = passiDi(dati);
   const i = passi.indexOf(passo);
@@ -3814,9 +3903,13 @@ export function benvenuto(dati, adesso, ui = null) {
   const passo = u.benvenuto?.passo;
   if (!passiDi(dati).includes(passo)) return '';
   let corpo;
-  if (passo === 'claude') corpo = passoClaude(dati, u);
+  if (passo === 'claude') corpo = passoClaude(dati, u, adesso);
   else if (passo === 'configura') corpo = passoConfigura(dati, u, adesso);
   else corpo = passoFine(dati) + errore(u, 'aspetto');
+  // nei passi 2 e 3, subito sotto il titolo: il cervello spento (o ancora fermo alle sue domande), in qualunque momento
+  const avviso = passo === 'claude' ? '' : cervelloNelBenvenuto(dati, u);
+  const fineTitolo = corpo.indexOf('</h2>');
+  if (avviso && fineTitolo >= 0) corpo = corpo.slice(0, fineTitolo + 5) + avviso + corpo.slice(fineTitolo + 5);
   return '<div class="benvenuto-velo" data-k="velo"></div>' +
     `<div class="benvenuto" role="dialog" aria-modal="true" aria-labelledby="benvenuto-titolo" data-k="benvenuto">` +
     `<div class="benvenuto-dentro" data-k="passo-${passo}">${passiPuntini(passo, dati)}${corpo}</div></div>`;

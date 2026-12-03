@@ -408,10 +408,12 @@ export function faseConfigura(dati, u) {
   const a = avanzamentoDi(dati);
   if (a?.stato === 'in-corso' || u?.inCorso?.configura === true) return 'lavoro';
   const p = propostaDi(dati);
-  // una ricerca partita da questo benvenuto e non ancora vista finire: si aspetta lei, non la proposta di prima
+  // una ricerca partita da questo benvenuto e non ancora vista finire: si aspetta lei, non la proposta di prima. Se
+  // quel giro è finito senza una proposta nuova (non riuscito, fermato, interrotto) si dice, con «Avanti» e «Riprova»
   const partita = testo(u?.benvenuto?.partita);
-  if (partita && (!p || !testo(p.cercato) || testo(p.cercato) < partita)) return a?.stato === 'errore' && testo(a.iniziato) >= partita ? 'errore' : 'parto';
-  if (!p) return a?.stato === 'errore' ? 'errore' : 'parto';
+  if (partita && (!p || !testo(p.cercato) || testo(p.cercato) < partita)) return a && testo(a.iniziato) >= partita ? 'errore' : 'parto';
+  // senza proposta: un giro (anche di un altro, trovato in corso entrando) che è finito senza lasciarne una
+  if (!p) return a ? 'errore' : 'parto';
   return esitoApplica(p) ? 'fatto' : 'scelte';
 }
 
@@ -427,13 +429,15 @@ export function passoConfigura(dati, u, adesso = new Date()) {
   const sbaglio = errore(u ?? { errori: {} }, 'configura');
   if (fase === 'lavoro' || fase === 'parto') {
     const a = avanzamentoDi(dati);
+    // i collegamenti dopo il clic non hanno il passo delle chiavi, la ricerca sì; appena premuto «Collega quello che ho
+    // scelto», prima che il giro nuovo cominci, l'avanzamento è ancora quello della ricerca: vale il clic (`collego`)
+    const collego = a?.stato === 'in-corso' ? !lista(a.passi).some((x) => x?.id === 'chiavi') : u?.benvenuto?.collego === true;
     return titolo +
-      // i collegamenti dopo il clic non hanno il passo delle chiavi, la ricerca sì
-      (a?.stato === 'in-corso' && !lista(a.passi).some((x) => x?.id === 'chiavi')
-        ? '<p class="benvenuto-sotto">Collego quello che hai scelto.</p>'
-        : `<p class="benvenuto-sotto" data-k="cosa-guardo">${esc(COSA_GUARDO_BENVENUTO)}</p><p class="discreto" data-k="cosa-no">${esc(COSA_NO)}</p>`) +
-      (dati?.mac ? `<p class="nota-riga" data-k="permesso-mac">${esc(PERMESSO_MAC)}</p>` : '') +
-      (u?.benvenuto?.connettori === true ? `<p class="discreto" data-k="frase-connettori-benvenuto">${esc(FRASE_CONNETTORI_BENVENUTO)}</p>` : '') +
+      (collego
+        ? '<p class="benvenuto-sotto" data-k="collego">Collego quello che hai scelto.</p>'
+        : `<p class="benvenuto-sotto" data-k="cosa-guardo">${esc(COSA_GUARDO_BENVENUTO)}</p><p class="discreto" data-k="cosa-no">${esc(COSA_NO)}</p>` +
+          (dati?.mac ? `<p class="nota-riga" data-k="permesso-mac">${esc(PERMESSO_MAC)}</p>` : '') +
+          (u?.benvenuto?.connettori === true ? `<p class="discreto" data-k="frase-connettori-benvenuto">${esc(FRASE_CONNETTORI_BENVENUTO)}</p>` : '')) +
       (a?.stato === 'in-corso' ? bloccoAvanzamento(dati, adesso, u) : '<p class="discreto" data-k="parto">Comincio…</p>') + sbaglio +
       // se non è partita (per esempio gira già un altro sync): si riprova o si va avanti
       (u?.errori?.configura && a?.stato !== 'in-corso'
@@ -480,6 +484,7 @@ export function azioneConfigura(azione, bersaglio, { stato, api, esegui, disegna
     if (stato.ui.benvenuto) {
       stato.ui.benvenuto.partita = new Date(Date.now() + (stato.scarto ?? 0) - 1000).toISOString();
       stato.ui.benvenuto.connettori = corpo.connettori;
+      delete stato.ui.benvenuto.collego;
     }
     esegui('configura', async () => tieniEsito(await api('/api/configura', corpo)));
     return;
@@ -501,6 +506,8 @@ export function azioneConfigura(azione, bersaglio, { stato, api, esegui, disegna
     const corpo = cosa === 'tutte' ? { azione: 'applica', tutte: true } : { azione: 'applica', ids: voci.filter((v) => sceltaDi(v, { configura: ui })).map((v) => v.id) };
     if (corpo.ids && !corpo.ids.length) return;
     delete stato.ui.esiti.configura;
+    // nel benvenuto, fino a quando il giro dei collegamenti non comincia, la pagina dice già «Collego…»
+    if (stato.ui.benvenuto) stato.ui.benvenuto.collego = true;
     // nel benvenuto la frase non serve: la barra e poi i tre numeri dicono tutto
     esegui('configura', async () => {
       const r = await api('/api/configura', corpo);

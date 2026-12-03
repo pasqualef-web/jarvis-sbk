@@ -71,7 +71,10 @@ export function rigaCervello(dati) {
   if (!c || typeof c !== 'object') return null;
   if (c.acceso === true) {
     const breve = testo(c.fermo?.breve);
-    return breve ? { testo: `Il cervello è acceso ma fermo: ${breve}.`, accendi: false } : null;
+    if (breve) return { testo: `Il cervello è acceso ma fermo: ${breve}.`, accendi: false };
+    // acceso ma non ancora partito: Claude Code aspetta, nella sua finestra, le risposte alle domande della prima volta
+    if (c.vivo === false) return { testo: 'Il cervello si sta accendendo: rispondi alle sue domande nella sua finestra («Yes, I trust this folder»: freccia giù, poi Invio).', accendi: false };
+    return null;
   }
   const installato = Boolean(dati?.installato && typeof dati.installato === 'object');
   const cosa = senzaSbk(dati)

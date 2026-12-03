@@ -2827,6 +2827,66 @@ a.fonte-link[aria-current="true"] {
   user-select: all;
 }
 
+/* le domande in inglese di Claude Code la prima volta: ben visibili accanto ad «Accendi il cervello» */
+.prima-volta {
+  margin-top: 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--accento);
+  border-radius: 14px;
+  background: var(--accento-tenue);
+  color: var(--testo);
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.prima-volta-titolo {
+  margin: 0 0 8px;
+  font-weight: 600;
+}
+
+.prima-volta-passi {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-left: 22px;
+}
+
+.prima-volta kbd {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 0 6px;
+  border: 1px solid var(--bordo);
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  background: var(--sup-1);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: center;
+}
+
+/* nei passi 2 e 3: il cervello spento, o ancora fermo alle sue domande */
+.cervello-avviso {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--accento);
+  border-radius: 14px;
+  background: var(--sup-2);
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.cervello-avviso > p {
+  margin: 0;
+}
+
+.cervello-avviso-spento {
+  border-color: var(--rosso);
+}
+
+.cervello-avviso .azioni {
+  margin-top: 12px;
+}
+
 /* «Cambia» accanto all'account: un pulsante che sembra un collegamento */
 .collegamento-bottone {
   padding: 0;

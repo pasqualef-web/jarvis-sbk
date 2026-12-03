@@ -12,14 +12,15 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  claudeCodeQui, comandoPerEntrare, fraseNonCollegato, loginClaudeCode, segnaProblemaCervello, spegnimentoCervelloChiesto,
-  togliProblemaCervello, togliRichiestaSpegnimento,
+  claudeCodeQui, comandoPerEntrare, fraseNonCollegato, fraseNonPartito, loginClaudeCode, segnaProblemaCervello,
+  spegnimentoCervelloChiesto, togliProblemaCervello, togliRichiestaSpegnimento,
 } from '../lib/accensione.mjs';
 import { chiudiAttesaSenzaCervello, ripulisciSegnoRimasto, statoCervello } from '../lib/cervello.mjs';
 import { caricaConfig } from '../lib/config.mjs';
 import { apriDati } from '../lib/dati.mjs';
 import { ErroreJarvis } from '../lib/errori.mjs';
 import { scriviJson } from '../lib/file.mjs';
+import { leggiVita, vitaDopo } from '../lib/sveglia.mjs';
 import { trovaProgramma } from '../lib/programmi.mjs';
 import { eIlProgrammaLanciato } from '../lib/percorsi.mjs';
 
@@ -134,7 +135,10 @@ export async function sessione({ config, fileConfig, ambiente = process.env, std
 
   // un'attesa rimasta da una sessione di prima terrebbe la serratura: la sessione nuova resterebbe senza sveglia
   await chiudiAttesaSenzaCervello(dati);
-  dati.scriviCervello(process.pid);
+  // con quale account parte (la pagina lo mostra finché resta acceso, anche se nel frattempo l'account cambia)
+  const account = typeof config.cervello.ambiente?.CLAUDE_CONFIG_DIR === 'string' && config.cervello.ambiente.CLAUDE_CONFIG_DIR.trim()
+    ? config.cervello.ambiente.CLAUDE_CONFIG_DIR : null;
+  dati.scriviCervello(process.pid, { account });
   // la sessione si riconosce dall'ora di accensione: l'attesa che lancerà la porta con sé (JARVIS_SBK_SESSIONE), così
   // una finestra di Claude rimasta aperta da prima non può prendersi la sveglia di questa
   const suaSessione = dati.leggiCervello()?.dal;
@@ -144,15 +148,20 @@ export async function sessione({ config, fileConfig, ambiente = process.env, std
   const ignora = () => {};
   process.on('SIGINT', ignora);
 
+  // spento da qui («Spegni il cervello», o il pannello che si spegne): non è un problema da mostrare
+  let spentoDaQui = false;
   try {
-    return await new Promise((resolve, reject) => {
+    const codice = await new Promise((resolve, reject) => {
       const figlio = spawn(programma, [...primi, ...argomentiSessione(config, fileImpostazioni)], {
         cwd: QUI,
         env: { ...suoAmbiente, ...(suaSessione ? { JARVIS_SBK_SESSIONE: suaSessione } : {}) },
         stdio,
         windowsHide: false,
       });
-      const spegni = () => figlio.kill();
+      const spegni = () => {
+        spentoDaQui = true;
+        figlio.kill();
+      };
       interrompi?.addEventListener('abort', spegni, { once: true });
       if (interrompi?.aborted) spegni();
       // «Spegni il cervello» dalla pagina dell'assistente installato: una richiesta nella cartella dati
@@ -172,6 +181,15 @@ export async function sessione({ config, fileConfig, ambiente = process.env, std
         resolve(codice ?? 1);
       });
     });
+    // Claude Code si è chiuso senza aver mai lavorato (il gancio del freno non ha lasciato nessun segno di vita da
+    // questa accensione) e nessuno l'ha spento: quasi sempre «No, exit» alla sua prima domanda. Lo si scrive per la
+    // pagina (che lo mostra accanto ad «Accendi il cervello», anche fuori dal benvenuto) e nel terminale.
+    if (!spentoDaQui && !vitaDopo(leggiVita(dati), suaSessione)) {
+      const testo = fraseNonPartito({ installato: config.installato === true });
+      segnaProblemaCervello(config.cartellaDati, { motivo: 'non-partito', testo });
+      console.error(testo);
+    }
+    return codice;
   } finally {
     process.off('SIGINT', ignora);
     process.off('exit', pulisci);

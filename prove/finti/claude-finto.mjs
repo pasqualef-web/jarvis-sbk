@@ -5,7 +5,10 @@
 // - FINTO_CLAUDE_REGISTRO: scrive in quel file (una riga JSON) gli argomenti, la cartella e l'ambiente ricevuti;
 // - FINTO_CLAUDE_COPIONE=ordini: recita la parte del cervello usando SOLO i comandi veri (`node ../jarvis.mjs …`),
 //   come dicono le skill: aspetta un ordine, lo prende, risponde, lo chiude. Un ordine solo, poi esce;
-// - FINTO_CLAUDE_MS e FINTO_CLAUDE_CODICE: quanto restare acceso e con che codice uscire.
+// - FINTO_CLAUDE_MS e FINTO_CLAUDE_CODICE: quanto restare acceso e con che codice uscire;
+// - FINTO_CLAUDE_PRIMA_MS: quanto restare fermo prima di fare qualunque cosa, come Claude Code vero che aspetta le
+//   risposte alle sue domande della prima volta («Is this a project you trust?»). Senza FINTO_CLAUDE_FRENO né un
+//   copione non dà MAI un segno di vita (il gancio non gira): con FINTO_CLAUDE_MS=0 è il cervello chiuso da «No, exit».
 // (I nomi non cominciano per CLAUDE_ apposta: chi lancia la sessione toglie dall'ambiente tutte quelle variabili.)
 
 import fs from 'node:fs';
@@ -54,6 +57,20 @@ if (process.argv[2] === 'mcp' && process.argv[3] === 'list') {
 /** Lancia un comando di Jarvis come farebbe la sessione: dalla cartella del cervello, `node ../jarvis.mjs …`. */
 function jarvis(...argomenti) {
   return execFileSync(process.execPath, [path.join('..', 'jarvis.mjs'), ...argomenti], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+}
+
+// fermo come alle domande della prima volta: niente gancio, niente comandi (un'attesa vera, senza girare a vuoto)
+const prima = Number(ambiente.FINTO_CLAUDE_PRIMA_MS ?? 0);
+if (prima > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, prima);
+
+// Un copione è un cervello che lavora: Claude Code vero passa dal gancio del freno a ogni strumento, e il gancio lascia
+// il segno di vita (cervello-vivo.json). Qui il gancio si chiama una volta con un comando che passa (`ordini`), prima
+// del copione; la prova del freno (FINTO_CLAUDE_FRENO e i copioni che la fanno) lo lascia già da sé.
+if (ambiente.FINTO_CLAUDE_COPIONE && ambiente.FINTO_CLAUDE_FRENO !== '1') {
+  spawnSync(process.execPath, [path.join('ganci', 'freno.mjs')], {
+    input: JSON.stringify({ hook_event_name: 'PreToolUse', cwd: process.cwd(), tool_name: 'Bash', tool_input: { command: 'node ../jarvis.mjs ordini' } }),
+    encoding: 'utf8',
+  });
 }
 
 // FINTO_CLAUDE_FRENO=1: prima la prova del freno, come dice /avvio (Claude Code vero chiama il gancio da solo; qui si

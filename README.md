@@ -201,12 +201,25 @@ un piccolo avviatore, `AssistenteAI.exe`. Crea il collegamento nel menu Start e,
     percorso. Non scrive mai nelle cartelle degli account e non stampa token. **Senza riavvio**: il pannello acceso,
     quando il file della configurazione cambia, rilegge SOLO quella voce (al più ogni 2 secondi, mentre la pagina è
     aperta) e richiede subito Claude Code; il cervello già acceso tiene l'account con cui è partito fino alla prossima
-    accensione. Il cervello non lo può lanciare: con il suo segno nell'ambiente (`JARVIS_SBK_SESSIONE`,
+    accensione, e la pagina lo dice (la sessione scrive l'account con cui parte in `cervello.json`: se non è quello
+    della configurazione, «usa ancora l'account con cui è partito (…): … vale dalla prossima accensione»). Il cervello
+    non lo può lanciare: con il suo segno nell'ambiente (`JARVIS_SBK_SESSIONE`,
     `JARVIS_SBK_CONFIG`) il comando si ferma, e il freno lo nega per nome. In Personalizza c'è una riga sola,
     «Claude Code: account X · Cambia», e «Cambia» mostra la stessa frase.
   - Anche la sessione del cervello lo chiede, prima di partire: se Claude Code non è collegato non parte, scrive il
     motivo e il gesto da fare nella sua finestra e nella cartella dati (`cervello-problema.json`), e la pagina lo mostra
     subito, al posto di un cervello «acceso» che non prende ordini.
+  - **Acceso non vuol dire partito (dalla 0.6.0).** La prima volta (e con un account nuovo) Claude Code, nella finestra
+    del cervello, chiede in inglese «Is this a project you created or one you trust?» con il cursore su «No, exit»:
+    con Invio si chiude. Poi, sui computer con l'estensione di Chrome, «Claude in Chrome extension detected», dove
+    basta Invio. Il segno «acceso» nasce prima, quando parte la sessione. Per questo il pannello manda anche `vivo`:
+    vero quando, da questa accensione, il gancio del freno ha lasciato un segno di vita (`cervello-vivo.json`), cioè
+    Claude Code ha passato le domande e lavora. La pagina, accanto ad «Accendi il cervello» e finché il cervello non è
+    partito, dice le domande con le parole dello schermo e i tasti («Yes, I trust this folder»: freccia giù, poi
+    Invio). La fiducia la dà sempre la persona: nessuna opzione per saltare la domanda. Se Claude Code si chiude senza
+    aver mai dato un segno di vita, e non l'ha spento il pannello, la sessione scrive il perché più probabile in
+    `cervello-problema.json` (motivo `non-partito`) e nel terminale: la pagina lo mostra accanto ad «Accendi il
+    cervello», nel benvenuto e in Personalizza.
   - La pagina dice cosa fa: prende gli ordini della chat, prepara brief e bozze, costruisce la memoria delle persone.
     Verso gli altri solo bozze. Dice anche che **usa il piano Claude** di chi lo usa e come si spegne.
   - L'accensione apre una **finestra sua** con `node cervello/sessione.mjs`: lo stesso lanciatore del kit da terminale,
@@ -1123,13 +1136,21 @@ La prima volta che il pannello si apre c'è il **benvenuto**. Dalla 0.6.0 sono *
 1. **«Collega Claude e accendi il cervello»**: un caso alla volta (Claude Code non c'è; c'è ma non sei entrato; il
    login è scaduto; c'è ed è collegato), con il suo pulsante, come detto sopra («Il cervello con il Claude Code di chi
    lo usa»). «Accendi il cervello» è il pulsante grande. **«Più tardi»** chiude il benvenuto: nella home resta una riga
-   sola, «Collega Claude e accendi il cervello», che riporta qui finché il cervello non è acceso.
-2. **«Mi configuro da solo»**: appena il cervello è acceso il benvenuto ci passa da solo e la ricerca parte senza un
+   sola, «Collega Claude e accendi il cervello», che riporta qui finché il cervello non è acceso. Accanto ad «Accendi
+   il cervello» ci sono le domande in inglese della prima volta, con le parole dello schermo e i tasti. Dopo il clic il
+   passo dice «Il cervello si sta accendendo», con le stesse istruzioni, finché il cervello non è partito davvero (il
+   segno di vita, sopra); dopo un minuto senza segno offre anche «Avanti lo stesso».
+2. **«Mi configuro da solo»**: appena il cervello è partito il benvenuto ci passa da solo e la ricerca parte senza un
    clic (vedi «Configurati da solo», sotto): la barra dei passi, poi UNA schermata con quello che ha trovato e le
-   scelte, poi i tre numeri.
+   scelte, poi i tre numeri. Ricaricando la pagina (o riaprendo la finestra) con il cervello partito si riprende da qui,
+   con la lista o i tre numeri di prima: la ricerca non si rifà (si rifà con «Rifallo» in Personalizza).
 3. **«Fatto»**: una guida di poche righe con i nomi e le scorciatoie veri (la chat, il microfono e la barra rapida
    sul Mac, «Cosa può fare», «Collega», «Personalizza» e, nell'installato, cosa succede quando chiudi la finestra) e
    «Comincia».
+
+Se nei passi 2 e 3 il cervello si spegne, subito sotto il titolo c'è «Il cervello si è spento», con il perché più
+probabile (quello scritto dalla sessione, se c'è) e «Riaccendi il cervello»; se si sta ancora accendendo, lo dice con
+le istruzioni. «Fatto» dice «è pronto» solo con il cervello partito, altrimenti «Quasi fatto: il cervello è spento».
 
 Nome, colori, icona, home, «come scrivo», le fonti una per una e «cosa ho capito» non sono più nel benvenuto: si
 fanno da **Personalizza** e da **Collega**, come prima. Con i dati di esempio il benvenuto ha solo Claude e la guida.

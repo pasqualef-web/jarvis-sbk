@@ -210,8 +210,8 @@ test('il benvenuto: tre schermate (Claude e il cervello, mi configuro da solo, l
   assert.match(leggibile(claude), /^ Passo 1 di 3 Collega Claude e accendi il cervello /);
   assert.match(claude, /data-azione="benvenuto-chiudi">Più tardi/);
   assert.doesNotMatch(claude, /benvenuto-salta|benvenuto-indietro/);
-  // la guida: al massimo 5 righe e «Comincia»
-  const fine = V.benvenuto({ ...d, mac: true, barra: { acceso: true, etichetta: '⌃⌥Spazio', aParole: 'Ctrl+Opzione+Spazio' } }, ADESSO, { benvenuto: { passo: 'fine' } });
+  // la guida: al massimo 5 righe e «Comincia» (con il cervello partito: spento non dice «pronto», vedi benvenuto-partito)
+  const fine = V.benvenuto({ ...d, cervello: { ...d.cervello, acceso: true, dal: '2026-03-12T08:59:00.000Z', vivo: true }, mac: true, barra: { acceso: true, etichetta: '⌃⌥Spazio', aParole: 'Ctrl+Opzione+Spazio' } }, ADESSO, { benvenuto: { passo: 'fine' } });
   assert.ok(conta(fine, '<li ') <= 5, 'al massimo 5 righe');
   assert.match(leggibile(fine), /Passo 3 di 3 .*Fatto: .* è pronto\. Parlami : scrivimi nella chat, o detta con il microfono accanto a «Invia»\. Da qualunque programma: ⌃⌥Spazio \(Ctrl\+Opzione\+Spazio\) apre la barra rapida\. Cosa posso fare e cosa no lo decidi tu, in «Cosa può fare»\. Le altre fonti le colleghi in «Collega»\. Nome, colori e home li cambi in «Personalizza»\. .*Comincia $/);
   assert.match(fine, /data-azione="benvenuto-fine"[^>]*>Comincia/);
