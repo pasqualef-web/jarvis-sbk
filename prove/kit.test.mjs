@@ -10,7 +10,9 @@ import { RADICE } from '../lib/config.mjs';
 
 // le cartelle che non sono codice del kit: le prove, i documenti, i dati e gli appunti della persona
 const CARTELLE_FUORI = new Set(['.git', 'node_modules', 'prove', 'docs', 'dati', 'dati-vero', 'conferme', 'segreti', '.venv', '__pycache__', '.sbk-data', 'dist']);
-const PERCORSI_FUORI = new Set([path.join('cervello', 'lavori')]);
+// e quello che la costruzione dell'app per Mac scarica e prepara (git li ignora): Node, il Python di SBK con i suoi
+// pacchetti, l'app costruita
+const PERCORSI_FUORI = new Set([path.join('cervello', 'lavori'), path.join('mac', 'cache'), path.join('mac', 'build'), path.join('mac', 'build-prova')]);
 // i file della persona, che git ignora
 const FILE_FUORI = /^(config\.json|config\.vero\.json(\..*)?|organizzazione\.json|.*\.env|\.env(\..*)?|.*\.log|.*\.md)$/;
 const CODICE = /\.(mjs|js|cjs|json|py|ps1|sh|cmd|css|html|toml|yml|yaml|txt)$|^Dockerfile/;
