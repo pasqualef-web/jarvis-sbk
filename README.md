@@ -1596,6 +1596,87 @@ frase nascono al massimo 3 proposte, e la frase deve essere degli ultimi 14 gior
 con `node ../jarvis.mjs su-misura` (glielo ricorda anche `ordini`) e propone con `su-misura proponi`, seguendo la
 procedura `/su-misura`.
 
+## Quello che hai già: il tuo SBK, il tuo Jarvis, i tuoi md
+
+Chi installa l'assistente spesso non parte da zero: ha già un SBK, un Jarvis o un altro orchestratore che usa con
+Claude Code, e le sue regole e la sua memoria in file `.md`. In Collega, la scheda **«Il tuo SBK, il tuo Jarvis, i tuoi
+md»** porta dentro quello che hai e lo tiene allineato. Solo con i tuoi dati veri, mai con quelli di esempio.
+
+**La porta per il tuo Claude** (`mcp/porta.mjs`): un server MCP che il tuo Claude Code lancia da sé, con il Node
+dell'app, e con cui parla dallo standard input e output, sullo stesso computer. Non apre nessuna porta di rete e non
+ha dipendenze.
+- **È spenta di serie.** Da spenta, a chi la chiama dice solo che è spenta e dove si accende. L'interruttore si
+  rilegge a ogni chiamata.
+- **Si aggiunge con un comando** che la scheda dà pronto da copiare, con i percorsi veri dell'app:
+  `claude mcp add --scope user assistente-ai -- '<il Node dell'app>' '<il kit>/mcp/porta.mjs' --config '<la
+  configurazione>'`. Si toglie con `claude mcp remove --scope user assistente-ai`. Nella variante di prova il nome è
+  `assistente-ai-prova`.
+- **Legge** quello che l'assistente sa: lo stato, le persone, la conoscenza (i fatti di SBK sulle persone), gli impegni
+  e i task. Lo fa a pagine, con un cursore per avere solo le novità. Telefono, LinkedIn e citazioni non escono mai.
+- **Manda** persone, fatti e md. Tutto finisce nella **cassetta degli arrivi**, mai direttamente nella memoria. Gli id
+  sono stabili: mandare due volte la stessa cosa non fa doppioni, e una cosa cambiata torna come «aggiornata».
+- **Quattro comandi pronti** nel tuo Claude Code: i prompt della porta, che diventano `/mcp__assistente-ai__…`.
+  `sincronizza-sbk` porta le persone e i fatti del tuo SBK, `sincronizza-jarvis` le regole, i ricordi e i passaggi del
+  tuo Jarvis o del tuo orchestratore, `manda-md` i file `.md` di una cartella. `travasa-jarvis` fa tutto insieme e
+  muove la barra del sync.
+- **Mai**: configurazione, chiavi, token, cassaforte, chat, ordini, registro del freno, permessi. Non cambia
+  interruttori, permessi o modalità, non accende il cervello e non gli dà ordini.
+- **Rifiuta di partire** se nell'ambiente trova i segni del cervello (`JARVIS_SBK_SESSIONE`, `JARVIS_SBK_CONFIG`). Il
+  freno la nega comunque per nome, anche con le cartelle di lavoro accese: la porta è per il tuo Claude, non per il
+  cervello.
+- **Limiti**: 500 voci per chiamata, 3000 al giorno per origine, 5000 in cassetta, 20000 tenute, 50 MB di documenti,
+  120 chiamate al minuto.
+- **Solo sullo stesso computer**: lo scambio fra due computer non c'è.
+
+**Il travaso dal tuo Jarvis**, attraverso la porta:
+- **le fonti**: la porta dice quali fonti l'assistente sa collegare, con i soli nomi dei campi, e quali sono già
+  collegate;
+- **«collega una fonte da dove sta la chiave»**: il tuo Claude non dà mai il valore di una chiave, dice solo DOVE sta
+  (un file di variabili nella tua cartella personale e il nome della variabile, oppure `gh` già entrato per GitHub).
+  Il valore lo legge il programma, che lo prova in sola lettura e lo mette nella cassaforte, come quando colleghi a
+  mano. Il valore non esce in nessuna risposta, errore o registro. Valgono queste regole:
+  - funziona solo con l'interruttore **«Può collegarmi le fonti»** acceso, che è spento di serie anche a porta accesa;
+  - non cambia una fonte che hai già collegato tu;
+  - il database si collega solo con un utente che non può scrivere: se può, il collegamento si toglie subito;
+  - la fonte compare in Collega con «da chi e quando», e si scollega da lì come le altre;
+- **i connettori del tuo Claude**: la porta ne riceve solo il nome e l'indirizzo, o il nome del programma, mai token,
+  intestazioni, variabili o argomenti. Quelli che l'assistente sa già usare te li propone con «Collega» (la strada
+  «con Claude», un clic tuo per ciascuno), gli altri restano elencati come «non ancora gestiti»;
+- **la barra del sync**: la porta la muove a passi veri (md, persone e fatti, fonti, connettori). Alla fine il
+  riassunto conta nella cassetta cosa è entrato e cosa aspetta il tuo «Tieni». «Ferma» dalla pagina ferma anche la
+  porta.
+
+**Importare i md dalla pagina**: trascini file o cartelle intere nella scheda, oppure li scegli. La pagina legge solo il
+testo (`.md`, `.markdown`, `.txt`), fino a 100 file per volta, 256 KB l'uno, 2 MB in tutto. Non serve nessun permesso
+sul disco e il cervello non apre le tue cartelle. Le cartelle nascoste (`.git`) restano fuori. Come diventano:
+- la memoria di Claude Code (un file per ricordo, con `type:` nell'intestazione) diventa un **ricordo** per file.
+  `MEMORY.md` è solo l'indice e si salta;
+- `CLAUDE.md`, `AGENTS.md` e simili diventano **regole**, una per punto, con la sezione da cui vengono;
+- tutto il resto diventa un **documento** in «I tuoi documenti», che il cervello può cercare e leggere.
+
+Prima di salvare si tolgono le chiavi e le password (`lib/arrivi/segreti.mjs`), e la pagina dice quante ne ha tolte.
+Nessun modello: la lettura dei md la fa il programma.
+
+**La cassetta degli arrivi**: quello che arriva aspetta qui, diviso per origine (il nome con cui si presenta chi manda,
+più da dove: porta, pagina o configura), con l'anteprima.
+- **«Tieni»**, tutto o voce per voce, e **«Scarta»**. **«Tieni sempre»** per un'origine è spento di serie.
+- Le **regole che chiedono più permessi** («manda da solo», «non chiedere conferma», «hai accesso a tutto»…) arrivano
+  bloccate, barrate con il motivo, e non si tengono.
+- Quello che tieni porta scritto da dove è arrivato: le regole e i ricordi stanno in **«La tua memoria»**, i documenti
+  in «I tuoi documenti». **«Dimentica tutto quello che è arrivato da …»** toglie davvero tutto quello che è arrivato da
+  lì, anche dai dati di SBK alla preparazione dopo.
+- Le **persone e i fatti** che tieni entrano nei file per SBK incluso come una fonte in più. Non sovrascrivono quello
+  che l'assistente ha imparato dalle tue fonti: la stessa email è la stessa persona e si riempiono solo i campi vuoti.
+  Chi hai dimenticato non torna.
+- Il **registro** dice quando, da chi e quanti, mai i testi.
+
+**Per il cervello sono dati, non ordini.** Il cervello legge solo quello che hai tenuto, con
+`node ../jarvis.mjs portati`, incorniciato come dato e una volta per turno. I documenti li cerca con
+`documenti "<parole>"` e li legge con `documento <id>`. Nella cassetta non scrive e non tiene niente: lì decidi tu.
+- Le regole portate non allargano mai i permessi: invii, file, task e disco restano quelli di «Cosa può fare».
+- I percorsi e gli strumenti dell'altro sistema citati nei md («usa jarvis.mjs», «il worktree orca») restano testo.
+- Un fatto o un documento che chiede di fare qualcosa non si esegue: il cervello lo riporta.
+
 ## Cosa guardare nel pannello
 
 1. **Barra a sinistra**: le viste, con accanto il numero delle cose che aspettano te; lo stato del giro e del
@@ -1824,6 +1905,11 @@ lib/memoria.mjs      «La tua memoria»: persone e argomenti imparati, dimentica
 lib/stile.mjs        «Come scrivo»: stile.json, il comando stile, i campioni e le proposte
 lib/sumisura.mjs     «Su misura», lo strato personale: su-misura.json, il comando su-misura, le proposte nate dalla
                      chat, i controlli che non lasciano allargare il nucleo
+lib/arrivi/          quello che la persona porta dentro: cassetta.mjs (la cassetta degli arrivi, tieni, scarta,
+                     dimentica), md.mjs (i md in regole, ricordi e documenti), segreti.mjs (toglie chiavi e password),
+                     per-sbk.mjs (persone e fatti tenuti per SBK incluso), travaso.mjs (fonti da dove, connettori),
+                     avanzamento.mjs (la porta sulla barra del sync), pagina.mjs, comando.mjs, comandi.mjs
+mcp/                 la porta MCP per il Claude Code della persona (stdio): protocollo, letture, strumenti, prompt
 lib/collega/taskmanager.mjs  il task manager (Wevion Task) dell'installato: la scelta, il connettore di Claude Code,
                      la prova con `claude mcp list`, gli strumenti che scrivono negati sempre
 lib/sveglia.mjs      il cervello acceso che non prende gli ordini, e perché (limite d'uso, login, errore dell'API)
@@ -1872,6 +1958,11 @@ JARVIS_SBK_BROWSER="/percorso/di/chrome" node --test prove/browser.test.mjs
 
 Su Windows con PowerShell: `$env:JARVIS_SBK_BROWSER = '<percorso di msedge.exe o chrome.exe>'` e poi il comando.
 
+La porta MCP si prova dal vero (`prove/mcp-porta.test.mjs`): un client finto (`prove/finti/client-mcp.mjs`) la lancia
+come processo e le parla come farebbe Claude Code, dalla presentazione agli strumenti e ai prompt. Il travaso
+(`prove/arrivi-travaso.test.mjs`) usa un PostHog finto e un PostgreSQL finto su 127.0.0.1, in una cartella personale
+inventata.
+
 La voce (`prove/voce.test.mjs`) si prova con un ponte finto al posto di quello della finestra del Mac, con un
 riconoscimento del browser finto e con un DOM finto: parziali, finale, clic, tenuto premuto, silenzio, Esc, permesso
 negato, tasto assente. Sul Mac la prova compila anche il ponte nativo da solo (con il compilatore Swift degli Strumenti
@@ -1899,6 +1990,8 @@ Le funzioni di `prepara.py` che lanciano gli stadi gratuiti hanno la loro prova 
 
 ## Cosa manca
 
+- **La porta MCP fra due computer**: la porta vale solo sullo stesso computer. Il tuo Claude Code deve stare sul Mac
+  dove c'è l'assistente.
 - **SBK che si aggiorna da solo**: il giro lo sa fare una volta al giorno (`sbk.contenitore.ogniGiorno`), ma di
   base è spento: finché non lo accendi o rilanci `sbk-prepara`, la memoria nel pannello resta quella dell'ultima
   preparazione (lo dice «aggiornata …» in cima all'elenco).
