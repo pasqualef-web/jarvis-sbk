@@ -34,7 +34,7 @@ import { manifestSlack } from '../lib/collega/slack.mjs';
 import { accendiCervello, chiediSpegnimentoCervello, claudeCodeQui } from '../lib/accensione.mjs';
 import { dimenticaArgomento, dimenticaPersona, dimenticaTutto, memoriaPerLaPagina } from '../lib/memoria.mjs';
 import { azioneStile, stilePerLaPagina } from '../lib/stile.mjs';
-import { azioneSuMisura, chiudiOrdiniDi, suMisuraPerLaPagina } from '../lib/sumisura.mjs';
+import { azioneSuMisura, chiudiOrdiniDi, suMisuraPerLaPagina, togliDallaHome } from '../lib/sumisura.mjs';
 import { COMANDO_AGGIUNGI, TASK_MANAGER, applicaTaskManager, connettoreTask, fraseConnettoreMancante, leggiSceltaTask, provaConnettoreTask, salvaSceltaTask } from '../lib/collega/taskmanager.mjs';
 import { RADICE } from '../lib/config.mjs';
 import { trovaProgramma } from '../lib/programmi.mjs';
@@ -862,6 +862,8 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
       const { tolti, ...esito } = azioneSuMisura(config.cartellaDati, corpo, orologio(), { negati: config.fonti.strumentiNegati });
       // quello che non vale più non resta in coda per il cervello
       chiudiOrdiniDi(dati, tolti);
+      // e un riquadro su misura annullato esce dalla home
+      togliDallaHome(config.cartellaDati, tolti);
       return rispondi(res, 200, { ...esito, suMisura: suMisuraPerLaPagina(config.cartellaDati, { dati, adesso: orologio() }) });
     }
     if (percorso === '/api/aspetto') {

@@ -506,7 +506,9 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
         if (!valori.esito) throw uso('Per chiudere un ordine serve --esito "<cosa è successo>".');
         // «Rileggi le fonti» è un ordine che Jarvis si scrive da solo ogni tot minuti: quando va bene non fa rumore
         // in chat (l'esito resta nell'ordine). Una novità che conta il cervello la scrive apposta con `chat`.
-        const silenzioso = azione === 'fatto' && dati.leggiOrdine(id).tipo === 'fonti';
+        // così anche l'aggiornamento di un riquadro su misura (lib/sumisura.mjs): il contenuto si vede nella home
+        const chiuso = dati.leggiOrdine(id);
+        const silenzioso = azione === 'fatto' && (chiuso.tipo === 'fonti' || (chiuso.tipo === 'su-misura' && chiuso.suMisura?.cosa === 'riquadro'));
         dati.chiudiOrdine(id, { stato: azione, esito: valori.esito });
         if (!silenzioso) dati.aggiungiMessaggio({ da: 'jarvis', testo: azione === 'fatto' ? valori.esito : `Mi sono fermato: ${valori.esito}`, ordine: id });
         return azione === 'fatto' ? 'Ordine chiuso: fatto.' : 'Ordine chiuso: bloccato.';

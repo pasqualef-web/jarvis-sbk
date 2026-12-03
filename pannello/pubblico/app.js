@@ -621,7 +621,7 @@ function azioneHome(azione, bersaglio) {
       rimettiFuoco('.zona');
       return;
     case 'home-scegli': {
-      if (home.some((q) => q.tipo === tipo) || !A.RIQUADRI.some((r) => r.id === tipo)) return;
+      if (home.some((q) => q.tipo === tipo) || !A.riquadroConosciuto(tipo)) return;
       const nuovo = postoPerNuovo(home, tipo, stato.ui.dove);
       stato.ui.catalogo = false;
       stato.ui.dove = null;
@@ -800,7 +800,7 @@ function chiudiGesto(conferma) {
   const cambiato = p && (p.colonna !== o.colonna || p.riga !== o.riga || p.larghezza !== o.larghezza || p.altezza !== o.altezza);
   if (conferma && g.partito && cambiato) {
     cambiaHome(homeAttuale().map((q) => (q.tipo === g.tipo ? { ...q, colonna: p.colonna, riga: p.riga, larghezza: p.larghezza, altezza: p.altezza } : q)));
-    annuncia(`${A.nomeRiquadro(g.tipo, V.nomeAssistente(stato.dati))}: colonna ${p.colonna}, riga ${p.riga}, ${p.larghezza} × ${p.altezza} caselle.`);
+    annuncia(`${V.nomeDelRiquadro(g.tipo, stato.dati)}: colonna ${p.colonna}, riga ${p.riga}, ${p.larghezza} × ${p.altezza} caselle.`);
   } else {
     if (conferma && g.partito && !p) annuncia('Lì c\'è già un altro riquadro: non l\'ho spostato.');
     disegna();
@@ -830,7 +830,7 @@ function frecciaSulRiquadro(evento) {
     ? { ...q, larghezza: q.larghezza + dx, altezza: q.altezza + dy }
     : { ...q, colonna: q.colonna + dx, riga: q.riga + dy };
   const minimo = A.minimoDi(q.tipo);
-  const nome = A.nomeRiquadro(q.tipo, V.nomeAssistente(stato.dati));
+  const nome = V.nomeDelRiquadro(q.tipo, stato.dati);
   if (p.larghezza < minimo.larghezza || p.altezza < minimo.altezza) {
     annuncia(`${nome} è già alla misura più piccola.`);
     return true;

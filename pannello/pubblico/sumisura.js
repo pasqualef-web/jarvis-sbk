@@ -18,6 +18,7 @@ export const TIPI_SU_MISURA = [
   { id: 'abitudine', uno: 'Abitudine', tanti: 'Abitudini', spiega: 'Una regola in più su come mi comporto con te.' },
   { id: 'appuntamento', uno: 'Appuntamento', tanti: 'Appuntamenti', spiega: 'Una cosa che faccio da solo a un\'ora: ogni giorno, certi giorni o una volta. Il risultato te lo scrivo in chat.' },
   { id: 'ricetta', uno: 'Ricetta', tanti: 'Ricette', spiega: 'Una procedura con un nome: me la chiedi per nome (o la chiama un appuntamento) e faccio i passi, sempre uguali.' },
+  { id: 'riquadro', uno: 'Riquadro', tanti: 'Riquadri', spiega: 'Un riquadro per la home, con un titolo e un contenuto che tengo aggiornato nelle tue ore di lavoro. Lo metti, lo sposti e lo togli da «Modifica la home».' },
 ];
 
 /** Tre frasi vere da scrivere in chat, per far capire cosa si può chiedere. */
@@ -39,10 +40,15 @@ const CAMPI = {
     { chiave: 'nome', etichetta: 'Il nome, come me la chiedi', riga: true, massimo: 60 },
     { chiave: 'passi', etichetta: 'I passi, uno per riga', righe: 6, massimo: 2100, elenco: true },
   ],
+  riquadro: [
+    { chiave: 'titolo', etichetta: 'Il titolo del riquadro', riga: true, massimo: 40 },
+    { chiave: 'cosa', etichetta: 'Cosa mostra', righe: 2, massimo: 300 },
+    { chiave: 'ogni', etichetta: 'Ogni quanto lo aggiorno', riga: true, massimo: 20, daVoce: 'ogniScritto', aiuto: 'In minuti (almeno 15), oppure «2 ore» o «giorno».' },
+  ],
 };
 
 /** I campi che il server aggiunge per la pagina: non sono nel file. */
-const CALCOLATI = ['daQuando', 'quandoInParole', 'giorniScritti', 'prossima', 'prossimaInBreve', 'ultima', 'inCoda'];
+const CALCOLATI = ['daQuando', 'quandoInParole', 'giorniScritti', 'prossima', 'prossimaInBreve', 'ultima', 'inCoda', 'ogniInParole', 'ogniScritto', 'contenuto'];
 
 /** «Su misura» come arriva dal server, in una forma sola. `letto` è falso se il server non lo manda o non lo legge. */
 export function suMisuraDi(dati) {
@@ -118,6 +124,9 @@ function contenuto(v) {
     case 'ricetta':
       return `<p class="scrivo-regola sm-cosa" data-k="cosa">«${esc(testo(v.nome))}»</p>` +
         `<ol class="sm-passi" data-k="passi">${lista(v.passi).map((p) => `<li>${esc(testo(p))}</li>`).join('')}</ol>`;
+    case 'riquadro':
+      return `<p class="scrivo-regola sm-cosa" data-k="cosa"><strong>${esc(testo(v.titolo))}</strong>: ${esc(testo(v.cosa))}</p>` +
+        (testo(v.ogniInParole) ? `<p class="sm-quando" data-k="quando">${esc(maiuscola(v.ogniInParole))}, nelle tue ore di lavoro.</p>` : '');
     default: return '';
   }
 }
@@ -126,7 +135,7 @@ const maiuscola = (t) => (t ? t[0].toUpperCase() + t.slice(1) : t);
 
 /** Il titolo corto di una voce, per i lettori di schermo e i pulsanti. */
 function titoloDi(v) {
-  return testo(v.regola) || testo(v.cosa) || (testo(v.nome) ? `«${testo(v.nome)}»` : '');
+  return testo(v.regola) || testo(v.titolo) || testo(v.cosa) || (testo(v.nome) ? `«${testo(v.nome)}»` : '');
 }
 
 /** Per un appuntamento attivo: la prossima volta, l'ultima, e se aspetta in coda il cervello. */
@@ -152,11 +161,34 @@ function statoAppuntamento(a, acceso) {
   return `<ul class="sm-stato" data-k="stato">${righe.map(([k, t]) => `<li class="sm-stato-${k}">${esc(t)}</li>`).join('')}</ul>`;
 }
 
+/** Per un riquadro attivo: com'è adesso, quando l'ho aggiornato, se aspetta il cervello e se è nella home. */
+function statoRiquadro(a, acceso, dati, adesso) {
+  if (a.tipo !== 'riquadro') return '';
+  const c = a.contenuto && typeof a.contenuto === 'object' ? a.contenuto : null;
+  const righe = [];
+  if (a.inCoda) {
+    const quando = dalleDel(a.inCoda.dal);
+    righe.push(a.inCoda.stato === 'preso'
+      ? ['in-corso', 'Lo sto aggiornando adesso.']
+      : acceso
+        ? ['in-coda', `È fra i miei ordini${quando ? ` ${quando}` : ''}: lo aggiorno adesso.`]
+        : ['spento', `In coda${quando ? ` ${quando}` : ''}: il cervello è spento, lo aggiorno appena si accende.`]);
+  }
+  righe.push(testo(c?.aggiornato) ? ['ultima', `Aggiornato ${tempoFa(c.aggiornato, adesso)}.`] : ['prossima', 'Ancora vuoto: lo riempio al prossimo giro, nelle tue ore di lavoro.']);
+  const nellaHome = lista(dati?.aspetto?.home?.riquadri).some((q) => q?.tipo === `sm-${a.id}`);
+  righe.push(nellaHome ? ['ultima', 'È nella home.'] : ['prossima', 'Non è ancora nella home: aprila, «Modifica la home», poi un «+».']);
+  const anteprima = c && testo(c.testo)
+    ? `<div class="sm-anteprima" data-k="anteprima">${testo(c.numero) ? `<p class="q-cifra num">${esc(c.numero)}</p>` : ''}<p class="sm-q-testo">${esc(c.testo)}</p></div>`
+    : '';
+  return anteprima + `<ul class="sm-stato" data-k="stato">${righe.map(([k, t]) => `<li class="sm-stato-${k}">${esc(t)}</li>`).join('')}</ul>`;
+}
+
 /** Cosa fa in più un tipo, quando il cervello non l'ha scritto. */
 const IN_PIU = {
   abitudine: 'Niente di più: cambia solo come mi comporto.',
   appuntamento: 'Lo faccio da solo all\'ora scritta, con quello che posso già fare; il risultato lo trovi in chat.',
   ricetta: 'Niente di più: i passi li faccio solo quando me la chiedi.',
+  riquadro: 'Lo aggiorno da solo nelle tue ore di lavoro, leggendo soltanto quello che posso già leggere. Il contenuto lo vedi solo tu, nella home.',
 };
 
 /** I dettagli in parole semplici: cosa cambia, da quando, cosa legge o fa in più, da quale frase nasce. */
@@ -211,10 +243,10 @@ function voceProposta(q, u, adesso) {
 }
 
 /** Un adattamento attivo: cosa vale, i dettagli, «Annulla». */
-function voceAttiva(a, u, acceso) {
+function voceAttiva(a, u, acceso, dati, adesso) {
   const chiave = `sumisura:attivo:${a.id}`;
   const inCorso = Boolean(u.inCorso[chiave]);
-  return `<li class="scrivo-voce sm-voce" data-k="attivo-${esc(a.id)}" id="sumisura-${esc(a.id)}">` + contenuto(a) + statoAppuntamento(a, acceso) + dettagli(a, { proposta: false }) +
+  return `<li class="scrivo-voce sm-voce" data-k="attivo-${esc(a.id)}" id="sumisura-${esc(a.id)}">` + contenuto(a) + statoAppuntamento(a, acceso) + statoRiquadro(a, acceso, dati, adesso) + dettagli(a, { proposta: false }) +
     `<div class="azioni">${bottone({ azione: 'sumisura-annulla', id: a.id, etichetta: inCorso ? 'Annullo…' : 'Annulla', icona: 'chiudi', classe: 'bottone-quieto', fermo: inCorso })}</div>` +
     errore(u, chiave) + '</li>';
 }
@@ -231,7 +263,7 @@ function esempi() {
   return `<ul class="scrivo-idee sm-esempi" data-k="esempi">${ESEMPI_SU_MISURA.map((e) => `<li>«${esc(e)}»</li>`).join('')}</ul>`;
 }
 
-function sezioneAttivi(s, u, acceso) {
+function sezioneAttivi(s, u, acceso, dati, adesso) {
   if (!s.attivi.length) {
     return sezione('Attivi',
       '<div class="vuoto" data-k="nessuno"><p class="vuoto-titolo">Ancora niente su misura.</p>' +
@@ -242,7 +274,7 @@ function sezioneAttivi(s, u, acceso) {
     const voci = s.attivi.filter((a) => a.tipo === t.id);
     if (!voci.length) return '';
     return `<div class="sm-gruppo" data-k="gruppo-${t.id}"><h3 class="mini-titolo">${esc(t.tanti)} <span class="conta num">${voci.length}</span></h3>` +
-      `<p class="discreto">${esc(t.spiega)}</p><ul class="scrivo-voci" data-k="attivi-${t.id}">${voci.map((a) => voceAttiva(a, u, acceso)).join('')}</ul></div>`;
+      `<p class="discreto">${esc(t.spiega)}</p><ul class="scrivo-voci" data-k="attivi-${t.id}">${voci.map((a) => voceAttiva(a, u, acceso, dati, adesso)).join('')}</ul></div>`;
   }).join('');
   return sezione('Attivi', '<p class="discreto">Valgono adesso. «Annulla» ne toglie uno, subito: non te lo ripropongo.</p>' + gruppi,
     'sumisura-attivi', { conta: s.attivi.length });
@@ -313,7 +345,7 @@ export function vistaSuMisura(dati, adesso, ui = null) {
     return testa + '<div class="vuoto" data-k="non-letto"><p class="vuoto-titolo">Adesso non riesco a leggere quello che hai su misura.</p>' +
       '<p class="vuoto-sotto">Riprova fra un momento: se succede ancora, chiudi e riapri l\'assistente.</p></div>';
   }
-  return testa + esito(u, 'sumisura:azione') + sezioneProposte(s, u, adesso) + sezioneAttivi(s, u, dati?.cervello?.acceso === true) + sezioneRichieste(s, u) + sezioneCome() + sezioneFile(s, u);
+  return testa + esito(u, 'sumisura:azione') + sezioneProposte(s, u, adesso) + sezioneAttivi(s, u, dati?.cervello?.acceso === true, dati, adesso) + sezioneRichieste(s, u) + sezioneCome() + sezioneFile(s, u);
 }
 
 /** I valori corretti di una proposta, dalle caselle (`leggi(chiave)` dà il testo di una casella). */
@@ -330,4 +362,53 @@ export function valoriCorretti(q, leggi) {
 /** Il testo che «Copia» mette negli appunti per una richiesta: il titolo e il testo, pronti da mandare. */
 export function testoDaCopiare(r) {
   return `${testo(r?.titolo)}\n\n${testo(r?.testo)}`;
+}
+
+// ───────────────────────────── i riquadri su misura nella home ─────────────────────────────
+
+const RIQUADRO = /^sm-(m_[a-z0-9]{8})$/;
+
+/** Il riquadro su misura attivo di un tipo della home (`sm-m_…`), o `null`. */
+function riquadroDi(tipo, dati) {
+  const m = RIQUADRO.exec(testo(tipo));
+  return m ? suMisuraDi(dati).attivi.find((a) => a.id === m[1] && a.tipo === 'riquadro') ?? null : null;
+}
+
+/** I riquadri su misura attivi, come voci del catalogo della home: si aggiungono, spostano e tolgono come gli altri. */
+export function riquadriSuMisura(dati) {
+  return suMisuraDi(dati).attivi.filter((a) => a.tipo === 'riquadro' && testo(a.titolo))
+    .map((a) => ({ id: `sm-${a.id}`, nome: testo(a.titolo), serve: `Su misura: ${testo(a.cosa)}`, misura: 'largo', minimo: [1, 1] }));
+}
+
+/** Il titolo di un riquadro su misura (`''` se il tipo non è su misura). */
+export function titoloRiquadroSuMisura(tipo, dati) {
+  if (!RIQUADRO.test(testo(tipo))) return '';
+  return testo(riquadroDi(tipo, dati)?.titolo) || 'Riquadro su misura';
+}
+
+/**
+ * Il contenuto di un riquadro su misura nella home, per la sua forma (piccola, elenco, piena): il numero se c'è, il
+ * testo scritto dal cervello (sempre come testo: niente HTML), quando l'ho aggiornato. `''` se il tipo non è su misura.
+ */
+export function contenutoRiquadroSuMisura(tipo, forma, dati, adesso) {
+  if (!RIQUADRO.test(testo(tipo))) return '';
+  const a = riquadroDi(tipo, dati);
+  const vuoto = (frase, sotto) => `<div class="q-vuoto"><p>${esc(frase)}</p>${sotto ? `<p class="discreto">${sotto}</p>` : ''}</div>`;
+  if (!a) return vuoto('Questo riquadro su misura non c\'è più.', 'L\'hai annullato in <a href="#sumisura">Su misura</a>: toglilo dalla home.');
+  const c = a.contenuto && typeof a.contenuto === 'object' && testo(a.contenuto.testo) ? a.contenuto : null;
+  if (!c) {
+    const spento = dati?.cervello?.acceso !== true;
+    return vuoto('Ancora vuoto.', esc(spento
+      ? 'Lo riempio appena il cervello si accende, nelle tue ore di lavoro.'
+      : 'Lo riempio al prossimo giro, nelle tue ore di lavoro.'));
+  }
+  const quando = `Aggiornato ${tempoFa(c.aggiornato, adesso)}${testo(a.ogniInParole) ? ` · ${a.ogniInParole}` : ''}`;
+  const numero = testo(c.numero) ? `<p class="q-cifra num">${esc(c.numero)}</p>` : '';
+  if (forma === 'piccola') {
+    return `<div class="q-piccolo sm-q">${numero}<p class="${numero ? 'q-cosa' : 'sm-q-testo sm-q-corto'}">${esc(numero ? c.testo.split('\n')[0] : c.testo)}</p>` +
+      `<p class="q-dettaglio">${esc(quando)}</p></div>`;
+  }
+  return `<div class="sm-q" data-k="sm-contenuto">${numero}<p class="sm-q-testo">${esc(c.testo)}</p>` +
+    `<p class="discreto sm-q-quando">${esc(quando)}</p>` +
+    (forma === 'piena' ? `<p class="discreto">${esc(`Cosa mostra: ${testo(a.cosa)}`)} · <a href="#sumisura">Su misura</a></p>` : '') + '</div>';
 }

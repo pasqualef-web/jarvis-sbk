@@ -5693,6 +5693,42 @@ a.pr-mini:hover {
   margin-top: 2px;
 }
 
+/* il riquadro su misura nella home, e la sua anteprima nella pagina: il testo scritto dal cervello, a capo compresi */
+.sm-q,
+.sm-anteprima {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.sm-anteprima {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--bordo);
+  border-radius: 10px;
+}
+
+.sm-q-testo {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  color: var(--testo);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.sm-q-corto {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.sm-q-quando {
+  margin: 2px 0 0;
+}
+
 @media (max-width: 640px) {
   .sm-dettagli > div {
     grid-template-columns: minmax(0, 1fr);
