@@ -688,7 +688,9 @@ larga alla più stretta:
    `.claude/` nelle cartelle sopra quella del cervello; e le cartelle che contengono uno di questi posti o una
    cartella chiusa, che non si rinominano né si cancellano. Poi l'eccezione: `cervello/lavori/` si scrive, ma non le
    istruzioni degli assistenti;
-5. in lettura: la cartella dei dati, la configurazione, SBK, `protetti` e `~/.claude*`;
+5. in lettura: la cartella dei dati, la configurazione, SBK (la sua cartella dati e, sul Mac con SBK incluso, il suo
+   Python e il suo codice dentro l'app, `Contents/Resources/sbk-incluso`: chiusi in lettura, quindi non partono
+   nemmeno), `protetti` e `~/.claude*`. Il freno li nega anche agli strumenti dei file e ai comandi che li nominano;
 6. in lettura e scrittura: le cartelle che la persona tiene chiuse (`file.chiuse`);
 7. gli Apple Event, i lavori pianificati (`launchctl`, `crontab`, `at`), le preferenze di sistema (`cfprefsd`),
    LaunchServices (`open`), il portachiavi (`SecurityServer`, `securityd`, `secd`, `com.apple.security.*`);

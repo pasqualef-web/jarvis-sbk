@@ -1,0 +1,32 @@
+# I pacchetti Python che l'app per Mac porta dentro con SBK (mac/sbk-incluso.sh), e solo questi: quelli che servono ai
+# passi di SBK che preparano i dati e al grafo, alle versioni di uv.lock di SBK al commit fissato in mac/sbk-incluso.sh
+# (le stesse dell'immagine Docker, sbk-contenitore/Dockerfile e Dockerfile.grafo). Si installano con --no-deps: le
+# dipendenze sono già tutte qui (pandas vuole numpy, python-dateutil e tzdata; python-dateutil vuole six; scipy numpy).
+#
+# Per ogni pacchetto una sola wheel, per Python 3.12 su Mac con Apple Silicon (o solo Python), con la sua impronta
+# SHA-256: è quella di uv.lock di SBK ed è la stessa che pubblica PyPI (controllate tutte e due). Per numpy e scipy c'è
+# anche una wheel «macosx_14_0», che parte solo da macOS 14: qui si fissa quella che parte dal macOS più vecchio
+# (11.0 e 12.0), perché l'app vale da macOS 13.5. Per cambiare una versione si cambiano versione e impronta, dopo averle
+# controllate su uv.lock e su PyPI.
+numpy==2.4.2 \
+    --hash=sha256:40397bda92382fcec844066efb11f13e1c9a3e2a8e8f318fb72ed8b6db9f60f1
+pandas==3.0.0 \
+    --hash=sha256:14c2a4099cd38a1d18ff108168ea417909b2dea3bd1ebff2ccf28ddb6a74d740
+pyarrow==23.0.0 \
+    --hash=sha256:5961a9f646c232697c24f54d3419e69b4261ba8a8b66b0ac54a1851faffcbab8
+python-dateutil==2.9.0.post0 \
+    --hash=sha256:a8b2bc7bffae282281c8140a97d3aa9c14da0b136dfe83f850eea9a5f7470427
+six==1.17.0 \
+    --hash=sha256:4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274
+tzdata==2025.3 \
+    --hash=sha256:06a47e5700f3081aab02b2e513160914ff0694bce9947d6b76ebd6bf57cfc5d1
+python-dotenv==1.2.1 \
+    --hash=sha256:b81ee9561e9ca4004139c6cbba3a238c32b03e4894671e181b671e8cb8425d61
+rapidfuzz==3.14.3 \
+    --hash=sha256:fa7c8f26f009f8c673fbfb443792f0cf8cf50c4e18121ff1e285b5e08a94fbdb
+jellyfish==1.2.1 \
+    --hash=sha256:675ab43840488944899ca87f02d4813c1e32107e56afaba7489705a70214e8aa
+networkx==3.6.1 \
+    --hash=sha256:d47fbf302e7d9cbbb9e2555a0d267983d2aa476bac30e90dfbe5669bd57f3762
+scipy==1.17.0 \
+    --hash=sha256:88c22af9e5d5a4f9e027e26772cc7b5922fab8bcc839edb3ae33de404feebd9e

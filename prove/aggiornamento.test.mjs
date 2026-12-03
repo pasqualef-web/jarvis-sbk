@@ -212,16 +212,35 @@ for (const versione of VERSIONI) test(`installata sopra la ${versione.nome}: le 
   if (process.platform === 'win32') assert.match(String(prima.cassaforte), /^dpapi-/);
   const foto = impronteDi(casa);
   assert.ok(foto['config.json'] && foto['dati/collegate.json'] && foto['dati/aspetto.json'] && foto['dati/stile.json'] && foto['assistente.ico'], 'la versione di prima ha scritto i suoi file');
+  // sul Mac, dalla 0.3.2, il primo avvio della versione nuova accende SBK incluso: config.json cambia solo nella voce «sbk»
+  let configDopo = foto['config.json'];
+  const sulMac = process.platform === 'darwin';
 
   await t.test('la configurazione della versione di prima si apre così com\'è, con i nomi scelti e i campi nuovi ai valori di base; non si riscrive', () => {
     const byte = fs.readFileSync(fileConfig);
-    // il primo passo della versione nuova all'avvio (avvia.mjs --installato): la configurazione c'è già, non si tocca
+    const grezzoPrima = JSON.parse(byte.toString('utf8').replace(/^\uFEFF/, ''));
+    // il primo passo della versione nuova all'avvio (avvia.mjs --installato): la configurazione c'è già, non si tocca.
+    // Sul Mac l'unica eccezione: la scelta «senza SBK» che le versioni di prima scrivevano diventa SBK incluso (solo la
+    // voce «sbk»), e il file di prima resta accanto, in config.json.prima-di-sbk
     assert.equal(preparaInstallato(casa), fileConfig);
+    if (sulMac) {
+      assert.deepEqual(grezzoPrima.sbk, { tipo: 'nessuno' }, 'la versione di prima scriveva «senza SBK»');
+      const grezzoDopo = JSON.parse(fs.readFileSync(fileConfig, 'utf8'));
+      assert.deepEqual(grezzoDopo, { ...grezzoPrima, sbk: { incluso: true, cartellaDati: path.join(casa, 'sbk') } }, 'cambia solo la voce «sbk»');
+      assert.ok(fs.readFileSync(`${fileConfig}.prima-di-sbk`).equals(byte), 'il file di prima resta accanto, con gli stessi byte');
+      const migrato = fs.readFileSync(fileConfig);
+      assert.equal(preparaInstallato(casa), fileConfig);
+      assert.ok(fs.readFileSync(fileConfig).equals(migrato), 'la seconda volta non riscrive');
+      configDopo = impronteDi(casa)['config.json'];
+    } else {
+      assert.ok(fs.readFileSync(fileConfig).equals(byte), 'config.json ha gli stessi byte di prima');
+    }
     const { config, file } = caricaConfig({ file: fileConfig });
-    assert.ok(fs.readFileSync(fileConfig).equals(byte), 'config.json ha gli stessi byte di prima');
     assert.equal(file, fileConfig);
-    // il task manager collegato dalla pagina con la 0.1.6 resta collegato: i task vengono dalle fonti (il cervello)
+    // il task manager collegato dalla pagina con la 0.1.6 resta collegato: i task vengono dalle fonti (il cervello).
+    // SBK resta spento: qui non c'è l'app che lo porta dentro (nell'app vera si accende, prove/sbk-incluso.test.mjs)
     assert.deepEqual([config.modo, config.installato, config.porta, config.sbk.tipo, config.taskManager.tipo], ['vero', true, prima.config.porta, 'nessuno', versione.conTask ? 'fonti' : 'nessuno']);
+    assert.equal(config.sbk.incluso === true, sulMac);
     // l'elenco delle fonti della configurazione resta vuoto: le fonti stanno in «Collega»
     assert.deepEqual(config.fonti.elenco, []);
     assert.equal(config.cartellaDati, cartellaDati);
@@ -349,7 +368,9 @@ for (const versione of VERSIONI) test(`installata sopra la ${versione.nome}: le 
   });
 
   await t.test('aprire la cartella con la versione di adesso non riscrive nessun file', () => {
-    assert.deepEqual(impronteDi(casa), foto);
+    // sul Mac solo config.json, nella voce «sbk» (sopra), con accanto quello di prima
+    const atteso = sulMac ? { ...foto, 'config.json': configDopo, 'config.json.prima-di-sbk': foto['config.json'] } : foto;
+    assert.deepEqual(impronteDi(casa), atteso);
   });
 
   await t.test('il pannello di adesso, acceso su quella cartella: 8 fonti collegate, niente benvenuto, i passi per cominciare già fatti', async () => {
@@ -434,7 +455,7 @@ for (const versione of VERSIONI) test(`installata sopra la ${versione.nome}: le 
     if (versione.conDb) intatti.push(`dati/${FILE_SCHEMA}`);
     for (const nome of intatti) {
       assert.ok(foto[nome], `${nome}: l'ha scritto la versione di prima`);
-      assert.equal(dopo[nome], foto[nome], `${nome}: uguale a come l'ha lasciato la versione di prima`);
+      assert.equal(dopo[nome], nome === 'config.json' ? configDopo : foto[nome], `${nome}: uguale a come l'ha lasciato la versione di prima`);
     }
   });
 });

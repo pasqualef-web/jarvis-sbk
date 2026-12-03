@@ -24,6 +24,7 @@ import { creaGiro } from './lib/giro.mjs';
 import { giornoLocale } from './lib/ore.mjs';
 import { creaEsecutore } from './lib/ordini.mjs';
 import { creaAdattatore } from './lib/sbk/adattatore.mjs';
+import { eLaSceltaDiPrima, sbkPerInstallato } from './lib/sbk/incluso.mjs';
 import { controllaSveglia } from './lib/sveglia.mjs';
 import { avviaServer } from './pannello/server.mjs';
 
@@ -64,14 +65,25 @@ export async function preparaEsempio(config, { forza = false, adesso = new Date(
 export const PORTA_INSTALLATO = 4985;
 
 /**
- * L'assistente installato con l'installabile per Windows tiene configurazione e dati nella sua cartella (`casa`). Se
- * la configurazione non c'è ancora la scrive: dati veri, senza SBK e senza task manager, la sua porta, e il file
+ * L'assistente installato (con l'installabile per Windows o per Mac) tiene configurazione e dati nella sua cartella
+ * (`casa`). Se la configurazione non c'è ancora la scrive: dati veri, senza task manager, la sua porta, e il file
  * dell'icona del collegamento sul Desktop. Le fonti le collega la persona dal benvenuto.
+ *
+ * SBK: sul Mac è incluso nell'app e acceso di serie (`sbk.incluso`, lib/sbk/incluso.mjs); su Windows ancora no
+ * (`tipo: 'nessuno'`). Sul Mac, una configurazione scritta da una versione di prima con `sbk: { tipo: 'nessuno' }` (la
+ * scelta che l'assistente faceva da solo fino alla 0.3.1) passa a SBK incluso: si cambia solo quella voce, il resto resta
+ * com'è, e la configurazione di prima resta accanto in `config.json.prima-di-sbk`.
+ * @param {string} casa
+ * @param {{ piattaforma?: string }} [opzioni] per le prove
  * @returns {string} il percorso della configurazione
  */
-export function preparaInstallato(casa) {
+export function preparaInstallato(casa, { piattaforma = process.platform } = {}) {
   const file = path.join(casa, 'config.json');
-  if (fs.existsSync(file)) return file;
+  const conSbk = piattaforma === 'darwin';
+  if (fs.existsSync(file)) {
+    if (conSbk) accendiSbkDiPrima(casa, file);
+    return file;
+  }
   fs.mkdirSync(casa, { recursive: true });
   const grezzo = {
     modo: 'vero',
@@ -79,11 +91,34 @@ export function preparaInstallato(casa) {
     pannello: { porta: PORTA_INSTALLATO },
     cartellaDati: path.join(casa, 'dati'),
     icona: path.join(casa, 'assistente.ico'),
-    sbk: { tipo: 'nessuno' },
+    sbk: conSbk ? sbkPerInstallato(casa) : { tipo: 'nessuno' },
     taskManager: { tipo: 'nessuno' },
   };
   fs.writeFileSync(file, `${JSON.stringify(grezzo, null, 2)}\n`, 'utf8');
   return file;
+}
+
+/**
+ * L'aggiornamento di un assistente installato sul Mac prima di SBK incluso: se la sua configurazione ha ancora
+ * `sbk: { tipo: 'nessuno' }` e nient'altro (scritto da noi al primo avvio), quella voce diventa SBK incluso. Una
+ * configurazione che non si legge, o con un SBK scelto in un altro modo, non si tocca.
+ */
+function accendiSbkDiPrima(casa, file) {
+  let testo;
+  let grezzo;
+  try {
+    testo = fs.readFileSync(file, 'utf8');
+    grezzo = JSON.parse(testo.replace(/^\uFEFF/, ''));
+  } catch {
+    return;
+  }
+  if (!grezzo || typeof grezzo !== 'object' || grezzo.installato !== true || !eLaSceltaDiPrima(grezzo.sbk)) return;
+  const copia = `${file}.prima-di-sbk`;
+  if (!fs.existsSync(copia)) fs.writeFileSync(copia, testo, 'utf8');
+  const nuovo = { ...grezzo, sbk: sbkPerInstallato(casa) };
+  const provvisorio = `${file}.nuovo`;
+  fs.writeFileSync(provvisorio, `${JSON.stringify(nuovo, null, 2)}\n`, 'utf8');
+  fs.renameSync(provvisorio, file);
 }
 
 function apriNelBrowser(indirizzo) {

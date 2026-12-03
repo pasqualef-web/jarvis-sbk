@@ -1,0 +1,46 @@
+;; Il recinto dei processi di SBK sul Mac (lib/sbk/mac.mjs): la preparazione dei dati (sbk-contenitore/prepara.py e i
+;; passi di SBK che lancia) e le letture (`lookup`, `tasks`, `decay`). È lo strumento del Mac per chiudere un programma
+;; (`sandbox-exec`, in ogni Mac): lo fa rispettare il sistema, non Python, quindi vale anche per le librerie scritte in
+;; C (pyarrow che scrive un parquet) e per ogni processo figlio, che eredita il recinto e non può uscirne.
+;;
+;; Fa le veci del container Linux (`--network none`, disco in sola lettura tranne la cartella dati):
+;; - niente rete: nessuna connessione, nemmeno verso questo computer, nessun nome risolto;
+;; - niente richieste ad altri programmi che potrebbero uscire in rete o scrivere al posto suo: niente servizi del
+;;   sistema (salvo i pochi qui sotto, che servono a far partire Python e non scrivono), niente Apple Events, niente
+;;   apertura di indirizzi o di altre app, niente segnali a processi fuori dal recinto;
+;; - si scrive solo nella cartella dati di SBK (DATI). La casa e la cartella temporanea dei processi stanno lì dentro;
+;; - si lancia solo il Python dell'app (PYTHON, la sua cartella): niente shell, niente altri programmi.
+;;
+;; I due parametri arrivano da Jarvis con `-D` (percorsi veri, senza collegamenti: lib/sbk/mac.mjs).
+(version 1)
+(allow default)
+
+;; ----- niente rete -----------------------------------------------------------------------------------------------
+(deny network*)
+(deny system-socket)
+
+;; ----- niente servizi del sistema che lavorano per conto d'altri ----------------------------------------------------
+(deny mach-lookup)
+(allow mach-lookup
+  (global-name "com.apple.system.logger")
+  (global-name "com.apple.system.notification_center")
+  (global-name "com.apple.system.opendirectoryd.libinfo"))
+(deny appleevent-send)
+(deny lsopen)
+(deny mach-register)
+(deny distributed-notification-post)
+(deny user-preference-write)
+(deny signal)
+(allow signal (target same-sandbox))
+
+;; ----- si scrive solo nella cartella dati di SBK -------------------------------------------------------------------
+(deny file-write*)
+(allow file-write* (subpath (param "DATI")))
+(allow file-write-data
+  (literal "/dev/null")
+  (literal "/dev/zero")
+  (literal "/dev/dtracehelper"))
+
+;; ----- si lancia solo il Python dell'app ---------------------------------------------------------------------------
+(deny process-exec)
+(allow process-exec (subpath (param "PYTHON")))
