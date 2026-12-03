@@ -428,3 +428,15 @@ test('dalla porta: Slack con la frase di configura senza aprire file, e le carte
   assert.equal(statoDirette(d).posthog?.collegata ?? false, false);
   assert.ok(!`${c.righe.join('\n')}\n${c.stderr()}`.includes(CHIAVE_PH), 'il valore della chiave è uscito');
 });
+
+test('M5: i segreti si tolgono prima di tagliare: una chiave a cavallo del taglio non lascia un pezzo', (t) => {
+  const d = dati(t);
+  // la regola si taglia a 500 caratteri: la chiave comincia poco prima
+  const testo = `${'parola '.repeat(69)}chiave ${FINTA_CHIAVE} e poi altro testo`;
+  assert.ok(testo.indexOf(FINTA_CHIAVE) < 500 && testo.indexOf(FINTA_CHIAVE) + FINTA_CHIAVE.length > 500);
+  const r = arriva(d, { origine: PAGINA, voci: [{ tipo: 'regola', testo }], adesso: ADESSO });
+  assert.ok(r.segretiTolti >= 1, JSON.stringify(r));
+  const [voce] = Object.values(leggi(d, 'cassetta.json').voci);
+  assert.doesNotMatch(voce.testo, /sk-ant/);
+  assert.ok(!voce.testo.includes(FINTA_CHIAVE.slice(0, 16)));
+});
