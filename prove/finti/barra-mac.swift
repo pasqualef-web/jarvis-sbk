@@ -83,6 +83,14 @@ func provaRegole() {
   scelta = sceltaDellaBarra(casa)
   controlla(scelta.accesa && scelta.scorciatoia == SCORCIATOIA_DI_SERIE, "un file rovinato vale quella di serie")
 
+  // l'avviso della prima volta che la finestra si chiude con la barra accesa: una volta sola, mai con la barra spenta
+  let avviso = avvisoFinestraChiusa(casa: casa, scorciatoia: SCORCIATOIA_DI_SERIE)
+  controlla(avviso?.titolo == "Resto acceso per la barra rapida" && avviso?.testo == "⇧⌘2 la apre da qualunque programma. Per chiudermi del tutto: Cmd+Q.", "l'avviso della finestra chiusa")
+  controlla(avvisoFinestraChiusa(casa: casa, scorciatoia: nil) == nil, "con la barra spenta nessun avviso")
+  segnaAvvisoFinestraChiusa(casa)
+  controlla(avvisoFinestraChiusa(casa: casa, scorciatoia: SCORCIATOIA_DI_SERIE) == nil, "letto una volta, non torna")
+  controlla(FileManager.default.fileExists(atPath: (casa as NSString).appendingPathComponent("barra-avviso-letto")), "il segno accanto a finestra.lock")
+
   // le richieste della pagina della barra
   controlla(leggiRichiestaBarra(["cosa": "pronta"]) == .pronta, "pronta")
   controlla(leggiRichiestaBarra(["cosa": "chiudi"]) == .chiudi, "chiudi")

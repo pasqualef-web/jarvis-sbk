@@ -112,6 +112,23 @@ func delSistema(_ s: Scorciatoia) -> Bool {
   }
 }
 
+/** Il segno che la persona ha già letto l'avviso della finestra chiusa: accanto a finestra.lock, nella cartella dell'app. */
+func fileAvvisoFinestraChiusa(_ casa: String) -> String { (casa as NSString).appendingPathComponent("barra-avviso-letto") }
+
+/**
+ * La prima volta che la finestra grande si chiude e l'app resta accesa per la barra, l'app lo dice in una riga, così
+ * la persona non pensa che sia rimasta appesa. Nil con la barra spenta, o se l'avviso l'ha già letto.
+ */
+func avvisoFinestraChiusa(casa: String, scorciatoia: Scorciatoia?) -> (titolo: String, testo: String)? {
+  guard let s = scorciatoia, !FileManager.default.fileExists(atPath: fileAvvisoFinestraChiusa(casa)) else { return nil }
+  return ("Resto acceso per la barra rapida", "\(s.etichetta) la apre da qualunque programma. Per chiudermi del tutto: Cmd+Q.")
+}
+
+func segnaAvvisoFinestraChiusa(_ casa: String) {
+  try? FileManager.default.createDirectory(atPath: casa, withIntermediateDirectories: true)
+  FileManager.default.createFile(atPath: fileAvvisoFinestraChiusa(casa), contents: Data(), attributes: [.posixPermissions: 0o600])
+}
+
 // ───────────────────────────── la scorciatoia nel sistema ─────────────────────────────
 
 enum EsitoScorciatoia: Equatable {
@@ -490,6 +507,10 @@ final class BarraRapida: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindowD
 
   /** La barra è accesa (la sua scorciatoia è della persona): con la finestra grande chiusa l'app resta accesa. */
   var accesa: Bool { scorciatoia.scelta != nil }
+
+  /** Cosa dire la prima volta che la finestra grande si chiude con la barra accesa (nil: niente). */
+  var avvisoDaDare: (titolo: String, testo: String)? { avvisoFinestraChiusa(casa: casa, scorciatoia: scorciatoia.scelta) }
+  func avvisoDato() { segnaAvvisoFinestraChiusa(casa) }
 
   /** L'assistente risponde su questa porta: carica la pagina /barra e prende la scorciatoia scelta. */
   func prepara(porta: Int) {

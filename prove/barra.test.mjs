@@ -515,6 +515,9 @@ test('l\'avviatore: la barra si prepara con la porta, il ponte della scorciatoia
   assert.match(avviatore, /nomeSegnale\(casa, "chiudi"\), object: nil, queue: \.main\) \{ \[weak self\] _ in self\?\.chiudiTutto\(\) \}/);
   assert.match(avviatore, /hasSuffix\("#chiudi-finestra"\) \{ DispatchQueue\.main\.async \{ self\.chiudiTutto\(\) \} \}/);
   assert.match(avviatore, /func chiudiTutto\(\) \{\n\s+finestra\.close\(\)\n\s+NSApp\.terminate\(nil\)\n\s+\}/);
+  // la prima volta che la finestra si chiude e l'app resta per la barra, una riga lo dice (poi la finestra si chiude)
+  assert.match(avviatore, /func windowShouldClose\(_ w: NSWindow\) -> Bool \{\n\s+guard let avviso = barra\?\.avvisoDaDare else \{ return true \}/);
+  assert.match(avviatore, /a\.beginSheetModal\(for: w\) \{ \[weak self\] _ in\n\s+self\?\.barra\.avvisoDato\(\)\n\s+w\.close\(\)/);
   // «Apri nell'assistente»: la vista passa come argomento, mai dentro il codice
   assert.match(avviatore, /pagina\.callAsyncJavaScript\("if \(location\.hash !== dove\) location\.hash = dove;", arguments: \["dove": dove\]/);
 

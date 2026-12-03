@@ -843,6 +843,21 @@ final class Assistente: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNav
   func webView(_ w: WKWebView, didStartProvisionalNavigation n: WKNavigation!) { voce.annulla() }
   func windowWillClose(_ notifica: Notification) { voce.annulla() }
 
+  // La prima volta che la finestra si chiude e l'app resta accesa per la barra rapida, lo dice in una riga (Cmd+Q la
+  // chiude). Cmd+Q, «Spegni» e l'installabile non passano da qui.
+  func windowShouldClose(_ w: NSWindow) -> Bool {
+    guard let avviso = barra?.avvisoDaDare else { return true }
+    let a = NSAlert()
+    a.messageText = avviso.titolo
+    a.informativeText = avviso.testo
+    a.addButton(withTitle: "Ho capito")
+    a.beginSheetModal(for: w) { [weak self] _ in
+      self?.barra.avvisoDato()
+      w.close()
+    }
+    return false
+  }
+
   /** I collegamenti verso fuori nel browser di sempre: solo https. */
   func apriFuori(_ url: URL?) {
     guard let url, url.scheme?.lowercased() == "https" else { return }

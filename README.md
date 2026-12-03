@@ -294,7 +294,8 @@ programma per Mac.
   Il pannello parte staccato dall'app (una sessione sua), senza finestre di terminale.
 - **Chiudere la finestra** (il pallino rosso) chiude l'app, e **«Esci»** (Cmd+Q) fa lo stesso: il pannello resta acceso
   per rileggere le fonti, come su Windows. Con la **barra rapida accesa** (dalla 0.5.3, di serie) chiudere la finestra
-  lascia l'app nel **Dock**, così la scorciatoia funziona ancora: un clic sull'icona del Dock riapre la finestra, e
+  lascia l'app nel **Dock**, così la scorciatoia funziona ancora (la prima volta l'app lo dice in una riga: «Resto
+  acceso per la barra rapida… Per chiudermi del tutto: Cmd+Q»): un clic sull'icona del Dock riapre la finestra, e
   «Esci» (Cmd+Q, o clic destro sull'icona del Dock) chiude tutto. Il pannello si spegne da **Personalizza, «Spegni»**
   (che chiude anche l'app), oppure da solo dopo **3 ore** senza la finestra aperta. Si riapre da **Launchpad**, dal **Dock** o con **Spotlight** (Cmd+Spazio, «Assistente AI»): la
   pagina lo dice con queste parole, non con «menu Start».
