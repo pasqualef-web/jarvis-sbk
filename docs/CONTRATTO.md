@@ -453,6 +453,11 @@ agli ordini «fonti»: `cosa-leggere` dà per ogni fonte gli strumenti, le fines
 il calendario `prossime` = da 12 ore fa ai prossimi 3 giorni) in ISO e in secondi unix, i tetti (25 chiamate, 300
 cose) e, alla prima lettura, la richiesta dei nomi degli strumenti visti.
 
+**La prima lettura** (`fontiMaiLette`, `lib/giro.mjs`): a ogni giro, con il cervello acceso e il freno
+verificato, una fonte «con Claude» accesa e mai letta (`letta` null) fa `chiediLettura` e un ordine «fonti» subito,
+senza aspettare il ritmo (`ultimoOrdine`) e anche fuori orario. Una volta per collegamento e per accensione del
+cervello: il giro ricorda in `stato.fonti.prime` `{ <id>: '<dal della fonte>|<dal del cervello>' }`.
+
 ### Gli altri connettori del Claude della persona (`lib/collega/altri.mjs`) e GitHub con `gh` (`lib/collega/gh.mjs`)
 
 Solo nell'assistente installato con i dati veri.

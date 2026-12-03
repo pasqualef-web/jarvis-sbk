@@ -990,7 +990,7 @@ quello che è già stato letto resta.
    amministra Claude. Se l'amministratore di Slack deve approvare l'app di Claude, Slack te lo dice.
 4. Torna nell'assistente, in **Collega → (la fonte) → Con Claude**, e premi **«Verifica»**.
 5. Se la verifica va bene, la scheda dice «Collegato con il connettore … del tuo Claude» e, con il cervello acceso,
-   comincia subito la prima lettura.
+   comincia subito la prima lettura. Se il cervello è spento, la prima lettura parte da sola appena lo accendi.
 
 Cosa fa «Verifica»: lancia `claude mcp list` con lo stesso Claude Code del cervello e guarda solo la riga di quel
 connettore. Non chiama il modello (non consuma il piano), non vede chiavi e non chiede niente da incollare. Ogni caso
@@ -1003,6 +1003,10 @@ connettore, agli ordini «fonti». Quindi:
 
 - si aggiorna **solo con l'assistente acceso** (il cervello acceso), al massimo ogni 30 minuti e solo negli orari di
   lavoro (`fonti.orario`). «Rileggi adesso» chiede una lettura subito, anche fuori orario;
+- **la prima lettura non aspetta**: una fonte collegata e mai letta fa partire subito un ordine «fonti», quando la
+  verifica riesce a cervello acceso e quando il cervello si accende, anche fuori orario (come «Rileggi adesso»). Una
+  volta per collegamento e per accensione del cervello: se la lettura non riesce, la scheda lo dice e si torna al
+  ritmo di sempre, senza ordini ogni due minuti;
 - la prima volta legge l'ultima settimana, poi la storia fino a 4 settimane indietro, **una settimana per lettura**
   (la barra nella scheda dice a che punto è). Dopo legge solo il nuovo. Il calendario legge ogni volta anche le
   riunioni da 12 ore fa ai prossimi 3 giorni, che vanno in **Oggi** come con la chiave;
