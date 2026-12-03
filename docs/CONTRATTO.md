@@ -441,6 +441,35 @@ agli ordini «fonti»: `cosa-leggere` dà per ogni fonte gli strumenti, le fines
 il calendario `prossime` = da 12 ore fa ai prossimi 3 giorni) in ISO e in secondi unix, i tetti (25 chiamate, 300
 cose) e, alla prima lettura, la richiesta dei nomi degli strumenti visti.
 
+### Gli altri connettori del Claude della persona (`lib/collega/altri.mjs`) e GitHub con `gh` (`lib/collega/gh.mjs`)
+
+Solo nell'assistente installato con i dati veri.
+
+```
+connettori-a-richiesta.json  { visti: { quando, voci: [{ nome, server, stato: ok|auth|errore }] } | null,
+                               accesi: [{ server, nome, dal }] }
+github-gh.json               { acceso, comando: [percorso assoluto di gh], chi, dal }
+
+POST /api/altri-connettori { azione: 'guarda' } | { azione: 'accendi'|'spegni', server } → { ok, messaggio }
+  guarda: `claude mcp list` come la verifica (eseguiMcpList); nell'elenco non ci sono Slack, Gmail, Google Calendar e il
+  task manager. Si accende solo un connettore «claude.ai …» collegato all'ultimo controllo, non dei soldi.
+POST /api/github-gh { azione: 'usa'|'smetti' } → { ok, messaggio }
+  usa: `gh auth status --hostname github.com` (provaGh); se è entrato, github-gh.json acceso con il percorso di gh
+/api/tutto in più (accanto a `connettori`): altriConnettori: { visti: { quando } | null, voci: [{ nome, corto, server,
+  stato: ok|auth|errore|sparito, tipo: claude|soldi|aMano|strano, acceso }], dove },
+  githubGh: { trovato, acceso, daConfigurazione, chi, dal }
+```
+
+Nella configurazione caricata, dopo `applicaConnettori`:
+
+- `applicaARichiesta`: `fonti.aRichiesta` sono i server accesi, tolti quelli già in `fonti.connettori`, il task manager,
+  quelli che non sono `claude_ai_…` e quelli dei soldi. Non entrano in `fonti.connettori`, quindi niente giro
+  «fonti»; il freno li lascia leggere con la regola generale, mai bozze. `stato` li elenca al cervello («Connettori a
+  richiesta»), `cosa-leggere` gli dice di non leggerli nel giro.
+- `applicaGh`: con `github-gh.json` acceso e `fonti.github.attivo` non acceso dalla persona, `fonti.github` =
+  `{ attivo: true, comando: [gh] }`. La configurazione della persona vince sempre. Con `gh` acceso il lettore con il
+  token salta GitHub; collegando il token (`/api/diretta`) `gh` si spegne.
+
 ### SBK vero in modalità vero (`sbk.contratto: 'cli'`)
 
 Con SBK vero collegato il giro gli chiede solo «task di SBK» e «raffreddamento» (se SBK dice che non lo può
@@ -527,9 +556,13 @@ Gira prima di ogni strumento della sessione (anche nei sottoagenti). Se non ries
 | esempio | i comandi di Jarvis; i file fuori dalle zone di Jarvis; i comandi normali (decide Claude Code) | negati i connettori, gli invii, i file e la porta di Jarvis; i comandi delicati restano fermi finché la persona non dice sì dal pannello |
 | vero | gli strumenti di **lettura** dei connettori in `fonti.connettori`; i comandi di Jarvis; la lettura dei file del progetto; la scrittura in `cervello/lavori/`. Con gli interruttori di «Cosa può fare» (`permessi.json`, tutti spenti di serie): file e comandi nelle cartelle di lavoro; le bozze nei connettori scelti e in `fonti.strumentiBozza`; `create_task` e `update_task` (solo sui task letti) nel task manager | negato: ogni altro strumento dei connettori, ogni altro comando del terminale, il web, ogni altra scrittura, le cartelle e le porte in `protetti`; sempre, anche con gli interruttori: invii e commenti, soldi, chiavi e credenziali, i dati di Jarvis e di SBK. Con «Lavorare a file e programmi» i comandi delicati (cancellare, `git push`, scritture in rete o fuori dalle cartelle, comandi sul sistema) aspettano il sì dal pannello, come in esempio |
 
-Uno strumento di un connettore è «di lettura» se sta in `fonti.strumentiLettura`, oppure se il suo nome comincia con
-un verbo di lettura (`search`, `read`, `list`, `get`, `find`, `fetch`, `view`) e non contiene nessuna parola di
-scrittura (`send`, `create`, `update`, `delete`, `draft`, `reply`, `add`, `schedule`…). Nel dubbio è negato.
+Uno strumento di un connettore è «di lettura» se sta in `fonti.strumentiLettura`, oppure se dal nome legge soltanto
+(`letturaDalNome` in `lib/freno.mjs`): il nome si spezza in parole (anche `camelCase`), nessuna parola di scrittura in
+nessun punto (`send`, `create`, `update`, `delete`, `draft`, `reply`, `notify`, `replace`, `upsert`, `book`, `export`…,
+anche in italiano), e un verbo di lettura (`search`, `read`, `list`, `get`, `find`, `fetch`, `view`, `lookup`, `show`,
+`describe`) in testa, oppure subito dopo il nome del servizio (uno di `SERVIZI_NOTI` o una parola del nome del
+connettore). Nel dubbio è negato. Soldi e pubblicità (`eSoldi`) negati sempre, anche in lettura. I connettori in
+`fonti.aRichiesta` (sotto) passano con la stessa regola, mai con le bozze.
 
 Quello che il gancio lascia passare lo lascia passare senza chiedere (`allow`), così il giro delle fonti non si ferma
 su una conferma nel terminale; quello che nega resta scritto in `dati/freno.jsonl` (`node jarvis.mjs freno`).

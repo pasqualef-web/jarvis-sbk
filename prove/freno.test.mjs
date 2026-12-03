@@ -98,12 +98,37 @@ test('vero: degli strumenti dei connettori passano solo quelli di lettura delle 
 test('vero: il giudizio sui nomi non si fa ingannare da maiuscole, trattini o nomi di servizio', () => {
   const z = { connettori: ['srv'], strumentiLettura: [] };
   assert.equal(giudicaConnettore('mcp__srv__Search_Things', z).esito, 'permetti');
-  assert.equal(giudicaConnettore('mcp__srv__svc-list-items', z).esito, 'permetti');
+  // il verbo in seconda posizione vale solo dopo il nome del servizio: quello del connettore o uno di quelli noti
+  assert.equal(giudicaConnettore('mcp__srv__srv-list-items', z).esito, 'permetti');
+  assert.equal(giudicaConnettore('mcp__srv__slack-list-items', z).esito, 'permetti');
+  assert.equal(giudicaConnettore('mcp__srv__svc-list-items', z).esito, 'nega', 'davanti al verbo una parola che non si conosce: potrebbe scrivere');
+  assert.equal(giudicaConnettore('mcp__srv__messages_search', z).esito, 'nega', 'nel dubbio no');
   assert.equal(giudicaConnettore('mcp__srv__SEND_MESSAGE', z).esito, 'nega');
   assert.equal(giudicaConnettore('mcp__srv__svc_one_two_list', z).esito, 'nega', 'il verbo di lettura deve stare in testa');
   assert.equal(giudicaConnettore('mcp__srv__list-and-archive', z).esito, 'nega');
-  assert.equal(giudicaConnettore('mcp__srv__messages_search', z).esito, 'permetti', '«messages» è un nome, non un\'azione');
   assert.equal(giudicaConnettore('mcp__SRV__list_items', z).esito, 'nega', 'il nome del connettore deve essere esattamente quello scelto');
+});
+
+test('vero: nomi mai visti, uno strumento che scrive non passa perché nel nome ha anche un verbo di lettura', () => {
+  const z = { connettori: ['claude_ai_Fireflies', 'srv'], strumentiLettura: [] };
+  const giudizio = (nome, server = 'srv') => giudicaConnettore(`mcp__${server}__${nome}`, z).esito;
+  // camelCase: le parole si separano anche lì
+  for (const nome of ['getMessageAndSend', 'listAndDeleteEvents', 'searchThenReply', 'GetAndForwardEmail', 'readHTMLAndPost', 'get_messageAndSend']) assert.equal(giudizio(nome), 'nega', nome);
+  for (const nome of ['getMessages', 'listEvents', 'searchThreads', 'GetHTMLPage']) assert.equal(giudizio(nome), 'permetti', nome);
+  // verbi che scrivono, dopo un verbo di lettura
+  for (const nome of ['list_and_notify', 'search_and_replace', 'get_or_upsert', 'fetch_and_submit', 'read_and_ack', 'find_and_book_slot',
+    'get_and_attach', 'list_and_enable', 'get_and_deploy', 'view_and_transition', 'list_and_hide', 'get_and_restore', 'find_and_mute',
+    'search_and_export', 'get_and_pay', 'read_and_invoke', 'list_and_kill', 'get_and_purge', 'fetch_then_dispatch', 'get_and_remind',
+    'list_e_invia', 'get_and_generate', 'list_then_transfer']) assert.equal(giudizio(nome), 'nega', nome);
+  // un verbo che non conosciamo in testa, e uno di lettura subito dopo: negato (dopo il nome del servizio no)
+  for (const nome of ['notify_list_members', 'bulk_get_users', 'submit_search_form', 'escalate_find_owner']) assert.equal(giudizio(nome), 'nega', nome);
+  assert.equal(giudizio('fireflies_get_transcript', 'claude_ai_Fireflies'), 'permetti', 'una parola del nome del connettore vale come servizio');
+  assert.equal(giudizio('fireflies_get_transcript'), 'nega', 'in un altro connettore no');
+  for (const nome of ['gcal_list_events', 'gmail_search_messages', 'slack_read_channel', 'notion_search']) assert.equal(giudizio(nome), 'permetti', nome);
+  // i nomi di cose che nei nomi di lettura sono quasi sempre nomi, non verbi
+  for (const nome of ['get_link', 'list_tags', 'get_block_children', 'list_feature_flags', 'list_commits', 'list_releases', 'get_build_status', 'get_new_messages']) assert.equal(giudizio(nome), 'permetti', nome);
+  // e uno strumento senza un verbo di lettura in testa resta negato, qualunque sia il resto
+  for (const nome of ['tag_contact', 'link_issue', 'release_version', 'commit_files', 'block_user', 'flag_message']) assert.equal(giudizio(nome), 'nega', nome);
 });
 
 test('vero: degli strumenti interni passano solo quelli che non escono dalla sessione', (t) => {

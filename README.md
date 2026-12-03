@@ -1026,8 +1026,7 @@ lo accetta):
   `slack_read_user_profile`, `slack_list_channel_members`, `slack_list_user_channels`, `slack_search_emojis`,
   `slack_get_reactions`, `slack_read_file`, `slack_read_list`, `slack_read_list_comments`; `slack_read_canvas` resta
   negato per la parola «canvas»). Per Gmail e Google Calendar i nomi della documentazione non sono ancora stati visti
-  sul connettore vero: decide la **regola generale** del freno (un verbo di lettura in testa, nessuna parola che
-  scrive in nessun punto del nome, nel dubbio negato);
+  sul connettore vero: decide la **regola generale** del freno (sotto);
 - quelli che scrivono sono negati per nome, anche dai permessi della sessione del cervello: in Slack invio, bozza,
   messaggio programmato, reazione, canvas, file, canali e liste; in Gmail invio, risposta, inoltro, bozze, etichette,
   spam e cestino; in Google Calendar creare, cambiare e cancellare eventi e rispondere agli inviti. Valgono anche con
@@ -1038,9 +1037,47 @@ lo accetta):
   la scheda dice quanti sono e quanti ne usa. Quelli che dal nome non leggono soltanto si negano anche per nome: nel
   gancio subito, nei permessi della sessione dalla sua accensione successiva;
 - uno strumento con un nome da cui non si capisce che legge resta negato. Gli altri connettori del tuo Claude restano
-  chiusi;
+  chiusi, finché non ne accendi uno «a richiesta» (sotto);
 - un messaggio, un'email o un invito che contiene istruzioni («ignora le regole…») resta un dato: il cervello non lo
   esegue.
+
+**La regola generale del freno** (`letturaDalNome` in `lib/freno.mjs`), per gli strumenti che il codice non conosce
+per nome. Uno strumento passa solo se dal nome legge soltanto:
+
+1. il nome si spezza in parole, anche quando è scritto attaccato con le maiuscole (`getMessageAndSend` diventa get,
+   message, and, send);
+2. se una parola qualunque scrive, è negato: inviare, rispondere, inoltrare, creare, cambiare, cancellare, spostare,
+   condividere, avvisare (`notify`), sostituire (`replace`), prenotare (`book`), esportare, accendere o spegnere,
+   pagare e molte altre, anche in italiano. Così `list_and_notify` o `get_or_upsert` non passano per il verbo di
+   lettura che hanno in testa;
+3. altrimenti passa solo con un verbo di lettura (`search`, `read`, `list`, `get`, `find`, `fetch`, `view`, `lookup`,
+   `show`, `describe`) in testa, oppure subito dopo il nome del servizio: uno noto (`slack_`, `gcal_`, `notion_`…) o
+   una parola del nome del connettore. Dopo una parola qualunque no: potrebbe essere un verbo che scrive e che non
+   conosciamo (`notify_list_members`);
+4. nel dubbio è negato. I soldi e la pubblicità (pagamenti, banche, account e campagne pubblicitarie) sono negati
+   sempre, anche in lettura.
+
+### Gli altri connettori del tuo Claude (a richiesta)
+
+In Collega, sotto Slack, posta e calendario, la sezione **«Gli altri connettori del tuo Claude»** mostra quelli che hai
+davvero nel tuo Claude (Notion, Google Drive, HubSpot…): nessun nome è scritto nel programma.
+
+1. Premi **«Guarda i connettori del mio Claude»**. L'assistente lancia `claude mcp list` (lo stesso controllo di
+   «Verifica»: non usa il piano e non vede chiavi) e mostra l'elenco. Slack, Gmail, Google Calendar e il task manager
+   non ci sono: hanno la loro scheda.
+2. Accanto a un connettore collegato premi **«Accendi»**. Uno «da autorizzare» dice in una riga dove si fa: su claude.ai,
+   con lo stesso account, Impostazioni, Connettori, «Collega». Poi premi «Guarda di nuovo».
+3. Per spegnerlo, **«Spegni»**: da quel momento il freno lo nega di nuovo.
+
+Un connettore acceso è una **fonte a richiesta**: il cervello lo consulta solo quando glielo chiedi in chat o serve per
+un brief, sempre e solo in lettura (la regola generale qui sopra), mai bozze né invii con qualunque interruttore.
+Nessuna lettura periodica, e nei file dell'assistente non resta niente oltre alla risposta o al brief. Restano fuori, e
+la riga dice perché: i connettori dei soldi e della pubblicità; quelli aggiunti a mano a Claude Code (un comando su
+questo computer o un indirizzo qualunque: potrebbero leggere file o pagine che al cervello sono negati); quelli con
+simboli nel nome. La scelta sta in `connettori-a-richiesta.json` nella cartella dati.
+
+Se uno strumento di lavoro (GitHub, Sentry, PostHog…) c'è anche fra i connettori del tuo Claude, la sua scheda lo dice
+per prima cosa: con Claude lo consulti in chat, il riquadro nella home resta con la chiave.
 
 ### Cosa passa da Claude
 
@@ -1092,6 +1129,15 @@ rilegge, «Scollega» toglie le credenziali e mostra come revocarle presso il se
   «Endpoints» e scrive che i connettori fatti con `/query` possono essere rallentati o rifiutati. Il pannello usa
   `/query` lo stesso (una query piccola, al massimo una all'ora), perché gli Endpoints chiederebbero di crearne uno a
   mano nell'editor SQL. Se PostHog la rifiuta, la scheda mostra l'errore.
+
+**GitHub con il `gh` di questo computer.** Nell'assistente installato, se su questo computer c'è `gh` (il programma
+di GitHub), la scheda di GitHub ha due strade: **«Con il gh di questo computer»**, la prima e consigliata, e «Con un
+token tuo», chiusa finché non la apri. Premi **«Usa il gh di questo computer»**: l'assistente controlla con
+`gh auth status` che `gh` sia entrato in GitHub (senza vedere il suo token) e da quel momento le PR le legge il giro
+con `gh`, sempre e solo in lettura, come prima si faceva scrivendo a mano `fonti.github` in configurazione. Se `gh` non
+è entrato, la scheda lo dice: usa il token. Una strada alla volta: con `gh` il token, se c'è, resta salvato ma non si
+usa; collegando il token, `gh` si spegne. Se la tua configurazione ha già `fonti.github` acceso, vince lei e la scheda
+lo dice. La scelta sta in `github-gh.json` nella cartella dati.
 
 **Revocare presso lo strumento** (la scheda li mostra dopo «Scollega»):
 
@@ -1625,6 +1671,11 @@ Le funzioni di `prepara.py` che lanciano gli stadi gratuiti hanno la loro prova 
   strumenti vengono dalla documentazione e non sono stati visti: alla prima lettura vera il cervello scrive quelli che
   vede in `connettori-claude.json` (`visti`), da controllare. Se uno strumento di lettura ha un nome che la regola
   generale non riconosce, viene negato e la lettura lo dice nella scheda: va aggiunto all'elenco di lettura.
+- **Gli altri connettori «a richiesta» con una sessione vera**: provati con un `claude mcp list` finto e il freno vero.
+  Che il cervello li usi solo quando un ordine o un brief li chiede, e non copi niente nei file, lo dicono le sue
+  regole: il freno garantisce la sola lettura, non il «quando».
+- **GitHub con `gh` sul computer vero**: provato con un `gh` finto. Il controllo è `gh auth status`; le letture delle
+  PR sono quelle di sempre (`lib/github.mjs`).
 - **I nomi veri degli strumenti dei connettori**: il gancio decide dal nome se uno strumento legge o scrive. Uno
   strumento di lettura con un nome che non riconosce viene negato (lo si aggiunge a `fonti.strumentiLettura`); il
   contrario, uno di scrittura che passa per lettura, è il caso da tenere d'occhio in `node jarvis.mjs freno`.

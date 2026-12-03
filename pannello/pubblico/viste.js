@@ -26,7 +26,7 @@ import {
 // «Come scrivo» sta in un file suo (scrivo.js), che prende da qui gli attrezzi comuni
 import { cosaContaScrivo, passoScrivo, proposteDaGuardare, vistaScrivo } from './scrivo.js';
 // Slack con due strade («con Claude» e «con una chiave tua») sta in un file suo (connettori.js)
-import { conDueStrade, notaSlackConClaude, schedaDueStrade } from './connettori.js';
+import { conDueStrade, githubConGh, notaSlackConClaude, notaStrumentoConClaude, schedaDueStrade, schedaGithub, sezioneAltriConnettori } from './connettori.js';
 // «Cosa può fare» (permessi.js): gli interruttori della persona, solo con i dati veri
 import { vistaPermessi } from './permessi.js';
 // «Su misura», lo strato personale, sta in un file suo (sumisura.js), come «Come scrivo»
@@ -3328,6 +3328,10 @@ function schedaDiretta(fonte, dati, adesso, u, { dove = 'pagina', soloChiave = f
   if (!soloChiave && conDueStrade(fonte, dati)) {
     return schedaDueStrade(fonte, dati, adesso, u, dove, (d) => schedaDiretta(fonte, d, adesso, u, { dove, soloChiave: true }));
   }
+  // GitHub nell'assistente installato, con gh su questo computer: prima la strada con gh, poi quella con il token
+  if (!soloChiave && fonte.id === 'github' && githubConGh(dati)) {
+    return schedaGithub(fonte, dati, adesso, u, dove, (d) => schedaDiretta(fonte, d, adesso, u, { dove, soloChiave: true }));
+  }
   const s = statoDiretta(dati, fonte.id);
   const chiave = `diretta:${fonte.id}`;
   const vero = modoDi(dati) === 'vero';
@@ -3336,6 +3340,8 @@ function schedaDiretta(fonte, dati, adesso, u, { dove = 'pagina', soloChiave = f
   const testa = `<header class="diretta-testa"><h3 class="diretta-nome">${esc(fonte.nome)}</h3>` +
     `<span class="etichetta${collegata ? ' etichetta-verde' : ''}" data-k="stato">${esc(statoTesto)}</span></header>`;
   let corpo = `<p class="diretta-serve">${esc(fonte.serve)}</p>`;
+  // uno strumento di lavoro che c'è anche fra i connettori del suo Claude: lo si dice per primo
+  if (vero && STRUMENTI.some((x) => x.id === fonte.id)) corpo += notaStrumentoConClaude(fonte, dati);
   if (!vero) {
     return `<article class="diretta diretta-${fonte.id}" data-k="diretta-${fonte.id}" data-diretta="${fonte.id}">${testa}${corpo}` +
       '<p class="discreto">Con i dati di esempio non si collega niente di vero: lo fai nell\'assistente con i tuoi dati.</p></article>';
@@ -3467,6 +3473,8 @@ export function vistaCollega(dati, adesso, ui = null) {
   return testata('Collega', 'Le fonti da cui leggo per capire con chi lavori e di cosa ti occupi. Sempre e solo in lettura.') +
     (vero ? '' : '<p class="nota-riga" data-k="esempio">Qui i dati sono di esempio: Slack, posta, calendario e gli strumenti di lavoro si collegano nell\'assistente con i tuoi dati.</p>') +
     sezione('Slack, posta e calendario', FONTI_DIRETTE.map((f) => schedaDiretta(f, dati, adesso, u)).join(''), 'dirette') +
+    // gli altri connettori del suo Claude, a richiesta: solo nell'assistente installato (il server lo manda solo lì)
+    (vero && dati?.altriConnettori && typeof dati.altriConnettori === 'object' ? sezione('Gli altri connettori del tuo Claude', sezioneAltriConnettori(dati, adesso, u), 'altri-connettori') : '') +
     (vero ? sezione('Cosa ho capito di te', bloccoCapito(dati, adesso) + '<p class="discreto" data-k="link-memoria"><a href="#memoria">Vedi e cancella la tua memoria</a></p>', 'capito') : '') +
     sezione('Gli strumenti di lavoro', '<p class="discreto">Il codice, gli errori, i numeri del prodotto, il sito e i server: ognuno con una chiave in sola lettura, con un suo riquadro nella home. Il database invece lo leggo solo quando mi chiedi un dato.</p>' +
       STRUMENTI.map((f) => schedaDiretta(f, dati, adesso, u)).join('') +
@@ -3671,6 +3679,7 @@ export function benvenuto(dati, adesso, ui = null) {
     const collegati = STRUMENTI.filter((f) => statoDiretta(dati, f.id).collegata === true).length;
     corpo = '<h2 id="benvenuto-titolo" tabindex="-1">Vuoi collegare anche altro?</h2>' +
       '<p class="benvenuto-sotto">Se lavori con il codice, gli errori o i numeri di un prodotto, collega i tuoi strumenti: ognuno con una chiave in sola lettura, e avrà il suo riquadro nella home. Puoi saltare e farlo dopo da «Collega».</p>' +
+      (dati?.altriConnettori && typeof dati.altriConnettori === 'object' ? '<p class="benvenuto-sotto" data-k="altri-in-collega">Gli altri connettori del tuo Claude li accendi da «Collega», in «Gli altri connettori del tuo Claude»: li consulto solo quando me lo chiedi.</p>' : '') +
       `<div class="benvenuto-strumenti" data-k="strumenti">${STRUMENTI.map((f) => piega(`${f.nome}: ${statoDiretta(dati, f.id).collegata === true ? 'collegato' : 'da collegare'}`, schedaDiretta(f, dati, adesso, u, { dove: 'benv' }), 'strumento', { chiave: `strumento-${f.id}` })).join('')}</div>` +
       sbaglio + azioniBenvenuto({ avanti: collegati ? 'Avanti' : 'Avanti senza collegare altro' });
   } else if (PASSI_SOLO_VERO.includes(passo) && passo !== 'capito') {

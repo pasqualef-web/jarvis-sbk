@@ -42,6 +42,8 @@ import { azioneSuMisura, chiudiOrdiniDi, suMisuraPerLaPagina, togliDallaHome } f
 import { COMANDO_AGGIUNGI, TASK_MANAGER, applicaTaskManager, connettoreTask, fraseConnettoreMancante, leggiSceltaTask, provaConnettoreTask, salvaSceltaTask } from '../lib/collega/taskmanager.mjs';
 import { RADICE } from '../lib/config.mjs';
 import { trovaProgramma } from '../lib/programmi.mjs';
+import { aRichiestaPerLaPagina, accendiARichiesta, applicaARichiesta, guardaConnettori, spegniARichiesta } from '../lib/collega/altri.mjs';
+import { applicaGh, ghPerLaPagina, leggiGh, provaGh, smettiGh, usaGh } from '../lib/collega/gh.mjs';
 import { ambientePulito } from '../cervello/sessione.mjs';
 import { aspettoPieno } from './pubblico/aspetto.js';
 
@@ -221,7 +223,7 @@ function reteSicura(config) {
  * @param {() => { prossimo?: string|null, inCorso?: boolean }} [cosa.info] quello che sa chi tiene acceso il giro
  * @param {() => Date} [cosa.orologio]
  */
-export function componiTutto({ config, dati, info = () => ({}), orologio = () => new Date(), claude = claudeCodeVisto, connettore = connettoreVisto }) {
+export function componiTutto({ config, dati, info = () => ({}), orologio = () => new Date(), claude = claudeCodeVisto, connettore = connettoreVisto, gh = ghVisto }) {
   // c'è Claude Code su questo computer, ed è collegato all'account che userà il cervello?
   const claudeCode = claude(config);
   const adesso = orologio();
@@ -336,6 +338,9 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
     // Slack, posta e calendario «con Claude» (lib/collega/connettori.mjs): la scelta, l'ultima verifica, l'ultima
     // lettura del cervello e la storia letta. Solo nell'assistente installato con i dati veri: fuori la voce non c'è
     ...(connettori ? { connettori } : {}),
+    // gli altri connettori del Claude della persona, accesi «a richiesta» (lib/collega/altri.mjs), e GitHub con il `gh`
+    // di questo computer (lib/collega/gh.mjs): solo nell'assistente installato con i dati veri
+    ...(connettori ? { altriConnettori: altriSicuri(config), githubGh: ghSicuro(config, gh) } : {}),
     // solo nell'assistente installato (fuori la voce non c'è): la pagina mostra «Spegni» e dice dopo quante ore senza
     // la finestra aperta il pannello si spegne da solo (0 = mai)
     ...(config.installato === true ? { installato: { spegniDopoOre: oreSenzaPagina(config) } } : {}),
@@ -533,6 +538,38 @@ function connettoriSicuri(config, adesso = new Date()) {
   }
 }
 
+function altriSicuri(config) {
+  try {
+    return aRichiestaPerLaPagina(config);
+  } catch {
+    return null;
+  }
+}
+
+function ghSicuro(config, gh) {
+  try {
+    return ghPerLaPagina(config, { trovato: Boolean(gh(config)) });
+  } catch {
+    return null;
+  }
+}
+
+/** Il percorso di `gh` su questo computer (o null), guardato al massimo una volta al minuto: la pagina chiede spesso. */
+const ghTenuto = { quando: 0, valore: null };
+function ghVisto() {
+  const ora = Date.now();
+  if (ora - ghTenuto.quando < 60000) return ghTenuto.valore;
+  let valore = null;
+  try {
+    valore = trovaProgramma('gh');
+  } catch {
+    valore = null;
+  }
+  ghTenuto.quando = ora;
+  ghTenuto.valore = valore;
+  return valore;
+}
+
 function manifestSicuro(config) {
   try {
     return manifestSlack(config.nome);
@@ -582,7 +619,9 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
   // finte delle prove (fetch, server della posta, calendario su 127.0.0.1): le prove non escono mai dal computer.
   const proveDirette = collegamento.dirette ?? {};
   // una fonte collegata «con Claude» la legge il cervello: la lettura diretta la salta, anche se la chiave è salvata
-  const lettore = creaLettoreDiretto({ config, dati, orologio, prove: proveDirette, salta: (id) => conClaude(config.cartellaDati, id) });
+  // e GitHub acceso con `gh` (dal pannello o dalla configurazione) lo legge il giro: il token, se c'è, si salta
+  const lettore = creaLettoreDiretto({ config, dati, orologio, prove: proveDirette, salta: (id) => conClaude(config.cartellaDati, id) || (id === 'github' && config.fonti.github.attivo === true) });
+  const trovaGh = collegamento.trovaGh ?? ghVisto;
   // nell'assistente installato, senza la pagina aperta per un po' il pannello si spegne da solo (nasce dopo l'ascolto)
   let spegnimento = null;
   // nell'installato il login di Claude Code si chiede subito, in sottofondo: la prima pagina ha già la risposta di
@@ -819,6 +858,12 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
       if (FONTI_CON_CLAUDE.includes(id) && conClaude(config.cartellaDati, id)) {
         scollegaConnettore(config.cartellaDati, id);
         applicaConnettori(config);
+        applicaARichiesta(config);
+      }
+      // GitHub con il token: la strada con `gh` accesa dal pannello si spegne (una strada alla volta)
+      if (id === 'github' && leggiGh(config.cartellaDati).acceso) {
+        smettiGh(config.cartellaDati);
+        applicaGh(config);
       }
       // in sottofondo: la pagina vede l'avanzamento a ogni aggiornamento
       Promise.resolve().then(() => lettore.leggi(id, { settimane: 4 })).catch(() => {});
@@ -973,6 +1018,7 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
     if (corpo.azione === 'scollega') {
       scollegaConnettore(config.cartellaDati, id);
       applicaConnettori(config);
+      applicaARichiesta(config);
       dopoAzione();
       const chiave = statoDirette(config.cartellaDati)?.[id]?.collegata === true;
       return rispondi(res, 200, { ok: true, messaggio: `${nome} non lo leggo più con Claude. Quello che ho già letto resta.${chiave ? ' La tua chiave è ancora salvata: da adesso rileggo con quella.' : ''} Nel tuo Claude il connettore resta com'è.` });
@@ -1011,6 +1057,7 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
       const risultato = await verificaConnettore({ id, programma, primi, cartella: path.join(RADICE, 'cervello'), ambiente: ambienteDelCervelloPer(config), esegui: collegamento.esegui });
       segnaVerifica(config.cartellaDati, id, risultato, orologio());
       applicaConnettori(config);
+      applicaARichiesta(config);
       dopoAzione();
       if (risultato.esito !== 'ok') throw new ErroreJarvis(risultato.messaggio, { http: 400 });
       let seguito = `${nome} con Claude lo legge il cervello: accendilo (Personalizza, «Il cervello») e la prima lettura parte da sola.`;
@@ -1025,6 +1072,93 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
     } finally {
       verificheConnettori.delete(id);
     }
+  }
+
+  /** Il Claude Code del cervello, pronto per `claude mcp list`: lo stesso programma e lo stesso ambiente. */
+  async function claudeDelCervello(perche) {
+    const claude = await (collegamento.claudeCode ?? claudeCodeAdesso)(config);
+    if (!claude.trovato) {
+      throw new ErroreJarvis(`${perche} con il tuo Claude Code, che su questo computer non c'è: installalo (Personalizza, «Il cervello»), entra con il tuo account e riprova.`, { http: 409 });
+    }
+    if (!claude.collegato) {
+      throw new ErroreJarvis(fraseNonCollegato(claude, { terminale: TERMINALE, comando: comandoPerEntrare(config.cervello.ambiente) }), { http: 409 });
+    }
+    const [comando, ...primi] = config.cervello.comando;
+    let programma = claude.programma ?? null;
+    if (!programma) {
+      try {
+        programma = trovaProgramma(comando) ?? (comando === 'claude' ? claudeCodeQui().programma : null);
+      } catch {
+        programma = null;
+      }
+    }
+    return { programma, primi, cartella: path.join(RADICE, 'cervello'), ambiente: ambienteDelCervelloPer(config), esegui: collegamento.esegui };
+  }
+
+  /**
+   * «Gli altri connettori del tuo Claude» (lib/collega/altri.mjs): «guarda» (l'elenco vero, da `claude mcp list`,
+   * senza chiamare il modello), «accendi» e «spegni» uno di claude.ai come fonte a richiesta. Solo nell'assistente
+   * installato con i dati veri.
+   */
+  let guardaInCorso = false;
+  async function apiAltriConnettori(res, corpo) {
+    if (config.modo !== 'vero' || config.installato !== true) {
+      throw new ErroreJarvis('Gli altri connettori del tuo Claude si accendono solo nell\'assistente installato.', { http: 409 });
+    }
+    if (corpo.azione === 'accendi') {
+      const { nome } = accendiARichiesta(config.cartellaDati, corpo.server, orologio());
+      applicaARichiesta(config);
+      dopoAzione();
+      return rispondi(res, 200, { ok: true, messaggio: `«${nome}» acceso, a richiesta: lo consulto solo quando me lo chiedi in chat o serve per un brief, sempre e solo in lettura. Nessuna lettura periodica.` });
+    }
+    if (corpo.azione === 'spegni') {
+      const { nome } = spegniARichiesta(config.cartellaDati, corpo.server);
+      applicaARichiesta(config);
+      dopoAzione();
+      return rispondi(res, 200, { ok: true, messaggio: `«${nome}» spento: da adesso non lo uso più. Nel tuo Claude il connettore resta com'è.` });
+    }
+    if (corpo.azione !== 'guarda') throw new ErroreJarvis('Sugli altri connettori puoi fare «guarda», «accendi» oppure «spegni».', { http: 400 });
+    if (guardaInCorso) throw new ErroreJarvis('Sto già guardando i connettori del tuo Claude.', { http: 429 });
+    guardaInCorso = true;
+    try {
+      const comeLanciare = await claudeDelCervello('Gli altri connettori li vedo');
+      const esito = await guardaConnettori({ cartellaDati: config.cartellaDati, serverTask: config.taskManager?.server ?? null, adesso: orologio(), ...comeLanciare });
+      if (!esito.ok) throw new ErroreJarvis(esito.messaggio, { http: 400 });
+      applicaARichiesta(config);
+      dopoAzione();
+      return rispondi(res, 200, { ok: true, messaggio: esito.messaggio });
+    } finally {
+      guardaInCorso = false;
+    }
+  }
+
+  /**
+   * GitHub con il `gh` già collegato su questo computer (lib/collega/gh.mjs): «usa» (controlla che `gh` ci sia e sia
+   * entrato, poi accende la strada) e «smetti». Solo nell'assistente installato con i dati veri.
+   */
+  async function apiGithubGh(res, corpo) {
+    if (config.modo !== 'vero' || config.installato !== true) {
+      throw new ErroreJarvis('La strada con gh si accende solo nell\'assistente installato.', { http: 409 });
+    }
+    if (config.githubDellaPersona?.attivo === true) {
+      throw new ErroreJarvis('GitHub è già acceso nella tua configurazione («fonti.github»): da qui non lo cambio.', { http: 409 });
+    }
+    if (corpo.azione === 'smetti') {
+      smettiGh(config.cartellaDati);
+      applicaGh(config);
+      dopoAzione();
+      const token = statoDirette(config.cartellaDati)?.github?.collegata === true;
+      return rispondi(res, 200, { ok: true, messaggio: `Non leggo più GitHub con gh.${token ? ' Il tuo token è ancora salvato: da adesso le PR le leggo con quello.' : ''}` });
+    }
+    if (corpo.azione !== 'usa') throw new ErroreJarvis('Sulla strada con gh puoi fare «usa» oppure «smetti».', { http: 400 });
+    const programma = trovaGh(config);
+    const prova = await provaGh({ programma, esegui: collegamento.eseguiGh });
+    if (prova.esito !== 'ok') throw new ErroreJarvis(prova.messaggio, { http: 400 });
+    usaGh(config.cartellaDati, { programma, chi: prova.chi }, orologio());
+    applicaGh(config);
+    dopoAzione();
+    const token = statoDirette(config.cartellaDati)?.github?.collegata === true ? ' Il tuo token resta salvato ma non lo uso: se non ti serve più, scollegalo dalla strada «Con un token tuo».' : '';
+    return rispondi(res, 200, { ok: true, messaggio: `GitHub collegato con gh${prova.chi ? ` (account ${prova.chi})` : ''}: le PR arrivano nel riquadro «Le tue PR» al prossimo giro, sempre e solo in lettura.${token}` });
   }
 
   async function apiPost(req, res, percorso) {
@@ -1101,6 +1235,8 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
     if (percorso === '/api/cervello') return apiCervello(res, corpo);
     if (percorso === '/api/taskmanager') return apiTaskManager(res, corpo);
     if (percorso === '/api/connettore') return apiConnettore(res, corpo);
+    if (percorso === '/api/altri-connettori') return apiAltriConnettori(res, corpo);
+    if (percorso === '/api/github-gh') return apiGithubGh(res, corpo);
     if (percorso === '/api/memoria') {
       if (config.modo !== 'vero') throw new ErroreJarvis('Con i dati di esempio la memoria è quella di prova: qui non si cancella niente.', { http: 400 });
       if (corpo.azione === 'dimentica-persona') dimenticaPersona(config.cartellaDati, corpo.chiave);
@@ -1149,7 +1285,7 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
       if (api) {
         if (!tokenGiusto(req)) return errore(res, 403, 'Manca il permesso: ricarica la pagina.');
         spegnimento?.visto(); // una richiesta con il token giusto: la pagina è aperta
-        if (percorso === '/api/tutto') return rispondi(res, 200, componiTutto({ config, dati, info, orologio, ...(collegamento.claudeCode ? { claude: collegamento.claudeCode } : {}), ...(collegamento.connettoreTask ? { connettore: collegamento.connettoreTask } : {}) }));
+        if (percorso === '/api/tutto') return rispondi(res, 200, componiTutto({ config, dati, info, orologio, gh: trovaGh, ...(collegamento.claudeCode ? { claude: collegamento.claudeCode } : {}), ...(collegamento.connettoreTask ? { connettore: collegamento.connettoreTask } : {}) }));
         if (percorso === '/api/persona') return apiPersona(res, indirizzo);
         return errore(res, 404, 'Non trovato.');
       }

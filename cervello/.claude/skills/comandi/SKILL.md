@@ -32,7 +32,7 @@ description: Esegue gli ordini arrivati dal pannello o scritti da Jarvis. Si usa
      - **In modalità vero**: verso fuori leggi soltanto. SBK, se è collegato (`node ../jarvis.mjs stato`), dà solo
        le schede delle persone che conosce (`node ../jarvis.mjs persona "<nome o email>"`), con quello che ha
        estratto su di loro: azienda, primo e ultimo contatto per canale, riunioni, e gli impegni se ne ha.
-       A una domanda rispondi cercando nelle fonti che puoi usare, dicendo da dove lo prendi. Se chiede chi è una persona (`chi è …`): cerca, rispondi in chat e salva
+       A una domanda rispondi cercando nelle fonti che puoi usare, dicendo da dove lo prendi. Fra queste, nell'assistente installato, i «Connettori a richiesta» che `node ../jarvis.mjs stato` elenca: solo se la domanda ne ha bisogno, solo strumenti che leggono, e quello che leggi lì va solo nella risposta (non in una scheda né in un file). Se chiede chi è una persona (`chi è …`): cerca, rispondi in chat e salva
        la scheda provvisoria con `node ../jarvis.mjs fonte scheda lavori/scheda.json`
        (`{ "nome", "azienda", "email", "ruolo", "ultimoContatto", "note", "contatti": [ { "quando", "fonte", "titolo" } ], "promesse": [ { "testo", "scadenza" } ], "fonti": [ { "tipo", "data", "titolo" } ] }`).
        Se chiede chi può presentargli qualcuno («chi può presentarmi a …»): `node ../jarvis.mjs persona "<nome o

@@ -213,3 +213,135 @@ export function notaSlackConClaude(dati, adesso) {
   const spento = dati?.cervello?.acceso === true ? '' : ' Adesso il cervello è spento: non si aggiorna.';
   return `<p class="discreto q-nota-fissa" data-k="nota-con-claude">Letto con Claude: si aggiorna solo con l'assistente acceso, al massimo ogni ${esc(String(minuti))} minuti.${esc(quando)}${esc(spento)}</p>`;
 }
+
+// ───────────────────────────── gli altri connettori del tuo Claude ─────────────────────────────
+
+/**
+ * «Gli altri connettori del tuo Claude» (lib/collega/altri.mjs): l'elenco vero dall'ultimo `claude mcp list`, senza
+ * nomi scritti qui. Quelli di claude.ai collegati si accendono e si spengono con un clic, come fonti a richiesta;
+ * quelli da autorizzare dicono in una riga dove si fa; gli altri dicono perché restano fuori.
+ */
+export function sezioneAltriConnettori(dati, adesso, u) {
+  const a = dati?.altriConnettori;
+  if (!a || typeof a !== 'object') return '';
+  const guardando = Boolean(u.inCorso?.['altri:guarda']);
+  const esito = testo(u.esiti?.['altri:guarda']);
+  const voci = lista(a.voci);
+  let corpo = '<p class="discreto" data-k="altri-cosa">I connettori che hai già nel tuo Claude, oltre a Slack, Gmail, Google Calendar e al task manager. ' +
+    'Quelli che accendi li consulto solo quando me lo chiedi in chat o serve per un brief, sempre e solo in lettura: nessuna lettura periodica, e nei miei file non copio niente oltre alla risposta.</p>';
+  corpo += '<div class="azioni" data-k="altri-azioni">' +
+    bottone({ azione: 'altri-guarda', etichetta: guardando ? 'Guardo…' : a.visti ? 'Guarda di nuovo' : 'Guarda i connettori del mio Claude', icona: 'scudo', classe: a.visti ? 'bottone-quieto' : 'bottone-pieno', fermo: guardando }) +
+    `<a class="bottone esterno" data-k="link-connettori" href="${esc(LINK_CONNETTORI_CLAUDE)}" target="_blank" rel="noopener noreferrer">${icona('apri')}<span>Apri i connettori di Claude</span></a></div>`;
+  if (a.visti && testo(a.visti.quando)) corpo += `<p class="discreto" data-k="altri-quando">Ultimo controllo ${esc(tempoFa(a.visti.quando, adesso))}, con «claude mcp list»: non usa il tuo piano e non vede chiavi.</p>`;
+  if (esito) corpo += `<p class="fonte-esito" role="status" data-k="altri-esito">${esc(esito)}</p>`;
+  corpo += errore(u, 'altri:guarda');
+  if (a.visti && !voci.length) corpo += '<p class="nota-riga" data-k="altri-vuoto">Nel tuo Claude non ci sono altri connettori.</p>';
+  const nostri = voci.filter((v) => v.tipo === 'claude');
+  const fuori = voci.filter((v) => v.tipo !== 'claude');
+  if (nostri.length) {
+    corpo += '<ul class="altri-connettori" data-k="altri-elenco">' + nostri.map((v) => rigaAltro(v, u, a)).join('') + '</ul>';
+  }
+  if (fuori.length) {
+    const perche = { soldi: 'soldi e pubblicità: non li tocco, nemmeno in lettura', aMano: 'aggiunto a mano a Claude Code: da qui accendo solo quelli di claude.ai', strano: 'un nome con simboli: non lo uso' };
+    corpo += '<ul class="altri-fuori discreto" data-k="altri-fuori">' + fuori.map((v) =>
+      `<li data-k="altro-fuori-${esc(v.server || v.corto)}"><span>${esc(testo(v.corto) || testo(v.nome))}</span>: ${esc(perche[v.tipo] ?? 'resta fuori')}.</li>`).join('') + '</ul>';
+  }
+  return corpo;
+}
+
+function rigaAltro(v, u, a) {
+  const chiave = `altri:${v.server}`;
+  const fermo = Boolean(u.inCorso?.[chiave]);
+  const nome = testo(v.corto) || testo(v.nome);
+  let stato;
+  let azione = '';
+  if (v.acceso === true) {
+    stato = v.stato === 'sparito' ? 'acceso, ma all\'ultimo controllo non c\'era più' : 'acceso, a richiesta';
+    azione = bottone({ azione: 'altri-spegni', etichetta: 'Spegni', classe: 'bottone-quieto', dati: { server: v.server }, fermo });
+  } else if (v.stato === 'ok') {
+    stato = 'collegato nel tuo Claude';
+    azione = bottone({ azione: 'altri-accendi', etichetta: 'Accendi', classe: 'bottone-pieno', dati: { server: v.server }, fermo });
+  } else if (v.stato === 'auth') {
+    stato = `da autorizzare: ${testo(a.dove) || 'su claude.ai, Impostazioni, Connettori'}`;
+  } else {
+    stato = 'adesso non risponde: riprova più tardi con «Guarda di nuovo»';
+  }
+  const esito = testo(u.esiti?.[chiave]);
+  return `<li class="altro-connettore" data-k="altro-${esc(v.server)}">` +
+    `<span class="altro-nome">${esc(nome)}</span> <span class="etichetta${v.acceso === true ? ' etichetta-verde' : ''}" data-k="altro-stato">${esc(stato)}</span>` +
+    (azione ? ` ${azione}` : '') +
+    (esito ? `<p class="fonte-esito" role="status" data-k="altro-esito">${esc(esito)}</p>` : '') + errore(u, chiave) + '</li>';
+}
+
+// ───────────────────────────── GitHub: il gh di questo computer, poi il token ─────────────────────────────
+
+/** GitHub ha le due strade? Solo nell'assistente installato, se c'è `gh` su questo computer o la strada è accesa. */
+export function githubConGh(dati) {
+  const g = dati?.githubGh;
+  return Boolean(g && typeof g === 'object' && (g.trovato === true || g.acceso === true));
+}
+
+/**
+ * La scheda di GitHub con due strade: «Con il gh di questo computer» (la prima, consigliata: nessun token da creare) e
+ * «Con un token tuo» (la scheda di sempre, chiusa finché non la apri). `schedaChiave(dati)` è quella di viste.js.
+ */
+export function schedaGithub(fonte, dati, adesso, u, dove, schedaChiave) {
+  const g = dati.githubGh;
+  const d = dati?.dirette?.github ?? {};
+  const conGh = g.acceso === true;
+  const conToken = d.collegata === true && !conGh;
+  const scelta = u?.strade?.github;
+  const mostrata = scelta === 'gh' || scelta === 'chiave' ? scelta : conToken ? 'chiave' : 'gh';
+  const tab = (id, nome, consigliata) => `<button type="button" class="bottone${mostrata === id ? ' bottone-pieno' : ' bottone-quieto'}" role="tab" ` +
+    `aria-selected="${mostrata === id ? 'true' : 'false'}" data-k="strada-${id}" data-azione="strada-mostra" data-id="github" data-strada="${id}">` +
+    `<span>${esc(nome)}</span>${consigliata ? ' <span class="etichetta">consigliata</span>' : ''}</button>`;
+  const stato = conGh ? 'collegato con gh' : conToken ? 'collegato con il token' : 'da collegare';
+  const testa = `<div class="strade" data-k="strade-github"><p class="discreto" data-k="strada-stato">GitHub: ${esc(stato)}.</p>` +
+    `<div class="azioni" role="tablist" aria-label="Come collegare GitHub">${tab('gh', 'Con il gh di questo computer', true)}${tab('chiave', 'Con un token tuo', false)}</div></div>`;
+  if (mostrata === 'chiave') {
+    if (conGh) {
+      const sopra = d.collegata === true
+        ? `<p class="nota-riga" data-k="chiave-sopra">Adesso GitHub lo leggo con gh. Il token che avevi incollato è ancora salvato ma non lo uso.</p>` +
+          `<div class="azioni">${bottone({ azione: 'diretta-scollega', id: 'github', etichetta: 'Scollega il token', classe: 'bottone-quieto', fermo: Boolean(u.inCorso?.['diretta:github']) })}</div>${errore(u, 'diretta:github')}`
+        : '<p class="discreto" data-k="chiave-sopra">Adesso GitHub lo leggo con gh. Se colleghi qui un token, diventa lui la strada.</p>';
+      if (d.collegata === true) return testa + `<article class="diretta diretta-github" data-k="diretta-github-chiave" data-diretta="github">${sopra}</article>`;
+      return testa + sopra + schedaChiave({ ...dati, dirette: { ...(dati.dirette ?? {}), github: { collegata: false } } });
+    }
+    return testa + schedaChiave(dati);
+  }
+  const chiave = 'github-gh';
+  const fermo = Boolean(u.inCorso?.[chiave]);
+  const esito = testo(u.esiti?.[chiave]);
+  let corpo = `<p class="diretta-serve">${esc(fonte.serve)}</p>`;
+  if (conGh) {
+    corpo += `<p class="diretta-chi" data-k="chi">${icona('spunta')}<span>Collegato con gh${testo(g.chi) ? `, account ${esc(g.chi)}` : ''}: le PR arrivano nel riquadro «Le tue PR» a ogni giro, sempre e solo in lettura.</span></p>`;
+    corpo += g.daConfigurazione === true
+      ? '<p class="discreto" data-k="da-configurazione">È acceso nella tua configurazione («fonti.github»): si cambia da lì.</p>'
+      : `<div class="azioni">${bottone({ azione: 'github-gh-smetti', etichetta: 'Non usare più gh', classe: 'bottone-quieto', fermo })}</div>`;
+  } else if (g.trovato === true) {
+    corpo += '<p class="nota-riga" data-k="gh-cosa">Su questo computer c\'è gh, il programma di GitHub. Se è già entrato con il tuo account, lo uso per leggere le tue PR: nessun token da creare. Legge soltanto, e solo i repository che il tuo account vede.</p>' +
+      `<div class="azioni">${bottone({ azione: 'github-gh-usa', etichetta: fermo ? 'Controllo…' : 'Usa il gh di questo computer', icona: 'scudo', classe: 'bottone-pieno', fermo })}</div>` +
+      '<p class="campo-aiuto">Controllo che gh sia entrato in GitHub, senza vedere il suo token. Se non lo è, usa la strada «Con un token tuo».</p>';
+  }
+  return testa + `<article class="diretta diretta-github diretta-con-gh" data-k="diretta-github" data-diretta="github" id="${dove === 'pagina' ? 'diretta-github' : `${esc(dove)}-diretta-github`}">` +
+    `<header class="diretta-testa"><h3 class="diretta-nome">GitHub, con gh</h3><span class="etichetta${conGh ? ' etichetta-verde' : ''}" data-k="stato">${conGh ? 'collegato' : 'da collegare'}</span></header>` +
+    corpo + (esito ? `<p class="fonte-esito" role="status" data-k="esito">${esc(esito)}</p>` : '') + errore(u, chiave) + '</article>';
+}
+
+/**
+ * Uno strumento di lavoro (GitHub, Sentry, PostHog…) che c'è anche fra i connettori del Claude della persona (con lo
+ * stesso nome): la scheda lo dice per prima cosa. Il riquadro nella home resta della chiave (lo legge il pannello); con
+ * Claude lo strumento si consulta a richiesta, in chat e nei brief.
+ */
+export function notaStrumentoConClaude(fonte, dati) {
+  const voci = lista(dati?.altriConnettori?.voci);
+  const nome = testo(fonte?.nome).toLowerCase();
+  const v = nome ? voci.find((x) => x?.tipo === 'claude' && testo(x.corto).toLowerCase() === nome) : null;
+  if (!v) return '';
+  const come = v.acceso === true
+    ? 'è acceso a richiesta: me ne puoi chiedere in chat, e lo uso nei brief.'
+    : v.stato === 'ok'
+      ? 'accendilo in «Gli altri connettori del tuo Claude» e me ne puoi chiedere in chat, senza chiavi.'
+      : 'è da autorizzare: poi lo accendi in «Gli altri connettori del tuo Claude».';
+  return `<p class="nota-riga" data-k="anche-con-claude">${icona('scudo')}<span>${esc(fonte.nome)} c'è anche nel tuo Claude: ${esc(come)} Il riquadro nella home lo riempio con la chiave qui sotto.</span></p>`;
+}

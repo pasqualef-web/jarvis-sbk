@@ -77,6 +77,7 @@ import { comandoStile } from './lib/stile.mjs';
 import { comandoSuMisura, rigaPerGliOrdini, testoOrdineSuMisura } from './lib/sumisura.mjs';
 import { TASK_MANAGER, leggiSceltaTask } from './lib/collega/taskmanager.mjs';
 import { fontiDaLeggere, importaConnettore, rigaStato, righeCosaLeggere } from './lib/collega/connettori.mjs';
+import { righeARichiesta } from './lib/collega/altri.mjs';
 import { collegataNelFile, credenzialiDi } from './lib/collega/dirette.mjs';
 import { interrogaDatabase, leggiSchemaSalvato, testoRisultato, testoSchema } from './lib/collega/database.mjs';
 import { righePermessi } from './lib/permessi.mjs';
@@ -403,6 +404,8 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
       // Slack (e poi posta e calendario) collegati «con Claude»: li legge il cervello
       const conClaude = config.installato === true ? rigaStato(config) : null;
       if (conClaude) installato.push(conClaude);
+      // gli altri connettori del suo Claude accesi «a richiesta»: solo per gli ordini della chat, le domande e i brief
+      if (config.installato === true) installato.push(...righeARichiesta(config));
       // il database collegato dalla pagina «Collega»: lo legge il cervello, solo quando la persona chiede un dato
       let conDatabase = null;
       try {
@@ -627,6 +630,7 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
               ? `Leggi solo il task manager (${TASK_MANAGER.prodotto}), con il connettore «${scelta.server}» e i suoi strumenti di lettura (${lettura}): i task assegnati alla persona (list_tasks con assignee «me»), senza quelli chiusi.`
               : 'Il task manager non è collegato: non c\'è niente da leggere. Chiudi l\'ordine con «Niente da leggere».',
             'Slack, posta, calendario e gli strumenti di lavoro li legge il pannello: tu non li rileggi.',
+            ...righeARichiesta(config, { giro: true }),
             'Scrivi i file in lavori/ e passali con: fonte task | stato | giorno <file>.',
             config.permessi?.task?.acceso === true
               ? 'Qui leggi soltanto: i task li aggiorni solo quando la persona te lo chiede in chat (create_task e update_task sui suoi task; delete_task e add_comment sono negati).'
@@ -640,6 +644,7 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
             : 'Il task manager non è collegato: non leggerlo.',
           ...conClaude,
           'Le altre fonti (quelle collegate con una chiave e gli strumenti di lavoro) le legge il pannello: tu non le rileggi.',
+          ...righeARichiesta(config, { giro: true }),
           `Scrivi i file in lavori/ e passali con: fonte ${[...(scelta.acceso ? ['task'] : []), ...fontiDaLeggere(config), 'stato', 'giorno'].join(' | ')} <file>.`,
           // «Cosa può fare» (lib/permessi.mjs): bozze e task si fanno solo su un ordine della persona in chat, mai qui
           config.permessi?.task?.acceso === true || config.permessi?.bozze?.acceso === true

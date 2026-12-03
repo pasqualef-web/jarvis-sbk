@@ -1485,7 +1485,7 @@ function alClic(evento) {
     azioneMemoria(azione, bersaglio);
     return;
   }
-  if (azione === 'strada-mostra' || azione.startsWith('connettore-')) {
+  if (azione === 'strada-mostra' || azione.startsWith('connettore-') || azione.startsWith('altri-') || azione.startsWith('github-gh-')) {
     azioneConnettore(azione, bersaglio, { stato, api, esegui, disegna });
     return;
   }
