@@ -17,7 +17,7 @@ import { rispondiRichiesta } from '../lib/conferme.mjs';
 import { apriDati } from '../lib/dati.mjs';
 import { ErroreJarvis } from '../lib/errori.mjs';
 import { importaMessaggi } from '../lib/fonti.mjs';
-import { giudica, zone } from '../lib/freno.mjs';
+import { eBozza, giudica, zone } from '../lib/freno.mjs';
 import {
   applicaPermessi, azionePermessi, controllaCartella, DOVE_SI_ACCENDE, FILE_PERMESSI, leggiPermessi, permessiPerLaPagina, permessiSpenti,
   righePermessi, salvaPermessi,
@@ -157,7 +157,7 @@ test('con tutto spento il freno è quello di prima, anche se nel file ci sono gi
     assert.deepEqual(prova(adesso, strumento, ingresso, { mieiTask: ['WV-12'] }), prova(prima, strumento, ingresso, { mieiTask: ['WV-12'] }), strumento);
   }
   // e quelle che scrivono restano negate, ognuna con la riga che dice dove si accende
-  for (const [strumento, ingresso] of [chiamate[0], chiamate[1], chiamate[6]]) {
+  for (const [strumento, ingresso] of [chiamate[0], chiamate[1], chiamate[6], chiamate[9]]) {
     const g = prova(adesso, strumento, ingresso);
     assert.equal(g.esito, 'nega', strumento);
     assert.ok(g.motivo.includes(DOVE_SI_ACCENDE), `${strumento}: ${g.motivo}`);
@@ -364,6 +364,77 @@ test('file, acceso: un comando che passa da un collegamento vale per dove porta'
   assert.equal(esito(c, ...bash(`${qui}cd esce && ls`)), 'nega');
   assert.equal(esito(c, ...bash(`cd "${path.join(lavoro, 'esce')}" && ls`)), 'nega');
   assert.match(prova(c, ...bash(`${qui}ls dati-di-jarvis`)).motivo, /dati di Jarvis/);
+});
+
+// ───────────────────────────── 2. preparare bozze ─────────────────────────────
+
+test('bozze: cosa è una bozza dal nome, e cosa no (invio travestito, programmata, cancellata, letta)', () => {
+  for (const nome of ['create_draft', 'gmail_create_draft', 'update_draft', 'create_reply_draft', 'slack_create_draft', 'draft_message', 'outlook_save_draft', 'compose_email_draft']) {
+    assert.equal(eBozza(nome), true, nome);
+  }
+  for (const nome of ['send_draft', 'draft_and_send', 'slack_send_message_draft', 'schedule_draft', 'delete_draft', 'list_drafts', 'get_draft',
+    'send_message', 'create_draft_and_send', 'publish_draft', 'draft_send_now', 'create_event', 'drafts_send', 'create_draft_invoice_and_send']) {
+    assert.equal(eBozza(nome), false, nome);
+  }
+});
+
+test('bozze: spento non passa nessuna; acceso passano le bozze dei connettori scelti come fonti, mai un invio, mai i soldi', (t) => {
+  const fonti = {
+    connettori: CONNETTORI,
+    strumentiLettura: [],
+    // accanto a strumentiLettura: una bozza che dal nome non si riconosce
+    strumentiBozza: ['mcp__claude_ai_Slack__slack_compose_reply'],
+    strumentiNegati: ['mcp__claude_ai_Slack__slack_create_draft'],
+  };
+  const { carica, scegli } = ambiente(t, { extra: { fonti } });
+  const bozza = { to: 'mario.rossi@acme.example', subject: 'Il pilota', body: 'Ciao Mario, ecco la proposta.' };
+  for (const nome of ['mcp__claude_ai_Gmail__create_draft', 'mcp__claude_ai_Slack__slack_compose_reply', 'mcp__claude_ai_Outlook__create_draft']) {
+    const spento = prova(carica(), nome, bozza);
+    assert.equal(spento.esito, 'nega', nome);
+    assert.ok(spento.motivo.includes(`Preparare bozze nei suoi strumenti ${DOVE_SI_ACCENDE}`), `${nome}: ${spento.motivo}`);
+  }
+
+  scegli({ bozze: { acceso: true } });
+  const c = carica();
+  for (const nome of ['mcp__claude_ai_Gmail__create_draft', 'mcp__claude_ai_Gmail__gmail_create_draft', 'mcp__claude_ai_Gmail__update_draft',
+    'mcp__claude_ai_Slack__create_reply_draft', 'mcp__claude_ai_Slack__slack_compose_reply']) {
+    assert.equal(esito(c, nome, bozza), 'permetti', nome);
+  }
+  assert.equal(esito(c, 'mcp__claude_ai_Gmail__create_draft', { ...bozza, send: false }), 'permetti');
+  // solo nei connettori scelti come fonti: un connettore che la persona non ha scelto resta fuori
+  assert.match(prova(c, 'mcp__claude_ai_Outlook__create_draft', bozza).motivo, /non è fra le fonti scelte.*Le bozze passano solo nei connettori scelti come fonti/);
+  assert.match(prova(c, 'mcp__claude_ai_Slack__slack_compose_reply', { ...bozza, send_now: true }).motivo, /chiede di essere inviata/);
+  // le letture restano come prima (anche `list_drafts`, che dal nome non si capisce: negato com'era)
+  assert.equal(esito(c, 'mcp__claude_ai_Gmail__search_threads', { query: 'x' }), 'permetti');
+  assert.equal(esito(c, 'mcp__claude_ai_Gmail__list_drafts', {}), 'nega');
+  assert.equal(esito(c, 'mcp__claude_ai_Outlook__search_threads', {}), 'nega', 'un connettore non scelto non si legge');
+
+  for (const [nome, ingresso, motivo] of [
+    ['mcp__claude_ai_Gmail__send_draft', { draft_id: 'd1' }, /scrive \(send\)/],
+    ['mcp__claude_ai_Gmail__draft_and_send', bozza, /scrive/],
+    ['mcp__claude_ai_Slack__slack_send_message_draft', bozza, /scrive/],
+    ['mcp__claude_ai_Gmail__schedule_draft', { draft_id: 'd1', at: '2026-03-13T09:00:00Z' }, /scrive/],
+    ['mcp__claude_ai_Gmail__delete_draft', { draft_id: 'd1' }, /scrive/],
+    ['mcp__claude_ai_Slack__slack_send_message', { text: 'x' }, /scrive/],
+    ['mcp__claude_ai_Outlook__send_draft', { draft_id: 'd1' }, /non è fra le fonti scelte/],
+    ['mcp__claude_ai_Gmail__post_draft', { draft_id: 'd1' }, /scrive/],
+    // la bozza che chiede di essere inviata
+    ['mcp__claude_ai_Gmail__create_draft', { ...bozza, send: true }, /chiede di essere inviata/],
+    ['mcp__claude_ai_Gmail__create_draft', { ...bozza, sendNow: 1 }, /chiede di essere inviata/],
+    ['mcp__claude_ai_Gmail__create_draft', { ...bozza, options: { schedule_at: '2026-03-13T09:00:00Z' } }, /chiede di essere inviata/],
+    ['mcp__claude_ai_Gmail__update_draft', { draft_id: 'd1', action: 'send' }, /chiede di essere inviata/],
+    ['mcp__claude_ai_Gmail__create_draft', { ...bozza, auto_send: true }, /chiede di essere inviata/],
+    // i soldi restano fuori, anche come bozza
+    ['mcp__stripe__create_draft', { amount: 100 }, /Soldi/],
+    ['mcp__claude_ai_Gmail__create_draft_invoice', bozza, /Soldi/],
+    ['mcp__google_ads__create_draft', {}, /Soldi/],
+    // il nome negato in configurazione vince
+    ['mcp__claude_ai_Slack__slack_create_draft', bozza, /negato per nome/],
+  ]) {
+    const g = prova(c, nome, ingresso);
+    assert.equal(g.esito, 'nega', `${nome} ${JSON.stringify(ingresso)}`);
+    assert.match(g.motivo, motivo, nome);
+  }
 });
 
 // ───────────────────────────── i casi storti ─────────────────────────────
