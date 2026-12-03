@@ -83,7 +83,7 @@ import { collegataNelFile, credenzialiDi } from './lib/collega/dirette.mjs';
 import { interrogaDatabase, leggiSchemaSalvato, testoRisultato, testoSchema } from './lib/collega/database.mjs';
 import { chiediTunnelAlPannello } from './lib/collega/tunnel.mjs';
 import { righePermessi } from './lib/permessi.mjs';
-import { NOMI_CANALI, controlloreSlack, invioPronto, richiediInvio } from './lib/invii.mjs';
+import { NOMI_CANALI, controlloreSlack, invioPronto, richiediInvio, slackChiaveRotta } from './lib/invii.mjs';
 import { righeOrdineDellaChat } from './lib/immagini.mjs';
 
 const USO = `Uso: node jarvis.mjs <comando>
@@ -900,7 +900,7 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
       // si mette in attesa nel pannello. Parte solo dopo l'attesa, se la persona non lo annulla
       const { resto: pezzi, valori } = leggiOpzioni(resto, ['da', 'perche']);
       const [canale, ...json] = pezzi;
-      if (!canale || !json.length) throw uso('Uso: invia <slack|posta|commenti> --da <ordine:id|su-misura:id|risposta:conversazione/ts> --perche "<perché, in una riga>" \'<gli argomenti dello strumento, in JSON>\'.');
+      if (!canale || !json.length) throw uso('Uso: invia <slack|posta|commenti> --da <ordine:id|risposta:conversazione/ts> --perche "<perché, in una riga>" \'<gli argomenti dello strumento, in JSON>\'.');
       let argomenti;
       try {
         argomenti = JSON.parse(json.join(' '));
@@ -912,7 +912,8 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
         try {
           slack = controlloreSlack({ token: credenzialiDi(config.cartellaDati, 'slack').token, ...(dirette?.slack ? { opzioni: dirette.slack } : {}) });
         } catch {
-          slack = null;
+          // la chiave c'è ma non si apre: non vale come «nessuna chiave» (resta bozza)
+          slack = slackChiaveRotta();
         }
       }
       const voce = await richiediInvio({ config, dati, canale, origine: valori.da, perche: valori.perche, argomenti, slack }, orologio());

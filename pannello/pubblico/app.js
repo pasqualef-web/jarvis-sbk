@@ -60,8 +60,10 @@ const stato = {
     scrivo: { testi: {}, correggi: '', cancella: false },
     // «Cosa può fare»: il percorso della cartella che si sta scrivendo e non è ancora aggiunta; il riquadro del passo
     // esplicito dell'accesso completo al disco, aperto o chiuso. «Come mando i messaggi»: il riquadro del passo per
-    // Automatico e quello del canale aperto (uno alla volta), il dominio, l'attesa e il tetto scritti e non ancora salvati
-    permessi: { cartella: '', passoDisco: false, chiusa: '', riapri: null, passoAutomatico: false, passoCanale: null, dominio: '', attesa: null, tetto: null },
+    // Automatico e quello del canale aperto (uno alla volta), il dominio, l'attesa e il tetto scritti e non ancora salvati;
+    // «Dove posso mandare da solo» (Slack): il riquadro del passo per aggiungere una conversazione, il link e il nome scritti
+    permessi: { cartella: '', passoDisco: false, chiusa: '', riapri: null, passoAutomatico: false, passoCanale: null, dominio: '', attesa: null, tetto: null,
+      passoConversazione: false, conversazioneLink: '', conversazioneNome: '' },
     // il comando del tunnel del database che si sta scrivendo e non è ancora salvato (null = quello salvato)
     tunnel: { testo: null },
     // «Su misura»: i testi corretti e non ancora salvati, la proposta che si sta correggendo, la domanda di «Togli tutto»
@@ -1416,6 +1418,7 @@ function azioneInvii(azione, bersaglio, id) {
     case 'permessi-invii-manuale':
       p.passoAutomatico = false;
       p.passoCanale = null;
+      p.passoConversazione = false;
       // già su Manuale: niente da mandare
       if (bersaglio.getAttribute('aria-pressed') === 'true') {
         disegna();
@@ -1468,6 +1471,41 @@ function azioneInvii(azione, bersaglio, id) {
     }
     case 'permessi-invii-dominio-togli':
       if (id) salvaPermessi(`permessi:invii-togli:${id}`, { azione: 'invii-dominio-togli', dominio: id });
+      return;
+    case 'permessi-invii-conversazione-apri': {
+      // «Dove posso mandare da solo»: «Aggiungi…» (o Invio nel nome) apre solo il riquadro con cosa vuol dire. Il link e
+      // il nome servono tutti e due (il server li ricontrolla): se ne manca uno, la frase e niente riquadro
+      const casellaLink = perId('permessi-conversazione-link');
+      const casellaNome = perId('permessi-conversazione-nome');
+      const link = (casellaLink ? casellaLink.value : p.conversazioneLink).trim();
+      const nome = (casellaNome ? casellaNome.value : p.conversazioneNome).trim();
+      delete stato.ui.esiti['permessi:invii-conversazione'];
+      delete stato.ui.errori['permessi:invii-conversazione'];
+      if (!link) stato.ui.errori['permessi:invii-conversazione'] = 'Scrivi prima il link o l\'identificativo della conversazione.';
+      else if (!nome) stato.ui.errori['permessi:invii-conversazione'] = 'Scrivi anche un nome per riconoscerla, per esempio «#team-vendite».';
+      else p.passoConversazione = true;
+      disegna();
+      return;
+    }
+    case 'permessi-invii-conversazione-annulla':
+      p.passoConversazione = false;
+      disegna();
+      return;
+    case 'permessi-invii-conversazione-si': {
+      // il sì, dal riquadro: solo qui la pagina manda `capito` per una conversazione
+      const casellaLink = perId('permessi-conversazione-link');
+      const casellaNome = perId('permessi-conversazione-nome');
+      const link = (casellaLink ? casellaLink.value : p.conversazioneLink).trim();
+      const nome = (casellaNome ? casellaNome.value : p.conversazioneNome).trim();
+      salvaPermessi('permessi:invii-conversazione', { azione: 'invii-conversazione-aggiungi', link, nome, capito: true }, () => {
+        p.passoConversazione = false;
+        if (p.conversazioneLink.trim() === link) p.conversazioneLink = '';
+        if (p.conversazioneNome.trim() === nome) p.conversazioneNome = '';
+      });
+      return;
+    }
+    case 'permessi-invii-conversazione-togli':
+      if (id) salvaPermessi(`permessi:invii-conversazione-togli:${id}`, { azione: 'invii-conversazione-togli', id });
       return;
     case 'permessi-invii-attesa':
     case 'permessi-invii-tetto': {
@@ -1782,6 +1820,12 @@ function allaScrittura(evento) {
     delete stato.ui.errori[`permessi:invii-${casella.dataset.permessiCampo}`];
     return;
   }
+  // «Dove posso mandare da solo»: il link e il nome scritti restano anche se la pagina si ridisegna prima del sì
+  if (casella instanceof HTMLInputElement && (casella.dataset.permessiCampo === 'conversazione-link' || casella.dataset.permessiCampo === 'conversazione-nome')) {
+    stato.ui.permessi[casella.dataset.permessiCampo === 'conversazione-link' ? 'conversazioneLink' : 'conversazioneNome'] = casella.value;
+    delete stato.ui.errori['permessi:invii-conversazione'];
+    return;
+  }
   // «Come scrivo»: quello che scrivi resta tuo anche se la pagina si ridisegna prima di «Salva»
   if ((casella instanceof HTMLInputElement || casella instanceof HTMLTextAreaElement) && casella.dataset.scrivoCampo) {
     stato.ui.scrivo.testi[casella.dataset.scrivoCampo] = casella.value;
@@ -1844,6 +1888,12 @@ function alTasto(evento) {
     evento.preventDefault();
     const campo = casella.dataset.permessiCampo;
     azionePermessi(campo === 'dominio' ? 'permessi-invii-dominio-aggiungi' : `permessi-invii-${campo}`, casella);
+    return;
+  }
+  // «Dove posso mandare da solo»: Invio nel nome apre solo il riquadro del passo; il sì resta un clic nel riquadro
+  if (casella instanceof HTMLInputElement && casella.dataset.permessiCampo === 'conversazione-nome') {
+    evento.preventDefault();
+    azionePermessi('permessi-invii-conversazione-apri', casella);
     return;
   }
   if (casella === nodi.chatTesto) {
