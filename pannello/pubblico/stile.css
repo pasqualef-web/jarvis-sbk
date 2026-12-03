@@ -5172,6 +5172,94 @@ a.pr-mini:hover {
   font-weight: 600;
 }
 
+/* «Dove posso mandare da solo», dentro la scheda di Slack: separato da un filo, le conversazioni una per riga. */
+.invii-dove {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--bordo);
+}
+
+.invii-dove .mini-titolo {
+  margin-top: 0;
+}
+
+.invii-dove .discreto {
+  margin: 0 0 10px;
+  line-height: 1.45;
+}
+
+/* Senza la chiave di Slack: la frase onesta ha il filo d'ambra, come quello che tocca alla persona. */
+.invii-senza-chiave {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--ambra) 35%, transparent);
+  border-radius: var(--raggio-medio);
+  color: var(--testo-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.invii-conversazioni {
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.invii-conversazione {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--bordo);
+}
+
+.invii-conversazione:first-child {
+  border-top: 1px solid var(--bordo);
+}
+
+.invii-conversazione-nome {
+  flex: 1 1 200px;
+  min-width: 0;
+  margin: 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.invii-conversazione-id {
+  margin-left: 4px;
+  color: var(--testo-3);
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+
+.invii-conversazione-nome > .invii-conversazione-id:first-child {
+  margin-left: 0;
+}
+
+.invii-conversazione .azioni {
+  margin-top: 0;
+}
+
+.invii-conversazione .errore {
+  flex-basis: 100%;
+  margin: 4px 0 0;
+}
+
+/* le due caselle per aggiungerne una: larghe tutta la scheda, una sotto l'altra */
+.invii-dove-nuova {
+  margin-top: 12px;
+}
+
+.invii-dove-nuova .campo {
+  margin-bottom: 10px;
+}
+
+.invii-dove-nuova .casella {
+  flex: none;
+  width: 100%;
+}
+
 /* L'attesa e il tetto: un numero corto, con «Salva» accanto. */
 .invii-numero {
   max-width: 540px;

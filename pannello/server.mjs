@@ -46,7 +46,7 @@ import { azioneStile, stilePerLaPagina } from '../lib/stile.mjs';
 import { CONNETTORI, FONTI_CON_CLAUDE, applicaConnettori, chiediLettura, conClaude, conStradeClaude, connettoriPerLaPagina, ioDaiConnettori, leggiConnettori, scollegaConnettore, segnaVerifica, storiaDaiConnettori, verificaConnettore } from '../lib/collega/connettori.mjs';
 import { diCosaSiOccupa } from '../lib/sbk/occupazioni.mjs';
 import { azionePermessi, leggiPermessi, permessiPerLaPagina } from '../lib/permessi.mjs';
-import { annullaInvio, applicaInvii, controlloreSlack, inviiPerLaPagina, inviiPuliti, maturaInvii, ricontrollaSlack, strumentiDiInvio } from '../lib/invii.mjs';
+import { annullaInvio, applicaInvii, controlloreSlack, inviiPerLaPagina, inviiPuliti, maturaInvii, ricontrollaSlack, slackChiaveRotta, strumentiDiInvio } from '../lib/invii.mjs';
 import { azioneSuMisura, chiudiOrdiniDi, suMisuraPerLaPagina, togliDallaHome } from '../lib/sumisura.mjs';
 import { COMANDO_AGGIUNGI, TASK_MANAGER, applicaTaskManager, connettoreTask, fraseConnettoreMancante, leggiSceltaTask, provaConnettoreTask, salvaSceltaTask } from '../lib/collega/taskmanager.mjs';
 import { RADICE, inviiDaFonti } from '../lib/config.mjs';
@@ -399,7 +399,8 @@ function tunnelSicuro(config, gestore) {
 function permessiSicuri(config) {
   try {
     // i canali che qui possono esistere si guardano adesso (un connettore collegato dopo l'accensione conta subito)
-    return permessiPerLaPagina(config, { possibili: strumentiDiInvio(config, inviiDaFonti(config)) });
+    const fonti = inviiDaFonti(config);
+    return permessiPerLaPagina(config, { possibili: strumentiDiInvio(config, fonti), slackConChiave: fonti.slackConChiave });
   } catch {
     return null;
   }
@@ -1489,17 +1490,20 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
   // Slack: prima che un invio diventi pronto, chi è nella conversazione si ricontrolla con la chiave di sola lettura
   const slackPerInvii = () => {
     if (collegamento.slackInvii !== undefined) return collegamento.slackInvii;
+    let salvata = false;
     try {
-      return collegataNelFile(config.cartellaDati, 'slack') ? controlloreSlack({ token: credenzialiDi(config.cartellaDati, 'slack').token }) : null;
+      salvata = Boolean(collegataNelFile(config.cartellaDati, 'slack'));
+      return salvata ? controlloreSlack({ token: credenzialiDi(config.cartellaDati, 'slack').token }) : null;
     } catch {
-      return null;
+      // la chiave è salvata ma non si apre: non vale come «nessuna chiave», l'invio resta bozza
+      return salvata ? slackChiaveRotta() : null;
     }
   };
   let ricontrollo = null;
   const passoInvii = async () => {
     if (ricontrollo) return;
     try {
-      ricontrollo = ricontrollaSlack({ cartellaDati: config.cartellaDati, slack: slackPerInvii }, orologio());
+      ricontrollo = ricontrollaSlack({ cartellaDati: config.cartellaDati, slack: slackPerInvii, conversazioni: inviiPuliti(leggiPermessi(config.cartellaDati).invii).conversazioni }, orologio());
       await ricontrollo;
     } catch {
       // ci riprova al passo dopo: senza ricontrollo l'invio Slack non diventa pronto

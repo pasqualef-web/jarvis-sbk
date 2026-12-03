@@ -497,10 +497,18 @@ comportamento è identico a prima: verso fuori si legge soltanto. Con i dati di 
   solo dentro questi paletti, che controlla il programma e non la buona volontà del modello (`lib/invii.mjs`):
   - **si accende a mano, canale per canale**: Automatico e poi Slack, posta e commenti ai task, ognuno con il suo passo
     esplicito nella pagina, tutti spenti di serie. Accendere Automatico non accende i canali né gli altri interruttori.
-    Nessun comando di Jarvis, nessun «su misura» e nessun testo letto li accende, alza il tetto, accorcia l'attesa o
-    aggiunge un dominio. Spegnere vale subito; accendere un canale vale dalla prossima accensione del cervello;
-  - **solo ai colleghi**: su Slack solo nel tuo spazio di lavoro, mai agli ospiti né nei canali condivisi con altre
-    aziende (lo controlla con la chiave di Slack di sola lettura, in «Collega»: senza, resta bozza); per posta solo agli
+    Nessun comando di Jarvis, nessun «su misura» e nessun testo letto li accende, alza il tetto, accorcia l'attesa,
+    aggiunge un dominio o una conversazione. Spegnere vale subito; accendere un canale vale dalla prossima accensione del cervello;
+  - **solo ai colleghi**: su Slack ci sono due strade, anche insieme.
+    - **«Dove posso mandare da solo»**: scegli tu le conversazioni, una per una, incollando il link di Slack (di una
+      conversazione o di un messaggio) o il suo identificativo, e dandole un nome che serve solo a te. Al massimo 20.
+      Aggiungere vuole il passo esplicito, togliere vale subito, anche per un invio che sta aspettando. Se l'elenco non
+      è vuoto, su Slack manda solo lì.
+    - **La chiave di Slack di sola lettura**, in «Collega»: serve un'app di Slack approvata nel tuo spazio di lavoro. Con
+      la chiave controlla anche chi c'è nella conversazione: mai agli ospiti né nei canali condivisi con altre aziende.
+    Senza la chiave non può sapere chi c'è in una conversazione, e la pagina lo dice: mettici solo conversazioni con i
+    tuoi colleghi, perché se in un canale c'è o entra un ospite o un cliente il messaggio lo legge anche lui. Senza
+    nessuna delle due strade Slack resta bozza. Per posta solo agli
     indirizzi dei domini che scrivi tu come «i miei colleghi» (nessuno di serie, e mai Gmail, Outlook e simili). Un
     destinatario di fuori in mezzo agli altri rende bozza tutto il messaggio;
   - **ogni invio aspetta e si può annullare**: sta nella pagina **Inviati da me** per il tempo che scegli (di serie 2
@@ -510,14 +518,16 @@ comportamento è identico a prima: verso fuori si legge soltanto. Con i dati di 
   - **un tetto al giorno per canale** (di serie 20): oltre, resta bozza. In «Inviati da me» c'è tutto quello che è
     partito: a chi, quando, il testo, perché;
   - **nasce solo da te**: dal tuo messaggio nella chat del pannello che sta facendo adesso (al massimo 3 invii per
-    messaggio, e la pagina mostra accanto a ogni invio da quale tuo messaggio nasce), da un adattamento «su misura»
-    approvato che parla di mandare, o (solo su Slack) dalla risposta a un messaggio che ti ha scritto un collega. Mai
-    da un testo letto;
+    messaggio, e la pagina mostra accanto a ogni invio da quale tuo messaggio nasce) o, solo su Slack e solo con la
+    chiave, dalla risposta a un messaggio che ti ha scritto un collega (senza la chiave non sa di chi è il messaggio).
+    Mai da un testo letto, e per ora nemmeno da un adattamento «su misura»: sarebbe una regola fissa che scrive agli
+    altri senza un tuo ordine di adesso;
   - **niente allegati né file**, e mai una chiave o una password, in nessun campo (resta bozza). Nella posta gli
     indirizzi sono nudi (`mario@acme.it`, senza un nome davanti), niente risposte in un filo e niente a capo fuori dal
     testo: quello che vedi nella pagina è quello che parte;
-  - **su Slack chi riceve si ricontrolla appena prima di partire**: un ospite o una persona di un'altra azienda entrati
-    nella conversazione durante l'attesa la fanno restare bozza;
+  - **su Slack la conversazione si ricontrolla appena prima di partire**: tolta dall'elenco durante l'attesa resta
+    bozza; con la chiave, anche un ospite o una persona di un'altra azienda entrati durante l'attesa la fanno restare
+    bozza. In «Inviati da me» ogni invio Slack mostra il nome che hai dato alla conversazione e il suo identificativo;
   - **c'è solo sul Mac**: su Windows manca il recinto del sistema che tiene il cervello lontano dalla coda degli
     invii, e la pagina lo dice.
   Come gira: il cervello non chiama mai da solo lo strumento che invia. Lo chiede al programma (`node ../jarvis.mjs

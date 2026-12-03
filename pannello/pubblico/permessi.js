@@ -14,6 +14,11 @@
 // riquadro (`ui.permessi.passoAutomatico`), ogni canale il suo (`ui.permessi.passoCanale`), e il sì sta lì dentro;
 // tornare a Manuale e spegnere un canale sono un clic. Il dominio, l'attesa e il tetto che la persona sta scrivendo
 // stanno in `ui.permessi.dominio`, `.attesa`, `.tetto` (li tiene app.js).
+//
+// «Dove posso mandare da solo» (TAPPA D), nella scheda di Slack: le conversazioni dove mando da solo, scelte dalla
+// persona una per una. È anche la strada per Slack senza la chiave di sola lettura. Aggiungerne una è un passo
+// esplicito (`ui.permessi.passoConversazione`, il sì sta nel riquadro); toglierla è un clic. Il link e il nome che sta
+// scrivendo stanno in `ui.permessi.conversazioneLink` e `.conversazioneNome` (li tiene app.js).
 
 import { bottone, errore, esc, sezione, testata, uiPiena } from './viste.js';
 
@@ -37,6 +42,10 @@ export function inviiDi(v) {
     letto: Boolean(o),
     automatico: o?.automatico === true,
     domini: lista(o?.domini).filter((d) => testo(d)),
+    // «Dove posso mandare da solo» su Slack: nell'ordine in cui la persona le ha aggiunte; il nome può mancare
+    conversazioni: lista(o?.conversazioni).filter((c) => c && typeof c === 'object' && testo(c.id)).map((c) => ({ id: testo(c.id), nome: testo(c.nome) })),
+    // se il server non lo dice, vale «senza chiave»: la pagina avvisa invece di promettere un controllo che non c'è
+    slackConChiave: o?.slackConChiave === true,
     attesaMinuti: intero(o?.attesaMinuti, 2),
     tetto: intero(o?.tetto, 20),
     // sempre i tre canali, nel loro ordine: quello che il server non dice vale «spento, qui non c'è»
@@ -48,6 +57,7 @@ export function inviiDi(v) {
       attesa: limite(o?.limiti?.attesa, 2, 1, 60),
       tetto: limite(o?.limiti?.tetto, 20, 1, 200),
       domini: intero(o?.limiti?.domini, 20),
+      conversazioni: intero(o?.limiti?.conversazioni, 20),
     },
   };
 }
@@ -120,27 +130,42 @@ export const SPIEGAZIONI_INVII = {
   manuale: 'Manuale, di serie: preparo le bozze, le controlli e le mandi tu. A nome tuo non mando niente.',
   automatico: (attesa, tetto) => [
     'In Automatico mando da solo messaggi a nome tuo, ma solo nei canali che accendi tu, uno per uno: Slack, la posta, i commenti ai task. Passare ad Automatico non accende nessun canale.',
-    'Mando solo ai tuoi colleghi: su Slack alle persone del tuo stesso spazio di lavoro, non agli ospiti e mai in una conversazione condivisa con un\'altra azienda; per email solo agli indirizzi dei domini che scrivi in «I miei colleghi». A chiunque altro preparo solo una bozza.',
-    'Mando solo quando me lo chiedi tu in chat, per un adattamento «Su misura» che hai approvato o, su Slack, per rispondere a un collega che ti ha scritto. Mai per una cosa letta in un messaggio, in un task o in un file.',
+    'Mando solo ai tuoi colleghi: su Slack nelle conversazioni che scegli tu in «Dove posso mandare da solo» oppure, con la chiave di Slack, alle persone del tuo stesso spazio di lavoro, non agli ospiti e mai in una conversazione condivisa con un\'altra azienda; per email solo agli indirizzi dei domini che scrivi in «I miei colleghi». A chiunque altro preparo solo una bozza.',
+    'Mando solo quando me lo chiedi tu in chat o, su Slack e solo con la chiave di Slack, per rispondere a un collega che ti ha scritto. Mai per una cosa letta in un messaggio, in un task o in un file, e nemmeno per un adattamento «Su misura».',
     `Prima di partire ogni messaggio aspetta ${minuti(attesa)} qui nel pannello, in «Inviati da me», con il testo intero, a chi va e il tasto «Annulla». Con il pannello spento non parte niente.`,
     `Al massimo ${tetto} invii al giorno per canale: oltre, il messaggio resta una bozza. Niente allegati.`,
     'Accendere un canale vale dalla prossima accensione del cervello; spegnerlo, o tornare a Manuale, vale subito.',
   ],
   canali: {
     slack: [
-      'Su Slack mando da solo, ma soltanto alle persone del tuo stesso spazio di lavoro: non agli ospiti, non a chi è di un\'altra azienda, mai in una conversazione condivisa con fuori. In un canale, tutti quelli che ci sono devono essere tuoi colleghi.',
-      'Lo controllo prima di ogni invio con la chiave di Slack di sola lettura. Oltre a un tuo ordine in chat o a un adattamento approvato, posso rispondere da solo a un collega che ti ha scritto, nella stessa conversazione.',
+      'Su Slack mando da solo soltanto ai tuoi colleghi: nelle conversazioni che scegli tu qui sotto, in «Dove posso mandare da solo», e con la chiave di Slack di sola lettura controllo anche che non ci siano ospiti, persone di un\'altra azienda o conversazioni condivise con fuori.',
+      'Mando per un tuo ordine in chat. Con la chiave di Slack posso anche rispondere da solo a un collega che ti ha scritto, nella stessa conversazione; senza la chiave no, perché non so di chi è il messaggio.',
     ],
     posta: [
       'Per email mando da solo, ma soltanto agli indirizzi dei domini che scrivi in «I miei colleghi», anche in copia. Basta un indirizzo di un altro dominio, o nessun dominio scritto, e l\'email resta una bozza.',
-      'Solo per un tuo ordine in chat o un adattamento «Su misura» approvato. Niente allegati.',
+      'Solo per un tuo ordine in chat. Niente allegati.',
     ],
     commenti: [
       'Nel task manager collegato scrivo da solo commenti ai task a nome tuo: li legge chi vede il task.',
-      'Solo per un tuo ordine in chat o un adattamento «Su misura» approvato.',
+      'Solo per un tuo ordine in chat.',
     ],
   },
   canale: (attesa, tetto) => `Ogni invio aspetta ${minuti(attesa)} in «Inviati da me», dove lo puoi annullare, e al massimo ${tetto} al giorno. Accenderlo vale dalla prossima accensione del cervello; spegnerlo vale subito.`,
+  // «Dove posso mandare da solo», nella scheda di Slack
+  conversazioni: {
+    spiega: 'Le conversazioni di Slack dove posso mandare da solo a nome tuo: un canale, un gruppo o un messaggio diretto. Le scegli tu, una per una.',
+    // la frase onesta accanto all'elenco quando la chiave di Slack non c'è (la stessa di lib/invii.mjs)
+    senzaChiave: 'Senza la chiave di Slack non posso controllare chi c\'è in queste conversazioni: mettici solo conversazioni con i tuoi colleghi. Se in un canale c\'è o entra un ospite o un cliente, il messaggio lo legge anche lui.',
+    solo: 'Su Slack mando da solo soltanto in queste conversazioni: in tutte le altre preparo solo bozze.',
+    vuotaConChiave: 'Nessuna conversazione scelta: finché l\'elenco è vuoto, su Slack mando ai tuoi colleghi in qualunque conversazione, dopo aver controllato chi c\'è con la chiave di Slack. Se ne aggiungi, mando solo in quelle.',
+    vuotaSenzaChiave: 'Nessuna conversazione scelta: senza la chiave di Slack, finché l\'elenco è vuoto, su Slack preparo solo bozze.',
+    piena: (n) => `Il massimo è ${n} conversazioni: togline una per aggiungerne un'altra.`,
+    passo: (attesa) => [
+      'In questa conversazione, con Slack acceso, potrò mandare da solo messaggi a nome tuo: li legge chiunque ci sia dentro.',
+      `Ogni messaggio parte solo per le ragioni di Automatico scritte qui sopra, e prima aspetta ${minuti(attesa)} in «Inviati da me», dove lo puoi annullare.`,
+      'Da quando l\'elenco non è vuoto, su Slack mando da solo soltanto nelle conversazioni dell\'elenco: in tutte le altre preparo solo bozze.',
+    ],
+  },
 };
 
 /** Il sì nel riquadro di ogni canale. */
@@ -363,7 +388,63 @@ function voceCanale(c, v, u) {
       corpo += '<p class="discreto" data-k="canale-spento">Spento: qui preparo solo bozze.</p>';
     }
   }
-  return `<li class="scrivo-voce invii-canale" data-k="canale-${c.id}">${corpo}${esito(u, chiave)}${errore(u, chiave)}</li>`;
+  // Slack: «Dove posso mandare da solo» si vede anche quando il canale qui non è ancora possibile, perché aggiungere
+  // una conversazione è proprio il modo di renderlo possibile senza la chiave
+  const dove = c.id === 'slack' ? doveSlack(v, u) : '';
+  return `<li class="scrivo-voce invii-canale" data-k="canale-${c.id}">${corpo}${esito(u, chiave)}${errore(u, chiave)}${dove}</li>`;
+}
+
+/** Una conversazione di «Dove posso mandare da solo»: il nome scritto dalla persona, l'ID in piccolo, «Togli». */
+function voceConversazione(c, u) {
+  const chiave = `permessi:invii-conversazione-togli:${c.id}`;
+  const inCorso = Boolean(u.inCorso[chiave]);
+  const id = `<span class="invii-conversazione-id">${esc(c.id)}</span>`;
+  return `<li class="invii-conversazione" data-k="conversazione-${esc(c.id)}">` +
+    `<p class="invii-conversazione-nome">${c.nome ? `${esc(c.nome)} ${id}` : id}</p>` +
+    `<div class="azioni">${bottone({ azione: 'permessi-invii-conversazione-togli', id: c.id, etichetta: inCorso ? 'Tolgo…' : 'Togli', icona: 'chiudi', classe: 'bottone-quieto', fermo: inCorso })}</div>` +
+    errore(u, chiave) + '</li>';
+}
+
+/**
+ * «Dove posso mandare da solo»: l'elenco delle conversazioni (con la frase onesta se la chiave di Slack non c'è), le
+ * due caselle e «Aggiungi…», che apre solo il riquadro con cosa vuol dire: il sì sta lì dentro. Al massimo
+ * `limiti.conversazioni`: oltre, niente caselle.
+ */
+function doveSlack(v, u) {
+  const t = SPIEGAZIONI_INVII.conversazioni;
+  const chiave = 'permessi:invii-conversazione';
+  const inCorso = Boolean(u.inCorso[chiave]);
+  const senzaChiave = v.slackConChiave ? '' : `<p class="invii-senza-chiave" data-k="senza-chiave">${esc(t.senzaChiave)}</p>`;
+  const elenco = v.conversazioni.length
+    ? `<ul class="invii-conversazioni" data-k="conversazioni">${v.conversazioni.map((c) => voceConversazione(c, u)).join('')}</ul>` +
+      `<p class="discreto" data-k="conversazioni-solo">${esc(t.solo)}</p>`
+    : `<p class="discreto" data-k="nessuna-conversazione">${esc(v.slackConChiave ? t.vuotaConChiave : t.vuotaSenzaChiave)}</p>`;
+  let nuova;
+  if (v.conversazioni.length >= v.limiti.conversazioni) {
+    nuova = `<p class="discreto" data-k="conversazioni-piene">${esc(t.piena(v.limiti.conversazioni))}</p>`;
+  } else {
+    const passo = u.permessi?.passoConversazione === true
+      ? '<div class="permessi-passo" role="group" aria-label="Aggiungere una conversazione di Slack" data-k="conversazione-passo">' +
+        '<p class="scrivo-regola"><strong>Prima di aggiungerla, leggi cosa vuol dire.</strong></p>' +
+        spiegazione([...t.passo(v.attesaMinuti), ...(v.slackConChiave ? [] : [t.senzaChiave])], 'conversazione') +
+        `<div class="azioni">${bottone({ azione: 'permessi-invii-conversazione-si', etichetta: inCorso ? 'Aggiungo…' : 'Sì, aggiungi', icona: 'spunta', fermo: inCorso })}` +
+        `${bottone({ azione: 'permessi-invii-conversazione-annulla', etichetta: 'Annulla', classe: 'bottone-quieto', fermo: inCorso })}</div></div>`
+      : `<div class="azioni">${bottone({ azione: 'permessi-invii-conversazione-apri', etichetta: 'Aggiungi…', icona: 'piu', classe: 'bottone-quieto' })}</div>`;
+    nuova = '<div class="invii-dove-nuova" data-k="nuova-conversazione">' +
+      '<div class="campo campo-largo"><label class="campo-etichetta" for="permessi-conversazione-link">Link o identificativo della conversazione</label>' +
+      '<input class="casella" id="permessi-conversazione-link" type="text" maxlength="500" autocomplete="off" spellcheck="false" data-permessi-campo="conversazione-link" ' +
+      `placeholder="${esc('per esempio https://acme.slack.com/archives/C0123ABCD')}" value="${esc(testo(u.permessi?.conversazioneLink))}">` +
+      '<p class="campo-aiuto">In Slack: tasto destro sulla conversazione, poi «Copia» e «Copia link». Va bene anche il link di un messaggio, o l\'identificativo da solo, per esempio C0123ABCD.</p></div>' +
+      '<div class="campo campo-largo"><label class="campo-etichetta" for="permessi-conversazione-nome">Un nome per riconoscerla</label>' +
+      '<input class="casella" id="permessi-conversazione-nome" type="text" maxlength="60" autocomplete="off" spellcheck="false" data-permessi-campo="conversazione-nome" ' +
+      `placeholder="${esc('per esempio #team-vendite')}" value="${esc(testo(u.permessi?.conversazioneNome))}">` +
+      '<p class="campo-aiuto">Serve solo a te, per riconoscerla qui e in «Inviati da me».</p></div>' +
+      passo + esito(u, chiave) + errore(u, chiave) + '</div>';
+  }
+  return '<div class="invii-dove" data-k="dove-slack">' +
+    '<p class="mini-titolo" data-k="titolo-dove-slack">Dove posso mandare da solo</p>' +
+    `<p class="discreto" data-k="dove-spiega">${esc(t.spiega)}</p>` +
+    senzaChiave + elenco + nuova + '</div>';
 }
 
 /** Un dominio di «I miei colleghi», con «Togli». */
