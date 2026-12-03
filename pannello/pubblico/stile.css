@@ -5814,3 +5814,23 @@ a.pr-mini:hover {
 .altro-nome {
   font-weight: 600;
 }
+
+/* «Di cosa si occupa ognuno» (bloccoCapito): una riga per persona, il nome e i temi che tornano di più */
+.capito-occupazioni {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 6px 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.capito-occupa {
+  color: var(--testo-2);
+  font-size: 13.5px;
+}
+
+.capito-occupa .capito-nome {
+  color: var(--testo);
+  font-weight: 600;
+}

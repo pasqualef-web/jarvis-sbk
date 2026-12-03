@@ -36,7 +36,8 @@ import {
 } from '../lib/accensione.mjs';
 import { dimenticaArgomento, dimenticaPersona, dimenticaTutto, memoriaPerLaPagina } from '../lib/memoria.mjs';
 import { azioneStile, stilePerLaPagina } from '../lib/stile.mjs';
-import { CONNETTORI, FONTI_CON_CLAUDE, applicaConnettori, chiediLettura, conClaude, conStradeClaude, connettoriPerLaPagina, ioDaiConnettori, scollegaConnettore, segnaVerifica, verificaConnettore } from '../lib/collega/connettori.mjs';
+import { CONNETTORI, FONTI_CON_CLAUDE, applicaConnettori, chiediLettura, conClaude, conStradeClaude, connettoriPerLaPagina, ioDaiConnettori, scollegaConnettore, segnaVerifica, storiaDaiConnettori, verificaConnettore } from '../lib/collega/connettori.mjs';
+import { diCosaSiOccupa } from '../lib/sbk/occupazioni.mjs';
 import { azionePermessi, permessiPerLaPagina } from '../lib/permessi.mjs';
 import { azioneSuMisura, chiudiOrdiniDi, suMisuraPerLaPagina, togliDallaHome } from '../lib/sumisura.mjs';
 import { COMANDO_AGGIUNGI, TASK_MANAGER, applicaTaskManager, connettoreTask, fraseConnettoreMancante, leggiSceltaTask, provaConnettoreTask, salvaSceltaTask } from '../lib/collega/taskmanager.mjs';
@@ -580,7 +581,21 @@ function manifestSicuro(config) {
 
 function capitoSicuro(config) {
   try {
-    return capito({ registro: leggiRegistro(config), io: ioDaiConnettori(config.cartellaDati, ioDalleDirette(config.cartellaDati, config)) });
+    const registro = leggiRegistro(config);
+    const io = ioDaiConnettori(config.cartellaDati, ioDalleDirette(config.cartellaDati, config));
+    const c = capito({ registro, io });
+    if (!c || typeof c !== 'object') return c;
+    // accanto a `capito()` (che non cambia): di cosa si occupa ognuno (lib/sbk/occupazioni.mjs), e a che punto è la
+    // storia delle fonti «con Claude» (provvisorio finché non è letta tutta)
+    let occupazioni = [];
+    let storia = null;
+    try {
+      occupazioni = diCosaSiOccupa(registro, { io, massimoPersone: 6 }).filter((p) => p.temi.length > 0);
+      storia = config.installato === true ? storiaDaiConnettori(config.cartellaDati) : null;
+    } catch {
+      occupazioni = [];
+    }
+    return { ...c, occupazioni, storia };
   } catch {
     return null;
   }

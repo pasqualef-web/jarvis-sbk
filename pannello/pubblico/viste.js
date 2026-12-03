@@ -3394,6 +3394,29 @@ function schedaDiretta(fonte, dati, adesso, u, { dove = 'pagina', soloChiave = f
 }
 
 /** Cosa ha capito dalle letture: le persone con cui lavori di più e di cosa ti occupi. Sempre provvisorio. */
+/**
+ * «Di cosa si occupa ognuno» (lib/sbk/occupazioni.mjs, dal server in `capito.occupazioni`): per ogni persona con cui
+ * lavori, i canali, le riunioni e gli oggetti delle email che tornano di più. Provvisorio finché la storia delle fonti
+ * «con Claude» non è letta tutta (`capito.storia`).
+ */
+function bloccoOccupazioni(c) {
+  const persone = elenco(c?.occupazioni).filter((p) => (testo(p?.nome) || testo(p?.email)) && elenco(p?.temi).some((t) => testo(t?.testo)));
+  if (!persone.length) return '';
+  const tema = (t) => (t.tipo === 'canale' ? t.testo : `«${t.testo}»`);
+  const righe = persone.slice(0, 6).map((p) => {
+    const temi = elenco(p.temi).filter((t) => testo(t?.testo)).slice(0, 3);
+    return `<li class="capito-occupa" data-k="occupa-${esc(testo(p.email) || testo(p.nome))}"><span class="capito-nome">${esc(testo(p.nome) || testo(p.email))}</span>: ` +
+      `${esc(temi.map(tema).join(' · '))}</li>`;
+  }).join('');
+  const s = c?.storia && typeof c.storia === 'object' ? c.storia : null;
+  const settimane = finito(s?.settimane) ? s.settimane : 4;
+  const lette = finito(s?.lette) ? Math.max(0, Math.min(settimane, Math.floor(s.lette))) : 0;
+  const nota = s && s.finita !== true
+    ? `<p class="discreto" data-k="occupa-storia"><span class="etichetta etichetta-provvisoria">provvisorio</span> Sto ancora leggendo la storia (${esc(String(lette))} su ${esc(String(settimane))}): a ogni lettura diventa più preciso.</p>`
+    : '';
+  return `<p class="mini-titolo">Di cosa si occupa ognuno</p><ul class="capito-occupazioni" data-k="occupazioni">${righe}</ul>${nota}`;
+}
+
 function bloccoCapito(dati, adesso) {
   const c = dati?.capito;
   const persone = elenco(c?.persone).filter((p) => testo(p?.nome) || testo(p?.email));
@@ -3411,6 +3434,7 @@ function bloccoCapito(dati, adesso) {
   const periodo = testo(c?.dal) && testo(c?.al) ? `dal ${dataBreve(c.dal)} al ${dataBreve(c.al)}` : '';
   return (chi ? `<p class="mini-titolo">Le persone con cui lavori di più</p><ul class="capito-persone">${chi}</ul>` : '') +
     (cosa ? `<p class="mini-titolo">Di cosa ti occupi, a quanto vedo</p><ul class="capito-argomenti">${cosa}</ul>` : '') +
+    bloccoOccupazioni(c) +
     `<p class="discreto" data-k="provvisorio"><span class="etichetta etichetta-provvisoria">provvisorio</span> ` +
     `${esc(['L\'ho capito da titoli, partecipanti e date', periodo].filter(Boolean).join(', '))}: si affina a ogni lettura.${leggendo ? ' Sto ancora leggendo.' : ''}</p>`;
 }

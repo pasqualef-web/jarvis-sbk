@@ -363,8 +363,20 @@ permessi: null | {                          // «Cosa può fare» (lib/permessi.
   file: { acceso, cartelle: [{ cartella, valida: true, vera } | { cartella, valida: false, perche }] },
   bozze: { acceso }, task: { acceso, taskManager: bool }, cambiato: ISO|null,
   dove: 'percorso di permessi.json', massimoCartelle: 20
+},
+capito: null | {                            // «Cosa ho capito di te», dal registro per SBK
+  provvisorio: true, persone, argomenti, quante, dal, al,   // l'uscita di capito() (lib/collega/dirette.mjs), invariata
+  occupazioni: [{ nome, email|null, contatti,              // «Di cosa si occupa ognuno» (lib/sbk/occupazioni.mjs):
+    temi: [{ tipo: 'canale'|'riunione'|'oggetto', testo, volte, ultima }] }],  // al massimo 6 persone, 3 temi
+  storia: { settimane: 4, lette, finita } | null           // le fonti «con Claude» accese: la più indietro
 }
 ```
+
+`capito` lo compone `capitoSicuro` nel server: `capito()` com'è, più `occupazioni` (`diCosaSiOccupa`, funzione pura
+sul registro: canali di Slack, titoli delle riunioni e oggetti delle email per persona, la persona stessa esclusa, mai
+i messaggi diretti; solo le persone con almeno un tema) e `storia` (`storiaDaiConnettori`, solo nell'assistente
+installato; null senza fonti «con Claude» accese). Le settimane lette sono intere; `finita` solo quando ogni fonte
+accesa ha letto tutta la storia. Un errore di `diCosaSiOccupa` dà `occupazioni: []`, mai un `capito` vuoto.
 
 ### Le fonti a cui collegarsi (`lib/collegamenti.mjs`)
 

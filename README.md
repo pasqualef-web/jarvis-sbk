@@ -919,7 +919,11 @@ TLS).
 Quello che legge va nel registro per SBK (`sbk-ingresso/`, come lo storico letto dal cervello). Da lì:
 
 - **«Cosa ho capito di te»**, nel benvenuto e in Collega: le persone con cui lavori di più (tu escluso) e di cosa ti
-  occupi (canali, riunioni e oggetti che tornano), dichiarato **provvisorio**;
+  occupi (canali, riunioni e oggetti che tornano), dichiarato **provvisorio**. Sotto, **«Di cosa si occupa ognuno»**:
+  per ogni persona con cui lavori, i canali di Slack, le riunioni e gli oggetti delle email che tornano di più con lei
+  (per esempio «Mario Rossi: #progetto-orione · «Preventivo Orione» · «Revisione progetto Orione»»). Sono solo titoli,
+  mai il testo dei messaggi, e mai i messaggi diretti. Con Slack, posta e calendario «con Claude» la stima usa tutti e
+  tre; finché la storia non è letta tutta resta provvisoria e lo dice: «Sto ancora leggendo la storia (2 su 4)»;
 - il riquadro **Messaggi di Slack** mostra i messaggi diretti a cui non hai ancora risposto (chi, dove, quando);
 - con i dati veri, le riunioni del calendario fra 12 ore fa e i prossimi 3 giorni vanno in **Oggi**;
 - senza SBK, il riquadro **Persone** mostra le persone con cui lavori di più, da quello che ha letto.
@@ -1094,8 +1098,9 @@ In tutti e due i casi i file del programma non salvano mai il testo: solo chi, q
 l'oggetto, il titolo della riunione).
 
 Le prove (`prove/connettori.test.mjs` per Slack, `prove/connettori-posta-calendario.test.mjs` per Gmail e Google
-Calendar) usano un `claude mcp list` finto, connettori finti, persone inventate e il freno vero: nessun connettore
-vero e nessun Claude vero.
+Calendar, `prove/altri-connettori.test.mjs` per gli altri connettori e GitHub con `gh`, `prove/occupazioni.test.mjs` e
+`prove/di-cosa-si-occupa.test.mjs` per «Di cosa si occupa ognuno») usano un `claude mcp list` finto, un `gh` finto,
+connettori finti, persone inventate e il freno vero: nessun connettore vero e nessun Claude vero.
 
 ## Collegare gli strumenti di lavoro: GitHub, Clarity, Sentry, PostHog, CloudWatch
 
