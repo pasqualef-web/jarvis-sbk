@@ -204,7 +204,11 @@ export function collegaImmagini({ finestra = globalThis.window, documento = glob
       }
     }
     if (!files.length) return;
-    if (!dati.getData?.('text/plain')) e.preventDefault();
+    // il testo che arriva insieme si incolla come sempre (per esempio da un documento con testo e figure); se è solo il
+    // nome dei file (un file copiato nel Finder porta anche il suo nome) nel campo non va
+    const testo = dati.getData?.('text/plain') ?? '';
+    const righe = testo.split(/\r?\n/).map((r) => r.trim()).filter(Boolean);
+    if (righe.every((r) => files.some((f) => f.name && (r === f.name || r.endsWith(`/${f.name}`))))) e.preventDefault();
     aggiungi(files);
   });
 
