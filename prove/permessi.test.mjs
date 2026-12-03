@@ -12,6 +12,8 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { impostazioniDiModo } from '../cervello/sessione.mjs';
+import { salvaSceltaTask, TASK_MANAGER } from '../lib/collega/taskmanager.mjs';
 import { caricaConfig, normalizzaConfig, RADICE } from '../lib/config.mjs';
 import { rispondiRichiesta } from '../lib/conferme.mjs';
 import { apriDati } from '../lib/dati.mjs';
@@ -157,7 +159,7 @@ test('con tutto spento il freno è quello di prima, anche se nel file ci sono gi
     assert.deepEqual(prova(adesso, strumento, ingresso, { mieiTask: ['WV-12'] }), prova(prima, strumento, ingresso, { mieiTask: ['WV-12'] }), strumento);
   }
   // e quelle che scrivono restano negate, ognuna con la riga che dice dove si accende
-  for (const [strumento, ingresso] of [chiamate[0], chiamate[1], chiamate[6], chiamate[9]]) {
+  for (const [strumento, ingresso] of [chiamate[0], chiamate[1], chiamate[6], chiamate[9], chiamate[11]]) {
     const g = prova(adesso, strumento, ingresso);
     assert.equal(g.esito, 'nega', strumento);
     assert.ok(g.motivo.includes(DOVE_SI_ACCENDE), `${strumento}: ${g.motivo}`);
@@ -437,6 +439,63 @@ test('bozze: spento non passa nessuna; acceso passano le bozze dei connettori sc
   }
 });
 
+// ───────────────────────────── 3. aggiornare i task ─────────────────────────────
+
+test('task: spento si leggono soltanto; acceso si crea e si aggiornano solo i propri; cancellare e commentare mai', (t) => {
+  const { carica, scegli } = ambiente(t);
+  const miei = ['WV-12', 'WV-18'];
+  const spento = carica();
+  for (const strumento of ['create_task', 'update_task']) {
+    const g = prova(spento, `mcp__wevion__${strumento}`, { id: 'WV-12', title: 'x' }, { mieiTask: miei });
+    assert.equal(g.esito, 'nega', strumento);
+    assert.ok(g.motivo.includes(`Aggiornare i suoi task ${DOVE_SI_ACCENDE}`), g.motivo);
+  }
+  assert.equal(esito(spento, 'mcp__wevion__list_tasks', {}), 'permetti');
+
+  scegli({ task: { acceso: true } });
+  const c = carica();
+  const p = (strumento, ingresso, mieiTask = miei) => prova(c, `mcp__wevion__${strumento}`, ingresso, { mieiTask });
+  assert.equal(p('create_task', { title: 'Preparare la demo per Initech' }).esito, 'permetti');
+  assert.equal(p('update_task', { id: 'WV-12', status: 'In corso' }).esito, 'permetti');
+  assert.equal(p('update_task', { id: ' wv-18 ', description: 'A che punto è' }).esito, 'permetti');
+  assert.match(p('update_task', { id: 'WV-99', status: 'Fatto' }).motivo, /«WV-99» non è fra quelli/);
+  assert.equal(p('update_task', { status: 'Fatto' }).esito, 'nega', 'senza il codice');
+  assert.equal(p('update_task', { id: 'WV-12' }, null).esito, 'nega', 'senza i task letti');
+  assert.equal(p('update_task', { id: 'WV-12' }, []).esito, 'nega');
+  for (const strumento of ['delete_task', 'add_comment', 'archive_task', 'assign_task']) {
+    assert.equal(p(strumento, { id: 'WV-12', text: 'x' }).esito, 'nega', strumento);
+  }
+  assert.equal(esito(c, 'mcp__wevion__list_tasks', {}), 'permetti');
+  // un altro task manager, o lo stesso nome su un altro connettore, no
+  assert.equal(esito(c, 'mcp__altro__create_task', { title: 'x' }, { mieiTask: miei }), 'nega');
+  assert.equal(esito(c, 'mcp__claude_ai_Slack__create_task', { title: 'x' }, { mieiTask: miei }), 'nega');
+});
+
+test('task, assistente installato: gli strumenti dei task negati per nome; accesi solo crea e aggiorna, dalla prossima accensione', (t) => {
+  const casa = cartellaTemporanea(t);
+  const grezzo = { modo: 'vero', installato: true, persona: 'Anna Verdi', pannello: { porta: 0 }, cartellaDati: path.join(casa, 'dati'), sbk: { tipo: 'nessuno' }, taskManager: { tipo: 'nessuno' } };
+  fs.mkdirSync(grezzo.cartellaDati, { recursive: true });
+  const file = path.join(casa, 'config.json');
+  fs.writeFileSync(file, JSON.stringify(grezzo));
+  salvaSceltaTask(grezzo.cartellaDati, (s) => { s.acceso = true; s.server = 'wevion'; s.dal = ADESSO.toISOString(); });
+  const tutti = TASK_MANAGER.scrittura.map((s) => `mcp__wevion__${s}`);
+
+  let c = caricaConfig({ file }).config;
+  assert.deepEqual(c.fonti.strumentiNegati, tutti);
+  assert.deepEqual(impostazioniDiModo(c).permissions.deny.filter((n) => n.startsWith('mcp__wevion__')), tutti);
+  assert.equal(esito(c, 'mcp__wevion__create_task', { title: 'x' }), 'nega');
+
+  salvaPermessi(grezzo.cartellaDati, (s) => { s.task.acceso = true; }, ADESSO);
+  c = caricaConfig({ file }).config;
+  assert.deepEqual(c.fonti.strumentiNegati, ['mcp__wevion__add_comment', 'mcp__wevion__delete_task']);
+  assert.deepEqual(impostazioniDiModo(c).permissions.deny.filter((n) => n.startsWith('mcp__wevion__')).sort(), ['mcp__wevion__add_comment', 'mcp__wevion__delete_task']);
+  assert.equal(esito(c, 'mcp__wevion__create_task', { title: 'x' }), 'permetti');
+  assert.equal(esito(c, 'mcp__wevion__update_task', { id: 'WV-3' }, { mieiTask: ['WV-3'] }), 'permetti');
+  assert.match(prova(c, 'mcp__wevion__delete_task', { id: 'WV-3' }).motivo, /negato per nome/);
+  // la pagina sa che il task manager è collegato
+  assert.equal(permessiPerLaPagina(c).task.taskManager, true);
+});
+
 // ───────────────────────────── i casi storti ─────────────────────────────
 
 test('il cervello non si accende un interruttore da solo: né con i file, né con i comandi, né con il pannello', async (t) => {
@@ -530,6 +589,17 @@ test('il gancio come processo: in modalità vero i comandi delicati passano dal 
   // spento: il comando delicato non arriva nemmeno alla domanda
   scegli({ file: { acceso: false, cartelle: [lavoro] } });
   assert.equal(gancio(file, 'Bash', { command: `cd "${lavoro}" && rm -rf build` }).numero, null);
+});
+
+test('il gancio come processo: aggiorna solo i task letti con /fonti', (t) => {
+  const { file, dati, scegli } = ambiente(t, {});
+  fs.writeFileSync(path.join(dati, 'fonti-task.json'), JSON.stringify({ aggiornato: ADESSO.toISOString(), task: [{ codice: 'WV-12', titolo: 'La demo' }] }));
+  assert.equal(gancio(file, 'mcp__wevion__update_task', { id: 'WV-12', status: 'Fatto' }).decisione, 'deny');
+  scegli({ task: { acceso: true } });
+  assert.equal(gancio(file, 'mcp__wevion__update_task', { id: 'WV-12', status: 'Fatto' }).decisione, 'allow');
+  assert.equal(gancio(file, 'mcp__wevion__update_task', { id: 'WV-13', status: 'Fatto' }).decisione, 'deny');
+  assert.equal(gancio(file, 'mcp__wevion__create_task', { title: 'Nuovo' }).decisione, 'allow');
+  assert.equal(gancio(file, 'mcp__wevion__delete_task', { id: 'WV-12' }).decisione, 'deny');
 });
 
 // ───────────────────────────── i comandi per il cervello ─────────────────────────────

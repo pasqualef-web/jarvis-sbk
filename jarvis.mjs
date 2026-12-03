@@ -604,7 +604,9 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
             : 'Il task manager non è collegato: non c\'è niente da leggere. Chiudi l\'ordine con «Niente da leggere».',
           'Slack, posta, calendario e gli strumenti di lavoro li legge il pannello: tu non li rileggi.',
           'Scrivi i file in lavori/ e passali con: fonte task | stato | giorno <file>.',
-          `Verso fuori si legge soltanto: sui task non scrivi niente (${TASK_MANAGER.scrittura.join(', ')} sono negati).`,
+          config.permessi?.task?.acceso === true
+            ? 'Qui leggi soltanto: i task li aggiorni solo quando la persona te lo chiede in chat (create_task e update_task sui suoi task; delete_task e add_comment sono negati).'
+            : `Verso fuori si legge soltanto: sui task non scrivi niente (${TASK_MANAGER.scrittura.join(', ')} sono negati).`,
         ].join('\n');
       }
       const ultima = leggiStatoFonti(dati);

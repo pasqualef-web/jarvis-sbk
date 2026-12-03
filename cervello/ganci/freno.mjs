@@ -16,6 +16,7 @@ import { registraRichiesta, usaApprovazione } from '../../lib/conferme.mjs';
 import { apriDati } from '../../lib/dati.mjs';
 import { ErroreJarvis } from '../../lib/errori.mjs';
 import { aggiungiRiga } from '../../lib/file.mjs';
+import { leggiTaskFonti } from '../../lib/fonti.mjs';
 import { giudica, riassunto, zone } from '../../lib/freno.mjs';
 import { segnaVita } from '../../lib/sveglia.mjs';
 
@@ -28,7 +29,14 @@ import { segnaVita } from '../../lib/sveglia.mjs';
  * @returns {{ uscita: object|null, giudizio: object }} `uscita` è il JSON da stampare, oppure `null` per non dire niente
  */
 export function decidi(evento, config, { dati } = {}) {
-  const giudizio = giudica({ strumento: evento.tool_name, ingresso: evento.tool_input, cartella: evento.cwd }, zone(config));
+  // i codici dei task della persona letti dal task manager: con «Aggiornare i miei task» acceso si aggiornano solo quelli
+  let mieiTask = null;
+  try {
+    mieiTask = dati ? leggiTaskFonti(dati).map((t) => t.codice).filter((c) => typeof c === 'string') : null;
+  } catch {
+    mieiTask = null;
+  }
+  const giudizio = giudica({ strumento: evento.tool_name, ingresso: evento.tool_input, cartella: evento.cwd }, zone(config, { mieiTask }));
   const risposta = (decisione, motivo) => ({
     hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: decisione, permissionDecisionReason: motivo },
   });
