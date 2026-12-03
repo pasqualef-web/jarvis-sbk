@@ -151,6 +151,7 @@ export function strumenti({ casa, bin }, extra = {}) {
   const claude = claudeFinto();
   return {
     gh, claude,
-    opzioni: { casa, ambiente: { PATH: bin }, trovaGh: () => '/finto/gh', eseguiGh: gh.esegui, comeClaude: claude.comeClaude, cartelleProgrammi: [], limiti: LIMITI, ...extra },
+    // `connettori: true`: le prove della ricerca guardano anche i connettori, come con la spunta (di serie no)
+    opzioni: { casa, ambiente: { PATH: bin }, trovaGh: () => '/finto/gh', eseguiGh: gh.esegui, comeClaude: claude.comeClaude, cartelleProgrammi: [], limiti: LIMITI, connettori: true, ...extra },
   };
 }

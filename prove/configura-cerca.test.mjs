@@ -163,7 +163,7 @@ test('una casa vuota: lo dice, niente di esempio; una cartella che il Mac non ap
     }
   });
   const config = { modo: 'vero', installato: true, cartellaDati: dati, fonti: { github: { attivo: false } }, cervello: { comando: ['claude'], ambiente: {} } };
-  const p = await cerca({ config, casa, ambiente: { PATH: '' }, trovaGh: () => null, comeClaude: async () => null, cartelleProgrammi: [], limiti: LIMITI });
+  const p = await cerca({ config, casa, ambiente: { PATH: '' }, trovaGh: () => null, comeClaude: async () => null, cartelleProgrammi: [], limiti: LIMITI, connettori: true });
   assert.deepEqual(p.voci, []);
   assert.deepEqual(p.negati, ['Scrivania']);
   assert.ok(p.saltati.some((s) => s.cosa === 'Scrivania' && /permesso/.test(s.perche)));
@@ -291,4 +291,53 @@ test('B7: una cartella di rete appesa dentro la casa non tiene ferma la ricerca:
   assert.equal(p.tagliata, 'tempo');
   assert.ok(p.saltati.some((s) => /Una parte delle tue cartelle/.test(s.cosa) && /più di 0 secondi|più di/.test(s.perche)));
   assert.ok(p.voci.some((v) => v.id === 'md-claude'), 'quello trovato prima resta');
+});
+
+test('N1: `cerca()` di serie non guarda i connettori (né Claude né `claude mcp list`): solo con `connettori: true`', async (t) => {
+  const casa = casaInventata(t);
+  const { opzioni } = strumenti(casa);
+  delete opzioni.connettori;
+  let chiamato = 0;
+  const p = await cerca({ config: casa.config, ...opzioni, comeClaude: async () => { chiamato += 1; return null; } });
+  assert.equal(chiamato, 0);
+  assert.ok(!p.voci.some((v) => v.tipo === 'connettore'));
+});
+
+test('B6, il resto: il pannello respira anche in base a quanto legge, non oltre ~1 MB di fila', async (t) => {
+  const casa = casaInventata(t);
+  const riga = `${'X'.repeat(60)}\n`;
+  for (let i = 0; i < 30; i += 1) {
+    fs.mkdirSync(path.join(casa.casa, 'Grandi', `p${i}`), { recursive: true });
+    // sotto i 256 KB, che è il massimo per un file di variabili
+    let testo = '';
+    for (let k = 0; testo.length < 230 * 1024; k += 1) testo += `VARIABILE_${k}=${riga}`;
+    fs.writeFileSync(path.join(casa.casa, 'Grandi', `p${i}`, '.env'), testo);
+  }
+  const vere = [casa.casa, fs.realpathSync(casa.casa)];
+  let fila = 0;
+  let massimo = 0;
+  let letti = 0;
+  const prima = fs.readFileSync;
+  t.mock.method(fs, 'readFileSync', function (...a) {
+    const r = prima.apply(this, a);
+    if (vere.some((c) => String(a[0]).startsWith(c))) {
+      const quanto = typeof r === 'string' ? Buffer.byteLength(r) : r.length;
+      fila += quanto;
+      letti += quanto;
+      massimo = Math.max(massimo, fila);
+    }
+    return r;
+  });
+  let fine = false;
+  const gira = () => {
+    fila = 0;
+    if (!fine) setImmediate(gira);
+  };
+  setImmediate(gira);
+  const { opzioni } = strumenti(casa);
+  await cerca({ config: casa.config, ...opzioni });
+  fine = true;
+  t.mock.restoreAll();
+  assert.ok(letti >= 30 * 230 * 1024, 'i .env grandi li ha letti davvero');
+  assert.ok(massimo <= 1024 * 1024 + 256 * 1024, `al più ~1 MB letto di fila senza respiro: ${Math.round(massimo / 1024)} KB`);
 });

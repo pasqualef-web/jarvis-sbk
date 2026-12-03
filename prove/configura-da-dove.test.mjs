@@ -16,7 +16,8 @@ import { ErroreJarvis } from '../lib/errori.mjs';
 import { collegaDaDove, eFileDiVariabili, FILE_DA_DOVE, leggiDaDove, nomiDelTesto, senzaValori, SLACK_A_MANO, variabiliDelTesto } from '../lib/configura/da-dove.mjs';
 import { FILE_PERMESSI, salvaPermessi } from '../lib/permessi.mjs';
 import { avviaPostgresFinto } from './finti/postgres-finto.mjs';
-import { statoDirette } from '../lib/collega/dirette.mjs';
+import { credenzialiDi, provaDiretta, statoDirette } from '../lib/collega/dirette.mjs';
+import { interrogaDatabase, leggiDatabase } from '../lib/collega/database.mjs';
 import { leggiGh } from '../lib/collega/gh.mjs';
 import { cartellaTemporanea } from './aiuti.mjs';
 
@@ -361,4 +362,81 @@ test('Slack con la chiave non si collega mai da qui: una frase sola, senza aprir
   t.mock.restoreAll();
   assert.deepEqual(aperti, [], 'nessun file guardato');
   assert.equal(statoDirette(dati).slack.collegata, false);
+});
+
+// ----- la seconda passata della revisione (revisione-wv197-seconda-passata-0312, aggiunta delle 17:53) ------------------
+
+const campiDb = (env) => ({ porta: { file: env, variabile: 'PGPORT' }, database: { file: env, variabile: 'PGDATABASE' }, utente: { file: env, variabile: 'PGUSER' }, password: { file: env, variabile: 'PGPASSWORD' } });
+const risposteDiPassword = (f) => f.registro.flatMap((v) => v.messaggi).filter((m) => m.tipo === 'p').length;
+
+test('M1, le letture dopo: il database entrato da «da dove» resta «solo SCRAM» per il lettore e per `db`; quello collegato a mano no', async (t) => {
+  const { casa, dati, config, env } = casaInventata(t);
+  const buono = await avviaPostgresFinto({ auth: 'scram', password: PASSWORD_DB, database: 'sito', scrive: false });
+  t.after(() => buono.chiudi());
+  await collegaDaDove({ config, id: 'database', adesso: ADESSO, casa, ambiente: {}, prove: { connetti: buono.connetti }, campi: campiDb(env) });
+  const credenziali = credenzialiDi(dati, 'database');
+  assert.equal(credenziali.soloScram, true, 'il segno è nella voce della fonte');
+  // il tunnel si chiude, alla stessa porta risponde un altro che chiede la password in chiaro
+  const altro = await avviaPostgresFinto({ auth: 'chiaro', password: PASSWORD_DB, database: 'sito' });
+  t.after(() => altro.chiudi());
+  await assert.rejects(interrogaDatabase({ credenziali: credenzialiDi(dati, 'database'), cartellaDati: dati, sql: 'SELECT 1', connetti: altro.connetti }), /solo con SCRAM/);
+  await assert.rejects(leggiDatabase({ credenziali: credenzialiDi(dati, 'database'), cartellaDati: dati, connetti: altro.connetti }), /solo con SCRAM/);
+  assert.ok(altro.chiamate() >= 2);
+  assert.equal(risposteDiPassword(altro), 0, 'né `db` né il lettore hanno mandato la password');
+  datiSenzaValori(dati);
+
+  // collegato a mano dalla pagina: come prima (la password in chiaro verso questo computer, dove passa il tunnel)
+  const aMano = cartellaTemporanea(t, 'configura-a-mano-');
+  const esito = await provaDiretta({ cartellaDati: aMano, id: 'database', adesso: ADESSO, campi: { porta: '1', database: 'sito', utente: 'lettore', password: PASSWORD_DB }, prove: { connetti: altro.connetti } });
+  assert.equal(esito.ok, true);
+  assert.equal(credenzialiDi(aMano, 'database').soloScram, undefined, 'a mano: nessun segno');
+  const r = await interrogaDatabase({ credenziali: credenzialiDi(aMano, 'database'), cartellaDati: aMano, sql: 'SELECT 1', connetti: altro.connetti });
+  assert.equal(r.righe.length, 1, 'le letture del database collegato a mano non cambiano');
+});
+
+test('N2: nella strada «solo SCRAM» meno di 4096 giri non bastano: la prova della password non parte', async (t) => {
+  const { casa, dati, config, env } = casaInventata(t);
+  const debole = await avviaPostgresFinto({ auth: 'scram', password: PASSWORD_DB, database: 'sito', iterazioni: 1 });
+  t.after(() => debole.chiudi());
+  await rifiuta(collegaDaDove({ config, id: 'database', adesso: ADESSO, casa, ambiente: {}, prove: { connetti: debole.connetti }, campi: campiDb(env) }), /troppi pochi giri/);
+  assert.equal(risposteDiPassword(debole), 1, 'solo il primo messaggio di SCRAM, mai quello con la prova della password');
+  assert.equal(statoDirette(dati).database.collegata, false);
+  // a mano dalla pagina resta com'era
+  const aMano = cartellaTemporanea(t, 'configura-a-mano-');
+  const esito = await provaDiretta({ cartellaDati: aMano, id: 'database', adesso: ADESSO, campi: { porta: '1', database: 'sito', utente: 'lettore', password: PASSWORD_DB }, prove: { connetti: debole.connetti } });
+  assert.equal(esito.ok, true);
+});
+
+test('B1, il resto: «stesso file» e «AWS solo per CloudWatch» si decidono sui percorsi scritti, prima di guardare il disco', async (t) => {
+  const { casa, config, env } = casaInventata(t);
+  const toccati = [];
+  for (const nome of ['readFileSync', 'statSync', 'realpathSync', 'existsSync', 'openSync', 'lstatSync']) {
+    const prima = fs[nome];
+    t.mock.method(fs, nome, function (...a) {
+      if (String(a[0]).includes(path.basename(casa))) toccati.push(`${nome} ${a[0]}`);
+      return prima.apply(this, a);
+    });
+  }
+  const frase = async (campi, id = 'posthog') => {
+    try {
+      await collegaDaDove({ config, id, adesso: ADESSO, casa, ambiente: {}, prove: { fetch: posthogFinto().fetch }, campi });
+    } catch (e) {
+      return e.message;
+    }
+    return 'collegata';
+  };
+  const conHost = (file) => ({ chiave: { file: env, variabile: 'POSTHOG_PERSONAL_API_KEY' }, host: { file, variabile: 'POSTHOG_HOST' }, progetto: { file: env, variabile: 'POSTHOG_PROJECT_ID' } });
+  const c = await frase(conHost(path.join(casa, 'Altro', '.env')));
+  assert.match(c, /devono stare tutti nello stesso file/);
+  assert.equal(await frase(conHost(path.join(casa, 'NonEsiste', '.env'))), c, 'il secondo file c\'è o non c\'è: la stessa frase');
+  const aws = (file) => ({ token: { file, sezione: 'default', variabile: 'aws_access_key_id' } });
+  const a = await frase(aws(path.join(casa, '.aws', 'credentials')), 'clarity');
+  assert.match(a, /valgono solo per CloudWatch/);
+  assert.equal(await frase(aws(path.join(casa, '.aws', 'config')), 'clarity'), a);
+  fs.renameSync(path.join(casa, '.aws'), path.join(casa, '.aws-via'));
+  toccati.length = 0;
+  assert.equal(await frase(aws(path.join(casa, '.aws', 'credentials')), 'clarity'), a, 'i file di AWS ci sono o non ci sono: la stessa frase');
+  assert.equal(await frase(conHost(path.join(casa, 'NonEsiste', '.env'))), c);
+  t.mock.restoreAll();
+  assert.deepEqual(toccati, [], 'nessun file della casa guardato');
 });

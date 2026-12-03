@@ -1144,7 +1144,7 @@ Scrivania, Documenti o Scaricati, quella cartella si salta e la pagina lo dice.
 **I connettori solo con la spunta.** Per vedere i connettori l'assistente chiede l'elenco a Claude (`claude mcp list`),
 che li controlla uno per uno: quelli che sono programmi sul computer partono per un momento, con le loro chiavi. Per
 questo la pagina lo dice prima del clic, e il passo si fa solo con la spunta «Guarda anche i connettori del mio Claude»,
-spenta di serie (senza, la barra lo segna «saltato» e non parte niente). Se Claude non risponde entro un minuto si chiude
+spenta di serie (senza, la barra lo segna «saltato» e non parte niente; anche `cerca()` di suo non li guarda). Se Claude non risponde entro un minuto si chiude
 lui e tutto quello che ha fatto partire (il suo gruppo di processi), e lo stesso se l'assistente si spegne a metà.
 
 **La proposta, poi il sì.** Finita la ricerca la pagina dice cosa ha trovato in parole e numeri («34 regole e 12
@@ -1165,13 +1165,16 @@ l'organizzazione) si dice, con cosa aggiungere.
   i suoi md), la cartella dati di SBK e quella dell'assistente, oltre a Libreria, `.ssh`, `.gnupg`, `.config/gh`,
   `.docker`, `.kube` e `~/.claude*` per le chiavi. Vale anche con un collegamento che porta lì, e una cartella chiusa
   dopo la ricerca vale anche al sì (`zoneDellaPersona` in `lib/configura/da-dove.mjs`);
-- **una frase sola per i file che non si usano**: che il file non ci sia, stia fuori casa o in una cartella chiusa, sia
+- **una frase sola per i file che non si usano** («un file solo per fonte» e «i file di AWS solo per CloudWatch» si
+  decidono sui percorsi scritti, prima di guardare il disco): che il file non ci sia, stia fuori casa o in una cartella chiusa, sia
   troppo grande o senza quella variabile, la risposta è la stessa («Da ~/… non prendo X: non c'è la variabile X, è
   vuota, oppure il file sta in una cartella che non apro o non è un file di variabili»). Chi chiama non scopre niente
   dei file della persona;
 - **il database solo con SCRAM**: la password parte solo con SCRAM, che non la manda e controlla che il server la
-  conosca; mai in chiaro né MD5, nemmeno verso 127.0.0.1 (lì può ascoltare chiunque). Un database che chiede altro si
-  collega a mano dalla scheda del Database;
+  conosca; mai in chiaro né MD5, nemmeno verso 127.0.0.1 (lì può ascoltare chiunque), e con almeno 4096 giri (il valore
+  di serie di PostgreSQL). Il segno `soloScram` si salva con le credenziali della fonte e vale anche per tutte le
+  letture dopo (il lettore in sottofondo, `db` del cervello, la porta). Un database che chiede altro si collega a mano
+  dalla scheda del Database: lì, e per i database già collegati a mano, non cambia niente;
 - **i file di AWS solo per CloudWatch**: una chiave scritta in `~/.aws` non va mai a un altro servizio;
 - **Slack con la chiave non si collega mai da qui**, né dalla pagina né dalla porta: una chiave trovata in un `.env` può
   essere di un'altra persona o di un altro spazio di lavoro (e poi decide chi è «un collega» negli invii automatici), e
@@ -1179,7 +1182,7 @@ l'organizzazione) si dice, con cosa aggiungere.
   aprire qualunque file; la proposta la elenca in «Da collegare tu» («ho trovato una chiave di Slack in …: se è tua
   collegala tu da «Collega», dove vedi di chi è»), senza casella e senza tasto. Slack «con Claude», trovato fra i
   connettori, resta la strada proposta;
-- **il pannello resta sveglio**: la ricerca lascia respirare il pannello ogni 20 file letti, e il tetto dei 20 secondi
+- **il pannello resta sveglio**: la ricerca lascia respirare il pannello ogni 20 file o ogni MB letto, e il tetto dei 20 secondi
   vale anche dentro una cartella che non risponde (una cartella di rete appesa): la ricerca si ferma lì e dice che ha
   guardato le più vicine.
 
