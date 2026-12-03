@@ -352,7 +352,10 @@ function perLaPagina(c, config) {
 }
 function claudeCodeVisto(config) {
   const ora = Date.now();
-  if (!claudeVisto.valore) {
+  // fuori dall'installato il cervello si accende dal terminale e la pagina guarda solo se Claude Code c'è: bastano i
+  // file, senza lanciare niente
+  const installato = config?.installato === true;
+  if (!claudeVisto.valore || (!installato && ora - claudeVisto.quando >= 20000)) {
     let valore = { trovato: false, collegato: false };
     try {
       const ambiente = ambienteDelCervelloPer(config);
@@ -361,8 +364,9 @@ function claudeCodeVisto(config) {
       // resta «non trovato»
     }
     claudeVisto.valore = valore;
+    if (!installato) claudeVisto.quando = ora;
   }
-  if (ora - claudeVisto.quando >= 20000 && !claudeVisto.inCorso) {
+  if (installato && ora - claudeVisto.quando >= 20000 && !claudeVisto.inCorso) {
     claudeVisto.quando = ora;
     claudeVisto.inCorso = claudeCodeAdesso(config).catch(() => null).finally(() => { claudeVisto.inCorso = null; });
   }
@@ -565,6 +569,15 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
   const lettore = creaLettoreDiretto({ config, dati, orologio, prove: proveDirette, salta: (id) => conClaude(config.cartellaDati, id) });
   // nell'assistente installato, senza la pagina aperta per un po' il pannello si spegne da solo (nasce dopo l'ascolto)
   let spegnimento = null;
+  // nell'installato il login di Claude Code si chiede subito, in sottofondo: la prima pagina ha già la risposta di
+  // Claude Code e non quella dei file (che sul Mac può dire «collegato» a login scaduto)
+  if (config.installato === true && !collegamento.claudeCode) {
+    try {
+      claudeCodeVisto(config);
+    } catch {
+      // la pagina lo richiede comunque
+    }
+  }
 
   function rispondi(res, codice, corpo, intestazioni = {}) {
     const testo = typeof corpo === 'string' ? corpo : JSON.stringify(corpo);
