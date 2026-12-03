@@ -250,7 +250,7 @@ function reteSicura(config) {
  * @param {() => { prossimo?: string|null, inCorso?: boolean }} [cosa.info] quello che sa chi tiene acceso il giro
  * @param {() => Date} [cosa.orologio]
  */
-export function componiTutto({ config, dati, info = () => ({}), orologio = () => new Date(), claude = claudeCodeVisto, connettore = connettoreVisto, gh = ghVisto, tunnel = null, fileConfig = process.env.JARVIS_SBK_CONFIG }) {
+export function componiTutto({ config, dati, info = () => ({}), orologio = () => new Date(), claude = claudeCodeVisto, connettore = connettoreVisto, gh = ghVisto, fileConfig = process.env.JARVIS_SBK_CONFIG, tunnel = null }) {
   // c'è Claude Code su questo computer, ed è collegato all'account che userà il cervello?
   const claudeCode = claude(config);
   const adesso = orologio();
@@ -1253,8 +1253,10 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
   }
 
   /**
-   * Per «Configurati da solo»: gh come lo trova il pannello, e `claude mcp list` con lo stesso Claude Code e lo stesso
-   * ambiente del cervello (come la verifica dei connettori). Nelle prove `collegamento.configura` cambia la casa e il resto.
+   * Per «Configurati da solo»: gh come lo trova il pannello, `claude mcp list` con lo stesso Claude Code e lo stesso
+   * ambiente del cervello (come la verifica dei connettori), e le prove delle fonti della pagina (`proveDirette`: per il
+   * database accendono prima il tunnel, se la persona l'ha scritto). Nelle prove `collegamento.configura` cambia la casa
+   * e il resto.
    */
   function strumentiConfigura() {
     const comeClaude = async () => {
@@ -1271,7 +1273,7 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
       }
       return programma ? { programma, primi, cartella: path.join(RADICE, 'cervello'), ambiente: ambienteDelCervelloPer(config), esegui: collegamento.esegui } : null;
     };
-    return { trovaGh, eseguiGh: collegamento.eseguiGh, comeClaude, ...(collegamento.configura ?? {}) };
+    return { trovaGh, eseguiGh: collegamento.eseguiGh, comeClaude, prove: proveDirette, ...(collegamento.configura ?? {}) };
   }
 
   /**

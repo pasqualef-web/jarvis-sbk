@@ -58,7 +58,7 @@ export const VISTE = [
 // Le viste che non stanno nella barra: ci si arriva da un collegamento. «fonti» è la pagina del collegamento
 // guidato, aperta dal clic su una fonte del riquadro in basso a sinistra (#fonti/<id>); «dettaglio» è un riquadro
 // della home aperto per intero (#dettaglio/<riquadro>).
-export const NOMI_VISTE = [...VISTE.map((v) => v.id), 'fonti', 'dettaglio', 'memoria', 'permessi', 'configura', 'inviati'];
+export const NOMI_VISTE = [...VISTE.map((v) => v.id), 'fonti', 'dettaglio', 'memoria', 'permessi', 'inviati', 'configura'];
 
 // Le viste della barra che ci sono solo con i dati veri, e la vista dopo cui stanno. «Cosa può fare» (permessi.js):
 // cosa l'assistente può fare da solo oltre a leggere. «Inviati da me» (inviati.js): gli invii automatici, che aspettano
