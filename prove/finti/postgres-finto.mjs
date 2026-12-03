@@ -72,8 +72,10 @@ export function tabelleGrandi(quante) {
 }
 
 /** Cosa fa il server finto con una lettura: righe, un errore, oppure niente finché non la si annulla. */
-function piano(query, { password, molteTabelle, tabelle, conta }) {
+function piano(query, { password, molteTabelle, tabelle, conta, scrive }) {
   const q = query.toLowerCase();
+  // «questo utente può scrivere?» (lib/arrivi/travaso.mjs): risponde solo se la prova lo ha deciso con `scrive`
+  if (typeof scrive === 'boolean' && /\bpg_catalog\.pg_roles\b/.test(q) && /\bhas_table_privilege\b/.test(q)) return { colonne: [['scrive', TIPO.bool]], righe: [[scrive ? 't' : 'f']] };
   if (/\bfrom\s+lenta\b/.test(q)) return { lenta: true };
   if (/\bfrom\s+scade\b/.test(q)) return { errore: ['57014', 'canceling statement due to statement timeout'] };
   if (/information_schema\.columns/.test(q)) {
@@ -188,7 +190,7 @@ const md5 = (dati) => crypto.createHash('md5').update(dati).digest('hex');
  * «pieno» (53300, troppe connessioni).
  * @returns {Promise<{ porta: number, registro: object[], connetti: Function, chiamate: () => number, massimoInsieme: () => number, aperte: () => number, chiudi: () => Promise<void> }>}
  */
-export async function avviaPostgresFinto({ password = PASSWORD, utente = UTENTE, database = DATABASE, auth: modo = 'scram', ssl = false, firmaSbagliata = false, saltaFirma = false, testiVecchi = false, molteTabelle = false, tabelle = null, conta = undefined, iterazioni = 4096 } = {}) {
+export async function avviaPostgresFinto({ password = PASSWORD, utente = UTENTE, database = DATABASE, auth: modo = 'scram', ssl = false, firmaSbagliata = false, saltaFirma = false, testiVecchi = false, molteTabelle = false, tabelle = null, conta = undefined, iterazioni = 4096, scrive = undefined } = {}) {
   const registro = [];
   const socket = new Set();
   const lente = new Map();
@@ -393,7 +395,7 @@ export async function avviaPostgresFinto({ password = PASSWORD, utente = UTENTE,
       if (tipo === 'B') {
         segna('B');
         if (inErrore) return undefined;
-        portale = { ...piano(query, { password, molteTabelle, tabelle, conta }), pos: 0 };
+        portale = { ...piano(query, { password, molteTabelle, tabelle, conta, scrive }), pos: 0 };
         return scrivi(msg('2'));
       }
       if (tipo === 'D') {

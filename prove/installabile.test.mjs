@@ -195,11 +195,13 @@ function fileDelKitInstallato() {
 
 test('il kit dell\'installato: solo quello che usa, il cervello compreso; di SBK solo preparazione e recinto del Mac; niente esempi, prove, porte o nomi di chi l\'ha costruito', () => {
   const kit = fileDelKitInstallato();
-  assert.deepEqual(JSON.parse(leggi('kit.json')).dentro, ['avvia.mjs', 'ferma.mjs', 'package.json', 'jarvis.mjs', 'lib/', 'pannello/', 'cervello/', 'sbk-contenitore/prepara.py', 'sbk-mac/']);
+  assert.deepEqual(JSON.parse(leggi('kit.json')).dentro, ['avvia.mjs', 'ferma.mjs', 'package.json', 'jarvis.mjs', 'lib/', 'mcp/', 'pannello/', 'cervello/', 'sbk-contenitore/prepara.py', 'sbk-mac/']);
   // di SBK, per SBK incluso nell'app per Mac: lo script della preparazione e il recinto del Mac, nient'altro
   assert.deepEqual(kit.filter((f) => /^sbk-/.test(f)).sort(), ['sbk-contenitore/prepara.py', 'sbk-mac/recinto.sb']);
   for (const f of ['avvia.mjs', 'ferma.mjs', 'package.json', 'jarvis.mjs', 'lib/config.mjs', 'lib/cassaforte.mjs', 'lib/accensione.mjs', 'lib/memoria.mjs', 'pannello/server.mjs', 'pannello/pubblico/index.html',
-    'cervello/sessione.mjs', 'cervello/CLAUDE.md', 'cervello/.claude/settings.json', 'cervello/ganci/freno.mjs']) assert.ok(kit.includes(f), f);
+    'cervello/sessione.mjs', 'cervello/CLAUDE.md', 'cervello/.claude/settings.json', 'cervello/ganci/freno.mjs',
+    // la porta MCP che il Claude Code della persona lancia con il Node dell'app, e la cassetta degli arrivi
+    'mcp/porta.mjs', 'lib/arrivi/cassetta.mjs', 'lib/configura/da-dove.mjs']) assert.ok(kit.includes(f), f);
   // fuori: il resto dell'aggancio a SBK (i Dockerfile, sbk-windows) e i suoi dati inventati (sbk-finto), gli esempi, le prove
   assert.deepEqual(kit.filter((f) => /^(sbk-finto|sbk-windows|docs|esempio|prove|windows)\/|^sbk-contenitore\/Docker|^(installa\.|config\.|organizzazione\.|README)/.test(f)), []);
   // porte degli altri pannelli e nomi di persone vere: in nessun file (porte e nomi scritti a pezzi, così la prova non
