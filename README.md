@@ -1016,7 +1016,11 @@ Se la tua azienda usa le chiavi di accesso invece del login unico, per AWS metti
 ## Il primo avvio: il benvenuto
 
 La prima volta che il pannello si apre c'è il **benvenuto**: «Benvenuto, sono il tuo assistente AI». Fa una domanda
-per schermata e ogni passo si può saltare (anche tutto il benvenuto, con «Salta»):
+per schermata e ogni passo si può saltare (anche tutto il benvenuto, con «Salta»).
+
+Subito dopo il saluto il primo passo è **il cervello** (Claude Code: se c'è, se è collegato, come si accende), e con i
+dati veri subito dopo **«Configurati da solo»**: due righe su cosa guarda e cosa no, il permesso che il Mac chiederà, e
+«Sì, fallo» o «Più tardi» (vedi «Configurati da solo», più sotto). Poi:
 
 1. **come si chiama l'assistente**: un nome qualunque, «Jarvis» è solo l'esempio scritto in grigio. Il nome compare
    subito dappertutto: nella barra, nella chat, nel titolo della finestra. Prima della scelta il pannello si chiama
@@ -1041,6 +1045,53 @@ dove si collegano, e il benvenuto va alla fine.
 Le scelte stanno in `aspetto.json`, nella cartella dati di chi usa il pannello: non nel kit e non nella configurazione.
 `node avvia.mjs --da-capo` le toglie insieme al resto dello stato, e il benvenuto riparte. I nomi interni del codice
 (cartelle, comandi, variabili `JARVIS_SBK_…`) restano quelli.
+
+## Configurati da solo: porto dentro quello che hai già
+
+Chi arriva con le sue cose già pronte (le regole e la memoria di Claude Code, i `.env` dei progetti, `gh` entrato, un
+SBK o un Jarvis suo) non deve rifare tutto a mano. **«Configurati da solo»** guarda cosa c'è sul computer, propone cosa
+collegare e, dopo il sì, lo collega e dice com'è andata. Non parte mai da solo: lo lancia la persona, dal benvenuto
+(«Sì, fallo») o da **Personalizza** (la parte fissa «Configurati da solo», che si rilancia con «Rifallo»). Solo con i
+dati veri.
+
+**Chi fa cosa.** La ricerca e i collegamenti li fa il pannello, un programma senza modelli, in sola lettura
+(`lib/configura/cerca.mjs`). Le chiavi le legge il programma, mai Claude: il cervello non lancia la ricerca né i
+collegamenti (il freno nega per nome i moduli di `lib/configura/`, anche con l'accesso completo al disco), e `.env`,
+`~/.aws`, i file di `gh`, il portachiavi e le cartelle di Claude restano chiusi per lui come prima (freno e recinto).
+
+**Cosa guarda:**
+
+| Cosa | Dove | Cosa ne fa |
+|---|---|---|
+| i tuoi md | `~/.claude*/CLAUDE.md`, `projects/*/memory/*.md` (con l'indice `MEMORY.md`), `handoffs/`, la memoria delle sessioni di Orca, il `CLAUDE.md` dei progetti git | li porta nella cassetta degli arrivi: aspettano il tuo «Tieni» |
+| SBK già installato | il comando `sbk`, `~/.sbk-data` (o `SBK_DATA_ROOT`) | ti dà il blocco per «Collegare SBK vero» |
+| un Jarvis o Orca | `~/Desktop/Jarvis`, `~/jarvis`, `~/orca/workspaces`… (solo se ci sono) | rimanda alla porta MCP («Il tuo SBK, il tuo Jarvis, i tuoi md» in Collega) |
+| GitHub | `gh auth status` (mai `gh auth token`) | propone «GitHub con gh», senza leggere nessun token |
+| aws | `~/.aws/credentials` e `config`: i nomi dei profili | propone CloudWatch con il profilo che ha una chiave; quelli SSO li dice |
+| le chiavi dei progetti | i `.env` nelle tue cartelle (profondità 5, 8000 cartelle, 20 secondi; niente cartelle nascoste, di sistema, `node_modules`, niente `.env.example`) | solo i NOMI delle variabili: riconosce PostHog, Sentry, Clarity, GitHub, CloudWatch, Slack e il database (`PG*`, `DB_*`, `PROD_DB_*`…) |
+| i connettori del tuo Claude | `claude mcp list`: nome e indirizzo, o il solo nome del programma | Slack, posta, calendario e il task manager con il loro «Collega» (la strada «con Claude», un clic per ciascuno); gli altri «non ancora gestiti», mai dati al cervello |
+| i progetti git | le cartelle con `.git` | solo l'elenco: le cartelle di lavoro si scelgono in «Cosa può fare» |
+
+Dalle cartelle di Claude legge solo quei md: mai login, impostazioni o trascrizioni. Se il Mac non dà il permesso per
+Scrivania, Documenti o Scaricati, quella cartella si salta e la pagina lo dice.
+
+**La proposta, poi il sì.** Finita la ricerca la pagina dice cosa ha trovato in parole e numeri («34 regole e 12
+ricordi nei tuoi md; una chiave per PostHog; GitHub già pronto con gh; 5 connettori nel tuo Claude…»), e per ogni voce
+cosa propone. Si sceglie voce per voce (le caselle) o «Sì a tutte»; la pagina manda solo gli id delle voci. Le fonti si
+collegano con **«collega una fonte da dove sta la chiave»** (`lib/configura/da-dove.mjs`, la stessa funzione della
+porta MCP): riceve per ogni campo DOVE sta il valore (un file di variabili e il nome, anche con le barre rovesciate
+davanti ai trattini bassi; una sezione dei due file di aws; oppure `{ comando: "gh" }`), legge lei, passa alla strada
+di oggi (cassaforte e prova in sola lettura; il database con la sua regola) e risponde solo «Fonte collegata» o
+l'errore, senza mai il valore. Ogni voce ha il suo esito vero; una fonte a cui manca un campo (per esempio Sentry senza
+l'organizzazione) si dice, con cosa aggiungere.
+
+**La barra.** Mentre gira, in alto nella barra laterale da ogni pagina, e grande in «Configurati da solo» (`#configura`):
+il passo, quanti pezzi su quanti quando il totale si sa (se no «sto guardando…», mai percentuali inventate), «Ferma», e
+alla fine il riassunto vero (è entrato, aspetta il tuo «Tieni», non è riuscito e perché). È la stessa barra del
+travaso dalla porta MCP (`lib/configura/avanzamento.mjs`): un sync alla volta.
+
+Nella cartella dati: `configura-proposta.json` (nomi, percorsi e conti, mai valori), `configura-avanzamento.json` e
+`fonti-da-dove.json` (chi ha collegato una fonte e quando).
 
 ## Collegare Slack, posta e calendario
 
