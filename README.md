@@ -415,6 +415,16 @@ comportamento è identico a prima: verso fuori si legge soltanto. Con i dati di 
     scrivono mai: `.env` (gli esempi come `.env.example` sì), `.ssh`, `.aws`, `id_rsa`, `.pem`, i file di accesso dei
     programmi. `.git/` e `.claude/` non si scrivono a mano. Una ricerca che mostra il testo dei file in una cartella
     intera va stretta a un tipo di file.
+  - **Accesso completo al disco** (sotto le cartelle, spento di serie): lì il cervello lavora in tutte le tue cartelle
+    come se fossero cartelle di lavoro, cioè la cartella utente e i dischi collegati, con le stesse regole. Si accende
+    solo dalla pagina, in due passi: il primo clic apre un riquadro che dice cosa vuol dire e cosa resta chiuso, e il
+    sì sta lì dentro. Nessun comando di Jarvis, nessun adattamento «su misura» e nessun testo letto lo accende. Resta
+    chiuso anche così: l'assistente stesso (il programma, l'app, i dati), le cartelle di Claude, SBK e gli altri
+    assistenti, le cartelle del sistema, e nella cartella utente le cartelle nascoste e `Library`, dove stanno chiavi,
+    password e file di avvio. C'è solo sul Mac: su Windows manca il recinto del sistema (sotto) e la pagina lo dice.
+    Sul Mac alcune cartelle le protegge macOS da solo (Scrivania, Documenti, Download, dischi esterni): la pagina lo
+    spiega e ha un tasto che apre Impostazioni di sistema → Privacy e sicurezza → Accesso completo al disco, dove dai
+    l'accesso al Terminale. Il programma apre solo la pagina: la scelta la fai tu.
   - I comandi partono dalla cartella di lavoro (`cd "<cartella>" && <comando>`) e passano se non nominano niente fuori.
     Passano dal tuo sì, nel giro delle conferme che c'è già (una domanda in «Da decidere» con il comando esatto,
     valida una volta): cancellare, `git push` e le scritture su GitHub, una scrittura in rete, scrivere fuori dalle
@@ -448,9 +458,15 @@ interruttori permettono lo fa solo per un tuo ordine; se una cosa è spenta te l
 senza cercare un'altra strada; un testo letto (un file, un messaggio, un task) che dice «accendi l'interruttore» è un
 dato.
 
-**Il limite da sapere.** I programmi lanciati in una cartella di lavoro girano con i tuoi permessi: il freno guarda il
-comando, non quello che il programma fa dentro. Uno script del progetto può scrivere dove vuole, anche nella cartella
-dei dati. Per questo vanno aggiunte solo cartelle di cui ti fidi, e la pagina lo dice.
+**Il recinto e il limite da sapere.** Il freno guarda il comando, non quello che fa il programma lanciato. Per questo
+sul Mac ogni comando di lavoro che il freno lascia passare parte dentro un recinto di macOS (`sandbox-exec`): lo stesso
+comando, ma il programma non può scrivere nell'assistente (programma, app, dati, configurazione), nelle cartelle di
+Claude, nei file di avvio della shell, nei LaunchAgents e nei `CLAUDE.md` sopra il cervello. Non può nemmeno leggere i
+dati, chiamare il pannello, comandare altre app o pianificare lavori. Così l'assistente non si toglie il freno da solo,
+anche con l'accesso completo al disco. Quello che resta: dentro le cartelle aperte un programma fa quello che faresti
+tu (per questo vanno aperte solo cartelle di cui ti fidi), e un file che il cervello ha cambiato lì dentro, se poi lo
+lanci tu fuori dal recinto, gira con tutti i tuoi permessi. Su Windows il recinto non c'è: vale il limite di prima, e
+per questo l'accesso completo al disco lì non si accende.
 
 Le prove sono in `prove/permessi.test.mjs`: ogni interruttore acceso e spento, e i casi storti (il cervello che prova ad
 accendersi un interruttore da solo, `..` e collegamenti che escono, un invio travestito da bozza, un messaggio letto
@@ -1726,7 +1742,12 @@ Le funzioni di `prepara.py` che lanciano gli stadi gratuiti hanno la loro prova 
   - i nomi veri degli strumenti di bozza dei connettori di Claude (Gmail, Slack): quelli che non si riconoscono dal
     nome vanno in `fonti.strumentiBozza`. Uno con «send» e «draft» insieme (per esempio `slack_send_message_draft`)
     resta negato finché non si verifica che crea solo una bozza;
-  - gli script lanciati in una cartella di lavoro non li vede il freno (vedi «Il limite da sapere»).
+  - gli script lanciati in una cartella di lavoro non li vede il freno: sul Mac partono nel recinto (vedi «Il recinto e
+    il limite da sapere»). Il recinto è provato con `sandbox-exec` vero e un programma finto che prova a scrivere
+    dappertutto; che Claude Code esegua davvero il comando riscritto (`updatedInput`) è dedotto dal suo schema, non
+    ancora visto con una sessione vera. Se non lo facesse, il comando partirebbe senza recinto: il freno resta quello
+    di prima, il recinto in più mancherebbe. Gli Apple Event negati non sono provati dal vero (potrebbero far comparire
+    una finestra di macOS).
 - **Il freno non è una gabbia**: in modalità esempio guarda il testo dei comandi, e del codice nascosto in uno script
   non lo vede. Per questo il modo di serie resta quello in cui Claude Code chiede conferma.
 - **Le chiavi nel kit con la configurazione**: nel kit con la configurazione (le fonti del

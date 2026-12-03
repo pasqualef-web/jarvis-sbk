@@ -23,7 +23,7 @@
 # l'assistente è già installato, senza toccarlo.
 set -eu
 
-VERSIONE='0.3.0'
+VERSIONE='0.4.0'
 # Node: versione e impronte degli archivi ufficiali per Mac, fissate qui (sono quelle che nodejs.org pubblica per
 # quella versione, in SHASUMS256.txt; per cambiare versione si cambiano tutte, dopo averle controllate)
 NODE_VERSIONE='v26.14.0'

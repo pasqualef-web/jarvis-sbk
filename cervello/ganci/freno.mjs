@@ -6,6 +6,11 @@
 // le conferme dei comandi delicati (il sì della persona dal pannello vale per quel comando preciso, una volta
 // sola) e annotare quello che è stato fermato in `dati/freno.jsonl`, così la persona può vederlo.
 //
+// In modalità vero, sul Mac, un comando del terminale che passa e non è di Jarvis (un comando di lavoro in una
+// cartella aperta) parte dentro il recinto del sistema (lib/recinto.mjs): il gancio lo riscrive con `updatedInput`,
+// lo stesso comando parola per parola dentro `sandbox-exec`. Così anche un programma lanciato da lì non può scrivere
+// nell'assistente, nelle cartelle di Claude o nei file da cui partirebbe codice al prossimo avvio.
+//
 // Regola di sicurezza: se qualcosa va storto (configurazione rotta, ingresso illeggibile) il gancio BLOCCA.
 // Meglio un cervello fermo che un cervello senza freno.
 
@@ -17,18 +22,21 @@ import { apriDati } from '../../lib/dati.mjs';
 import { ErroreJarvis } from '../../lib/errori.mjs';
 import { aggiungiRiga } from '../../lib/file.mjs';
 import { leggiTaskFonti } from '../../lib/fonti.mjs';
-import { giudica, riassunto, zone } from '../../lib/freno.mjs';
+import { comandoDiJarvis, giudica, riassunto, zone } from '../../lib/freno.mjs';
+import { nelRecinto, recintoDisponibile } from '../../lib/recinto.mjs';
 import { segnaVita } from '../../lib/sveglia.mjs';
 
 /**
  * Decide su una chiamata e restituisce cosa rispondere a Claude Code.
  * @param {object} evento quello che Claude Code manda sullo stdin (`tool_name`, `tool_input`, `cwd`…)
  * @param {object} config configurazione normalizzata
- * @param {{ dati?: object }} [con] lo strato dati: con lui i comandi delicati passano dalle conferme del pannello;
- *   senza, la conferma si chiede nel terminale
+ * @param {{ dati?: object, recinto?: boolean, fileConfig?: string, zoneProva?: object }} [con] lo strato dati: con lui
+ *   i comandi delicati passano dalle conferme del pannello; senza, la conferma si chiede nel terminale. `recinto`: c'è il
+ *   recinto del sistema (di base sul Mac); `fileConfig`: il file della configurazione letta (il recinto lo chiude);
+ *   `zoneProva`: le opzioni di `zone` (solo nelle prove: la cartella utente finta)
  * @returns {{ uscita: object|null, giudizio: object }} `uscita` è il JSON da stampare, oppure `null` per non dire niente
  */
-export function decidi(evento, config, { dati } = {}) {
+export function decidi(evento, config, { dati, recinto = recintoDisponibile(), fileConfig = null, zoneProva = {} } = {}) {
   // i codici dei task della persona letti dal task manager: con «Aggiornare i miei task» acceso si aggiornano solo quelli
   let mieiTask = null;
   try {
@@ -36,12 +44,25 @@ export function decidi(evento, config, { dati } = {}) {
   } catch {
     mieiTask = null;
   }
-  const giudizio = giudica({ strumento: evento.tool_name, ingresso: evento.tool_input, cartella: evento.cwd }, zone(config, { mieiTask }));
+  const z = zone(config, { fileConfig, ...zoneProva, mieiTask });
+  const giudizio = giudica({ strumento: evento.tool_name, ingresso: evento.tool_input, cartella: evento.cwd }, z);
   const risposta = (decisione, motivo) => ({
     hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: decisione, permissionDecisionReason: motivo },
   });
+  // un comando di lavoro che passa: in modalità vero, dove c'è il recinto, parte lì dentro (lo stesso comando)
+  const comandoOriginale = evento.tool_input && typeof evento.tool_input === 'object' ? evento.tool_input.command : undefined;
+  const daRecintare = config.modo === 'vero' && recinto === true && evento.tool_name === 'Bash' &&
+    typeof comandoOriginale === 'string' && comandoOriginale.trim() !== '' && !comandoDiJarvis(comandoOriginale);
+  const lascia = (motivo) => {
+    const uscita = risposta('allow', motivo);
+    if (daRecintare) {
+      uscita.hookSpecificOutput.updatedInput = { ...evento.tool_input, command: nelRecinto(comandoOriginale, z) };
+      uscita.hookSpecificOutput.permissionDecisionReason = `${motivo} Parte nel recinto del sistema: non scrive nell'assistente, nelle cartelle di Claude né nei file di avvio.`;
+    }
+    return uscita;
+  };
   if (giudizio.esito === 'nega') return { giudizio, uscita: risposta('deny', giudizio.motivo) };
-  if (giudizio.esito === 'permetti') return { giudizio, uscita: risposta('allow', 'Nell\'elenco delle cose permesse da Jarvis SBK.') };
+  if (giudizio.esito === 'permetti') return { giudizio: daRecintare ? { ...giudizio, recinto: true } : giudizio, uscita: lascia('Nell\'elenco delle cose permesse da Jarvis SBK.') };
   if (giudizio.esito !== 'conferma') return { giudizio, uscita: null };
 
   // un comando delicato: parte solo con il sì della persona
@@ -49,7 +70,7 @@ export function decidi(evento, config, { dati } = {}) {
   const comando = String(evento.tool_input?.command ?? '');
   const cartella = typeof evento.cwd === 'string' && evento.cwd ? evento.cwd : process.cwd();
   if (usaApprovazione(dati, { comando, cartella })) {
-    return { giudizio: { ...giudizio, esito: 'confermato' }, uscita: risposta('allow', 'Confermato dalla persona dal pannello: passa questa volta sola.') };
+    return { giudizio: { ...giudizio, esito: 'confermato', ...(daRecintare ? { recinto: true } : {}) }, uscita: lascia('Confermato dalla persona dal pannello: passa questa volta sola.') };
   }
   let richiesta;
   try {
@@ -78,8 +99,8 @@ async function leggiStdin() {
 async function principale() {
   const evento = JSON.parse(await leggiStdin());
   if (!evento || typeof evento !== 'object' || typeof evento.tool_name !== 'string') throw new Error('ingresso senza il nome dello strumento');
-  const { config } = caricaConfig({ file: process.env.JARVIS_SBK_CONFIG });
-  const { uscita, giudizio } = decidi(evento, config, { dati: apriDati(config.cartellaDati) });
+  const { config, file } = caricaConfig({ file: process.env.JARVIS_SBK_CONFIG });
+  const { uscita, giudizio } = decidi(evento, config, { dati: apriDati(config.cartellaDati), fileConfig: file });
   // un segno di vita per il pannello: il cervello sta lavorando (lib/sveglia.mjs). Solo l'ora, niente dello strumento
   try {
     segnaVita(apriDati(config.cartellaDati));

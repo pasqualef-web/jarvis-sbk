@@ -215,7 +215,7 @@ un primo intermediario diverso; `strade: []` se nella rete non c'è una strada.
 | `/api/task` | `{ id, azione: 'fatto'\|'riapri' }` | → `{ ok }` |
 | `/api/giro` | `{}` | chiede un giro adesso (ordine `giro`) → `{ ok }` |
 | `/api/fonte` | `{ id, azione: 'verifica'\|'avvia' }` | il collegamento guidato di una fonte di `fonti.elenco` (vedi «Le fonti a cui collegarsi») → `{ ok, messaggio, stato? }`; 404 se l'id non è nell'elenco |
-| `/api/permessi` | `{ azione: 'interruttore', id: 'file'\|'bozze'\|'task', acceso }`, `{ azione: 'cartella-aggiungi', cartella }`, `{ azione: 'cartella-togli', cartella }` | «Cosa può fare», solo in modalità vero (409 nell'altra): scrive `permessi.json` nella cartella dati → `{ ok, messaggio, permessi }`; 400 per una cartella che non va (con il perché), 404 per una cartella che non c'è più, 409 per un doppione o oltre le 20. In `GET /api/tutto` lo stato è in `permessi` (`null` in modalità esempio) |
+| `/api/permessi` | `{ azione: 'interruttore', id: 'file'\|'bozze'\|'task', acceso }`, `{ azione: 'cartella-aggiungi', cartella }`, `{ azione: 'cartella-togli', cartella }`, `{ azione: 'disco', acceso, capito }`, `{ azione: 'apri-impostazioni-disco' }` | «Cosa può fare», solo in modalità vero (409 nell'altra): scrive `permessi.json` nella cartella dati → `{ ok, messaggio, permessi }`; 400 per una cartella che non va (con il perché), 404 per una cartella che non c'è più, 409 per un doppione o oltre le 20. **«Accesso completo al disco»** (`disco`): accenderlo vuole `capito: true`, che la pagina manda solo dal riquadro del passo esplicito (400 senza), e 409 dove il recinto del sistema non c'è (Windows); spegnerlo no. `apri-impostazioni-disco`, solo sul Mac: `open` su `x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles` senza shell, apre la pagina e basta (`INDIRIZZO_ACCESSO_DISCO` in `pannello/server.mjs`; nelle prove si inietta `collegamento.apriImpostazioni`). In `GET /api/tutto` lo stato è in `permessi` (`null` in modalità esempio) |
 | `/api/stile` | `{ azione: 'generali', testo }`, `{ azione: 'persona-aggiungi', chi, testo }`, `{ azione: 'persona-cambia', id, chi, testo }`, `{ azione: 'persona-togli', id }`, `{ azione: 'impara', acceso }`, `{ azione: 'approva', id, testo? }`, `{ azione: 'rifiuta', id }`, `{ azione: 'imparata-togli', id }`, `{ azione: 'cancella' }` | «Come scrivo» → `{ ok, messaggio, stile }`; 400 per un campo che non va, 404 per un id che non c'è più, 409 per un doppione. In `GET /api/tutto` lo stato è in `stile` (con `file` ed `esiste`) |
 | `/api/su-misura` | `{ azione: 'approva', id, valori? }`, `{ azione: 'rifiuta', id }`, `{ azione: 'annulla', id }`, `{ azione: 'richiesta-togli', id }`, `{ azione: 'togli-tutto' }` | «Su misura» → `{ ok, messaggio, suMisura }`; 400 per un campo che non va, 404 per un id che non c'è più, 409 oltre i massimi, 422 per una correzione che allarga il nucleo. Solo la pagina approva: il cervello non ha un comando per farlo. In `GET /api/tutto` lo stato è in `suMisura` (con `file`, `esiste` e per ogni voce `daQuando`) |
 
@@ -361,6 +361,7 @@ sessioni: [Sessione],
 fonti: { aggiornato, voci: [{ nome, esito, dettaglio? }] } | null,
 permessi: null | {                          // «Cosa può fare» (lib/permessi.mjs); null in modalità esempio
   file: { acceso, cartelle: [{ cartella, valida: true, vera } | { cartella, valida: false, perche }] },
+  disco: { acceso, possibile, perche, mac, radici: [percorso], chiuso: [frase] },   // «Accesso completo al disco»
   bozze: { acceso }, task: { acceso, taskManager: bool }, cambiato: ISO|null,
   dove: 'percorso di permessi.json', massimoCartelle: 20
 },
@@ -600,6 +601,44 @@ Gira prima di ogni strumento della sessione (anche nei sottoagenti). Se non ries
 |---|---|---|
 | esempio | i comandi di Jarvis; i file fuori dalle zone di Jarvis; i comandi normali (decide Claude Code) | negati i connettori, gli invii, i file e la porta di Jarvis; i comandi delicati restano fermi finché la persona non dice sì dal pannello |
 | vero | gli strumenti di **lettura** dei connettori in `fonti.connettori`; i comandi di Jarvis; la lettura dei file del progetto; la scrittura in `cervello/lavori/`. Con gli interruttori di «Cosa può fare» (`permessi.json`, tutti spenti di serie): file e comandi nelle cartelle di lavoro; le bozze nei connettori scelti e in `fonti.strumentiBozza`; `create_task` e `update_task` (solo sui task letti) nel task manager | negato: ogni altro strumento dei connettori, ogni altro comando del terminale, il web, ogni altra scrittura, le cartelle e le porte in `protetti`; sempre, anche con gli interruttori: invii e commenti, soldi, chiavi e credenziali, i dati di Jarvis e di SBK. Con «Lavorare a file e programmi» i comandi delicati (cancellare, `git push`, scritture in rete o fuori dalle cartelle, comandi sul sistema) aspettano il sì dal pannello, come in esempio |
+
+**L'accesso completo al disco** (`permessi.json` → `file.discoCompleto`, spento di serie; vale solo con
+`file.acceso` e solo dove c'è il recinto, cioè sul Mac). Il freno tratta come cartelle di lavoro la cartella utente e
+i dischi in `/Volumes` (non quelli nascosti, non `com.apple.*`, non il disco del sistema: `radiciDelDisco` in
+`lib/permessi.mjs`), con le stesse regole delle cartelle scelte. Restano chiusi, prima delle cartelle aperte:
+
+- le zone chiuse di sempre: la cartella dei dati, le cartelle di Claude (`~/.claude*`, `~/.claude.json`, l'account del
+  cervello), SBK, le cartelle in `protetti`;
+- il programma: si legge, non si scrive. Vale per la cartella del programma tranne `cervello/lavori/`, l'app che
+  contiene il Node del gancio (`programma` nelle zone, da `process.execPath`) e i `CLAUDE.md`/`.mcp.json` nelle
+  cartelle sopra quella del cervello. Un comando non parte da lì dentro;
+- nella cartella utente, le cartelle e i file nascosti e `Library`/`AppData` (`chiusoNelDisco`), cioè chiavi,
+  portachiavi, file di avvio della shell e LaunchAgents;
+- un comando o una ricerca sulla cartella utente intera, o con uno schema (`*`) lì dentro (`NEGA_LARGO`);
+- le cartelle del sistema: stanno fuori dalle radici, come prima.
+
+Con l'accesso completo, nella cartella utente un nome semplice che c'è davvero vale per quel file (dalla cartella
+sopra l'app, `"Assistente AI.app"` è l'app). Le frasi per la pagina sono `CHIUSO_COL_DISCO`.
+
+**Il recinto del sistema** (`lib/recinto.mjs`, solo sul Mac, solo in modalità vero). Un comando del terminale che il
+freno lascia passare (con o senza il sì) e non è di Jarvis parte dentro `sandbox-exec`: il gancio risponde `allow` con
+`updatedInput`, lo stesso comando parola per parola dentro `/usr/bin/sandbox-exec -p '<regola>' <shell> -c '<comando>'`.
+Così vale anche per i programmi che il comando lancia, che il freno non vede. La regola (`regolaDelRecinto`) parte da
+`(allow default)` e nega:
+
+- in scrittura: la cartella del programma (tranne `cervello/lavori/`, dove il freno lascia scrivere anche un comando), l'app e la cartella del suo Node, la cartella dei dati, la configurazione con
+  cui gira il gancio e, nell'installato, la cartella intera dell'assistente; SBK e `protetti`; `~/.claude*`; i file di
+  avvio della shell nella cartella utente (`.zshrc`, `.bash_profile`, `.profile`…, senza distinguere le maiuscole);
+  `.ssh`, `Library/LaunchAgents`, `Library/Preferences`; `CLAUDE.md`, `CLAUDE.local.md`, `.mcp.json` e `.claude/`
+  nelle cartelle sopra quella del cervello; e le cartelle che contengono uno di questi posti, che non si rinominano né
+  si cancellano;
+- in lettura: la cartella dei dati, la configurazione, SBK, `protetti` e `~/.claude*`;
+- gli Apple Event (`osascript` verso altre app), i lavori pianificati (`launchctl`, `crontab`, `at`), le preferenze di
+  sistema (`defaults write`, attraverso `cfprefsd`), LaunchServices (`open`);
+- la rete verso la porta del pannello, le porte in `protetti`, la 22 di questa macchina e i socket di Docker.
+
+Dove `sandbox-exec` non c'è (Windows) il gancio non riscrive niente e l'accesso completo non si accende. I comandi di
+Jarvis (`node ../jarvis.mjs …`) non passano dal recinto.
 
 Uno strumento di un connettore è «di lettura» se sta in `fonti.strumentiLettura`, oppure se dal nome legge soltanto
 (`letturaDalNome` in `lib/freno.mjs`): il nome si spezza in parole (anche `camelCase`), nessuna parola di scrittura in

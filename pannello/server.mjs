@@ -2,13 +2,16 @@
 // le azioni della persona. Fuori chiede solo la scheda di una persona a SBK, in sola lettura, attraverso
 // l'adattatore. Comandi ne lancia solo due, e solo dalla configurazione, mai dalla pagina: il controllo innocuo di
 // una fonte («Verifica adesso») e la finestra con il login ufficiale di una fonte («Avvia il collegamento»), dove
-// il login lo fa la persona. Le regole di sicurezza stanno in docs/CONTRATTO.md.
+// il login lo fa la persona. In più, solo sul Mac e solo con un indirizzo fisso, `open` sulla pagina «Accesso completo al
+// disco» delle Impostazioni di sistema, quando la persona preme il tasto in «Cosa può fare»: la apre e basta, non cambia
+// niente. Le regole di sicurezza stanno in docs/CONTRATTO.md.
 
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { frenoVerificato, statoCervello } from '../lib/cervello.mjs';
 import { leggiCollegamenti, verificaFonte } from '../lib/collegamenti.mjs';
@@ -62,6 +65,19 @@ const TIPI = {
   '.woff2': 'font/woff2',
 };
 const SEGNAPOSTO_TOKEN = '<meta name="jarvis-token" content="">';
+/** La pagina «Privacy e sicurezza → Accesso completo al disco» delle Impostazioni di sistema del Mac. */
+export const INDIRIZZO_ACCESSO_DISCO = 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles';
+
+/** Apre un indirizzo delle Impostazioni di sistema con `open`, senza shell. Solo indirizzi che cominciano così. */
+function apriImpostazioniVero(indirizzo) {
+  if (!String(indirizzo).startsWith('x-apple.systempreferences:')) throw new ErroreJarvis('Indirizzo non permesso.', { http: 400 });
+  return new Promise((risolvi, rifiuta) => {
+    execFile('/usr/bin/open', [indirizzo], { timeout: 15000, windowsHide: true }, (errore) => {
+      if (errore) rifiuta(new ErroreJarvis('Non riesco ad aprire le Impostazioni di sistema: aprile tu, da Privacy e sicurezza → Accesso completo al disco.', { http: 500 }));
+      else risolvi();
+    });
+  });
+}
 
 const INTESTAZIONI = {
   'Cache-Control': 'no-store',
@@ -627,6 +643,8 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
   const schede = new Map(); // nome in minuscolo → { quando, promessa }
   let schedeInCorso = 0;
   const apriTerminale = collegamento.apriTerminale ?? apriTerminaleVero;
+  // le Impostazioni di sistema del Mac (nelle prove, una finta: nessuna finestra si apre)
+  const apriImpostazioni = collegamento.apriImpostazioni ?? apriImpostazioniVero;
   const verificheInCorso = new Set(); // id delle fonti che si stanno controllando adesso
   const finestreAperte = new Map(); // id della fonte → quando si è aperta l'ultima finestra di login
   const ATTESA_FINESTRA_MS = 15000;
@@ -1251,6 +1269,13 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
     }
     // «Cosa può fare»: gli interruttori e le cartelle di lavoro. Solo da qui, con il token: il cervello non ci arriva
     if (percorso === '/api/permessi') {
+      // sul Mac: apre la pagina «Accesso completo al disco» delle Impostazioni di sistema, dove la persona dà
+      // l'accesso al Terminale. Un indirizzo fisso, senza shell: non cambia nessuna impostazione da solo
+      if (corpo.azione === 'apri-impostazioni-disco') {
+        if (process.platform !== 'darwin' && !collegamento.apriImpostazioni) throw new ErroreJarvis('Questo tasto c\'è solo sul Mac.', { http: 409 });
+        await apriImpostazioni(INDIRIZZO_ACCESSO_DISCO);
+        return rispondi(res, 200, { ok: true, messaggio: 'Ho aperto le Impostazioni di sistema su «Accesso completo al disco»: accendi Terminale, se vuoi che lavori anche nelle cartelle che macOS protegge.' });
+      }
       const esito = azionePermessi(config, corpo, orologio());
       // gli strumenti del task manager negati per nome dipendono da «Aggiornare i miei task»
       applicaTaskManager(config);

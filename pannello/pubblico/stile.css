@@ -5058,6 +5058,26 @@ a.pr-mini:hover {
   margin-top: 12px;
 }
 
+/* L'accesso completo al disco: sotto le cartelle; il passo esplicito sta in un riquadro a parte, da leggere prima del sì. */
+.permessi-disco {
+  max-width: 720px;
+}
+
+.permessi-disco .azioni {
+  margin-top: 10px;
+}
+
+.permessi-passo {
+  margin-top: 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--bordo-forte);
+  border-radius: var(--raggio-medio);
+}
+
+.permessi-passo .scrivo-regola {
+  margin-top: 0;
+}
+
 .sez-permessi-bozze .scrivo-impara,
 .sez-permessi-task .scrivo-impara,
 .sez-permessi-sempre .discreto {

@@ -1,7 +1,9 @@
 // «Cosa può fare»: la pagina dove la persona decide cosa l'assistente può fare da solo con i suoi dati veri, oltre a
 // leggere. Tre interruttori, tutti spenti di serie: lavorare a file e programmi (nelle cartelle di lavoro che elenca
-// lei), preparare bozze nei suoi strumenti, aggiornare i suoi task. Sotto, quello che resta negato sempre e dove sta il
-// file con le scelte. Tutto passa da POST /api/permessi (lib/permessi.mjs).
+// lei, oppure con «Accesso completo al disco»), preparare bozze nei suoi strumenti, aggiornare i suoi task. Sotto,
+// quello che resta negato sempre e dove sta il file con le scelte. Tutto passa da POST /api/permessi (lib/permessi.mjs).
+// L'accesso completo al disco si accende solo con un passo esplicito: il primo clic apre il riquadro che dice cosa vuol
+// dire e cosa resta chiuso (`ui.permessi.passoDisco`, lo tiene app.js), il sì sta lì dentro.
 //
 // Funzioni pure come quelle di viste.js, da cui prendono gli attrezzi: dallo stato (`dati.permessi`, da GET /api/tutto)
 // danno HTML già protetto. Il percorso che la persona sta scrivendo e non ha ancora aggiunto sta in
@@ -22,6 +24,14 @@ export function permessiDi(dati) {
       cartelle: lista(p?.file?.cartelle).filter((c) => c && testo(c.cartella)),
     },
     bozze: { acceso: p?.bozze?.acceso === true },
+    disco: {
+      acceso: p?.disco?.acceso === true,
+      possibile: p?.disco?.possibile === true,
+      perche: testo(p?.disco?.perche),
+      mac: p?.disco?.mac === true,
+      radici: lista(p?.disco?.radici).filter((r) => testo(r)),
+      chiuso: lista(p?.disco?.chiuso).filter((r) => testo(r)),
+    },
     task: { acceso: p?.task?.acceso === true, taskManager: p?.task?.taskManager === true },
     dove: testo(p?.dove),
     massimo: Number.isInteger(p?.massimoCartelle) ? p.massimoCartelle : 20,
@@ -36,6 +46,16 @@ export const SPIEGAZIONI = {
     'Cancellare, pubblicare (per esempio `git push`), scrivere in rete o fuori dalle cartelle, e i comandi sul sistema li faccio solo con il tuo sì: ti arriva una domanda in «Da decidere» con il comando esatto, e il sì vale per quel comando, una volta sola.',
     'Chiavi e credenziali (file .env, chiavi SSH, password salvate) non le leggo mai, nemmeno lì.',
     'Attenzione: i programmi che lancio in quelle cartelle girano con i tuoi permessi. Io guardo il comando, non quello che il programma fa dentro. Aggiungi solo cartelle di cui ti fidi.',
+  ],
+  // sul Mac i programmi partono nel recinto del sistema: l'ultima frase di `file` diventa questa
+  fileMac: 'I programmi che lancio in quelle cartelle girano con i tuoi permessi, ma partono dentro un recinto di macOS: non possono scrivere nelle mie cartelle, in quelle di Claude o nei file di avvio del Terminale. Io guardo il comando, non quello che il programma fa dentro: aggiungi solo cartelle di cui ti fidi.',
+  disco: [
+    'Con l\'accesso completo lavoro in tutte le tue cartelle, come se fossero cartelle di lavoro: la tua cartella utente e gli altri dischi collegati. Le regole sono le stesse: cancellare, pubblicare, scrivere in rete e i comandi sul sistema li faccio solo con il tuo sì.',
+    'Vale solo con «Lavorare a file e programmi» acceso, e lo spegni con un clic.',
+  ],
+  discoMac: [
+    'Sul Mac alcune cartelle le protegge il sistema da solo: la Scrivania, Documenti, Download e i dischi esterni. Per lavorarci serve che macOS dia l\'accesso completo al disco al Terminale, dove lavoro io: Impostazioni di sistema, Privacy e sicurezza, Accesso completo al disco, poi accendi Terminale.',
+    'Il tasto qui sotto apre solo quella pagina: la scelta la fai tu. Io non cambio le impostazioni del sistema e non provo ad aggirarle.',
   ],
   bozze: [
     'Nei servizi che leggo per te (la posta, la chat: quelli collegati come fonti) posso creare una bozza, per esempio una bozza in Gmail, già scritta come vuoi tu. Poi la controlli e la mandi tu.',
@@ -97,12 +117,51 @@ function sezioneFile(p, u) {
     '<div class="campo campo-largo"><label class="campo-etichetta" for="permessi-cartella">Aggiungi una cartella di lavoro</label>' +
     `<input class="casella" id="permessi-cartella" type="text" maxlength="400" autocomplete="off" spellcheck="false" data-permessi-campo="cartella" ` +
     `placeholder="${esc('Il percorso intero, per esempio ~/progetti/sito')}" value="${esc(scritta)}">` +
-    '<p class="campo-aiuto">La cartella di un progetto. Non vanno bene la tua cartella utente intera, le cartelle del sistema o quelle dell\'assistente.</p></div>' +
+    '<p class="campo-aiuto">La cartella di un progetto. Per una cartella sola non vanno bene la tua cartella utente intera, le cartelle del sistema o quelle dell\'assistente: per lavorare dappertutto c\'è «Accesso completo al disco», qui sotto.</p></div>' +
     `<div class="azioni">${bottone({ azione: 'permessi-aggiungi', etichetta: aggiungo ? 'Controllo…' : 'Aggiungi', icona: 'piu', fermo: aggiungo })}</div>` +
     esito(u, chiaveAggiungi) + errore(u, chiaveAggiungi) + '</div>';
+  const frasi = p.disco.mac ? [...SPIEGAZIONI.file.slice(0, -1), SPIEGAZIONI.fileMac] : SPIEGAZIONI.file;
   return `<div class="scrivo-impara" data-k="file">${interruttore('file', 'Lavorare a file e programmi', p.file.acceso, inCorso)}` +
-    spiegazione(SPIEGAZIONI.file, 'file') + esito(u, chiave) + errore(u, chiave) + '</div>' +
-    '<p class="mini-titolo" data-k="titolo-cartelle">Le cartelle di lavoro</p>' + cartelle + nuova;
+    spiegazione(frasi, 'file') + esito(u, chiave) + errore(u, chiave) + '</div>' +
+    '<p class="mini-titolo" data-k="titolo-cartelle">Le cartelle di lavoro</p>' + cartelle + nuova + sezioneDisco(p, u);
+}
+
+/**
+ * «Accesso completo al disco»: spento di serie. Si accende in due passi: «Dai l'accesso completo…» apre il riquadro con
+ * cosa vuol dire e cosa resta chiuso, e solo lì c'è il sì. Sul Mac, le cartelle che macOS protegge da solo e il tasto
+ * che apre la pagina giusta delle Impostazioni di sistema (su Windows niente tasto).
+ */
+function sezioneDisco(p, u) {
+  const chiave = 'permessi:disco';
+  const inCorso = Boolean(u.inCorso[chiave]);
+  const d = p.disco;
+  const chiuso = `<p class="discreto" data-k="disco-chiuso-titolo">Restano chiuse anche con l'accesso completo:</p>` +
+    `<ul class="permessi-sempre" data-k="disco-chiuso">${d.chiuso.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>`;
+  const mac = d.mac && d.possibile
+    ? `<div class="scrivo-spiegazione" data-k="disco-mac">${SPIEGAZIONI.discoMac.map((f) => `<p>${esc(f)}</p>`).join('')}</div>` +
+      `<div class="azioni">${bottone({ azione: 'permessi-disco-impostazioni', etichetta: u.inCorso['permessi:impostazioni'] ? 'Apro…' : 'Apri le Impostazioni di sistema', icona: 'apri', classe: 'bottone-quieto', fermo: Boolean(u.inCorso['permessi:impostazioni']) })}</div>` +
+      esito(u, 'permessi:impostazioni') + errore(u, 'permessi:impostazioni')
+    : '';
+  let corpo;
+  if (!d.possibile) {
+    corpo = `<p class="discreto" data-k="disco-non-qui">${esc(d.perche || 'Su questo computer l\'accesso completo al disco non c\'è.')}</p>`;
+  } else if (d.acceso) {
+    corpo = `<p class="scrivo-regola" data-k="disco-acceso"><strong>Acceso.</strong> Lavoro in tutte le tue cartelle: ${esc(d.radici.join(', ') || 'la tua cartella utente')}${d.radici.length > 1 ? '' : ' e i dischi che colleghi'}.</p>` +
+      (p.file.acceso ? '' : '<p class="discreto" data-k="disco-senza-file">«Lavorare a file e programmi» è spento: finché non lo accendi non cambia niente.</p>') +
+      chiuso +
+      `<div class="azioni">${bottone({ azione: 'permessi-disco-spegni', etichetta: inCorso ? 'Spengo…' : 'Spegni l\'accesso completo', icona: 'chiudi', classe: 'bottone-quieto', fermo: inCorso })}</div>`;
+  } else if (u.permessi?.passoDisco === true) {
+    corpo = `<div class="permessi-passo" role="group" aria-label="Accesso completo al disco" data-k="disco-passo">` +
+      `<p class="scrivo-regola"><strong>Prima di accenderlo, leggi cosa vuol dire.</strong></p>` +
+      spiegazione(SPIEGAZIONI.disco, 'disco') + chiuso +
+      `<div class="azioni">${bottone({ azione: 'permessi-disco-si', etichetta: inCorso ? 'Accendo…' : 'Sì, dai l\'accesso completo al disco', icona: 'spunta', fermo: inCorso })}` +
+      `${bottone({ azione: 'permessi-disco-annulla', etichetta: 'Annulla', classe: 'bottone-quieto', fermo: inCorso })}</div></div>`;
+  } else {
+    corpo = '<p class="discreto" data-k="disco-spento">Spento: lavoro solo nelle cartelle che elenchi qui sopra.</p>' +
+      `<div class="azioni">${bottone({ azione: 'permessi-disco-apri', etichetta: 'Dai l\'accesso completo al disco…', icona: 'piu', classe: 'bottone-quieto' })}</div>`;
+  }
+  return '<p class="mini-titolo" data-k="titolo-disco">Accesso completo al disco</p>' +
+    `<div class="permessi-disco" data-k="disco">${corpo}${esito(u, chiave)}${errore(u, chiave)}${mac}</div>`;
 }
 
 function sezioneBozze(p, u) {

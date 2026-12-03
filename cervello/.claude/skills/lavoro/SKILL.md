@@ -36,7 +36,8 @@ della persona e quelle di quel posto: verifica dove sei prima di scrivere, e chi
 Qui `/lavoro` non parte da solo: solo quando la persona te lo ordina in chat, e solo sul task che ti indica. Cosa puoi
 toccare fuori lo dice `node ../jarvis.mjs permessi`, e lo sceglie lei nella pagina «Cosa può fare» del pannello:
 
-- **file e programmi**: solo nelle cartelle di lavoro elencate, con `cd "<cartella>" && <comando>`. Cancellare,
+- **file e programmi**: solo nelle cartelle di lavoro elencate (con l'accesso completo al disco, tutte le sue cartelle
+  tranne quelle che restano chiuse), con `cd "<cartella>" && <comando>`. Cancellare,
   `git push`, scrivere in rete o fuori dalle cartelle, i comandi sul sistema: il freno li ferma e chiedi il sì con
   `node ../jarvis.mjs conferma <numero> "<cosa fa e perché serve>"`. Chiavi e credenziali mai;
 - **bozze**: nei suoi strumenti solo se è acceso, e mai inviate;

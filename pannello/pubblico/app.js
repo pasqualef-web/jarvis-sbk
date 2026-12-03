@@ -49,8 +49,9 @@ const stato = {
   ui: { ...V.uiVuota(), aperti: new Set(), modifica: false, catalogo: false, colonne: 4, dettaglio: '', benvenuto: null,
     // «Come scrivo»: i testi scritti e non ancora salvati, la proposta che si sta correggendo, la conferma di «Cancella tutto»
     scrivo: { testi: {}, correggi: '', cancella: false },
-    // «Cosa può fare»: il percorso della cartella che si sta scrivendo e non è ancora aggiunta
-    permessi: { cartella: '' },
+    // «Cosa può fare»: il percorso della cartella che si sta scrivendo e non è ancora aggiunta; il riquadro del passo
+    // esplicito dell'accesso completo al disco, aperto o chiuso
+    permessi: { cartella: '', passoDisco: false },
     // «Su misura»: i testi corretti e non ancora salvati, la proposta che si sta correggendo, la domanda di «Togli tutto»
     sumisura: { testi: {}, correggi: '', togliTutto: false } },
   html: { barra: null, contenuto: null, chat: null, sopra: null },
@@ -1331,6 +1332,20 @@ function azionePermessi(azione, bersaglio) {
     });
   } else if (azione === 'permessi-togli') {
     if (id) salvaPermessi(`permessi:togli:${id}`, { azione: 'cartella-togli', cartella: id });
+  } else if (azione === 'permessi-disco-apri' || azione === 'permessi-disco-annulla') {
+    // l'accesso completo al disco: il primo clic apre solo il riquadro con cosa vuol dire e cosa resta chiuso
+    stato.ui.permessi.passoDisco = azione === 'permessi-disco-apri';
+    delete stato.ui.esiti['permessi:disco'];
+    delete stato.ui.errori['permessi:disco'];
+    disegna();
+  } else if (azione === 'permessi-disco-si') {
+    // il sì, dal riquadro: solo qui la pagina manda `capito`
+    salvaPermessi('permessi:disco', { azione: 'disco', acceso: true, capito: true }, () => { stato.ui.permessi.passoDisco = false; });
+  } else if (azione === 'permessi-disco-spegni') {
+    salvaPermessi('permessi:disco', { azione: 'disco', acceso: false });
+  } else if (azione === 'permessi-disco-impostazioni') {
+    // apre la pagina «Accesso completo al disco» delle Impostazioni di sistema del Mac: non cambia niente da solo
+    salvaPermessi('permessi:impostazioni', { azione: 'apri-impostazioni-disco' });
   }
 }
 
