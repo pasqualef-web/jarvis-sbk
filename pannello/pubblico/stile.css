@@ -5078,6 +5078,20 @@ a.pr-mini:hover {
   margin-top: 0;
 }
 
+/* La verità che resta con l'accesso completo, e le «Cartelle da tenere chiuse» sotto: le scrive la persona. */
+.permessi-verita {
+  max-width: 680px;
+}
+
+.permessi-chiuse {
+  max-width: 720px;
+}
+
+.permessi-chiuse .scrivo-voci,
+.permessi-disco .scrivo-voci {
+  margin-top: 8px;
+}
+
 .sez-permessi-bozze .scrivo-impara,
 .sez-permessi-task .scrivo-impara,
 .sez-permessi-sempre .discreto {

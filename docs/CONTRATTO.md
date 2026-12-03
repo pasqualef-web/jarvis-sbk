@@ -215,7 +215,7 @@ un primo intermediario diverso; `strade: []` se nella rete non c'è una strada.
 | `/api/task` | `{ id, azione: 'fatto'\|'riapri' }` | → `{ ok }` |
 | `/api/giro` | `{}` | chiede un giro adesso (ordine `giro`) → `{ ok }` |
 | `/api/fonte` | `{ id, azione: 'verifica'\|'avvia' }` | il collegamento guidato di una fonte di `fonti.elenco` (vedi «Le fonti a cui collegarsi») → `{ ok, messaggio, stato? }`; 404 se l'id non è nell'elenco |
-| `/api/permessi` | `{ azione: 'interruttore', id: 'file'\|'bozze'\|'task', acceso }`, `{ azione: 'cartella-aggiungi', cartella }`, `{ azione: 'cartella-togli', cartella }`, `{ azione: 'disco', acceso, capito }`, `{ azione: 'apri-impostazioni-disco' }` | «Cosa può fare», solo in modalità vero (409 nell'altra): scrive `permessi.json` nella cartella dati → `{ ok, messaggio, permessi }`; 400 per una cartella che non va (con il perché), 404 per una cartella che non c'è più, 409 per un doppione o oltre le 20. **«Accesso completo al disco»** (`disco`): accenderlo vuole `capito: true`, che la pagina manda solo dal riquadro del passo esplicito (400 senza), e 409 dove il recinto del sistema non c'è (Windows); spegnerlo no. `apri-impostazioni-disco`, solo sul Mac: `open` su `x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles` senza shell, apre la pagina e basta (`INDIRIZZO_ACCESSO_DISCO` in `pannello/server.mjs`; nelle prove si inietta `collegamento.apriImpostazioni`). In `GET /api/tutto` lo stato è in `permessi` (`null` in modalità esempio) |
+| `/api/permessi` | `{ azione: 'interruttore', id: 'file'\|'bozze'\|'task', acceso }`, `{ azione: 'cartella-aggiungi', cartella }`, `{ azione: 'cartella-togli', cartella }`, `{ azione: 'disco', acceso, capito }`, `{ azione: 'apri-impostazioni-disco' }`, `{ azione: 'chiusa-aggiungi', cartella }`, `{ azione: 'chiusa-togli', cartella, capito }` | «Cosa può fare», solo in modalità vero (409 nell'altra): scrive `permessi.json` nella cartella dati → `{ ok, messaggio, permessi }`; 400 per una cartella che non va (con il perché), 404 per una cartella che non c'è più, 409 per un doppione o oltre le 20. **«Accesso completo al disco»** (`disco`): accenderlo vuole `capito: true`, che la pagina manda solo dal riquadro del passo esplicito (400 senza), e 409 dove il recinto del sistema non c'è (Windows); spegnerlo no. `apri-impostazioni-disco`, solo sul Mac: `open` su `x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles` senza shell, apre la pagina e basta (`INDIRIZZO_ACCESSO_DISCO` in `pannello/server.mjs`; nelle prove si inietta `collegamento.apriImpostazioni`). **«Cartelle da tenere chiuse»** (`file.chiuse`): `chiusa-aggiungi` è sempre permesso, senza passi (400 per un percorso che non c'è, relativo, il disco intero, una cartella che contiene una cartella del sistema o l'assistente; 409 se è già chiusa, lei o una che la contiene, o oltre le 50); `chiusa-togli` vuole `capito: true`, che la pagina manda solo dal riquadro di «Riapri…» (400 senza, 404 se non c'è più). In `GET /api/tutto` lo stato è in `permessi` (`null` in modalità esempio) |
 | `/api/stile` | `{ azione: 'generali', testo }`, `{ azione: 'persona-aggiungi', chi, testo }`, `{ azione: 'persona-cambia', id, chi, testo }`, `{ azione: 'persona-togli', id }`, `{ azione: 'impara', acceso }`, `{ azione: 'approva', id, testo? }`, `{ azione: 'rifiuta', id }`, `{ azione: 'imparata-togli', id }`, `{ azione: 'cancella' }` | «Come scrivo» → `{ ok, messaggio, stile }`; 400 per un campo che non va, 404 per un id che non c'è più, 409 per un doppione. In `GET /api/tutto` lo stato è in `stile` (con `file` ed `esiste`) |
 | `/api/su-misura` | `{ azione: 'approva', id, valori? }`, `{ azione: 'rifiuta', id }`, `{ azione: 'annulla', id }`, `{ azione: 'richiesta-togli', id }`, `{ azione: 'togli-tutto' }` | «Su misura» → `{ ok, messaggio, suMisura }`; 400 per un campo che non va, 404 per un id che non c'è più, 409 oltre i massimi, 422 per una correzione che allarga il nucleo. Solo la pagina approva: il cervello non ha un comando per farlo. In `GET /api/tutto` lo stato è in `suMisura` (con `file`, `esiste` e per ogni voce `daQuando`) |
 
@@ -361,7 +361,8 @@ sessioni: [Sessione],
 fonti: { aggiornato, voci: [{ nome, esito, dettaglio? }] } | null,
 permessi: null | {                          // «Cosa può fare» (lib/permessi.mjs); null in modalità esempio
   file: { acceso, cartelle: [{ cartella, valida: true, vera } | { cartella, valida: false, perche }] },
-  disco: { acceso, possibile, perche, mac, radici: [percorso], chiuso: [frase] },   // «Accesso completo al disco»
+  disco: { acceso, possibile, perche, mac, radici: [percorso], chiuso: [frase], verita: frase,   // «Accesso completo al disco»
+          tenuteChiuse: [{ cartella, ce: bool }], massimoChiuse: 50 },                // «Cartelle da tenere chiuse»
   bozze: { acceso }, task: { acceso, taskManager: bool }, cambiato: ISO|null,
   dove: 'percorso di permessi.json', massimoCartelle: 20
 },
@@ -618,24 +619,69 @@ i dischi in `/Volumes` (non quelli nascosti, non `com.apple.*`, non il disco del
 - le cartelle del sistema: stanno fuori dalle radici, come prima.
 
 Con l'accesso completo, nella cartella utente un nome semplice che c'è davvero vale per quel file (dalla cartella
-sopra l'app, `"Assistente AI.app"` è l'app). Le frasi per la pagina sono `CHIUSO_COL_DISCO`.
+sopra l'app, `"Assistente AI.app"` è l'app). Le frasi per la pagina sono `CHIUSO_COL_DISCO` e `VERITA_DEL_DISCO`.
+
+**Quello che vale in ogni caso, in modalità vero** (TAPPA A-BIS):
+
+- **dove porta un percorso** (`dovePorta` in `lib/percorsi.mjs`): i collegamenti si seguono un pezzo alla volta
+  (`lstat`/`readlink`) anche quando l'arrivo non c'è ancora, al massimo 32 passaggi. Si giudica il percorso finale.
+  Un collegamento di cui non si sa dove porta (un giro, troppi passaggi, non si legge) lancia `CollegamentoIgnoto`,
+  e `giudica` nega. Vale per Read, Write, Edit, MultiEdit, NotebookEdit, Glob, Grep e per i percorsi nei comandi;
+- **le istruzioni degli assistenti** (`diIstruzioni`): `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.mcp.json` (senza
+  distinguere le maiuscole) e tutto quello che sta sotto una cartella `.claude`, `.cursor` o `.codex` non si scrivono
+  da nessuna parte, con gli strumenti dei file e con un comando che scrive, anche nelle cartelle di lavoro e in
+  `cervello/lavori/`. Leggerli sì;
+- **le cartelle da tenere chiuse** (`file.chiuse`, scritte dalla persona): né lette né scritte, prima di ogni altra
+  regola, anche dentro le cartelle di lavoro. Una ricerca che ci scenderebbe dentro va stretta. Nei comandi conta anche
+  il solo nome di una cartella chiusa;
+- **gli altri assistenti** (`ALTRI_ASSISTENTI`): un comando che lancia `claude`, `codex`, `gemini`, `aider`,
+  `cursor-agent`, `opencode`, `goose`, `qwen`, `crush`, `copilot`, `amp`, `droid`, `kiro-cli` o `gh copilot`, anche
+  con il percorso davanti, dopo `sudo`/`env`/`npx`/`timeout`, o come pacchetto (`@anthropic-ai/claude-code`,
+  `@openai/codex`, `@google/gemini-cli`…), è negato. La parola da sola (`echo claude`, `grep -r claude`) no;
+- **le chiavi fuori dalle cartelle aperte**: un percorso che porta in una cartella di chiavi o a un file di chiavi è
+  negato anche fuori dalle cartelle di lavoro, non «scrivere fuori» con il sì.
 
 **Il recinto del sistema** (`lib/recinto.mjs`, solo sul Mac, solo in modalità vero). Un comando del terminale che il
 freno lascia passare (con o senza il sì) e non è di Jarvis parte dentro `sandbox-exec`: il gancio risponde `allow` con
 `updatedInput`, lo stesso comando parola per parola dentro `/usr/bin/sandbox-exec -p '<regola>' <shell> -c '<comando>'`.
 Così vale anche per i programmi che il comando lancia, che il freno non vede. La regola (`regolaDelRecinto`) parte da
-`(allow default)` e nega:
+`(allow default)`; in `sandbox-exec` vince l'ultima regola che combacia, quindi va dalla più larga alla più stretta:
 
-- in scrittura: la cartella del programma (tranne `cervello/lavori/`, dove il freno lascia scrivere anche un comando), l'app e la cartella del suo Node, la cartella dei dati, la configurazione con
-  cui gira il gancio e, nell'installato, la cartella intera dell'assistente; SBK e `protetti`; `~/.claude*`; i file di
-  avvio della shell nella cartella utente (`.zshrc`, `.bash_profile`, `.profile`…, senza distinguere le maiuscole);
-  `.ssh`, `Library/LaunchAgents`, `Library/Preferences`; `CLAUDE.md`, `CLAUDE.local.md`, `.mcp.json` e `.claude/`
-  nelle cartelle sopra quella del cervello; e le cartelle che contengono uno di questi posti, che non si rinominano né
-  si cancellano;
-- in lettura: la cartella dei dati, la configurazione, SBK, `protetti` e `~/.claude*`;
-- gli Apple Event (`osascript` verso altre app), i lavori pianificati (`launchctl`, `crontab`, `at`), le preferenze di
-  sistema (`defaults write`, attraverso `cfprefsd`), LaunchServices (`open`);
-- la rete verso la porta del pannello, le porte in `protetti`, la 22 di questa macchina e i socket di Docker.
+1. la cartella utente: `~/Library` chiusa in lettura e scrittura, e le parti nascoste (`~/.qualcosa`) chiuse in
+   lettura e scrittura, con le aperture di `APERTURE` (provate dal vero con git, node, npm, python3, pip, swift):
+   in lettura e scrittura `.npm`, `.cache`, `.node-gyp`, `.swiftpm`, `.nvm`, `.pyenv`, `.cargo`, `.rustup`, `.bun`,
+   `.deno`, `.yarn`, `.pnpm-store` e alcune cache in `Library` (`Caches/pip`, `Caches/org.swift.swiftpm`, `Developer`,
+   `Python`…); in sola lettura `.gitconfig`, `.gitignore_global`, `.config/git`, `.local/bin`, `.local/lib`. Delle
+   cartelle sopra un'apertura si vedono solo i dati di base (`file-read-metadata`, per `mkdir -p`);
+2. i file e le cartelle di chiavi per nome, le regole del freno (`.env*`, `.pem`, `.key`, `id_rsa`, `credentials`,
+   `secrets`, `token`, `.npmrc`, `.netrc`, `.ssh`, `.aws`, `keychains`…), dappertutto: non si leggono
+   (`file-read-data`: che ci siano si vede) e non si scrivono. Si leggono gli esempi (`.env.example`) e i certificati
+   pubblici (`…cert.pem`, `…cacert.pem`, `ca-bundle.crt`, `/etc/ssl`, `/System/Library/Keychains`). Dentro le cartelle
+   di lavoro elencate una per una (`file.cartelle`) si leggono e si scrivono;
+3. in scrittura: la cartella del programma, l'app e la cartella del suo Node, la cartella dei dati, la configurazione
+   con cui gira il gancio e, nell'installato, la cartella intera dell'assistente; SBK e `protetti`; `~/.claude*`; i
+   file di avvio della shell nella cartella utente (`.zshrc`, `.bash_profile`, `.profile`…, senza distinguere le
+   maiuscole); `.ssh`, `Library/LaunchAgents`, `Library/Preferences`; `CLAUDE.md`, `CLAUDE.local.md`, `.mcp.json` e
+   `.claude/` nelle cartelle sopra quella del cervello; e le cartelle che contengono uno di questi posti o una
+   cartella chiusa, che non si rinominano né si cancellano. Poi l'eccezione: `cervello/lavori/` si scrive;
+4. in scrittura, dappertutto e anche in `cervello/lavori/`: le istruzioni degli assistenti (`CLAUDE.md`,
+   `CLAUDE.local.md`, `AGENTS.md`, `.mcp.json`, `.claude/`, `.cursor/`, `.codex/`);
+5. in lettura: la cartella dei dati, la configurazione, SBK, `protetti` e `~/.claude*`;
+6. in lettura e scrittura: le cartelle che la persona tiene chiuse (`file.chiuse`);
+7. gli Apple Event, i lavori pianificati (`launchctl`, `crontab`, `at`), le preferenze di sistema (`cfprefsd`),
+   LaunchServices (`open`), il portachiavi (`SecurityServer`, `securityd`, `secd`, `com.apple.security.*`);
+   l'esecuzione di `osascript` (fallisce subito invece di restare appeso), di `~/.local/share/claude/` e di ogni
+   programma che si chiama come un altro assistente; la lettura dei pacchetti degli altri assistenti in
+   `node_modules`;
+8. la rete verso la porta del pannello, le porte in `protetti`, la 22 di questa macchina e i socket di Docker.
+
+**Con le chiavi** (`conChiavi`): un comando che la persona ha confermato dal pannello (esito `confermato`) parte in un
+recinto uguale, tranne che le parti nascoste della cartella utente e i file di chiavi si leggono (le scritture restano
+chiuse), `~/Library/Keychains` si legge e il portachiavi si raggiunge: a `git push`, `gh`, `ssh`, `aws` servono.
+`~/Library` per il resto, i dati, la configurazione, Claude e le cartelle chiuse restano chiusi.
+
+Limiti noti: dentro il recinto non si apre un altro recinto, quindi Swift Package Manager vuole `--disable-sandbox`;
+un `git pull`/`git checkout` che cambia un `CLAUDE.md` si ferma su quel file.
 
 Dove `sandbox-exec` non c'è (Windows) il gancio non riscrive niente e l'accesso completo non si accende. I comandi di
 Jarvis (`node ../jarvis.mjs …`) non passano dal recinto.

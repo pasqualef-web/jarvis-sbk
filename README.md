@@ -411,10 +411,14 @@ comportamento è identico a prima: verso fuori si legge soltanto. Con i dati di 
     il percorso vero, con i collegamenti risolti, e si ricontrolla a ogni lettura: una cartella che non c'è più, o
     che è finita in una zona chiusa, smette di valere e la pagina dice perché.
   - Dentro una cartella di lavoro leggere e scrivere i file passa senza domande. Un percorso vale per dove porta
-    davvero: `..` e i collegamenti che escono dalla cartella non passano. Chiavi e credenziali non si leggono e non si
+    davvero: `..` e i collegamenti che escono dalla cartella non passano. I collegamenti si seguono un pezzo alla volta
+    anche quando portano a un file che non c'è ancora (`lib/percorsi.mjs`), e uno di cui non si sa dove porta (un
+    giro, più di 32 passaggi) è negato. Chiavi e credenziali non si leggono e non si
     scrivono mai: `.env` (gli esempi come `.env.example` sì), `.ssh`, `.aws`, `id_rsa`, `.pem`, i file di accesso dei
-    programmi. `.git/` e `.claude/` non si scrivono a mano. Una ricerca che mostra il testo dei file in una cartella
-    intera va stretta a un tipo di file.
+    programmi. `.git/` non si scrive a mano. Le istruzioni degli assistenti (`CLAUDE.md`, `CLAUDE.local.md`,
+    `AGENTS.md`, `.mcp.json` e tutto quello che sta in una cartella `.claude/`, `.cursor/` o `.codex/`) non si scrivono
+    da nessuna parte, nemmeno qui e nemmeno nei suoi appunti: un altro assistente le leggerebbe come ordini. Leggerle sì.
+    Una ricerca che mostra il testo dei file in una cartella intera va stretta a un tipo di file.
   - **Accesso completo al disco** (sotto le cartelle, spento di serie): lì il cervello lavora in tutte le tue cartelle
     come se fossero cartelle di lavoro, cioè la cartella utente e i dischi collegati, con le stesse regole. Si accende
     solo dalla pagina, in due passi: il primo clic apre un riquadro che dice cosa vuol dire e cosa resta chiuso, e il
@@ -424,13 +428,24 @@ comportamento è identico a prima: verso fuori si legge soltanto. Con i dati di 
     password e file di avvio. C'è solo sul Mac: su Windows manca il recinto del sistema (sotto) e la pagina lo dice.
     Sul Mac alcune cartelle le protegge macOS da solo (Scrivania, Documenti, Download, dischi esterni): la pagina lo
     spiega e ha un tasto che apre Impostazioni di sistema → Privacy e sicurezza → Accesso completo al disco, dove dai
-    l'accesso al Terminale. Il programma apre solo la pagina: la scelta la fai tu.
+    l'accesso al Terminale. Il programma apre solo la pagina: la scelta la fai tu. La pagina dice anche la verità che
+    resta: «con l'accesso completo posso cambiare i file dei tuoi progetti, e i programmi che lancio possono usare la
+    rete: il recinto protegge me, Claude, le chiavi e le cartelle che tieni chiuse, non il resto».
+  - **Cartelle da tenere chiuse** (sotto l'accesso completo): le cartelle con password o documenti privati, che dal nome
+    non si riconoscono. Le scrivi tu dalla pagina (`permessi.json` → `file.chiuse`), e il riquadro del sì all'accesso
+    completo te le chiede prima di accendere. Aggiungere è un clic; riaprire è un passo esplicito («Riapri…», poi il
+    sì). Sono chiuse in lettura e scrittura per il freno e per il recinto, e vincono su tutto, anche sulle cartelle di
+    lavoro. Non si chiude una cartella che contiene l'assistente o una cartella del sistema (fermerebbe l'assistente).
+    Nessun comando di Jarvis, nessun «su misura» e nessun testo letto le cambia. Su Windows valgono per il cervello,
+    non per i programmi che lancia (lì il recinto non c'è): la pagina lo dice.
   - I comandi partono dalla cartella di lavoro (`cd "<cartella>" && <comando>`) e passano se non nominano niente fuori.
     Passano dal tuo sì, nel giro delle conferme che c'è già (una domanda in «Da decidere» con il comando esatto,
     valida una volta): cancellare, `git push` e le scritture su GitHub, una scrittura in rete, scrivere fuori dalle
     cartelle, i comandi sul sistema e le installazioni globali, i comandi costruiti al volo. Sono negati sempre: le
     chiavi, i soldi, gli invii e i commenti a nome tuo (anche `gh pr comment`), i file dei dati di Jarvis, il
-    pannello, le cartelle e la porta di un altro assistente.
+    pannello, le cartelle e la porta di un altro assistente, e lanciare un altro assistente da riga di comando
+    (`claude`, `codex`, `gemini`, `aider`, `cursor-agent`, `opencode`, `goose`, `qwen`, `gh copilot`, anche come
+    pacchetto con `npx`): partirebbe senza il freno.
 - **Preparare bozze nei miei strumenti.** Nei connettori scelti come fonti (`fonti.connettori`) il cervello può creare o
   aggiornare una bozza: gli strumenti con «draft» nel nome e solo parole da bozza (`create_draft`,
   `gmail_create_draft`, `update_draft`), più quelli scritti per nome in `fonti.strumentiBozza`. Inviare resta negato:
@@ -443,7 +458,8 @@ comportamento è identico a prima: verso fuori si legge soltanto. Con i dati di 
 
 Quello che resta negato sempre, qualunque cosa accendi: inviare messaggi, email o commenti a nome tuo; i soldi
 (pagamenti, banche, account pubblicitari), in lettura e in scrittura; la cartella dei dati, quella dell'account di
-Claude, chiavi e credenziali; un ordine che non arriva dal pannello; le cartelle e la porta di un altro assistente.
+Claude, chiavi e credenziali; un ordine che non arriva dal pannello; le cartelle e la porta di un altro assistente;
+scrivere le istruzioni degli assistenti e lanciare un altro assistente; le cartelle che tieni chiuse.
 
 **Dove stanno le scelte.** In `permessi.json` nella cartella dati, come `aspetto.json` e `stile.json`. Il cervello non
 la può leggere né scrivere (nemmeno con un comando o attraverso un collegamento), i comandi di Jarvis non hanno un
@@ -460,12 +476,31 @@ dato.
 
 **Il recinto e il limite da sapere.** Il freno guarda il comando, non quello che fa il programma lanciato. Per questo
 sul Mac ogni comando di lavoro che il freno lascia passare parte dentro un recinto di macOS (`sandbox-exec`): lo stesso
-comando, ma il programma non può scrivere nell'assistente (programma, app, dati, configurazione), nelle cartelle di
-Claude, nei file di avvio della shell, nei LaunchAgents e nei `CLAUDE.md` sopra il cervello. Non può nemmeno leggere i
-dati, chiamare il pannello, comandare altre app o pianificare lavori. Così l'assistente non si toglie il freno da solo,
-anche con l'accesso completo al disco. Quello che resta: dentro le cartelle aperte un programma fa quello che faresti
-tu (per questo vanno aperte solo cartelle di cui ti fidi), e un file che il cervello ha cambiato lì dentro, se poi lo
-lanci tu fuori dal recinto, gira con tutti i tuoi permessi. Su Windows il recinto non c'è: vale il limite di prima, e
+comando, ma il programma:
+- non scrive nell'assistente (programma, app, dati, configurazione), nelle cartelle di Claude, nei file di avvio della
+  shell, nei LaunchAgents e nelle istruzioni degli assistenti, da nessuna parte (`CLAUDE.md`, `AGENTS.md`, `.mcp.json`,
+  `.claude/`, `.cursor/`, `.codex/`);
+- non legge le chiavi: la cartella utente è chiusa di serie nelle parti nascoste (`~/.qualcosa`) e in `~/Library`
+  (portachiavi, posta, messaggi, profili dei browser, gestori di password, `Containers`, `Group Containers`), con un
+  elenco corto di aperture per gli strumenti (`APERTURE` in `lib/recinto.mjs`: le cache di npm, pip e Swift,
+  `~/.gitconfig` e `~/.config/git` in sola lettura). L'elenco è stato provato dal vero con git, node, npm (anche
+  `npm install` e la cache), python3, pip (anche un ambiente nuovo e uno scaricamento) e swift (`swift build`);
+- non arriva al portachiavi del Mac (niente `security`, niente `gh auth token`);
+- non legge i file di chiavi per nome (`.env`, chiavi private, file di accesso: le regole del freno) in nessun posto,
+  tranne dentro le cartelle di lavoro che hai elencato una per una, dove servono al progetto per girare; con il solo
+  accesso completo restano chiusi dappertutto. I certificati pubblici (`cert.pem`, `cacert.pem`, `/etc/ssl`) si
+  leggono: senza, `curl`, `git` e `pip` non controllano le connessioni https;
+- non legge e non scrive le cartelle che tieni chiuse;
+- non legge i dati, non chiama il pannello, non comanda altre app (`osascript` non parte proprio, invece di restare
+  appeso), non pianifica lavori e non lancia un altro assistente.
+Così l'assistente non si toglie il freno da solo, anche con l'accesso completo al disco. Un comando che hai confermato
+tu dal pannello (per esempio `git push`) parte in un recinto uguale ma con le chiavi in lettura e il portachiavi
+aperti, perché gli servono; le scritture restano chiuse uguali, e così i dati, Claude e le cartelle chiuse. Quello che
+resta: dentro le cartelle aperte un programma fa quello che faresti tu, rete compresa (per questo vanno aperte solo
+cartelle di cui ti fidi), e un file che il cervello ha cambiato lì dentro, se poi lo lanci tu fuori dal recinto, gira
+con tutti i tuoi permessi. Due cose da sapere: Swift Package Manager dentro il recinto vuole `--disable-sandbox`
+(`swift build --disable-sandbox`), perché macOS non mette un recinto dentro un altro; e un `git pull` o un `git
+checkout` che cambia un `CLAUDE.md` si ferma su quel file. Su Windows il recinto non c'è: vale il limite di prima, e
 per questo l'accesso completo al disco lì non si accende.
 
 Le prove sono in `prove/permessi.test.mjs`: ogni interruttore acceso e spento, e i casi storti (il cervello che prova ad
@@ -1747,7 +1782,10 @@ Le funzioni di `prepara.py` che lanciano gli stadi gratuiti hanno la loro prova 
     dappertutto; che Claude Code esegua davvero il comando riscritto (`updatedInput`) è dedotto dal suo schema, non
     ancora visto con una sessione vera. Se non lo facesse, il comando partirebbe senza recinto: il freno resta quello
     di prima, il recinto in più mancherebbe. Gli Apple Event negati non sono provati dal vero (potrebbero far comparire
-    una finestra di macOS).
+    una finestra di macOS). Le aperture della cartella utente (`APERTURE`) sono provate dal vero con git, node, npm,
+    python3, pip e swift: altri strumenti (Ruby, Go, Rust con le loro cache in posti diversi) non sono provati, e se
+    uno si ferma con «Operation not permitted» su una sua cache in `~/.qualcosa` o in `~/Library` l'apertura va
+    aggiunta nel codice, non a mano.
 - **Il freno non è una gabbia**: in modalità esempio guarda il testo dei comandi, e del codice nascosto in uno script
   non lo vede. Per questo il modo di serie resta quello in cui Claude Code chiede conferma.
 - **Le chiavi nel kit con la configurazione**: nel kit con la configurazione (le fonti del

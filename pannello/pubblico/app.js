@@ -51,7 +51,7 @@ const stato = {
     scrivo: { testi: {}, correggi: '', cancella: false },
     // «Cosa può fare»: il percorso della cartella che si sta scrivendo e non è ancora aggiunta; il riquadro del passo
     // esplicito dell'accesso completo al disco, aperto o chiuso
-    permessi: { cartella: '', passoDisco: false },
+    permessi: { cartella: '', passoDisco: false, chiusa: '', riapri: null },
     // «Su misura»: i testi corretti e non ancora salvati, la proposta che si sta correggendo, la domanda di «Togli tutto»
     sumisura: { testi: {}, correggi: '', togliTutto: false } },
   html: { barra: null, contenuto: null, chat: null, sopra: null },
@@ -1343,6 +1343,19 @@ function azionePermessi(azione, bersaglio) {
     salvaPermessi('permessi:disco', { azione: 'disco', acceso: true, capito: true }, () => { stato.ui.permessi.passoDisco = false; });
   } else if (azione === 'permessi-disco-spegni') {
     salvaPermessi('permessi:disco', { azione: 'disco', acceso: false });
+  } else if (azione === 'permessi-chiusa-aggiungi') {
+    // una cartella da tenere chiusa: aggiungere è sempre un clic solo
+    const casella = perId('permessi-chiusa');
+    const cartella = (casella ? casella.value : stato.ui.permessi.chiusa).trim();
+    salvaPermessi('permessi:chiusa', { azione: 'chiusa-aggiungi', cartella }, () => {
+      if (stato.ui.permessi.chiusa.trim() === cartella) stato.ui.permessi.chiusa = '';
+    });
+  } else if (azione === 'permessi-chiusa-riapri' || azione === 'permessi-chiusa-riapri-annulla') {
+    // riaprirla è un passo esplicito: il primo clic apre solo il riquadro con il sì
+    stato.ui.permessi.riapri = azione === 'permessi-chiusa-riapri' && id ? id : null;
+    disegna();
+  } else if (azione === 'permessi-chiusa-riapri-si') {
+    if (id) salvaPermessi(`permessi:riapri:${id}`, { azione: 'chiusa-togli', cartella: id, capito: true }, () => { stato.ui.permessi.riapri = null; });
   } else if (azione === 'permessi-disco-impostazioni') {
     // apre la pagina «Accesso completo al disco» delle Impostazioni di sistema del Mac: non cambia niente da solo
     salvaPermessi('permessi:impostazioni', { azione: 'apri-impostazioni-disco' });
@@ -1608,6 +1621,11 @@ function allaScrittura(evento) {
   if (casella instanceof HTMLInputElement && casella.dataset.permessiCampo === 'cartella') {
     stato.ui.permessi.cartella = casella.value;
     delete stato.ui.errori['permessi:aggiungi'];
+    return;
+  }
+  if (casella instanceof HTMLInputElement && casella.dataset.permessiCampo === 'chiusa') {
+    stato.ui.permessi.chiusa = casella.value;
+    delete stato.ui.errori['permessi:chiusa'];
     return;
   }
   // «Come scrivo»: quello che scrivi resta tuo anche se la pagina si ridisegna prima di «Salva»

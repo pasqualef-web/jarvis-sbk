@@ -53,11 +53,15 @@ export function decidi(evento, config, { dati, recinto = recintoDisponibile(), f
   const comandoOriginale = evento.tool_input && typeof evento.tool_input === 'object' ? evento.tool_input.command : undefined;
   const daRecintare = config.modo === 'vero' && recinto === true && evento.tool_name === 'Bash' &&
     typeof comandoOriginale === 'string' && comandoOriginale.trim() !== '' && !comandoDiJarvis(comandoOriginale);
-  const lascia = (motivo) => {
+  // `conChiavi`: un comando che la persona ha confermato dal pannello (per esempio `git push`) parte in un recinto con
+  // le chiavi in lettura e il portachiavi aperti, perché gli servono; le scritture restano chiuse uguali
+  const lascia = (motivo, { conChiavi = false } = {}) => {
     const uscita = risposta('allow', motivo);
     if (daRecintare) {
-      uscita.hookSpecificOutput.updatedInput = { ...evento.tool_input, command: nelRecinto(comandoOriginale, z) };
-      uscita.hookSpecificOutput.permissionDecisionReason = `${motivo} Parte nel recinto del sistema: non scrive nell'assistente, nelle cartelle di Claude né nei file di avvio.`;
+      uscita.hookSpecificOutput.updatedInput = { ...evento.tool_input, command: nelRecinto(comandoOriginale, z, { conChiavi }) };
+      uscita.hookSpecificOutput.permissionDecisionReason = conChiavi
+        ? `${motivo} Parte nel recinto del sistema, con le chiavi che gli servono: non scrive nell'assistente, nelle cartelle di Claude, nei file di avvio né nelle istruzioni degli assistenti.`
+        : `${motivo} Parte nel recinto del sistema: non scrive nell'assistente, nelle cartelle di Claude, nei file di avvio né nelle istruzioni degli assistenti, e non legge chiavi, portachiavi e cartelle chiuse.`;
     }
     return uscita;
   };
@@ -70,7 +74,7 @@ export function decidi(evento, config, { dati, recinto = recintoDisponibile(), f
   const comando = String(evento.tool_input?.command ?? '');
   const cartella = typeof evento.cwd === 'string' && evento.cwd ? evento.cwd : process.cwd();
   if (usaApprovazione(dati, { comando, cartella })) {
-    return { giudizio: { ...giudizio, esito: 'confermato', ...(daRecintare ? { recinto: true } : {}) }, uscita: lascia('Confermato dalla persona dal pannello: passa questa volta sola.') };
+    return { giudizio: { ...giudizio, esito: 'confermato', ...(daRecintare ? { recinto: true, conChiavi: true } : {}) }, uscita: lascia('Confermato dalla persona dal pannello: passa questa volta sola.', { conChiavi: true }) };
   }
   let richiesta;
   try {

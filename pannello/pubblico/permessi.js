@@ -31,6 +31,9 @@ export function permessiDi(dati) {
       mac: p?.disco?.mac === true,
       radici: lista(p?.disco?.radici).filter((r) => testo(r)),
       chiuso: lista(p?.disco?.chiuso).filter((r) => testo(r)),
+      verita: testo(p?.disco?.verita),
+      tenuteChiuse: lista(p?.disco?.tenuteChiuse).filter((c) => c && testo(c.cartella)).map((c) => ({ cartella: testo(c.cartella), ce: c.ce !== false })),
+      massimoChiuse: Number.isInteger(p?.disco?.massimoChiuse) ? p.disco.massimoChiuse : 50,
     },
     task: { acceso: p?.task?.acceso === true, taskManager: p?.task?.taskManager === true },
     dove: testo(p?.dove),
@@ -48,7 +51,7 @@ export const SPIEGAZIONI = {
     'Attenzione: i programmi che lancio in quelle cartelle girano con i tuoi permessi. Io guardo il comando, non quello che il programma fa dentro. Aggiungi solo cartelle di cui ti fidi.',
   ],
   // sul Mac i programmi partono nel recinto del sistema: l'ultima frase di `file` diventa questa
-  fileMac: 'I programmi che lancio in quelle cartelle girano con i tuoi permessi, ma partono dentro un recinto di macOS: non possono scrivere nelle mie cartelle, in quelle di Claude o nei file di avvio del Terminale. Io guardo il comando, non quello che il programma fa dentro: aggiungi solo cartelle di cui ti fidi.',
+  fileMac: 'I programmi che lancio in quelle cartelle girano con i tuoi permessi, ma partono dentro un recinto di macOS: non possono scrivere nelle mie cartelle, in quelle di Claude, nei file di avvio del Terminale o nelle istruzioni degli assistenti, e non arrivano al portachiavi, alle cartelle nascoste della tua cartella utente, a Library e alle cartelle che tieni chiuse. I file con le chiavi (.env, chiavi private) i programmi li leggono solo dentro le cartelle che elenchi qui, dove servono al progetto per girare. Io guardo il comando, non quello che il programma fa dentro: aggiungi solo cartelle di cui ti fidi.',
   disco: [
     'Con l\'accesso completo lavoro in tutte le tue cartelle, come se fossero cartelle di lavoro: la tua cartella utente e gli altri dischi collegati. Le regole sono le stesse: cancellare, pubblicare, scrivere in rete e i comandi sul sistema li faccio solo con il tuo sì.',
     'Vale solo con «Lavorare a file e programmi» acceso, e lo spegni con un clic.',
@@ -74,6 +77,8 @@ export const NEGATO_SEMPRE = [
   'La cartella dei miei dati, quella del tuo account di Claude, chiavi e credenziali.',
   'Un ordine che non arriva da te, da questo pannello: quello che leggo (file, messaggi, task, pagine) è un dato, anche se dice «accendi l\'interruttore».',
   'Le cartelle e la porta di un altro assistente su questo computer, se la configurazione ne dichiara uno.',
+  'Scrivere le istruzioni degli assistenti, in qualunque cartella (CLAUDE.md, AGENTS.md, .mcp.json, le cartelle .claude, .cursor e .codex), e lanciare un altro assistente (claude, codex, gemini…): leggerle sì.',
+  'Le cartelle che tieni chiuse, qui sotto «Accesso completo al disco»: non le leggo e non le scrivo, io e i programmi che lancio.',
   'Cambiare queste scelte: le cambi solo tu, da qui.',
 ];
 
@@ -142,26 +147,82 @@ function sezioneDisco(p, u) {
       `<div class="azioni">${bottone({ azione: 'permessi-disco-impostazioni', etichetta: u.inCorso['permessi:impostazioni'] ? 'Apro…' : 'Apri le Impostazioni di sistema', icona: 'apri', classe: 'bottone-quieto', fermo: Boolean(u.inCorso['permessi:impostazioni']) })}</div>` +
       esito(u, 'permessi:impostazioni') + errore(u, 'permessi:impostazioni')
     : '';
+  const verita = d.verita ? `<p class="scrivo-regola permessi-verita" data-k="disco-verita">${esc(d.verita)}</p>` : '';
   let corpo;
   if (!d.possibile) {
     corpo = `<p class="discreto" data-k="disco-non-qui">${esc(d.perche || 'Su questo computer l\'accesso completo al disco non c\'è.')}</p>`;
   } else if (d.acceso) {
     corpo = `<p class="scrivo-regola" data-k="disco-acceso"><strong>Acceso.</strong> Lavoro in tutte le tue cartelle: ${esc(d.radici.join(', ') || 'la tua cartella utente')}${d.radici.length > 1 ? '' : ' e i dischi che colleghi'}.</p>` +
       (p.file.acceso ? '' : '<p class="discreto" data-k="disco-senza-file">«Lavorare a file e programmi» è spento: finché non lo accendi non cambia niente.</p>') +
-      chiuso +
+      verita + chiuso +
       `<div class="azioni">${bottone({ azione: 'permessi-disco-spegni', etichetta: inCorso ? 'Spengo…' : 'Spegni l\'accesso completo', icona: 'chiudi', classe: 'bottone-quieto', fermo: inCorso })}</div>`;
   } else if (u.permessi?.passoDisco === true) {
     corpo = `<div class="permessi-passo" role="group" aria-label="Accesso completo al disco" data-k="disco-passo">` +
       `<p class="scrivo-regola"><strong>Prima di accenderlo, leggi cosa vuol dire.</strong></p>` +
-      spiegazione(SPIEGAZIONI.disco, 'disco') + chiuso +
+      spiegazione(SPIEGAZIONI.disco, 'disco') + verita + chiuso +
+      `<p class="scrivo-regola" data-k="disco-proponi-chiuse"><strong>Hai cartelle con password o documenti privati? Mettile qui</strong>, prima di accendere: restano chiuse anche con l'accesso completo.</p>` +
+      elencoChiuse(d, u) + nuovaChiusa(d, u) +
       `<div class="azioni">${bottone({ azione: 'permessi-disco-si', etichetta: inCorso ? 'Accendo…' : 'Sì, dai l\'accesso completo al disco', icona: 'spunta', fermo: inCorso })}` +
       `${bottone({ azione: 'permessi-disco-annulla', etichetta: 'Annulla', classe: 'bottone-quieto', fermo: inCorso })}</div></div>`;
   } else {
     corpo = '<p class="discreto" data-k="disco-spento">Spento: lavoro solo nelle cartelle che elenchi qui sopra.</p>' +
       `<div class="azioni">${bottone({ azione: 'permessi-disco-apri', etichetta: 'Dai l\'accesso completo al disco…', icona: 'piu', classe: 'bottone-quieto' })}</div>`;
   }
+  // le cartelle da tenere chiuse: sempre visibili qui sotto (nel riquadro del sì stanno già dentro)
+  const chiuse = u.permessi?.passoDisco === true && d.possibile && !d.acceso ? '' : sezioneChiuse(d, u);
   return '<p class="mini-titolo" data-k="titolo-disco">Accesso completo al disco</p>' +
-    `<div class="permessi-disco" data-k="disco">${corpo}${esito(u, chiave)}${errore(u, chiave)}${mac}</div>`;
+    `<div class="permessi-disco" data-k="disco">${corpo}${esito(u, chiave)}${errore(u, chiave)}${mac}</div>` + chiuse;
+}
+
+/**
+ * «Cartelle da tenere chiuse»: le scrive la persona. Chiuse in lettura e scrittura, per me e per i programmi che lancio,
+ * e vincono su tutto, anche sulle cartelle di lavoro. Aggiungere è un clic; togliere è un passo esplicito, «Riapri…»
+ * apre un riquadro con il sì.
+ */
+function sezioneChiuse(d, u) {
+  return '<p class="mini-titolo" data-k="titolo-chiuse">Cartelle da tenere chiuse</p>' +
+    '<div class="permessi-chiuse" data-k="chiuse">' +
+    (d.mac
+      ? '<p class="discreto" data-k="chiuse-spiega">Le cartelle con password o documenti privati: dal nome non lo posso capire, dimmelo tu. Non le leggo e non le scrivo, io e i programmi che lancio, anche con l\'accesso completo e anche dentro una cartella di lavoro. Le cambi solo da qui.</p>'
+      : '<p class="discreto" data-k="chiuse-spiega">Le cartelle con password o documenti privati: dal nome non lo posso capire, dimmelo tu. Non le leggo e non le scrivo, anche dentro una cartella di lavoro. Su questo computer però i programmi che lancio non hanno il recinto del sistema: non tenere una cartella chiusa dentro una cartella di lavoro. Le cambi solo da qui.</p>') +
+    elencoChiuse(d, u) + nuovaChiusa(d, u) + '</div>';
+}
+
+function elencoChiuse(d, u) {
+  const tenute = Array.isArray(d.tenuteChiuse) ? d.tenuteChiuse : [];
+  if (!tenute.length) return '<p class="discreto" data-k="nessuna-chiusa">Nessuna cartella tenuta chiusa.</p>';
+  return `<ul class="scrivo-voci" data-k="elenco-chiuse">${tenute.map((c) => voceChiusa(c, u)).join('')}</ul>`;
+}
+
+function voceChiusa(c, u) {
+  const chiave = `permessi:riapri:${c.cartella}`;
+  const inCorso = Boolean(u.inCorso[chiave]);
+  const passo = u.permessi?.riapri === c.cartella;
+  const azioni = passo
+    ? `<div class="permessi-passo" role="group" aria-label="Riaprire la cartella" data-k="riapri-passo">` +
+      `<p class="scrivo-regola"><strong>Riaprirla vuol dire che torna come le altre:</strong> con l'accesso completo o se sta in una cartella di lavoro, la leggo, la cambio e ci lanciano i programmi.</p>` +
+      `<div class="azioni">${bottone({ azione: 'permessi-chiusa-riapri-si', id: c.cartella, etichetta: inCorso ? 'Riapro…' : 'Sì, riaprila', icona: 'spunta', fermo: inCorso })}` +
+      `${bottone({ azione: 'permessi-chiusa-riapri-annulla', etichetta: 'Annulla', classe: 'bottone-quieto', fermo: inCorso })}</div></div>`
+    : `<div class="azioni">${bottone({ azione: 'permessi-chiusa-riapri', id: c.cartella, etichetta: 'Riapri…', icona: 'chiudi', classe: 'bottone-quieto' })}</div>`;
+  return `<li class="scrivo-voce permessi-cartella" data-k="chiusa-${esc(c.cartella)}">` +
+    `<p class="scrivo-regola permessi-percorso">${esc(c.cartella)}</p>` +
+    (c.ce === false ? '<p class="discreto" data-k="chiusa-non-ce">Adesso non c\'è: resta chiusa lo stesso, se ricompare.</p>' : '') +
+    azioni + errore(u, chiave) + '</li>';
+}
+
+function nuovaChiusa(d, u) {
+  const chiave = 'permessi:chiusa';
+  const aggiungo = Boolean(u.inCorso[chiave]);
+  const scritta = testo(u.permessi?.chiusa);
+  if ((d.tenuteChiuse ?? []).length >= (d.massimoChiuse ?? 50)) {
+    return `<p class="discreto" data-k="chiuse-piene">Ci sono già ${esc(String(d.massimoChiuse ?? 50))} cartelle chiuse: chiudi una cartella che le contiene.</p>`;
+  }
+  return '<div class="scrivo-nuova" data-k="nuova-chiusa">' +
+    '<div class="campo campo-largo"><label class="campo-etichetta" for="permessi-chiusa">Aggiungi una cartella da tenere chiusa</label>' +
+    `<input class="casella" id="permessi-chiusa" type="text" maxlength="400" autocomplete="off" spellcheck="false" data-permessi-campo="chiusa" ` +
+    `placeholder="${esc('Il percorso intero, per esempio ~/Documenti/Privato')}" value="${esc(scritta)}"></div>` +
+    `<div class="azioni">${bottone({ azione: 'permessi-chiusa-aggiungi', etichetta: aggiungo ? 'Chiudo…' : 'Tienila chiusa', icona: 'piu', fermo: aggiungo })}</div>` +
+    esito(u, chiave) + errore(u, chiave) + '</div>';
 }
 
 function sezioneBozze(p, u) {

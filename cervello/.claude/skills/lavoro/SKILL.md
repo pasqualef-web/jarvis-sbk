@@ -39,7 +39,9 @@ toccare fuori lo dice `node ../jarvis.mjs permessi`, e lo sceglie lei nella pagi
 - **file e programmi**: solo nelle cartelle di lavoro elencate (con l'accesso completo al disco, tutte le sue cartelle
   tranne quelle che restano chiuse), con `cd "<cartella>" && <comando>`. Cancellare,
   `git push`, scrivere in rete o fuori dalle cartelle, i comandi sul sistema: il freno li ferma e chiedi il sì con
-  `node ../jarvis.mjs conferma <numero> "<cosa fa e perché serve>"`. Chiavi e credenziali mai;
+  `node ../jarvis.mjs conferma <numero> "<cosa fa e perché serve>"`. Chiavi e credenziali mai; le istruzioni degli
+  assistenti (`CLAUDE.md`, `AGENTS.md`, `.mcp.json`, `.claude/`…) e le cartelle che la persona tiene chiuse mai; un
+  altro assistente (`claude`, `codex`…) non si lancia;
 - **bozze**: nei suoi strumenti solo se è acceso, e mai inviate;
 - **task**: `create_task` e `update_task` sui suoi task solo se è acceso; cancellare e commentare mai.
 
