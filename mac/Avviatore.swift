@@ -861,7 +861,7 @@ final class Assistente: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNav
     ricarica()
   }
 
-  // I riquadri della pagina (avvisi, conferme) e la scelta di un'immagine: senza, nella finestra non comparirebbero.
+  // I riquadri della pagina (avvisi, conferme) e la scelta di un file: senza, nella finestra non comparirebbero.
   func webView(_ w: WKWebView, runJavaScriptAlertPanelWithMessage messaggio: String, initiatedByFrame f: WKFrameInfo, completionHandler: @escaping () -> Void) {
     let a = NSAlert()
     a.messageText = finestra.title
@@ -890,12 +890,14 @@ final class Assistente: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNav
     a.beginSheetModal(for: finestra) { r in completionHandler(r == .alertFirstButtonReturn ? campo.stringValue : nil) }
   }
 
+  // La scelta di un file (<input type="file">): un selettore solo, per tutti i campi della pagina. Nessun filtro sul tipo
+  // qui (il selettore di WebKit non dice quale chiede il campo): ogni campo controlla da sé quello che riceve (l'icona
+  // in Personalizza; le immagini della chat dai primi byte, in immagini.js e di nuovo nel server).
   func webView(_ w: WKWebView, runOpenPanelWith p: WKOpenPanelParameters, initiatedByFrame f: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
     let scelta = NSOpenPanel()
     scelta.allowsMultipleSelection = p.allowsMultipleSelection
     scelta.canChooseDirectories = false
     scelta.canChooseFiles = true
-    scelta.allowedContentTypes = [.png, .jpeg, .webP]
     scelta.beginSheetModal(for: finestra) { r in completionHandler(r == .OK ? scelta.urls : nil) }
   }
 

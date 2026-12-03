@@ -1,0 +1,178 @@
+/* Le immagini nella chat (immagini.js): la graffetta accanto al microfono, le miniature sopra il campo con la X per
+   toglierle, la chat che si illumina quando ci si trascina sopra un file, le miniature nei messaggi e l'immagine
+   aperta grande. Stessi colori del foglio di stile (stile.css). */
+
+/* La graffetta: tonda come il microfono, senza il colore d'accento (quello resta per mandare). */
+.bottone-allega {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--bordo-forte);
+  color: var(--testo-2);
+}
+
+.bottone-allega:hover {
+  filter: none;
+  background: var(--velo);
+  color: var(--testo);
+}
+
+/* Le immagini da mandare, sopra il campo. */
+.chat-allegati {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.chat-allegati[hidden] {
+  display: none;
+}
+
+.allegato {
+  position: relative;
+  flex: none;
+  width: 64px;
+  height: 64px;
+  border-radius: 10px;
+  background: var(--sup-2);
+  box-shadow: inset 0 0 0 1px var(--bordo);
+}
+
+.allegato img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 10px;
+  object-fit: cover;
+}
+
+.allegato-togli {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--testo);
+  color: var(--sfondo);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 0 0 2px var(--sfondo);
+}
+
+.allegato-togli:hover {
+  background: var(--rosso);
+}
+
+/* Un file trascinato sopra la chat: il bordo della casella dice «lascialo qui». */
+.chat.trascina-qui .chat-casella {
+  box-shadow: inset 0 0 0 2px var(--accento), 0 0 0 4px var(--accento-tenue);
+}
+
+/* Nel riquadro piccolo della home la chat mostra solo il campo: le miniature da mandare si vedono lo stesso. */
+.posto-piccola .chat-allegati {
+  margin-bottom: 6px;
+}
+
+/* Le immagini dentro un messaggio: miniature che si aprono grandi. */
+.chat-immagini {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chat-immagini + .messaggio-testo {
+  margin-top: 8px;
+}
+
+.chat-immagine {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 132px;
+  height: 104px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 10px;
+  background: var(--sup-2);
+  box-shadow: inset 0 0 0 1px var(--bordo);
+  cursor: zoom-in;
+}
+
+.chat-immagine img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.chat-immagine-tolta {
+  padding: 6px;
+  color: var(--testo-3);
+  font-size: 11px;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.chat-immagine:has(.chat-immagine-tolta) {
+  cursor: default;
+}
+
+/* L'immagine aperta grande, sopra tutta la pagina. */
+.immagine-grande {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  background: rgb(0 0 0 / 0.82);
+  cursor: zoom-out;
+}
+
+.immagine-grande img {
+  max-width: 100%;
+  max-height: calc(100% - 56px);
+  border-radius: 8px;
+  object-fit: contain;
+  box-shadow: 0 10px 40px rgb(0 0 0 / 0.5);
+}
+
+.immagine-grande-chiudi {
+  padding: 7px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.14);
+  color: #fff;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.immagine-grande-chiudi:hover,
+.immagine-grande-chiudi:focus-visible {
+  background: rgb(255 255 255 / 0.24);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .immagine-grande {
+    animation: immagine-entra 0.14s ease-out;
+  }
+}
+
+@keyframes immagine-entra {
+  from {
+    opacity: 0;
+  }
+}
