@@ -13,6 +13,7 @@ import { SANDBOX_EXEC, regolaDelRecinto } from '../lib/recinto.mjs';
 import { esegui } from '../jarvis.mjs';
 import { applica, cerca } from '../lib/configura/cerca.mjs';
 import { FILE_INVII } from '../lib/invii.mjs';
+import { PERMESSI_SLACK } from '../lib/collega/slack.mjs';
 import { bash, macFinto } from './finti/mac-finto.mjs';
 import { casaInventata, posthogFinto, strumenti } from './finti/casa-configura.mjs';
 
@@ -99,20 +100,37 @@ test('dopo «Sì a tutte»: i connettori trovati non diventano strumenti del cer
   // il Mac finto con dentro la casa inventata di «Configurati da solo» (md, .env, gh, connettori fra cui stripe e linear)
   const m = macFinto(t);
   const casa = casaInventata(t, m.casa);
+  // in più una chiave di Slack in un progetto: collegata da qui, Slack c'è con la chiave (che serve ad Automatico per
+  // controllare chi riceve), ma gli invii restano della persona
+  fs.mkdirSync(path.join(m.casa, 'Progetti', 'chat', '.git'), { recursive: true });
+  fs.writeFileSync(path.join(m.casa, 'Progetti', 'chat', '.git', 'HEAD'), 'ref: refs/heads/main\n');
+  fs.writeFileSync(path.join(m.casa, 'Progetti', 'chat', '.env'), 'SLACK_USER_TOKEN=xoxp-0000-finta-per-le-prove-di-configura\n');
   const { opzioni } = strumenti({ casa: m.casa, bin: casa.bin });
   const permessiPrima = fs.readFileSync(path.join(m.dati, 'permessi.json'), 'utf8');
   const configPrima = fs.readFileSync(m.file, 'utf8');
   const config = m.carica();
   await cerca({ config, ...opzioni });
   const ph = posthogFinto();
-  const { esiti } = await applica({ config, tutte: true, ...opzioni, prove: { fetch: ph.fetch } });
+  const slackFinto = async (url, opzioni2) => {
+    if (!String(url).startsWith('https://slack.com/api/')) return ph.fetch(url, opzioni2);
+    assert.match(String(url), /\/auth\.test/, 'di Slack solo la prova della chiave');
+    return new Response(JSON.stringify({ ok: true, team: 'Squadra inventata', user: 'anna', user_id: 'U0FINTO' }), { headers: { 'content-type': 'application/json', 'x-oauth-scopes': PERMESSI_SLACK.join(',') } });
+  };
+  const { esiti } = await applica({ config, tutte: true, ...opzioni, prove: { fetch: slackFinto } });
   assert.equal(esiti['fonte-posthog']?.ok, true, 'qualcosa si è collegato davvero');
+  assert.equal(esiti['fonte-slack']?.ok, true, `Slack con la chiave: ${esiti['fonte-slack']?.messaggio}`);
   // la persona non ha toccato niente: permessi, invii e configurazione sono quelli di prima
   assert.equal(fs.readFileSync(path.join(m.dati, 'permessi.json'), 'utf8'), permessiPrima);
   assert.equal(fs.existsSync(path.join(m.dati, FILE_INVII)), false, 'invii.json non nasce');
   assert.equal(fs.readFileSync(m.file, 'utf8'), configPrima, 'la configurazione non cambia');
   const dopo = m.carica();
   assert.notEqual(dopo.invii?.automatico, true, 'Automatico resta spento');
+  // le scelte di «Come mando i messaggi» sono quelle di serie: nessun canale, nessun dominio aggiunto
+  assert.equal(dopo.invii.scelte.slack, false);
+  assert.equal(dopo.invii.scelte.posta, false);
+  assert.equal(dopo.invii.scelte.commenti, false);
+  assert.deepEqual(dopo.invii.scelte.domini, []);
+  assert.deepEqual(dopo.invii.strumenti, {});
   assert.deepEqual(zone(dopo, { ...m.opzioni, fileConfig: m.file }).invii.strumenti, {});
   // gli strumenti dei connettori trovati (gestiti e non) restano negati di serie, in lettura e in scrittura
   for (const nome of ['mcp__stripe__create_refund', 'mcp__stripe__list_customers', 'mcp__linear__list_issues', 'mcp__claude_ai_Slack__slack_send_message', 'mcp__claude_ai_Gmail__send_email', 'mcp__wevion__create_task']) {
