@@ -1534,7 +1534,7 @@ function alClic(evento) {
   }
   // «Configurati da solo» (configura.js)
   if (azione.startsWith('configura-')) {
-    azioneConfigura(azione, bersaglio, { stato, api, esegui, disegna });
+    azioneConfigura(azione, bersaglio, { stato, api, esegui, disegna, avanti: avantiBenvenuto });
     return;
   }
   // «Memoria SBK» in Collega e nel benvenuto (sbk.js)

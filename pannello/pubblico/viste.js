@@ -36,7 +36,7 @@ import { arriviDi, bloccoTenuti, rigaCollegataDa, schedaArrivi } from './arrivi.
 // «Su misura», lo strato personale, sta in un file suo (sumisura.js), come «Come scrivo»
 import { contenutoRiquadroSuMisura, cosaContaSuMisura, proposteSuMisura, riquadriSuMisura, titoloRiquadroSuMisura, vistaSuMisura } from './sumisura.js';
 // «Configurati da solo» e la barra del sync (configura.js): in alto nella barra mentre gira
-import { barraSync } from './configura.js';
+import { barraSync, configuraDi, passoConfigura, rigaFineConfigura, schedaConfigura, vistaConfigura } from './configura.js';
 
 export const ACCENTO_BASE = '#22c55e';
 
@@ -56,7 +56,7 @@ export const VISTE = [
 // Le viste che non stanno nella barra: ci si arriva da un collegamento. «fonti» è la pagina del collegamento
 // guidato, aperta dal clic su una fonte del riquadro in basso a sinistra (#fonti/<id>); «dettaglio» è un riquadro
 // della home aperto per intero (#dettaglio/<riquadro>).
-export const NOMI_VISTE = [...VISTE.map((v) => v.id), 'fonti', 'dettaglio', 'memoria', 'permessi'];
+export const NOMI_VISTE = [...VISTE.map((v) => v.id), 'fonti', 'dettaglio', 'memoria', 'permessi', 'configura'];
 
 // Le viste della barra che ci sono solo con i dati veri, e la vista dopo cui stanno. «Cosa può fare» (permessi.js):
 // cosa l'assistente può fare da solo oltre a leggere.
@@ -3005,6 +3005,8 @@ export function vistaPersonalizza(dati, adesso, ui = null) {
   const installato = installatoDi(dati);
   return testata('Personalizza', 'Come si chiama, come si vede e cosa c\'è nella home. Le scelte restano su questo computer.') +
     errore(u, 'aspetto') +
+    // «Configurati da solo» (configura.js): si lancia e si rilancia da qui; il server lo manda solo con i dati veri
+    (configuraDi(dati) ? sezione('Configurati da solo', schedaConfigura(dati, adesso, u), 'configura') : '') +
     sezione('I nomi', campoNome('assistente', a, 'pers') + campoNome('persona', a, 'pers'), 'nomi') +
     sezione('I colori', sceltaColori(a), 'colori') +
     sezione('L\'icona', `<div class="icona-anteprima" data-k="anteprima"><span class="marca-segno segno-grande" aria-hidden="true">${segnoIcona(dati)}</span>` +
@@ -3528,6 +3530,7 @@ export function vistaCollega(dati, adesso, ui = null) {
   const vero = modoDi(dati) === 'vero';
   return testata('Collega', 'Le fonti da cui leggo per capire con chi lavori e di cosa ti occupi. Sempre e solo in lettura.') +
     (vero ? '' : '<p class="nota-riga" data-k="esempio">Qui i dati sono di esempio: Slack, posta, calendario e gli strumenti di lavoro si collegano nell\'assistente con i tuoi dati.</p>') +
+    (vero && configuraDi(dati) ? '<p class="discreto" data-k="vai-configura">Vuoi che guardi io cosa hai già e ti proponga cosa collegare? <a href="#configura">Configurati da solo</a></p>' : '') +
     sezione('Slack, posta e calendario', FONTI_DIRETTE.map((f) => schedaDiretta(f, dati, adesso, u)).join(''), 'dirette') +
     // SBK incluso nell'assistente installato (sbk.js): il server la manda solo lì
     (vero && memoriaSbkDi(dati) ? sezione('La memoria delle persone', schedaMemoriaSbk(dati, adesso, u), 'memoria-sbk') : '') +
@@ -3554,19 +3557,20 @@ function fonteDellaConfigurazione(dati) {
  * «scrivo» (come rispondere alle persone, scrivo.js), poi le fonti: con i dati di esempio dopo «fonti» si va alla fine
  * (`passoDopo`).
  */
-export const PASSI_BENVENUTO = ['ciao', 'nome', 'persona', 'colori', 'icona', 'home', 'scrivo', 'fonti', 'slack', 'posta', 'calendario', 'altro', 'capito', 'cervello', 'fine'];
+export const PASSI_BENVENUTO = ['ciao', 'cervello', 'configura', 'nome', 'persona', 'colori', 'icona', 'home', 'scrivo', 'fonti', 'slack', 'posta', 'calendario', 'altro', 'capito', 'fine'];
 const PASSI_SOLO_VERO = ['slack', 'posta', 'calendario', 'altro', 'capito'];
 
 function passiDi(dati) {
   // «cervello» c'è se il server dice se Claude Code è su questo computer (un server di prima non lo dice)
   const conCervello = typeof dati?.claudeCode?.trovato === 'boolean';
-  return PASSI_BENVENUTO.filter((p) => (modoDi(dati) === 'vero' || !PASSI_SOLO_VERO.includes(p)) && (p !== 'cervello' || conCervello));
+  // «configura» («Configurati da solo») c'è se il server lo manda: solo con i dati veri
+  return PASSI_BENVENUTO.filter((p) => (modoDi(dati) === 'vero' || !PASSI_SOLO_VERO.includes(p)) && (p !== 'cervello' || conCervello) && (p !== 'configura' || Boolean(configuraDi(dati))));
 }
 
 /** Il passo sul cervello: cosa aggiunge Claude Code, se c'è su questo computer e, se manca, come averlo. */
 function passoCervello(dati, ui = null) {
-  return '<h2 id="benvenuto-titolo" tabindex="-1">Un\'ultima cosa: il cervello.</h2>' +
-    '<p class="benvenuto-sotto">Quello che hai visto finora lo faccio da solo. Con Claude Code, il programma di Anthropic, faccio di più: ' +
+  return '<h2 id="benvenuto-titolo" tabindex="-1">Prima di tutto: il cervello.</h2>' +
+    '<p class="benvenuto-sotto">Molto lo faccio da solo. Con Claude Code, il programma di Anthropic, faccio di più: ' +
     'preparo il brief prima delle riunioni, il riassunto del giorno e le bozze delle risposte. Usa il tuo piano Claude.</p>' +
     bloccoCervello(dati, ui, 'benv');
 }
@@ -3704,7 +3708,7 @@ export function benvenuto(dati, adesso, ui = null) {
     corpo = `<div class="benvenuto-segno" aria-hidden="true">${segnoIcona(dati)}</div>` +
       '<h2 id="benvenuto-titolo" tabindex="-1">Benvenuto, sono il tuo assistente AI.</h2>' +
       '<p class="benvenuto-sotto">Ti aiuto a non perdere di vista niente: riunioni, risposte da dare, cose da decidere, persone. ' +
-      'Prima mettiamoci d\'accordo su come mi chiamo, come mi vedi e cosa vuoi avere sotto controllo. Ci vuole un minuto.</p>' +
+      'Prima colleghiamo il cervello, poi ci mettiamo d\'accordo su come mi chiamo, come mi vedi e cosa vuoi avere sotto controllo. Ci vogliono un paio di minuti.</p>' +
       '<div class="benvenuto-azioni"><span></span><span class="benvenuto-destra">' +
       '<button type="button" class="bottone bottone-quieto" data-k="dopo" data-azione="benvenuto-chiudi">Più tardi</button>' +
       '<button type="button" class="bottone bottone-pieno" data-k="via" data-azione="benvenuto-avanti">Cominciamo</button></span></div>';
@@ -3759,6 +3763,9 @@ export function benvenuto(dati, adesso, ui = null) {
       sbaglio + azioniBenvenuto({ salta: false });
   } else if (passo === 'cervello') {
     corpo = passoCervello(dati, u) + sbaglio + azioniBenvenuto({ salta: false });
+  } else if (passo === 'configura') {
+    // «Configurati da solo» (configura.js): «Sì, fallo» lo lancia e va avanti, «Più tardi» va avanti e basta
+    corpo = passoConfigura(dati, u);
   } else {
     // nell'installato la fine dice anche che, chiusa la finestra, resto acceso, quando mi spengo da solo e come mi spegni
     const installato = installatoDi(dati);
@@ -3766,7 +3773,7 @@ export function benvenuto(dati, adesso, ui = null) {
       `<h2 id="benvenuto-titolo" tabindex="-1">Fatto: ${esc(a.assistente)} è pronto.</h2>` +
       '<p class="benvenuto-sotto">Cambi tutto quando vuoi da «Personalizza», nella barra a sinistra.</p>' +
       (installato ? `<p class="benvenuto-sotto" data-k="spegnimento">${esc(fraseSpegnimento(installato.ore))}</p>` : '') +
-      sbaglio + azioniBenvenuto({ salta: false, avanti: 'Vai alla home', azioneAvanti: 'benvenuto-fine' });
+      rigaFineConfigura(dati) + sbaglio + azioniBenvenuto({ salta: false, avanti: 'Vai alla home', azioneAvanti: 'benvenuto-fine' });
   }
   return '<div class="benvenuto-velo" data-k="velo"></div>' +
     `<div class="benvenuto" role="dialog" aria-modal="true" aria-labelledby="benvenuto-titolo" data-k="benvenuto">` +
@@ -3796,6 +3803,7 @@ export function vista(nome, dati, adesso, ui = null) {
     case 'personalizza': return vistaPersonalizza(dati, adesso, ui);
     case 'collega': return vistaCollega(dati, adesso, ui);
     case 'memoria': return vistaMemoria(dati, adesso, ui);
+    case 'configura': return vistaConfigura(dati, adesso, uiPiena(ui));
     case 'dettaglio': return vistaDettaglio(testo(ui?.dettaglio), dati, adesso, ui);
     default: return vistaOggi(dati, adesso, ui);
   }

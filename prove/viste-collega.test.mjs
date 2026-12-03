@@ -225,14 +225,21 @@ test('il benvenuto, dati veri: dopo la home le fonti, una per schermata, poi cos
 test('il passo del cervello: cosa aggiunge Claude Code; se c\'è lo dice, se manca dice come averlo; un server di prima non lo ha', () => {
   const d = collegate();
   // senza la voce del server il passo non c'è (come prima)
+  assert.equal(V.passoDopo('ciao', d), 'nome');
   assert.equal(V.passoDopo('capito', d), 'fine');
+  // il cervello è il PRIMO passo dopo il saluto, e subito dopo «Configurati da solo» (se il server lo manda);
   // il cervello spento: il passo dice come accenderlo (acceso lo dice e basta)
   const con = { ...d, claudeCode: { trovato: true }, cervello: { ...d.cervello, acceso: false } };
-  assert.equal(V.passoDopo('capito', con), 'cervello');
-  assert.equal(V.passoDopo('cervello', con), 'fine');
-  assert.equal(V.passoDopo('fonti', { ...esempio(), claudeCode: { trovato: false } }), 'cervello', 'anche con i dati di esempio');
+  assert.equal(V.passoDopo('ciao', con), 'cervello');
+  assert.equal(V.passoDopo('cervello', con), 'nome');
+  assert.equal(V.passoDopo('capito', con), 'fine');
+  const conConfigura = { ...con, configura: { avanzamento: null, proposta: null } };
+  assert.equal(V.passoDopo('cervello', conConfigura), 'configura');
+  assert.equal(V.passoDopo('configura', conConfigura), 'nome');
+  assert.equal(V.passoDopo('ciao', { ...esempio(), claudeCode: { trovato: false } }), 'cervello', 'anche con i dati di esempio');
+  assert.equal(V.passoDopo('cervello', { ...esempio(), claudeCode: { trovato: false }, configura: null }), 'nome', 'con i dati di esempio niente «Configurati da solo»');
   const c = leggibile(V.benvenuto(con, ADESSO, { benvenuto: { passo: 'cervello' } }));
-  assert.match(c, /Passo 14 di 15 Un'ultima cosa: il cervello\. Quello che hai visto finora lo faccio da solo\. Con Claude Code, il programma di Anthropic, faccio di più: preparo il brief prima delle riunioni, il riassunto del giorno e le bozze delle risposte\. Usa il tuo piano Claude\. Claude Code c'è su questo computer\. Qui il cervello si accende dal terminale, con «node avvia\.mjs --cervello»\./);
+  assert.match(c, /Passo 2 di 15 Prima di tutto: il cervello\. Molto lo faccio da solo\. Con Claude Code, il programma di Anthropic, faccio di più: preparo il brief prima delle riunioni, il riassunto del giorno e le bozze delle risposte\. Usa il tuo piano Claude\. Claude Code c'è su questo computer\. Qui il cervello si accende dal terminale, con «node avvia\.mjs --cervello»\./);
   assert.doesNotMatch(c, /in arrivo/);
   const senza = V.benvenuto({ ...d, claudeCode: { trovato: false }, cervello: { ...d.cervello, acceso: false } }, ADESSO, { benvenuto: { passo: 'cervello' } });
   assert.match(leggibile(senza), /Claude Code non c'è su questo computer\. Senza, tutto il resto funziona lo stesso\. Se lo vuoi: apri PowerShell, scrivi il comando qui sotto e premi Invio/);

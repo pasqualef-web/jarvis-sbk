@@ -260,6 +260,12 @@ async function passiVeri({ b, indirizzo, cartellaDati }) {
   await b.vai(`${indirizzo}/#oggi`);
   await passo('ciao');
   await avanti();
+  // il cervello è il primo passo, poi «Configurati da solo» («Più tardi»: qui non si cerca niente)
+  await passo('cervello');
+  await avanti();
+  await passo('configura');
+  assert.match(await testo('.benvenuto'), /Vuoi che mi configuri da solo\?[\s\S]*Sì, fallo/);
+  await avanti();
   await passo('nome');
   await b.scrivi('#benv-assistente', 'Orsa');
   await avanti();
@@ -342,8 +348,6 @@ async function passiVeri({ b, indirizzo, cartellaDati }) {
   assert.match(capito, /Ecco cosa ho capito di te, per ora\.[\s\S]*Giulia Conti[\s\S]*Marco Ferri[\s\S]*#progetto-alfa[\s\S]*provvisorio/i);
   assert.doesNotMatch(capito, /Anna Verdi/, 'io non sono fra le persone con cui lavoro');
   await b.foto('v5-capito');
-  await avanti();
-  await passo('cervello');
   await avanti();
   await passo('fine');
   await b.clic('[data-azione="benvenuto-fine"]');
