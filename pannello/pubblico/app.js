@@ -10,6 +10,8 @@ import * as A from './aspetto.js';
 import { azioneConnettore } from './connettori-azioni.js';
 import { azioneSbk } from './sbk.js';
 import { azioneArrivi, collegaTrascinamento, sceltaArrivi } from './arrivi-azioni.js';
+// «Configurati da solo» (configura.js): i clic stanno in un file suo
+import { azioneConfigura } from './configura.js';
 // «Su misura»: i clic della sua pagina stanno in un file suo
 import { azioneSuMisura } from './sumisura-azioni.js';
 // la voce nella chat (il microfono accanto a «Invia»): tutto in un file suo
@@ -1528,6 +1530,11 @@ function alClic(evento) {
   // «Il tuo SBK, il tuo Jarvis, i tuoi md» in Collega e i portati in «La tua memoria» (arrivi.js)
   if (azione.startsWith('arrivi-')) {
     azioneArrivi(azione, bersaglio, { stato, api, esegui, disegna });
+    return;
+  }
+  // «Configurati da solo» (configura.js)
+  if (azione.startsWith('configura-')) {
+    azioneConfigura(azione, bersaglio, { stato, api, esegui, disegna });
     return;
   }
   // «Memoria SBK» in Collega e nel benvenuto (sbk.js)

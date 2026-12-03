@@ -35,6 +35,8 @@ import { fraseSbkSenzaDati, memoriaSbkDi, schedaMemoriaSbk } from './sbk.js';
 import { arriviDi, bloccoTenuti, rigaCollegataDa, schedaArrivi } from './arrivi.js';
 // «Su misura», lo strato personale, sta in un file suo (sumisura.js), come «Come scrivo»
 import { contenutoRiquadroSuMisura, cosaContaSuMisura, proposteSuMisura, riquadriSuMisura, titoloRiquadroSuMisura, vistaSuMisura } from './sumisura.js';
+// «Configurati da solo» e la barra del sync (configura.js): in alto nella barra mentre gira
+import { barraSync } from './configura.js';
 
 export const ACCENTO_BASE = '#22c55e';
 
@@ -1041,6 +1043,7 @@ export function barra(dati, adesso, vista = 'oggi', ui = null) {
     `<strong class="marca-nome">${esc(nome)}</strong>` +
     '</div></div>' +
     etichettaModo(dati) +
+    barraSync(dati) +
     `<nav class="voci-nav" aria-label="Viste del pannello"><ul class="voci" role="list">${voci}</ul></nav>` +
     '<div class="giro" data-k="giro">' +
     `<p class="giro-stato${inCorso ? ' giro-attivo' : ''}" data-k="stato">${esc(statoGiro(dati, adesso))}</p>` +
