@@ -1221,6 +1221,28 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
   }
 
   /**
+   * Per «Configurati da solo»: gh come lo trova il pannello, e `claude mcp list` con lo stesso Claude Code e lo stesso
+   * ambiente del cervello (come la verifica dei connettori). Nelle prove `collegamento.configura` cambia la casa e il resto.
+   */
+  function strumentiConfigura() {
+    const comeClaude = async () => {
+      const claude = await (collegamento.claudeCode ?? claudeCodeAdesso)(config);
+      if (!claude.trovato || !claude.collegato) return null;
+      const [comando, ...primi] = config.cervello.comando;
+      let programma = claude.programma ?? null;
+      if (!programma) {
+        try {
+          programma = trovaProgramma(comando) ?? (comando === 'claude' ? claudeCodeQui().programma : null);
+        } catch {
+          programma = null;
+        }
+      }
+      return programma ? { programma, primi, cartella: path.join(RADICE, 'cervello'), ambiente: ambienteDelCervelloPer(config), esegui: collegamento.esegui } : null;
+    };
+    return { trovaGh, eseguiGh: collegamento.eseguiGh, comeClaude, ...(collegamento.configura ?? {}) };
+  }
+
+  /**
    * Un'immagine della chat, solo per la pagina dell'assistente (con il token, come le altre richieste): il tipo è quello
    * letto dai byte, e la risposta non si può eseguire né incorniciare.
    */
@@ -1239,8 +1261,8 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
 
   async function apiPost(req, res, percorso) {
     // le scelte di aspetto possono portare un'immagine piccola (l'icona propria, già rimpicciolita dalla pagina)
-    // e l'importazione dei md porta il testo dei file (lib/arrivi/pagina.mjs: al massimo 2 MB per volta), e un messaggio
-    // della chat le sue immagini (lib/immagini.mjs)
+    // e l'importazione dei md porta il testo dei file (lib/arrivi/pagina.mjs: al massimo 2 MB per volta), e un
+    // messaggio della chat le sue immagini (lib/immagini.mjs)
     const corpo = await leggiCorpo(req, percorso === '/api/aspetto' ? 4 * MASSIMO_CORPO : percorso === '/api/arrivi' ? 48 * MASSIMO_CORPO : percorso === '/api/messaggio' ? MASSIMO_CORPO_MESSAGGIO : MASSIMO_CORPO);
     if (percorso === '/api/fonte') return apiFonte(res, corpo);
     if (percorso === '/api/diretta') return apiDiretta(res, corpo);
@@ -1323,7 +1345,7 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
     if (percorso === '/api/altri-connettori') return apiAltriConnettori(res, corpo);
     if (percorso === '/api/github-gh') return apiGithubGh(res, corpo);
     // «Configurati da solo» (lib/configura/pannello.mjs): solo dalla pagina, con il token
-    if (percorso === '/api/configura') return rispondi(res, 200, await azioneConfigura({ config, corpo, adesso: orologio() }));
+    if (percorso === '/api/configura') return rispondi(res, 200, await azioneConfigura({ config, corpo, adesso: orologio(), strumenti: strumentiConfigura(), dopo: dopoAzione }));
     // «Memoria SBK» in Collega: prepara adesso, accendi, spegni, chi sei. La preparazione gira in sottofondo
     if (percorso === '/api/memoria-sbk') {
       const { promessa, ...esito } = azioneMemoriaSbk({ config, dati, corpo, adesso: orologio() });

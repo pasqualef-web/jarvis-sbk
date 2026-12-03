@@ -136,3 +136,8 @@
   white-space: pre-wrap;
   word-break: break-all;
 }
+
+/* «Configurati da solo»: la scheda e la proposta (configura.js) */
+.configura { display: grid; gap: 10px; }
+.configura-proposta { display: grid; gap: 8px; margin-top: 6px; }
+.configura-proposta h4 { margin: 10px 0 0; font-size: 0.95rem; }

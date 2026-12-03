@@ -890,11 +890,10 @@ final class Assistente: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNav
     a.beginSheetModal(for: finestra) { r in completionHandler(r == .alertFirstButtonReturn ? campo.stringValue : nil) }
   }
 
-  // La scelta di un file (<input type="file">): un selettore solo, per tutti i campi della pagina. Una cartella solo se
-  // la pagina la chiede (`webkitdirectory`: la apre WebKit e dà alla pagina i file di dentro, per i md). Nessun filtro
-  // sul tipo qui (il selettore di WebKit non dice quale chiede il campo): ogni campo controlla da sé quello che riceve
-  // (l'icona in Personalizza; le immagini della chat dai primi byte, in immagini.js e di nuovo nel server; i md dal nome
-  // e dalla grandezza, in arrivi.js e di nuovo nel server).
+  // Il selettore dei file della pagina («Scegli…»): uno solo, per tutti i campi. Una cartella solo se la pagina la chiede
+  // (`webkitdirectory`: la apre WebKit e dà alla pagina i file di dentro). Nessun filtro sul tipo qui (il selettore di
+  // WebKit non dice quale campo chiede): ogni campo controlla da sé quello che riceve (l'icona in Personalizza; le
+  // immagini della chat dai primi byte, in immagini.js e di nuovo nel server; i md in arrivi.js e nella cassetta).
   func webView(_ w: WKWebView, runOpenPanelWith p: WKOpenPanelParameters, initiatedByFrame f: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
     let scelta = NSOpenPanel()
     scelta.allowsMultipleSelection = p.allowsMultipleSelection

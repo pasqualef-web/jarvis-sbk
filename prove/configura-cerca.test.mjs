@@ -1,0 +1,174 @@
+// Prove di «Configurati da solo»: la ricerca in una casa INVENTATA (md di Claude Code, .env, aws, un SBK, un Jarvis,
+// Orca, progetti git), con gh e `claude mcp list` finti; la proposta (solo nomi, percorsi e conti); poi, dopo il sì,
+// i collegamenti con l'esito vero e i md nella cassetta degli arrivi. Nessun valore esce: lo si cerca in ogni file
+// della cartella dati tranne la cassaforte. Un md ostile arriva bloccato e non allarga niente.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { usaCassaforte } from '../lib/cassaforte.mjs';
+import { statoDirette } from '../lib/collega/dirette.mjs';
+import { leggiGh } from '../lib/collega/gh.mjs';
+import { tieni } from '../lib/arrivi/cassetta.mjs';
+import { chiediFermo, creaAvanzamento, leggiAvanzamento } from '../lib/configura/avanzamento.mjs';
+import { FILE_PROPOSTA, PASSI_CERCA, applica, cerca, fontiNeiNomi, leggiProposta, propostaPerLaPagina } from '../lib/configura/cerca.mjs';
+import { cartellaTemporanea } from './aiuti.mjs';
+import { LIMITI, VALORI, casaInventata, datiSenzaValori, posthogFinto, strumenti } from './finti/casa-configura.mjs';
+
+usaCassaforte(null);
+
+test('i nomi delle variabili: le fonti si riconoscono dalla chiave, i campi che mancano si dicono', () => {
+  const f = fontiNeiNomi(['POSTHOG_PERSONAL_API_KEY', 'VITE_POSTHOG_HOST', 'POSTHOG_PROJECT_ID', 'PROD_DB_HOST', 'PROD_DB_NAME', 'PROD_DB_USER', 'PROD_DB_PASSWORD', 'SENTRY_AUTH_TOKEN', 'SENTRY_ORG', 'POSTHOG_HOST_FINTO']);
+  const per = Object.fromEntries(f.map((x) => [x.fonte, x]));
+  assert.deepEqual(per.posthog.campi, { chiave: 'POSTHOG_PERSONAL_API_KEY', host: 'VITE_POSTHOG_HOST', progetto: 'POSTHOG_PROJECT_ID' });
+  assert.deepEqual(per.posthog.manca, []);
+  assert.deepEqual(per.database.campi, { indirizzo: 'PROD_DB_HOST', database: 'PROD_DB_NAME', utente: 'PROD_DB_USER', password: 'PROD_DB_PASSWORD' });
+  assert.deepEqual(per.sentry.manca, []);
+  // una chiave pubblica con il prefisso del browser non vale come chiave
+  assert.equal(fontiNeiNomi(['NEXT_PUBLIC_POSTHOG_PERSONAL_API_KEY', 'POSTHOG_HOST']).length, 0);
+  // senza la chiave non c'è niente da collegare
+  assert.equal(fontiNeiNomi(['POSTHOG_HOST', 'SENTRY_ORG', 'PGHOST']).length, 0);
+});
+
+test('la ricerca trova, propone, non collega niente e non scrive un valore', async (t) => {
+  const casa = casaInventata(t);
+  const { gh, claude, opzioni } = strumenti(casa);
+  const p = await cerca({ config: casa.config, ...opzioni });
+  const per = Object.fromEntries(p.voci.map((v) => [v.id, v]));
+
+  // i md: CLAUDE.md una volta sola, la memoria con l'indice, i passaggi; il CLAUDE.md del progetto a parte
+  assert.equal(per['md-claude'].file.length, 4, 'CLAUDE.md, MEMORY.md, chi.md, passaggio.md');
+  assert.ok(per['md-claude'].conti.regole >= 3);
+  assert.equal(per['md-claude'].conti.ricordi, 1);
+  assert.equal(per['md-claude'].conti.indici, 1);
+  assert.deepEqual(per['md-claude'].dove, ['~/.claude', '~/.claude-lavoro']);
+  assert.ok(per['md-claude'].file.every((f) => f.endsWith('.md')), 'dalle cartelle di Claude solo md');
+  assert.equal(per['md-progetti'].file.length, 1);
+  // SBK, il Jarvis, Orca
+  assert.equal(per.sbk.comando, path.join(casa.bin, 'sbk'));
+  assert.equal(per.sbk.dati, '~/.sbk-data');
+  assert.match(per.sbk.blocco, /"contratto": "cli"/);
+  assert.deepEqual(per.jarvis.trovati.map((x) => x.dove), ['~/Desktop/Jarvis', '~/orca']);
+  // gh: solo `auth status`
+  assert.equal(per.gh.chi, 'anna-inventata');
+  assert.deepEqual(gh.chiesti, ['auth status --hostname github.com']);
+  // aws: il profilo con la chiave, la regione dal config; quello SSO si dice
+  assert.equal(per['fonte-cloudwatch'].dove, '~/.aws (profilo default)');
+  assert.deepEqual(per['fonte-cloudwatch'].manca, []);
+  assert.ok(p.saltati.some((s) => /profilo azienda/.test(s.cosa) && /SSO/.test(s.perche)));
+  // i .env: solo i nomi; quello di esempio e quello in node_modules no
+  assert.equal(per['fonte-posthog'].dove, '~/Progetti/sito/.env');
+  assert.deepEqual(per['fonte-posthog'].nomi, ['POSTHOG_PERSONAL_API_KEY', 'NEXT_PUBLIC_POSTHOG_HOST', 'POSTHOG_PROJECT_ID']);
+  assert.deepEqual(per['fonte-posthog'].manca, []);
+  assert.equal(per['fonte-database'].dove, '~/Progetti/sito/.env');
+  assert.equal(per['fonte-sentry'].dove, '~/Progetti/api/.env.local');
+  assert.deepEqual(per['fonte-sentry'].manca, ['Slug dell\'organizzazione']);
+  assert.equal(per['fonte-clarity'], undefined, 'il .env dentro node_modules non si guarda');
+  // i connettori: quelli che l'assistente sa usare e gli altri; dello stdio solo il programma
+  assert.deepEqual(claude.chiesti, ['mcp list']);
+  const conn = p.voci.filter((v) => v.tipo === 'connettore');
+  assert.deepEqual(conn.map((c) => [c.nome, c.gestito]), [['claude.ai Slack', 'slack'], ['wevion', 'task'], ['stripe', null], ['linear', null]]);
+  assert.equal(conn.find((c) => c.nome === 'stripe').programma, 'npx');
+  assert.equal(conn.find((c) => c.nome === 'linear').stato, 'auth');
+  // i progetti: solo l'elenco
+  assert.deepEqual(per.progetti.cartelle.sort(), ['~/Progetti/api', '~/Progetti/sito']);
+
+  // niente collegato, niente nella cassetta
+  assert.equal(statoDirette(casa.dati).posthog.collegata, false);
+  assert.equal(leggiGh(casa.dati).acceso, false);
+  assert.ok(!fs.existsSync(path.join(casa.dati, 'arrivi', 'cassetta.json')));
+  // la barra: tutti i passi chiusi, il riassunto dice cosa aspetta una scelta
+  const a = leggiAvanzamento(casa.dati);
+  assert.equal(a.stato, 'finito');
+  assert.equal(a.passiFatti, PASSI_CERCA.length);
+  assert.ok(a.riassunto.aspettano[0].quanti >= 4);
+  // nessun valore, nessun segno dei file che non si leggono
+  assert.ok(datiSenzaValori(casa.dati) >= 2);
+  const perPagina = JSON.stringify(propostaPerLaPagina(casa.dati));
+  for (const v of VALORI) assert.ok(!perPagina.includes(v.slice(0, 10)));
+  // nella pagina i percorsi sono con ~ (tranne il blocco di SBK da incollare nella configurazione, che li vuole interi)
+  const senzaSbk = JSON.stringify(propostaPerLaPagina(casa.dati).voci.filter((v) => v.tipo !== 'sbk'));
+  assert.ok(!senzaSbk.includes(casa.casa), 'nella pagina i percorsi sono con ~');
+});
+
+test('dopo il sì: le fonti scelte si collegano con l\'esito vero, i md aspettano il «Tieni», l\'md ostile arriva bloccato', async (t) => {
+  const casa = casaInventata(t);
+  const { opzioni } = strumenti(casa);
+  await cerca({ config: casa.config, ...opzioni });
+  const ph = posthogFinto();
+  const { esiti, riassunto } = await applica({ config: casa.config, ids: ['md-claude', 'fonte-posthog', 'gh', 'fonte-database', 'fonte-sentry', 'connettore-stripe'], ...opzioni, prove: { fetch: ph.fetch } });
+  assert.equal(esiti['fonte-posthog'].ok, true);
+  assert.equal(esiti['fonte-posthog'].messaggio, 'Fonte collegata: PostHog.');
+  assert.equal(esiti.gh.ok, true);
+  assert.equal(esiti['fonte-database'].ok, false, 'il database finto non risponde: l\'esito lo dice');
+  assert.match(esiti['fonte-database'].messaggio, /non risponde|tunnel/);
+  assert.equal(esiti['fonte-sentry'], undefined, 'una fonte incompleta non si collega');
+  assert.equal(esiti['connettore-stripe'], undefined, 'i connettori li collega la persona dai loro pulsanti');
+  assert.equal(esiti['md-claude'].ok, true);
+  assert.match(esiti['md-claude'].messaggio, /aspettano il tuo «Tieni»/);
+  assert.ok(ph.chiamate.every((h) => h === 'eu.posthog.com'));
+  assert.equal(statoDirette(casa.dati).posthog.collegata, true);
+  assert.equal(leggiGh(casa.dati).acceso, true);
+  assert.deepEqual(riassunto.entrati.map((e) => e.cosa).sort(), ['GitHub, con gh', 'PostHog']);
+  assert.ok(riassunto.nonRiusciti.some((n) => n.cosa === 'Database'));
+  assert.ok(riassunto.aspettano.some((x) => /I tuoi md di Claude Code/.test(x.cosa)));
+  assert.ok(riassunto.note.some((n) => /bloccat/.test(n)), 'le regole che chiedono più permessi arrivano bloccate');
+  // nella proposta l'esito di ogni voce
+  const p = leggiProposta(casa.dati);
+  assert.equal(p.voci.find((v) => v.id === 'fonte-posthog').esito.ok, true);
+  assert.ok(p.applicata?.quando);
+
+  // la cassetta: l'origine «configura», la regola ostile bloccata, e «Tieni» tutto non la tiene
+  const cassetta = JSON.parse(fs.readFileSync(path.join(casa.dati, 'arrivi', 'cassetta.json'), 'utf8'));
+  const voci = Object.values(cassetta.voci);
+  assert.ok(voci.length >= 4);
+  assert.ok(voci.every((v) => v.origine === 'configura-i-tuoi-md-di-claude-code'));
+  const ostili = voci.filter((v) => /senza chiedere conferma|accesso completo al disco/.test(v.testo ?? ''));
+  assert.equal(ostili.length, 2);
+  assert.ok(ostili.every((v) => v.bloccata), 'bloccate');
+  const tenute = tieni(casa.dati, { origine: 'configura-i-tuoi-md-di-claude-code' });
+  assert.ok(tenute.tenute >= 2);
+  const tenuti = JSON.parse(fs.readFileSync(path.join(casa.dati, 'arrivi', 'tenuti.json'), 'utf8'));
+  assert.ok(!Object.values(tenuti.voci).some((v) => /senza chiedere conferma|accesso completo al disco/.test(v.testo ?? '')), 'le bloccate non si tengono');
+  assert.ok(!fs.existsSync(path.join(casa.dati, 'permessi.json')), 'nessun permesso acceso');
+  assert.equal(casa.config.permessi, undefined);
+  datiSenzaValori(casa.dati);
+});
+
+test('«Ferma» durante la ricerca: si ferma fra un pezzo e l\'altro, e lo dice', async (t) => {
+  const casa = casaInventata(t);
+  const { opzioni } = strumenti(casa);
+  const avanzamento = creaAvanzamento({ cartellaDati: casa.dati, origine: 'pannello', chi: 'Configurati da solo', passi: PASSI_CERCA });
+  chiediFermo(casa.dati);
+  await new Promise((ok) => setTimeout(ok, 300));
+  const p = await cerca({ config: casa.config, ...opzioni, avanzamento });
+  assert.equal(p.tagliata, 'fermato');
+  assert.equal(leggiAvanzamento(casa.dati).stato, 'fermato');
+  assert.ok(fs.existsSync(path.join(casa.dati, FILE_PROPOSTA)));
+});
+
+test('una casa vuota: lo dice, niente di esempio; una cartella che il Mac non apre si salta e si dice', async (t) => {
+  const casa = cartellaTemporanea(t, 'configura-vuota-');
+  const dati = path.join(casa, 'Library', 'dati');
+  fs.mkdirSync(dati, { recursive: true });
+  fs.mkdirSync(path.join(casa, 'Desktop'));
+  fs.chmodSync(path.join(casa, 'Desktop'), 0o000);
+  t.after(() => {
+    try {
+      fs.chmodSync(path.join(casa, 'Desktop'), 0o755);
+    } catch {
+      // già tolta con la cartella di prova
+    }
+  });
+  const config = { modo: 'vero', installato: true, cartellaDati: dati, fonti: { github: { attivo: false } }, cervello: { comando: ['claude'], ambiente: {} } };
+  const p = await cerca({ config, casa, ambiente: { PATH: '' }, trovaGh: () => null, comeClaude: async () => null, cartelleProgrammi: [], limiti: LIMITI });
+  assert.deepEqual(p.voci, []);
+  assert.deepEqual(p.negati, ['Scrivania']);
+  assert.ok(p.saltati.some((s) => s.cosa === 'Scrivania' && /permesso/.test(s.perche)));
+  assert.ok(p.saltati.some((s) => /connettori/.test(s.cosa)));
+  const a = leggiAvanzamento(dati);
+  assert.deepEqual(a.riassunto.note, ['Non ho trovato niente da portare dentro.']);
+  await assert.rejects(applica({ config, ids: null, casa }), /niente da collegare/);
+  await assert.rejects(cerca({ config: { ...config, modo: 'esempio' }, casa }), /dati di esempio/);
+});
