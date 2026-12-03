@@ -891,15 +891,14 @@ final class Assistente: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNav
   }
 
   // Il selettore dei file della pagina («Scegli…»): uno solo, per tutti i campi. Una cartella solo se la pagina la chiede
-  // (`webkitdirectory`: la apre WebKit e dà alla pagina i file di dentro); i tipi sono quelli che la pagina sa leggere
-  // (le immagini della chat e l'icona: PNG, JPEG, GIF, WebP; i md: testo). Il controllo vero di cosa è stato scelto lo fa
-  // ogni campo (l'icona in Personalizza; le immagini della chat dai primi byte, in immagini.js e di nuovo nel server).
+  // (`webkitdirectory`: la apre WebKit e dà alla pagina i file di dentro). Nessun filtro sul tipo qui (il selettore di
+  // WebKit non dice quale campo chiede): ogni campo controlla da sé quello che riceve (l'icona in Personalizza; le
+  // immagini della chat dai primi byte, in immagini.js e di nuovo nel server; i md in arrivi.js e nella cassetta).
   func webView(_ w: WKWebView, runOpenPanelWith p: WKOpenPanelParameters, initiatedByFrame f: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
     let scelta = NSOpenPanel()
     scelta.allowsMultipleSelection = p.allowsMultipleSelection
     scelta.canChooseDirectories = p.allowsDirectories
     scelta.canChooseFiles = !p.allowsDirectories
-    scelta.allowedContentTypes = [.png, .jpeg, .gif, .webP, .plainText] + ["md", "markdown"].compactMap { UTType(filenameExtension: $0) }
     scelta.beginSheetModal(for: finestra) { r in completionHandler(r == .OK ? scelta.urls : nil) }
   }
 
