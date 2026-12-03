@@ -258,3 +258,11 @@ test('app.js: il benvenuto si apre su Claude, va avanti da solo quando il cervel
   // il benvenuto non si riapre da solo per chi l'ha già fatto o chiuso (chi aggiorna non lo rivede)
   assert.match(app, /if \(dati\.aspetto\.benvenuto\?\.fatto !== true && dati\.aspetto\.benvenuto\?\.chiuso !== true\) apriBenvenuto/);
 });
+
+test('il benvenuto nuovo arriva con la 0.6.0: la versione è almeno quella (anche dopo l\'unione con altri rami che la alzano)', () => {
+  const costruisci = fs.readFileSync(fileURLToPath(new URL('../mac/costruisci.sh', import.meta.url)), 'utf8');
+  const versione = costruisci.match(/^VERSIONE='(\d+)\.(\d+)\.(\d+)'$/m)?.slice(1).map(Number);
+  assert.ok(versione, 'VERSIONE in mac/costruisci.sh');
+  const [a, b] = versione;
+  assert.ok(a > 0 || b >= 6, `versione ${versione.join('.')} prima della 0.6.0`);
+});
