@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- L'installabile per Mac (productbuild): solo per la persona che installa, nella sua cartella delle app
+     (~/Applications), senza password di amministratore. I segnaposto @…@ li riempie mac/costruisci.sh. -->
+<installer-gui-script minSpecVersion="2">
+  <title>@NOME@</title>
+  <welcome file="benvenuto.html" mime-type="text/html"/>
+  <conclusion file="fine.html" mime-type="text/html"/>
+  <domains enable_anywhere="false" enable_currentUserHome="true" enable_localSystem="false"/>
+  <options customize="never" require-scripts="false" rootVolumeOnly="true" hostArchitectures="@ARCHITETTURA@"/>
+  <volume-check>
+    <allowed-os-versions>
+      <os-version min="13.0"/>
+    </allowed-os-versions>
+  </volume-check>
+  <choices-outline>
+    <line choice="default">
+      <line choice="@ID@"/>
+    </line>
+  </choices-outline>
+  <choice id="default"/>
+  <choice id="@ID@" visible="false">
+    <pkg-ref id="@ID@"/>
+  </choice>
+  <pkg-ref id="@ID@" version="@VERSIONE@" onConclusion="none">programma.pkg</pkg-ref>
+</installer-gui-script>

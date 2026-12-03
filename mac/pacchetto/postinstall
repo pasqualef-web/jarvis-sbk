@@ -1,0 +1,8 @@
+#!/bin/sh
+# Alla fine dell'installazione si apre l'assistente, nella sua finestra. Non nelle installazioni da terminale
+# (`installer -pkg …`, che mette COMMAND_LINE_INSTALL): come il «silenzioso» dell'installabile per Windows.
+# $2 è la cartella delle app, ~/Applications. Il nome dell'app lo scrive mac/costruisci.sh.
+if [ -z "${COMMAND_LINE_INSTALL:-}" ]; then
+  open "$2/@NOME@.app" >/dev/null 2>&1 || true
+fi
+exit 0

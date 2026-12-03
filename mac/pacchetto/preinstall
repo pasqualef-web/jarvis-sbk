@@ -1,0 +1,10 @@
+#!/bin/sh
+# Prima di cambiare i file, installando sopra una versione di prima: si chiude la finestra e si spegne il pannello con
+# l'app che c'è (`--ferma`), così il pannello non resta acceso con il programma vecchio. Configurazione e dati non si
+# toccano: stanno in ~/Library/Application Support, fuori dall'app. Gira come la persona che installa (l'installabile
+# è solo per lei); $2 è la cartella delle app, ~/Applications. Il nome dell'app lo scrive mac/costruisci.sh.
+APP="$2/@NOME@.app"
+if [ -x "$APP/Contents/MacOS/AssistenteAI" ]; then
+  "$APP/Contents/MacOS/AssistenteAI" --ferma >/dev/null 2>&1 || true
+fi
+exit 0

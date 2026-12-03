@@ -1,0 +1,642 @@
+// L'avviatore dell'assistente installato con l'installabile per Mac: il programma dell'app «Assistente AI»
+// (l'equivalente di windows/Avviatore.cs e windows/Finestra.cs). Doppio clic sull'app:
+// - se il pannello non è acceso lo accende (Node e il kit stanno dentro l'app, nessuna finestra del Terminale);
+// - poi apre l'assistente in una finestra sua (WKWebView, il motore di Safari che c'è in ogni Mac): niente barra degli
+//   indirizzi né schede, il nome scelto nel titolo, l'icona scelta nel Dock. L'indirizzo locale non si vede da nessuna
+//   parte; i collegamenti verso fuori (Slack, Google) si aprono nel browser di sempre; la finestra non salva niente su
+//   disco (né password, né moduli, né pagine).
+// Prima di aprire la finestra controlla che sulla porta risponda davvero l'assistente: con una sfida casuale a cui
+// risponde solo chi conosce il segreto della cartella dell'assistente (dati/.token); a un altro programma sulla stessa
+// porta non apre niente. Un secondo doppio clic porta davanti la finestra già aperta: mai un doppione.
+//
+// Opzioni (per l'installabile e per le prove, non per chi lo usa):
+//   --ferma            chiude la finestra e spegne il pannello: lo usa l'installabile prima di cambiare i file
+//   --senza-finestra   accende il pannello senza aprire la finestra (esce con 0 se risponde l'assistente)
+//
+// Configurazione e dati stanno in ~/Library/Application Support/Assistente AI (oppure nella cartella in
+// JARVIS_SBK_CASA, se c'è): l'app non ci scrive dentro e un'app nuova sopra la vecchia non li tocca. Il kit si copia da
+// dentro l'app in <cartella dell'assistente>/programma/kit alla prima accensione di ogni versione: il cervello lavora
+// in cervello/lavori, e il pacchetto firmato dell'app non si deve mai cambiare. Con il simbolo PROVA
+// (mac/costruisci.sh --prova) cartella, porta e nome sono quelli di prova: una prova vera non tocca mai un assistente
+// già installato sullo stesso Mac.
+//
+// Si compila con swiftc degli Strumenti da riga di comando di Apple (gratuiti): vedi mac/costruisci.sh.
+
+import AppKit
+import CryptoKit
+import Darwin
+import WebKit
+
+#if PROVA
+let NOME_CARTELLA = "Assistente AI Prova"
+let PORTA_DI_BASE = 4986
+#else
+let NOME_CARTELLA = "Assistente AI"
+let PORTA_DI_BASE = 4985
+#endif
+
+// ───────────────────────────── cartelle e file ─────────────────────────────
+
+let fm = FileManager.default
+
+func unisci(_ base: String, _ pezzi: String...) -> String {
+  pezzi.reduce(base) { ($0 as NSString).appendingPathComponent($1) }
+}
+
+/** La cartella dell'assistente: configurazione, dati, icona, la copia del kit. */
+func cartellaAssistente() -> String {
+  if let scelta = ProcessInfo.processInfo.environment["JARVIS_SBK_CASA"], scelta.hasPrefix("/") { return scelta }
+  let supporto = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?.path
+    ?? unisci(NSHomeDirectory(), "Library", "Application Support")
+  return unisci(supporto, NOME_CARTELLA)
+}
+
+let APP = Bundle.main.bundleURL.path
+let NODE = unisci(APP, "Contents", "Helpers", "node")
+let KIT_NELL_APP = unisci(APP, "Contents", "Resources", "kit")
+let ICONA_DI_BASE = unisci(APP, "Contents", "Resources", "assistente.ico")
+
+/** Versione e commit di questa app: se la copia del kit ne ha un'altra, si rifà. */
+func timbro() -> String {
+  let info = Bundle.main.infoDictionary ?? [:]
+  let versione = info["CFBundleShortVersionString"] as? String ?? "?"
+  let commit = info["AssistenteCommit"] as? String ?? "?"
+  return "\(versione) \(commit)"
+}
+
+func leggi(_ file: String) -> String? {
+  try? String(contentsOfFile: file, encoding: .utf8)
+}
+
+func primo(_ testo: String, _ schema: String) -> String? {
+  guard let r = try? NSRegularExpression(pattern: schema),
+        let m = r.firstMatch(in: testo, range: NSRange(testo.startIndex..., in: testo)),
+        m.numberOfRanges > 1, let g = Range(m.range(at: 1), in: testo) else { return nil }
+  return String(testo[g])
+}
+
+/** La porta scritta nella configurazione dell'assistente; prima del primo avvio vale quella di base. */
+func porta(_ casa: String) -> Int {
+  if let testo = leggi(unisci(casa, "config.json")), let p = primo(testo, "\"porta\"\\s*:\\s*(\\d{2,5})"), let n = Int(p) { return n }
+  return PORTA_DI_BASE
+}
+
+/** Il segreto del pannello (dati/.token): lo scrive il pannello quando si accende. */
+func segreto(_ casa: String) -> String? {
+  guard let t = leggi(unisci(casa, "dati", ".token"))?.trimmingCharacters(in: .whitespacesAndNewlines),
+        t.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil else { return nil }
+  return t
+}
+
+func esadecimale<S: Sequence>(_ b: S) -> String where S.Element == UInt8 {
+  b.map { String(format: "%02x", $0) }.joined()
+}
+
+func uguali(_ a: String, _ b: String) -> Bool {
+  let x = Array(a.utf8), y = Array(b.utf8)
+  if x.count != y.count { return false }
+  var diversi: UInt8 = 0
+  for i in 0..<x.count { diversi |= x[i] ^ y[i] }
+  return diversi == 0
+}
+
+// ───────────────────────────── chi risponde sulla porta ─────────────────────────────
+
+enum Chi { case nessuno, assistente, altro }
+
+/** Nessun rimando: chi risponde con un rimando non è l'assistente. */
+final class SenzaRimandi: NSObject, URLSessionTaskDelegate {
+  func urlSession(_ s: URLSession, task: URLSessionTask, willPerformHTTPRedirection r: HTTPURLResponse,
+                  newRequest: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+    completionHandler(nil)
+  }
+}
+
+/**
+ * Chi risponde sulla porta: l'assistente, un altro programma o nessuno. L'assistente lo dimostra rispondendo a una
+ * sfida casuale con una prova (HMAC-SHA256) fatta con il segreto della sua cartella. Il segreto non viaggia mai.
+ */
+func chiRisponde(_ porta: Int, _ casa: String) -> Chi {
+  var caso = [UInt8](repeating: 0, count: 24)
+  guard SecRandomCopyBytes(kSecRandomDefault, caso.count, &caso) == errSecSuccess else { return .nessuno }
+  let sfida = esadecimale(caso)
+  let conf = URLSessionConfiguration.ephemeral
+  conf.connectionProxyDictionary = [:]
+  // la prima richiesta di un processo appena partito, con il computer carico, può metterci un po'
+  conf.timeoutIntervalForRequest = 4
+  conf.timeoutIntervalForResource = 4
+  conf.urlCache = nil
+  let sessione = URLSession(configuration: conf, delegate: SenzaRimandi(), delegateQueue: nil)
+  defer { sessione.invalidateAndCancel() }
+  var dati: Data?
+  var risposta: URLResponse?
+  let fatto = DispatchSemaphore(value: 0)
+  sessione.dataTask(with: URL(string: "http://127.0.0.1:\(porta)/api/ping?sfida=\(sfida)")!) { d, r, _ in
+    dati = d
+    risposta = r
+    fatto.signal()
+  }.resume()
+  if fatto.wait(timeout: .now() + 5) == .timedOut { return .nessuno }
+  // nessuna risposta HTTP: sulla porta non c'è nessuno
+  guard let http = risposta as? HTTPURLResponse else { return .nessuno }
+  // una risposta con un errore o un rimando: sulla porta c'è qualcuno, ma non è l'assistente
+  if http.statusCode != 200 { return .altro }
+  let testo = String(decoding: (dati ?? Data()).prefix(4096), as: UTF8.self)
+  guard let s = segreto(casa), let prova = primo(testo, "\"prova\"\\s*:\\s*\"([0-9a-f]{64})\"") else { return .altro }
+  let codice = HMAC<SHA256>.authenticationCode(for: Data("assistente-ping:\(sfida)".utf8), using: SymmetricKey(data: Data(s.utf8)))
+  return uguali(esadecimale(codice), prova) ? .assistente : .altro
+}
+
+// ───────────────────────────── Node, senza finestre ─────────────────────────────
+
+/**
+ * Il PATH dei programmi lanciati dall'app. Un'app aperta dal Finder ha solo le cartelle di sistema: davanti va il Node
+ * dell'app (il gancio del cervello e i suoi comandi `node ../jarvis.mjs …` lo trovano), poi le cartelle dove di solito
+ * stanno Claude Code (`~/.local/bin`), Homebrew e i programmi installati a mano (gh, aws…).
+ */
+func percorsoProgrammi(_ prima: String?) -> String {
+  let casa = NSHomeDirectory()
+  var cartelle = [unisci(APP, "Contents", "Helpers"), unisci(casa, ".local", "bin"), "/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin"]
+  cartelle += (prima ?? "/usr/bin:/bin:/usr/sbin:/sbin").split(separator: ":").map(String.init)
+  for sistema in ["/usr/bin", "/bin", "/usr/sbin", "/sbin"] where !cartelle.contains(sistema) { cartelle.append(sistema) }
+  var viste = Set<String>()
+  return cartelle.filter { !$0.isEmpty && viste.insert($0).inserted }.joined(separator: ":")
+}
+
+/**
+ * Lancia Node dell'app con il kit, in una sessione sua (resta acceso quando l'app si chiude) e senza ereditare niente
+ * dall'avviatore: niente terminale, l'uscita va persa come su Windows. Torna il pid, o nil se non parte.
+ */
+func lanciaNode(_ argomenti: [String], casa: String, kit: String) -> pid_t? {
+  var ambiente = ProcessInfo.processInfo.environment
+  ambiente["PATH"] = percorsoProgrammi(ambiente["PATH"])
+  ambiente["JARVIS_SBK_CASA"] = casa
+  ambiente["JARVIS_SBK_CONFIG"] = unisci(casa, "config.json")
+  let righe = ambiente.map { "\($0.key)=\($0.value)" }
+  let tutti = [NODE] + argomenti
+
+  var azioni: posix_spawn_file_actions_t?
+  posix_spawn_file_actions_init(&azioni)
+  defer { posix_spawn_file_actions_destroy(&azioni) }
+  posix_spawn_file_actions_addopen(&azioni, 0, "/dev/null", O_RDONLY, 0)
+  posix_spawn_file_actions_addopen(&azioni, 1, "/dev/null", O_WRONLY, 0)
+  posix_spawn_file_actions_addopen(&azioni, 2, "/dev/null", O_WRONLY, 0)
+  posix_spawn_file_actions_addchdir_np(&azioni, kit)
+  var attributi: posix_spawnattr_t?
+  posix_spawnattr_init(&attributi)
+  defer { posix_spawnattr_destroy(&attributi) }
+  // una sessione sua, e nessun altro file aperto dell'avviatore (la serratura della finestra resta sua)
+  posix_spawnattr_setflags(&attributi, Int16(POSIX_SPAWN_SETSID | POSIX_SPAWN_CLOEXEC_DEFAULT))
+
+  let argv = tutti.map { strdup($0) } + [nil]
+  let envp = righe.map { strdup($0) } + [nil]
+  defer {
+    argv.forEach { free($0) }
+    envp.forEach { free($0) }
+  }
+  var pid: pid_t = 0
+  let esito = posix_spawn(&pid, NODE, &azioni, &attributi, argv, envp)
+  return esito == 0 ? pid : nil
+}
+
+/** Vero se il processo figlio è finito (e lo raccoglie). */
+func finito(_ pid: pid_t) -> Bool {
+  var stato: Int32 = 0
+  return waitpid(pid, &stato, WNOHANG) == pid
+}
+
+func pausa(_ secondi: Double) {
+  Thread.sleep(forTimeInterval: secondi)
+}
+
+/** Spegne il pannello con `ferma.mjs` (che fa lo stesso controllo della sfida) e aspetta che sulla porta non ci sia più. */
+func spegniPannello(_ casa: String, kit: String) {
+  guard fm.fileExists(atPath: unisci(casa, "config.json")) else { return }
+  if let pid = lanciaNode([unisci(kit, "ferma.mjs")], casa: casa, kit: kit) {
+    for _ in 0..<200 where !finito(pid) { pausa(0.1) }
+  }
+  for _ in 0..<40 where chiRisponde(porta(casa), casa) == .assistente { pausa(0.25) }
+}
+
+// ───────────────────────────── il kit fuori dall'app ─────────────────────────────
+
+/**
+ * La copia del kit in <cartella dell'assistente>/programma/kit, della versione di questa app. Se c'è quella di una
+ * versione di prima, prima si spegne il pannello acceso con quella, poi il kit si sostituisce tutto (un file che la
+ * versione nuova non ha più non resta), come fa l'installabile per Windows con {app}\kit. Configurazione e dati non si
+ * toccano: stanno fuori da `programma`.
+ */
+func preparaKit(_ casa: String) -> String? {
+  let programma = unisci(casa, "programma")
+  let kit = unisci(programma, "kit")
+  let fileTimbro = unisci(programma, "versione.txt")
+  let mio = timbro()
+  if leggi(fileTimbro)?.trimmingCharacters(in: .whitespacesAndNewlines) == mio, fm.fileExists(atPath: unisci(kit, "avvia.mjs")) {
+    return kit
+  }
+  if fm.fileExists(atPath: unisci(kit, "ferma.mjs")), chiRisponde(porta(casa), casa) == .assistente {
+    spegniPannello(casa, kit: kit)
+  }
+  do {
+    try fm.createDirectory(atPath: programma, withIntermediateDirectories: true)
+    let nuovo = unisci(programma, "kit.nuovo")
+    if fm.fileExists(atPath: nuovo) { try fm.removeItem(atPath: nuovo) }
+    try fm.copyItem(atPath: KIT_NELL_APP, toPath: nuovo)
+    if fm.fileExists(atPath: kit) { try fm.removeItem(atPath: kit) }
+    try fm.moveItem(atPath: nuovo, toPath: kit)
+    try "\(mio)\n".write(toFile: fileTimbro, atomically: true, encoding: .utf8)
+    return kit
+  } catch {
+    return nil
+  }
+}
+
+#if PROVA
+/**
+ * La variante di prova scrive la sua configurazione prima della prima accensione, con la sua porta: senza,
+ * `avvia.mjs --installato` scriverebbe quella dell'assistente vero. Gli stessi campi di `preparaInstallato`.
+ */
+func configurazioneDiProva(_ casa: String) {
+  let file = unisci(casa, "config.json")
+  if fm.fileExists(atPath: file) { return }
+  let grezzo: [String: Any] = [
+    "modo": "vero", "installato": true, "pannello": ["porta": PORTA_DI_BASE], "cartellaDati": unisci(casa, "dati"),
+    "icona": unisci(casa, "assistente.ico"), "sbk": ["tipo": "nessuno"], "taskManager": ["tipo": "nessuno"],
+  ]
+  if let dati = try? JSONSerialization.data(withJSONObject: grezzo, options: [.prettyPrinted, .sortedKeys]) {
+    try? dati.write(to: URL(fileURLWithPath: file))
+  }
+}
+#endif
+
+/**
+ * Accende il pannello se non è acceso e aspetta che risponda lui (al massimo 30 secondi). Si smette di aspettare anche
+ * se sulla porta risponde un altro programma, o se il pannello appena acceso si è già chiuso (per esempio perché la
+ * porta è occupata): allora si guarda un'ultima volta chi c'è.
+ */
+func accendi(_ casa: String) -> (chi: Chi, porta: Int) {
+  try? fm.createDirectory(atPath: casa, withIntermediateDirectories: true)
+  // l'icona del Dock: se nella cartella dell'assistente non c'è, quella di base (il pannello la riscrive quando ne scegli un'altra)
+  let icona = unisci(casa, "assistente.ico")
+  if !fm.fileExists(atPath: icona) { try? fm.copyItem(atPath: ICONA_DI_BASE, toPath: icona) }
+  #if PROVA
+  configurazioneDiProva(casa)
+  #endif
+  guard let kit = preparaKit(casa) else { return (.nessuno, porta(casa)) }
+  var aperta = porta(casa)
+  var chi = chiRisponde(aperta, casa)
+  if chi == .nessuno {
+    let pannello = lanciaNode([unisci(kit, "avvia.mjs"), "--installato"], casa: casa, kit: kit)
+    for _ in 0..<120 {
+      pausa(0.25)
+      aperta = porta(casa)
+      chi = chiRisponde(aperta, casa)
+      if chi != .nessuno { break }
+      if pannello == nil || finito(pannello!) {
+        chi = chiRisponde(aperta, casa)
+        break
+      }
+    }
+  }
+  return (chi, aperta)
+}
+
+// ───────────────────────────── una sola finestra per cartella ─────────────────────────────
+
+/** I nomi di sistema di questa cartella dell'assistente: «mostrati» e «chiuditi». */
+func nomeSegnale(_ casa: String, _ cosa: String) -> Notification.Name {
+  let impronta = esadecimale(SHA256.hash(data: Data(casa.utf8)).prefix(8))
+  return Notification.Name("\(Bundle.main.bundleIdentifier ?? "assistente").\(impronta).\(cosa)")
+}
+
+/** La serratura della finestra: un file nella cartella dell'assistente, con dentro il pid della finestra aperta. */
+func fileSerratura(_ casa: String) -> String { unisci(casa, "finestra.lock") }
+
+/** Prende la serratura; nil se la tiene già un'altra finestra di questa cartella. */
+func prendiSerratura(_ casa: String) -> Int32? {
+  try? fm.createDirectory(atPath: casa, withIntermediateDirectories: true)
+  let fd = open(fileSerratura(casa), O_RDWR | O_CREAT | O_CLOEXEC, 0o600)
+  if fd < 0 { return nil }
+  if flock(fd, LOCK_EX | LOCK_NB) != 0 {
+    close(fd)
+    return nil
+  }
+  ftruncate(fd, 0)
+  let pid = "\(getpid())\n"
+  _ = pid.withCString { write(fd, $0, strlen($0)) }
+  return fd
+}
+
+/** Vero se una finestra di questa cartella è aperta (qualcuno tiene la serratura). */
+func finestraAperta(_ casa: String) -> Bool {
+  let fd = open(fileSerratura(casa), O_RDONLY | O_CLOEXEC)
+  if fd < 0 { return false }
+  defer { close(fd) }
+  if flock(fd, LOCK_SH | LOCK_NB) != 0 { return true }
+  flock(fd, LOCK_UN)
+  return false
+}
+
+/**
+ * Chiude la finestra aperta per questa cartella, se c'è, e aspetta che sia chiusa (al massimo 10 secondi). Se il
+ * segnale non arriva (l'installabile gira fuori dalla sessione della persona), si ferma il processo della finestra:
+ * solo se è proprio questa app.
+ */
+func chiudiFinestra(_ casa: String) {
+  if !finestraAperta(casa) { return }
+  DistributedNotificationCenter.default().postNotificationName(nomeSegnale(casa, "chiudi"), object: nil, userInfo: nil, deliverImmediately: true)
+  for _ in 0..<40 where finestraAperta(casa) { pausa(0.25) }
+  guard finestraAperta(casa),
+        let testo = leggi(fileSerratura(casa))?.trimmingCharacters(in: .whitespacesAndNewlines), let pid = pid_t(testo), pid > 1 else { return }
+  var percorso = [CChar](repeating: 0, count: 4096)
+  guard proc_pidpath(pid, &percorso, UInt32(percorso.count)) > 0,
+        URL(fileURLWithPath: String(cString: percorso)).lastPathComponent == URL(fileURLWithPath: Bundle.main.executablePath ?? "").lastPathComponent else { return }
+  kill(pid, SIGTERM)
+  for _ in 0..<40 where finestraAperta(casa) { pausa(0.25) }
+}
+
+// ───────────────────────────── la finestra ─────────────────────────────
+
+let SFONDO = NSColor(srgbRed: 11 / 255, green: 12 / 255, blue: 13 / 255, alpha: 1)
+
+func paginaNostra(_ titolo: String, _ testo: String) -> String {
+  "<!doctype html><html lang=\"it\"><head><meta charset=\"utf-8\"><title>Assistente</title>" +
+    "<style>body{margin:0;height:100vh;display:grid;place-items:center;background:#0b0c0d;color:#eceeed;" +
+    "font:15px -apple-system,system-ui,sans-serif}div{max-width:460px;text-align:center;line-height:1.6}" +
+    "p{color:#b7bcba}</style></head><body><div><h1 style=\"font-size:18px;font-weight:600\">\(titolo)</h1>" +
+    "<p>\(testo)</p></div></body></html>"
+}
+
+final class Assistente: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate {
+  let casa: String
+  var finestra: NSWindow!
+  var pagina: WKWebView!
+  var origine = ""
+  var indirizzo = ""
+  var osservatori: [NSKeyValueObservation] = []
+  var oraIcona: Date?
+  var controlloIcona: Timer?
+
+  init(casa: String) {
+    self.casa = casa
+  }
+
+  func applicationDidFinishLaunching(_ notifica: Notification) {
+    costruisciMenu()
+    apriFinestra()
+    caricaIcona()
+    // la pagina riscrive il file dell'icona quando ne scegli un'altra: il Dock la riprende
+    controlloIcona = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in self?.caricaIcona() }
+    let centro = DistributedNotificationCenter.default()
+    centro.addObserver(forName: nomeSegnale(casa, "mostra"), object: nil, queue: .main) { [weak self] _ in self?.portaDavanti() }
+    centro.addObserver(forName: nomeSegnale(casa, "chiudi"), object: nil, queue: .main) { [weak self] _ in self?.finestra.close() }
+    NSApp.activate(ignoringOtherApps: true)
+    let casa = self.casa
+    DispatchQueue.global(qos: .userInitiated).async {
+      let (chi, porta) = accendi(casa)
+      DispatchQueue.main.async { self.acceso(chi, porta) }
+    }
+  }
+
+  func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
+
+  func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool {
+    portaDavanti()
+    return true
+  }
+
+  func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
+
+  func acceso(_ chi: Chi, _ porta: Int) {
+    if chi != .assistente {
+      // sulla porta c'è un altro programma (o l'assistente non si è acceso): non si apre niente, così nessuno può
+      // farsi passare per l'assistente e farsi dare le credenziali
+      let avviso = NSAlert()
+      avviso.alertStyle = .warning
+      avviso.messageText = "Assistente"
+      avviso.informativeText = chi == .altro
+        ? "Sulla porta \(porta) risponde un altro programma, non l'assistente: per sicurezza non apro niente. Chiudi quel programma (o riavvia il computer) e riapri l'assistente."
+        : "L'assistente non si è acceso. Riprova fra poco; se succede ancora, riavvia il computer."
+      avviso.runModal()
+      NSApp.terminate(nil)
+      return
+    }
+    origine = "http://127.0.0.1:\(porta)"
+    indirizzo = origine + "/"
+    pagina.load(URLRequest(url: URL(string: indirizzo)!))
+  }
+
+  // La misura di base è grande quanto basta perché la home abbia quattro colonne, entro il 92% dello schermo. La
+  // misura e il posto scelti dalla persona si ritrovano alla riapertura (li tiene macOS, per questa app).
+  func apriFinestra() {
+    let area = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+    let misura = NSSize(width: min(1600, area.width * 0.92), height: min(1000, area.height * 0.92))
+    finestra = NSWindow(contentRect: NSRect(origin: .zero, size: misura), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+    finestra.title = "Assistente"
+    finestra.backgroundColor = SFONDO
+    finestra.minSize = NSSize(width: 720, height: 480)
+    finestra.isRestorable = false
+    finestra.isReleasedWhenClosed = false
+    finestra.delegate = self
+    finestra.center()
+    finestra.setFrameAutosaveName("Finestra")
+
+    let conf = WKWebViewConfiguration()
+    // niente su disco: né cache delle pagine, né moduli, né password
+    conf.websiteDataStore = .nonPersistent()
+    conf.preferences.javaScriptCanOpenWindowsAutomatically = false
+    pagina = WKWebView(frame: .zero, configuration: conf)
+    pagina.navigationDelegate = self
+    pagina.uiDelegate = self
+    pagina.allowsLinkPreview = false        // l'anteprima di un collegamento mostrerebbe l'indirizzo
+    pagina.allowsBackForwardNavigationGestures = false
+    if #available(macOS 12.0, *) { pagina.underPageBackgroundColor = SFONDO }
+    finestra.contentView = pagina
+    osservatori.append(pagina.observe(\.title, options: [.new]) { [weak self] vista, _ in
+      let titolo = (vista.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+      self?.finestra.title = titolo.isEmpty || titolo.lowercased().hasPrefix("http") || titolo.contains("127.0.0.1") ? "Assistente" : titolo
+    })
+    // Dopo «Spegni» la pagina va su «#chiudi-finestra»: la finestra si chiude da qui, solo per la pagina dell'assistente.
+    osservatori.append(pagina.observe(\.url, options: [.new]) { [weak self] vista, _ in
+      guard let self, let dove = vista.url?.absoluteString else { return }
+      if self.nostro(dove), dove.hasSuffix("#chiudi-finestra") { DispatchQueue.main.async { self.finestra.close() } }
+    })
+    pagina.loadHTMLString(paginaNostra("Accendo l'assistente…", "Un momento: la prima volta può metterci qualche secondo."), baseURL: nil)
+    finestra.makeKeyAndOrderFront(nil)
+  }
+
+  func portaDavanti() {
+    if finestra.isMiniaturized { finestra.deminiaturize(nil) }
+    finestra.makeKeyAndOrderFront(nil)
+    NSApp.activate(ignoringOtherApps: true)
+  }
+
+  func caricaIcona() {
+    let file = unisci(casa, "assistente.ico")
+    let ora = (try? fm.attributesOfItem(atPath: file)[.modificationDate]) as? Date
+    if ora == nil || ora == oraIcona { return }
+    oraIcona = ora
+    if let immagine = NSImage(contentsOfFile: file) { NSApp.applicationIconImage = immagine }
+  }
+
+  func nostro(_ uri: String) -> Bool {
+    !origine.isEmpty && (uri == origine || uri.hasPrefix(origine + "/"))
+  }
+
+  /** I collegamenti verso fuori nel browser di sempre: solo https. */
+  func apriFuori(_ url: URL?) {
+    guard let url, url.scheme?.lowercased() == "https" else { return }
+    NSWorkspace.shared.open(url)
+  }
+
+  // Nella finestra si resta sulla pagina dell'assistente (e sulle pagine nostre); il resto va nel browser di sempre.
+  func webView(_ w: WKWebView, decidePolicyFor azione: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+    let dove = azione.request.url?.absoluteString ?? ""
+    if nostro(dove) || dove == "about:blank" || dove.hasPrefix("data:") {
+      decisionHandler(.allow)
+      return
+    }
+    decisionHandler(.cancel)
+    apriFuori(azione.request.url)
+  }
+
+  func webView(_ w: WKWebView, createWebViewWith c: WKWebViewConfiguration, for azione: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+    apriFuori(azione.request.url)
+    return nil
+  }
+
+  // La pagina chiede di chiudere la finestra (window.close(), dopo «Spegni»): solo per la pagina dell'assistente.
+  func webViewDidClose(_ w: WKWebView) {
+    if nostro(w.url?.absoluteString ?? "") { finestra.close() }
+  }
+
+  // Il pannello non risponde (spento mentre la finestra era aperta): una pagina nostra al posto di quella d'errore.
+  func nonRisponde(_ errore: Error) {
+    let e = errore as NSError
+    if e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled { return }
+    if e.domain == "WebKitErrorDomain" && e.code == 102 { return } // fermata da noi (un collegamento verso fuori)
+    pagina.loadHTMLString(paginaNostra("L'assistente non risponde", "Forse si è spento. Chiudi questa finestra e riapri l'assistente da Launchpad o con Spotlight (Cmd+Spazio, poi scrivi il suo nome)."), baseURL: nil)
+  }
+
+  func webView(_ w: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError errore: Error) { nonRisponde(errore) }
+  func webView(_ w: WKWebView, didFail n: WKNavigation!, withError errore: Error) { nonRisponde(errore) }
+  func webViewWebContentProcessDidTerminate(_ w: WKWebView) { ricarica() }
+
+  // I riquadri della pagina (avvisi, conferme) e la scelta di un'immagine: senza, nella finestra non comparirebbero.
+  func webView(_ w: WKWebView, runJavaScriptAlertPanelWithMessage messaggio: String, initiatedByFrame f: WKFrameInfo, completionHandler: @escaping () -> Void) {
+    let a = NSAlert()
+    a.messageText = finestra.title
+    a.informativeText = messaggio
+    a.beginSheetModal(for: finestra) { _ in completionHandler() }
+  }
+
+  func webView(_ w: WKWebView, runJavaScriptConfirmPanelWithMessage messaggio: String, initiatedByFrame f: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+    let a = NSAlert()
+    a.messageText = finestra.title
+    a.informativeText = messaggio
+    a.addButton(withTitle: "OK")
+    a.addButton(withTitle: "Annulla")
+    a.beginSheetModal(for: finestra) { r in completionHandler(r == .alertFirstButtonReturn) }
+  }
+
+  func webView(_ w: WKWebView, runJavaScriptTextInputPanelWithPrompt domanda: String, defaultText: String?, initiatedByFrame f: WKFrameInfo, completionHandler: @escaping (String?) -> Void) {
+    let a = NSAlert()
+    a.messageText = finestra.title
+    a.informativeText = domanda
+    let campo = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
+    campo.stringValue = defaultText ?? ""
+    a.accessoryView = campo
+    a.addButton(withTitle: "OK")
+    a.addButton(withTitle: "Annulla")
+    a.beginSheetModal(for: finestra) { r in completionHandler(r == .alertFirstButtonReturn ? campo.stringValue : nil) }
+  }
+
+  func webView(_ w: WKWebView, runOpenPanelWith p: WKOpenPanelParameters, initiatedByFrame f: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+    let scelta = NSOpenPanel()
+    scelta.allowsMultipleSelection = p.allowsMultipleSelection
+    scelta.canChooseDirectories = false
+    scelta.canChooseFiles = true
+    scelta.allowedContentTypes = [.png, .jpeg, .webP]
+    scelta.beginSheetModal(for: finestra) { r in completionHandler(r == .OK ? scelta.urls : nil) }
+  }
+
+  @objc func ricarica() {
+    if nostro(pagina.url?.absoluteString ?? "") { pagina.reload() } else if !indirizzo.isEmpty { pagina.load(URLRequest(url: URL(string: indirizzo)!)) }
+  }
+
+  func costruisciMenu() {
+    let nome = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "Assistente"
+    let barra = NSMenu()
+    func voce(_ menu: NSMenu, _ titolo: String, _ azione: Selector?, _ tasto: String, _ modi: NSEvent.ModifierFlags = .command) {
+      let v = NSMenuItem(title: titolo, action: azione, keyEquivalent: tasto)
+      v.keyEquivalentModifierMask = modi
+      menu.addItem(v)
+    }
+    func sotto(_ titolo: String, _ riempi: (NSMenu) -> Void) {
+      let m = NSMenu(title: titolo)
+      riempi(m)
+      let v = NSMenuItem(title: titolo, action: nil, keyEquivalent: "")
+      v.submenu = m
+      barra.addItem(v)
+    }
+    sotto(nome) { m in
+      voce(m, "Informazioni su \(nome)", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), "")
+      m.addItem(.separator())
+      voce(m, "Nascondi \(nome)", #selector(NSApplication.hide(_:)), "h")
+      voce(m, "Nascondi altre", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option])
+      voce(m, "Mostra tutte", #selector(NSApplication.unhideAllApplications(_:)), "")
+      m.addItem(.separator())
+      voce(m, "Esci da \(nome)", #selector(NSApplication.terminate(_:)), "q")
+    }
+    sotto("Modifica") { m in
+      voce(m, "Annulla", Selector(("undo:")), "z")
+      voce(m, "Ripeti", Selector(("redo:")), "z", [.command, .shift])
+      m.addItem(.separator())
+      voce(m, "Taglia", #selector(NSText.cut(_:)), "x")
+      voce(m, "Copia", #selector(NSText.copy(_:)), "c")
+      voce(m, "Incolla", #selector(NSText.paste(_:)), "v")
+      voce(m, "Seleziona tutto", #selector(NSText.selectAll(_:)), "a")
+    }
+    sotto("Vista") { m in
+      let v = NSMenuItem(title: "Ricarica", action: #selector(ricarica), keyEquivalent: "r")
+      v.target = self
+      m.addItem(v)
+    }
+    sotto("Finestra") { m in
+      voce(m, "Riduci nel Dock", #selector(NSWindow.performMiniaturize(_:)), "m")
+      voce(m, "Ingrandisci", #selector(NSWindow.performZoom(_:)), "")
+      voce(m, "Chiudi", #selector(NSWindow.performClose(_:)), "w")
+    }
+    NSApp.mainMenu = barra
+  }
+}
+
+// ───────────────────────────── l'inizio ─────────────────────────────
+
+let argomenti = Array(CommandLine.arguments.dropFirst())
+let casa = cartellaAssistente()
+
+if argomenti.contains("--ferma") {
+  // prima la finestra, poi il pannello (con il kit copiato; se non c'è, quello dentro l'app)
+  chiudiFinestra(casa)
+  let copia = unisci(casa, "programma", "kit")
+  spegniPannello(casa, kit: fm.fileExists(atPath: unisci(copia, "ferma.mjs")) ? copia : KIT_NELL_APP)
+  exit(0)
+}
+
+if argomenti.contains("--senza-finestra") {
+  exit(accendi(casa).chi == .assistente ? 0 : 1)
+}
+
+// Una finestra sola per cartella: se è già aperta, la si porta davanti e basta.
+guard let serratura = prendiSerratura(casa) else {
+  DistributedNotificationCenter.default().postNotificationName(nomeSegnale(casa, "mostra"), object: nil, userInfo: nil, deliverImmediately: true)
+  exit(0)
+}
+
+let app = NSApplication.shared
+let assistente = Assistente(casa: casa)
+app.delegate = assistente
+app.setActivationPolicy(.regular)
+app.run()
+_ = serratura
