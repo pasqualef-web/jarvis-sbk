@@ -29,6 +29,8 @@ import { cosaContaScrivo, passoScrivo, proposteDaGuardare, vistaScrivo } from '.
 import { conDueStrade, githubConGh, notaSlackConClaude, notaStrumentoConClaude, schedaDueStrade, schedaGithub, sezioneAltriConnettori } from './connettori.js';
 // «Cosa può fare» (permessi.js): gli interruttori della persona, solo con i dati veri
 import { vistaPermessi } from './permessi.js';
+// «Memoria SBK» (SBK incluso nell'assistente installato): la scheda in Collega e le frasi vere quando non ha ancora dati
+import { fraseSbkSenzaDati, memoriaSbkDi, schedaMemoriaSbk } from './sbk.js';
 // «Su misura», lo strato personale, sta in un file suo (sumisura.js), come «Come scrivo»
 import { contenutoRiquadroSuMisura, cosaContaSuMisura, proposteSuMisura, riquadriSuMisura, titoloRiquadroSuMisura, vistaSuMisura } from './sumisura.js';
 
@@ -1800,7 +1802,10 @@ function contenutoGiorno(dati, adesso, forma) {
 function contenutoRaffreddano(dati, forma) {
   const r = dati?.raffreddamento;
   const righe = elenco(r?.righe).filter(Boolean);
-  if (!righe.length) return vuotoQ('Nessuna relazione si sta raffreddando.');
+  if (!righe.length) {
+    const f = fraseSbkSenzaDati(dati);
+    return f ? vuotoQ(f.titolo, esc(f.sotto)) : vuotoQ('Nessuna relazione si sta raffreddando.');
+  }
   if (forma === 'piccola') {
     const freddi = righe.filter((x) => x.livello === 'freddo').length;
     return piccolo({ cifra: righe.length, cosa: plurale(righe.length, 'si raffredda', 'si raffreddano'), tono: freddi ? 'ambra' : '', dettaglio: freddi ? `${freddi} ${plurale(freddi, 'freddo', 'freddi')}: ${righe.find((x) => x.livello === 'freddo')?.nome ?? ''}` : righe[0].nome, href: hrefRiquadro('raffreddano') });
@@ -2622,7 +2627,10 @@ export function vistaPersone(dati, adesso, ui = null) {
   const s = u.scheda;
   const nome = testo(s?.nome);
   let destra;
-  if (!s) {
+  const sbkVuoto = fraseSbkSenzaDati(dati);
+  if (!s && sbkVuoto) {
+    destra = vuoto(sbkVuoto.titolo, sbkVuoto.sotto);
+  } else if (!s) {
     destra = vuoto('Scegli una persona dall\'elenco, oppure cercala per nome.', senza
       ? 'Le schede le prepara il cervello dalle tue fonti. Per averne una nuova scrivi in chat: chi è, seguito dal nome.'
       : 'La scheda arriva da SBK: punteggio, ruoli nel tempo, promesse aperte e ultimi contatti.');
@@ -2787,12 +2795,17 @@ function personaRete(p) {
 export function vistaRete(dati, adesso) {
   const sotto = 'Chi si scrive e chi si vede con chi, dalla rete di SBK. Apri una persona per sapere chi può presentartela.';
   const r = dati?.rete;
+  // SBK incluso, acceso ma ancora senza dati (o spento): lo dice com'è, mai dati di esempio
+  const sbkVuoto = fraseSbkSenzaDati(dati);
+  if (sbkVuoto) return testata('Rete', sotto) + vuoto(sbkVuoto.titolo, sbkVuoto.sotto);
   if (!r || typeof r !== 'object') {
     return testata('Rete', sotto) + vuoto('La rete arriva con SBK.', senzaSbk(dati) ? 'In questa modalità SBK non è collegato.' : 'SBK non ha ancora risposto.');
   }
   if (r.assente) {
     return testata('Rete', sotto) +
-      vuoto('SBK non ha ancora la sua rete.', testo(r.errore) || 'La costruisce con la sua preparazione (sbk-prepara), con l\'immagine jarvis-sbk:0.2.');
+      vuoto('SBK non ha ancora la sua rete.', testo(r.errore) || (memoriaSbkDi(dati)
+        ? 'La costruisce con la sua preparazione: com\'è andata l\'ultima lo vedi in Collega, «Memoria SBK».'
+        : 'La costruisce con la sua preparazione (sbk-prepara), con l\'immagine jarvis-sbk:0.2.'));
   }
   const quando = tempoFa(r.aggiornata, adesso);
   const n = (x) => (finito(x) ? x : 0);
@@ -3509,6 +3522,8 @@ export function vistaCollega(dati, adesso, ui = null) {
   return testata('Collega', 'Le fonti da cui leggo per capire con chi lavori e di cosa ti occupi. Sempre e solo in lettura.') +
     (vero ? '' : '<p class="nota-riga" data-k="esempio">Qui i dati sono di esempio: Slack, posta, calendario e gli strumenti di lavoro si collegano nell\'assistente con i tuoi dati.</p>') +
     sezione('Slack, posta e calendario', FONTI_DIRETTE.map((f) => schedaDiretta(f, dati, adesso, u)).join(''), 'dirette') +
+    // SBK incluso nell'assistente installato (sbk.js): il server la manda solo lì
+    (vero && memoriaSbkDi(dati) ? sezione('La memoria delle persone', schedaMemoriaSbk(dati, adesso, u), 'memoria-sbk') : '') +
     // gli altri connettori del suo Claude, a richiesta: solo nell'assistente installato (il server lo manda solo lì)
     (vero && dati?.altriConnettori && typeof dati.altriConnettori === 'object' ? sezione('Gli altri connettori del tuo Claude', sezioneAltriConnettori(dati, adesso, u), 'altri-connettori') : '') +
     (vero ? sezione('Cosa ho capito di te', bloccoCapito(dati, adesso) + '<p class="discreto" data-k="link-memoria"><a href="#memoria">Vedi e cancella la tua memoria</a></p>', 'capito') : '') +
@@ -3726,7 +3741,10 @@ export function benvenuto(dati, adesso, ui = null) {
       azioniBenvenuto({ avanti: s.collegata === true ? 'Avanti' : 'Avanti senza collegarla' });
   } else if (passo === 'capito') {
     corpo = '<h2 id="benvenuto-titolo" tabindex="-1">Ecco cosa ho capito di te, per ora.</h2>' +
-      `<div class="benvenuto-capito" data-k="capito">${bloccoCapito(dati, adesso)}</div>` + sbaglio + azioniBenvenuto({ salta: false });
+      `<div class="benvenuto-capito" data-k="capito">${bloccoCapito(dati, adesso)}</div>` +
+      // SBK incluso: se le fonti non hanno detto chi sei, qui si scrive l'email (sbk.js)
+      (memoriaSbkDi(dati)?.acceso && Array.isArray(memoriaSbkDi(dati).chiSei?.mancano) && memoriaSbkDi(dati).chiSei.mancano.length ? schedaMemoriaSbk(dati, adesso, u, { dove: 'benv' }) : '') +
+      sbaglio + azioniBenvenuto({ salta: false });
   } else if (passo === 'cervello') {
     corpo = passoCervello(dati, u) + sbaglio + azioniBenvenuto({ salta: false });
   } else {

@@ -23,6 +23,7 @@ import { leggiRete, presentazioniPer, riassuntoRete } from '../lib/sbk/rete.mjs'
 import { riunioniConSbk, sbkPerRiunioni } from '../lib/sbk/riunioni.mjs';
 import { mattinoDaSbk } from '../lib/sbk/mattino.mjs';
 import { avvisiDaJarvis } from '../lib/sbk/avvisi.mjs';
+import { azioneMemoriaSbk, statoMemoriaSbk } from '../lib/sbk/collega-sbk.mjs';
 import { arricchisciScheda, leggiMemoria, voceDellaMemoria } from '../lib/sbk/memoria.mjs';
 import { leggiSveglia } from '../lib/sveglia.mjs';
 import { giornoLocale } from '../lib/ore.mjs';
@@ -336,6 +337,9 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
     // il task manager attraverso il connettore del Claude Code della persona: solo nell'assistente
     // installato, dove si collega dalla pagina «Collega»; null altrove
     taskManager: config.modo === 'vero' && config.installato === true ? taskManagerPerLaPagina(config, dati, connettore) : null,
+    // «Memoria SBK» in Collega (lib/sbk/collega-sbk.mjs): SBK incluso nell'assistente installato, acceso o spento, quante
+    // persone conosce, l'ultima preparazione passo per passo; null fuori dall'installato con SBK incluso
+    memoriaSbk: config.modo === 'vero' ? statoMemoriaSbk({ config, dati, adesso }) : null,
     // Slack, posta e calendario «con Claude» (lib/collega/connettori.mjs): la scelta, l'ultima verifica, l'ultima
     // lettura del cervello e la storia letta. Solo nell'assistente installato con i dati veri: fuori la voce non c'è
     ...(connettori ? { connettori } : {}),
@@ -1263,6 +1267,13 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
     if (percorso === '/api/connettore') return apiConnettore(res, corpo);
     if (percorso === '/api/altri-connettori') return apiAltriConnettori(res, corpo);
     if (percorso === '/api/github-gh') return apiGithubGh(res, corpo);
+    // «Memoria SBK» in Collega: prepara adesso, accendi, spegni, chi sei. La preparazione gira in sottofondo
+    if (percorso === '/api/memoria-sbk') {
+      const { promessa, ...esito } = azioneMemoriaSbk({ config, dati, corpo, adesso: orologio() });
+      promessa?.then(() => dopoAzione());
+      dopoAzione();
+      return rispondi(res, 200, esito);
+    }
     if (percorso === '/api/memoria') {
       if (config.modo !== 'vero') throw new ErroreJarvis('Con i dati di esempio la memoria è quella di prova: qui non si cancella niente.', { http: 400 });
       if (corpo.azione === 'dimentica-persona') dimenticaPersona(config.cartellaDati, corpo.chiave);

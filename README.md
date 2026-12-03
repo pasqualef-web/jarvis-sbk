@@ -258,11 +258,12 @@ toglierla non tocca l'assistente installato.
 
 ## L'installabile per Mac
 
-Per chi non vuole il terminale, sul Mac: **`Assistente-AI-<versione>.dmg`**. Dentro ci sono **«Installa Assistente
+Per chi non vuole il terminale, sul Mac: **`Assistente-AI-<versione>-<commit>.dmg`**. Dentro ci sono **«Installa Assistente
 AI.pkg»** e un «Leggimi». Il pacchetto installa l'assistente **solo per chi lo apre**, senza password di
 amministratore, in **`~/Applications/Assistente AI.app`** (la cartella Applicazioni della tua cartella Inizio). Alla fine
 apre l'assistente da solo. Dentro l'app ci sono Node (non serve averlo), il kit e un piccolo avviatore con la sua
-finestra (`mac/Avviatore.swift`). Va dal macOS 13.5 in su (lo chiede il Node che c'è dentro: il pacchetto rifiuta di installarsi sotto). Il `.dmg` di base è per i Mac con Apple Silicon (M1, M2, M3, M4…);
+finestra (`mac/Avviatore.swift`) e, nel `.dmg` per Apple Silicon, **SBK con il suo Python** (vedi «SBK incluso nell'app
+per Mac»). Va dal macOS 13.5 in su (lo chiede il Node che c'è dentro: il pacchetto rifiuta di installarsi sotto). Il `.dmg` di base è per i Mac con Apple Silicon (M1, M2, M3, M4…);
 per i Mac Intel se ne costruisce un altro (vedi sotto).
 
 **Perché un pacchetto dentro il `.dmg`, e non l'app da trascinare in Applicazioni.** Un doppio clic installa e apre,
@@ -296,8 +297,8 @@ programma per Mac.
   la finestra aperta. Si riapre da **Launchpad**, dal **Dock** o con **Spotlight** (Cmd+Spazio, «Assistente AI»): la
   pagina lo dice con queste parole, non con «menu Start».
 - **Configurazione e dati** stanno in **`~/Library/Application Support/Assistente AI`**, fuori dall'app: la
-  configurazione (scritta al primo avvio da `avvia.mjs --installato`: dati veri, vuoti, senza SBK né task manager), i
-  dati, le fonti collegate, l'icona. L'assistente installato **parte in modalità vero e vuoto**: nel `.dmg` non ci sono
+  configurazione (scritta al primo avvio da `avvia.mjs --installato`: dati veri, vuoti, con SBK incluso e acceso,
+  senza task manager), i dati, le fonti collegate, l'icona, e la cartella dati di SBK (`sbk/`). L'assistente installato **parte in modalità vero e vuoto**: nel `.dmg` non ci sono
   dati di esempio. Le credenziali delle fonti, sul Mac, sono in chiaro con il permesso 600 (le legge solo il tuo utente:
   vedi «Collegare Slack, posta e calendario»).
 - **Il kit si copia fuori dall'app**, in `programma/kit` della stessa cartella, al primo avvio di ogni versione: il
@@ -306,6 +307,11 @@ programma per Mac.
 - **Installato sopra una versione di prima** la aggiorna: il pacchetto spegne finestra e pannello della versione
   installata; al primo avvio la versione nuova sostituisce tutto il kit (un file che non ha più non resta) e riaccende.
   Configurazione, dati, scelte e fonti collegate restano dove sono: non si ricollega niente e il benvenuto non riparte.
+  Sopra la 0.3.1 o prima, SBK si accende da solo: la configurazione cambia solo nella voce `sbk` (quella di prima resta
+  in `config.json.prima-di-sbk`).
+- **SBK, la memoria delle persone**, è dentro l'app e acceso di serie, chiuso nel recinto del Mac: niente rete, scrive
+  solo nella sua cartella, nessuna chiave. Si prepara da solo dopo le prime letture, poi una volta al giorno. In
+  **Collega, «Memoria SBK»** c'è lo stato, «Prepara adesso» e l'interruttore per spegnerlo.
 - **Il microfono della chat** usa il riconoscimento vocale del Mac, dalla finestra dell'app (vedi «Parlare
   all'assistente»): i permessi del microfono e del riconoscimento vocale li chiede il Mac la prima volta che lo premi,
   con le due frasi scritte nell'app (`NSMicrophoneUsageDescription`, `NSSpeechRecognitionUsageDescription`).
@@ -319,25 +325,31 @@ programma per Mac.
   ricevuta del pacchetto si toglie con `pkgutil --volume ~ --forget local.assistente-ai`. Le credenziali presso Slack,
   Google e Outlook valgono finché non le revochi tu (vedi «Scollegare e revocare»).
 
-**Controllare il `.dmg` prima di aprirlo.** Accanto c'è la sua impronta SHA-256, in `Assistente-AI-<versione>.dmg.sha256`:
+**Controllare il `.dmg` prima di aprirlo.** Accanto c'è la sua impronta SHA-256, in `Assistente-AI-<versione>-<commit>.dmg.sha256`:
 si manda **per un'altra strada**, come per Windows. Chi lo riceve, nel Terminale, nella cartella dove l'ha salvato:
 
 ```
-shasum -a 256 Assistente-AI-<versione>.dmg
+shasum -a 256 Assistente-AI-<versione>-<commit>.dmg
 ```
 
 Le 64 lettere e cifre devono essere uguali a quelle ricevute. Se sono diverse, non aprirlo.
 
 Per costruirlo servono gli **Strumenti da riga di comando di Apple** (gratuiti: `xcode-select --install`) e, la prima
-volta, la rete per scaricare Node dal sito ufficiale (poi resta in `mac/cache`). Tutto il resto c'è già in macOS
-(`pkgbuild`, `productbuild`, `hdiutil`, `codesign`, `shasum`):
+volta, la rete per scaricare Node dal sito ufficiale e, per SBK incluso, il Python di python-build-standalone, i
+pacchetti da PyPI e il codice di SBK da GitHub (poi resta tutto in `mac/cache`). Per SBK incluso servono anche **uv**
+(installa i pacchetti controllando le impronte: se manca, `mac/sbk-incluso.sh` dice come averlo, non lo installa da
+solo) e un Mac con Apple Silicon che costruisce. Tutto il resto c'è già in macOS (`pkgbuild`, `productbuild`,
+`hdiutil`, `codesign`, `shasum`):
 
 ```
-sh mac/costruisci.sh            Mac con Apple Silicon
-sh mac/costruisci.sh --intel    Mac con processore Intel (…-Intel.dmg)
+sh mac/costruisci.sh            Mac con Apple Silicon, con SBK incluso
+sh mac/costruisci.sh --intel    Mac con processore Intel (…-Intel.dmg), senza SBK incluso
 ```
 
-Esce `mac/build/Assistente-AI-<versione>.dmg`, con accanto `….dmg.sha256` (e il `.pkg` da solo, con la sua impronta, per
+Il `.dmg` per Apple Silicon pesa di più (0.3.2: circa 196 MB, contro i 45 della 0.3.1) perché porta il Python di SBK
+con pandas, pyarrow, numpy e scipy; quello per Intel resta sui 46 MB.
+
+Esce `mac/build/Assistente-AI-<versione>-<commit>.dmg` (il commit è quello da cui esce), con accanto `….dmg.sha256` (e il `.pkg` da solo, con la sua impronta, per
 installarlo da riga di comando: `installer -pkg … -target CurrentUserHomeDirectory`). Le regole sono quelle di Windows:
 si costruisce **solo da un commit** (con modifiche non committate o file nuovi lo script si ferma), il kit esce da
 `git archive HEAD` con lo stesso elenco (`windows/kit.json`), Node ha **versione e impronta SHA-256 fissate** nello
@@ -346,7 +358,7 @@ degli Strumenti di Apple; l'icona è la stessa di Windows (`windows/icona.mjs`),
 `mac/icona.mjs`.
 
 **Provarlo su un Mac dove l'assistente è già installato**: `sh mac/costruisci.sh --prova` costruisce la variante di
-prova (`mac/build-prova/Assistente-AI-Prova-<versione>.dmg`): stesso codice, con nome («Assistente AI Prova»), cartella
+prova (`mac/build-prova/Assistente-AI-Prova-<versione>-<commit>.dmg`): stesso codice, con nome («Assistente AI Prova»), cartella
 dei dati, porta (4986) e identificativo diversi. Si accende anche senza finestra, per le prove:
 `"…/Assistente AI Prova.app/Contents/MacOS/AssistenteAI" --senza-finestra` (e `--ferma` per spegnerla). Con
 `JARVIS_SBK_CASA` (un percorso assoluto) la cartella dei dati è un'altra. L'app che la costruzione prepara
@@ -464,8 +476,9 @@ che dice «accendi l'interruttore»), con il gancio vero lanciato come processo 
 
 ## Collegare SBK vero
 
-SBK (Super Brain Kernel, licenza MIT) resta un programma a parte: Jarvis non ne copia il codice, lo lancia.
-**Di SBK si usano solo le letture.**
+SBK (Super Brain Kernel, licenza MIT) resta un programma a parte: Jarvis non ne copia il codice, lo lancia. L'unica
+copia è quella dentro l'app per Mac, a un commit fissato e con la sua licenza (vedi «SBK incluso nell'app per Mac», più
+sotto). **Di SBK si usano solo le letture** (e, per prepararne i dati, i suoi stadi gratuiti).
 
 | Cosa serve a Jarvis | Come lancia SBK | Perché così |
 |---|---|---|
@@ -634,6 +647,72 @@ Cosa fa:
 
 Un giro alla volta: un blocco nella cartella dati ferma un secondo giro che partisse insieme, e un giro non parte se
 un passo di quello di prima è ancora acceso.
+
+### SBK incluso nell'app per Mac (senza Docker)
+
+Nell'assistente installato sul Mac (Apple Silicon) **SBK c'è già ed è acceso dal primo avvio**: chi installa non deve
+avere Python, Homebrew o Docker, e al primo avvio non si scarica niente. L'app porta dentro, in
+`Contents/Resources/sbk-incluso/`:
+
+- il codice di SBK a un commit fissato (`BhblastedIT/sbk` `123877e`, SBK 0.1.0, con la sua licenza MIT): solo `tools/` e
+  i file che dicono cos'è;
+- un Python 3.12 suo (python-build-standalone) con i soli pacchetti delle letture e degli stadi gratuiti (pandas,
+  pyarrow, numpy, rapidfuzz, jellyfish, python-dotenv, networkx e scipy per il grafo). Niente modelli, niente indice,
+  nessun pacchetto degli stadi a pagamento;
+- `versioni.json`: cosa c'è dentro, con versioni e impronte.
+
+Lo prepara `mac/sbk-incluso.sh` quando si costruisce l'app (`mac/costruisci.sh`), con versioni e impronte SHA-256
+scritte nello script e in `mac/sbk-requisiti.txt`. Il Mac Intel non lo porta: lì l'assistente resta senza SBK.
+
+**Il recinto del Mac.** Letture (`lookup`, `tasks`, `decay`) e preparazione girano con il Python dell'app dentro un
+recinto del sistema, `sandbox-exec` con il profilo `sbk-mac/recinto.sb`. Le regole le fa rispettare macOS, non Python:
+valgono anche per le librerie scritte in C e per ogni processo figlio.
+
+- **Niente rete**, nemmeno verso questo computer, e niente servizi del sistema che potrebbero uscire al suo posto.
+- **Si scrive solo nella cartella dati di SBK.** La casa e la cartella temporanea dei processi stanno lì dentro
+  (`<dati di SBK>/jarvis/`). Il codice e il Python dell'app restano com'erano.
+- **Si lancia solo il Python dell'app**: niente shell, niente altri programmi.
+- **Ambiente chiuso**: solo le variabili scelte da Jarvis, nessuna chiave, nessun consenso a spendere.
+
+`prepara.py` controlla da sé, prima di lanciare qualunque cosa, che il recinto ci sia: prova la rete e una scrittura
+fuori, e devono essere rifiutate. Senza recinto non parte niente. La preparazione è lo stesso `prepara.py` del
+container, con lo stesso elenco chiuso di stadi gratuiti; il **grafo gira anche qui** (sul PC Windows si salta).
+Restano le regole di sempre: solo letture e stadi gratuiti, tutto il resto rifiutato per nome prima di lanciarlo, il
+freno che nega al cervello le parti di SBK che inviano o modificano fuori, la cartella dati di SBK zona chiusa per il
+cervello.
+
+**Chi sei, per SBK.** `sbk.config.json` (nome, email e nomi del proprietario) non lo scrive nessuno a mano: l'assistente
+lo ricava da quello che sa già, cioè il nome scelto nel benvenuto e il profilo delle fonti collegate (Slack dice nome
+ed email, la posta il suo indirizzo). Se nessuna fonte dice un'email, la chiede: nel benvenuto o in Collega, «Memoria
+SBK».
+
+**Quando si prepara.** La prima volta appena le fonti hanno dato qualcosa da leggere, a qualunque ora. Poi una volta al
+giorno, dall'inizio dell'orario di lavoro. Finché non c'è niente da dare a SBK, o SBK non sa chi sei, aspetta: non lo
+conta come un giro non riuscito.
+
+**In Collega, «Memoria SBK»** si vede:
+- lo stato vero: accesa o spenta, quante persone conosce, quando è stata preparata l'ultima volta e com'è andato ogni
+  passo;
+- «Prepara adesso»: parte in sottofondo, e com'è andata lo dice in chat;
+- l'interruttore per spegnerla, che vale subito, senza riaccendere. Spenta, SBK non lavora e il pannello non la usa; i
+  suoi dati restano e tornano riaccendendola.
+
+La scelta sta in `dati/sbk-incluso.json`, non nella configurazione.
+
+Finché SBK è acceso ma non ha ancora dati, la Rete, le Persone e chi si sta raffreddando lo dicono: «SBK è acceso, non
+ha ancora dati: si riempie alla prima preparazione». Mai dati di esempio.
+
+In configurazione c'è solo `"sbk": { "incluso": true, "cartellaDati": "<cartella dell'assistente>/sbk" }`, scritta al
+primo avvio da `avvia.mjs --installato`. Il resto (il comando nel recinto, `contenitore.motore: "mac"`, il Python e il
+codice dell'app) lo calcola `lib/sbk/incluso.mjs` a ogni avvio.
+
+**Aggiornare da una versione senza SBK.** Fino alla 0.3.1 l'assistente installato scriveva da solo `"sbk": { "tipo":
+"nessuno" }`. Al primo avvio della 0.3.2 sul Mac quella voce, e solo lei, diventa SBK incluso. La configurazione di
+prima resta accanto, in `config.json.prima-di-sbk`. Dati, fonti collegate e scelte non si toccano. Un SBK scelto in un
+altro modo resta com'è.
+
+Fuori dall'app, chi sviluppa sul Mac può usare lo stesso motore: `"contenitore": { "repo": "<cartella di SBK>",
+"motore": "mac", "python": "<python con i pacchetti di SBK, col percorso intero>" }`.
 
 ### Perché la memoria cresce: posta e calendario nelle sorgenti di SBK
 

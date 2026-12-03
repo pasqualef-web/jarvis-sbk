@@ -277,7 +277,8 @@ func configurazioneDiProva(_ casa: String) {
   if fm.fileExists(atPath: file) { return }
   let grezzo: [String: Any] = [
     "modo": "vero", "installato": true, "pannello": ["porta": PORTA_DI_BASE], "cartellaDati": unisci(casa, "dati"),
-    "icona": unisci(casa, "assistente.ico"), "sbk": ["tipo": "nessuno"], "taskManager": ["tipo": "nessuno"],
+    "icona": unisci(casa, "assistente.ico"), "sbk": ["incluso": true, "cartellaDati": unisci(casa, "sbk")],
+    "taskManager": ["tipo": "nessuno"],
   ]
   if let dati = try? JSONSerialization.data(withJSONObject: grezzo, options: [.prettyPrinted, .sortedKeys]) {
     try? dati.write(to: URL(fileURLWithPath: file))

@@ -1,7 +1,11 @@
-"""Prepara i dati di SBK a partire da quello che gli passa Jarvis. Gira DENTRO il container `jarvis-sbk`, oppure su Windows
-sul PC, con il Python di SBK e lo strato di compatibilità di Jarvis SBK (sbk-windows/, vedi lib/sbk/nativo.mjs): lì le
-quattro cartelle le dicono JARVIS_SBK_CODICE, JARVIS_SBK_INGRESSO e SBK_DATA_ROOT, e niente parte se lo strato non è
-acceso (`controlla_strato`).
+"""Prepara i dati di SBK a partire da quello che gli passa Jarvis. Gira DENTRO il container `jarvis-sbk`, oppure sul
+computer senza Docker:
+- su Windows, con il Python di SBK e lo strato di compatibilità di Jarvis SBK (sbk-windows/, vedi lib/sbk/nativo.mjs):
+  niente parte se lo strato non è acceso (`controlla_strato`);
+- sul Mac, con il Python dell'app dentro il recinto del Mac (sbk-mac/recinto.sb con `sandbox-exec`, vedi
+  lib/sbk/mac.mjs): niente parte se il recinto non c'è davvero (`controlla_recinto` prova la rete e una scrittura
+  fuori dalla cartella dati, e tutte e due devono essere rifiutate).
+Fuori dal container le cartelle le dicono JARVIS_SBK_CODICE, JARVIS_SBK_INGRESSO e SBK_DATA_ROOT.
 
 Cartelle viste dal container (le monta `lib/sbk/contenitore.mjs`):
     /sbk       il codice di SBK, in sola lettura
@@ -23,8 +27,8 @@ Sul terminale scrive UNA riga JSON con soli numeri ed esiti: mai nomi, email o t
 SBK (che nei registri scrive anche dei nomi) va in /dati/l3/logs/jarvis-prepara.log, dentro la cartella dati di SBK,
 e si cancella con lei.
 
-Il container parte senza rete, e sul PC la rete la chiude lo strato: niente di quello che succede qui può uscire dal
-computer.
+Il container parte senza rete, sul PC Windows la rete la chiude lo strato, sul Mac il recinto: niente di quello che
+succede qui può uscire dal computer.
 """
 
 from __future__ import annotations
@@ -34,6 +38,7 @@ import importlib.util
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
 import tarfile
@@ -69,8 +74,8 @@ PASSI = [
 # solo nella cartella dati (letto nel codice di SBK 123877e, vedi docs/CONTRATTO-SBK.md di Jarvis SBK).
 # - conoscenza: i profili delle persone e gli impegni, dai file di posta, calendario e porta che scrive Jarvis;
 # - grafo: la rete delle persone (chi si scrive e chi si vede), i gruppi e chi fa da ponte (exports/network-graph.json,
-#   l3/graph/). Vuole networkx e scipy: c'è nell'immagine jarvis-sbk:0.2; senza (la 0.1, il Python di SBK sul PC) si
-#   salta, dicendolo.
+#   l3/graph/). Vuole networkx e scipy: ci sono nell'immagine jarvis-sbk:0.2 e nel Python dell'app per Mac; senza (la
+#   0.1) si salta, dicendolo. Sul PC Windows si salta per scelta (con lo strato non è provato).
 # Il raffreddamento (xs-l3-decay.py) qui NON gira: lanciato davvero segnerebbe gli avvisi di oggi come già dati, e il
 # pannello, che lo chiede a SBK in prova (`decay --dry-run`), non vedrebbe più quelle persone fino a domani.
 # Fuori, e `controlla_elenchi` lo verifica a ogni giro: gli stadi a pagamento (xs-l3-extract*, xs-l3-deep-extract),
@@ -82,7 +87,8 @@ GRATUITI = [
 ]
 # i pacchetti che servono a uno stadio oltre a quelli di base: se mancano, lo stadio si salta (e il resoconto lo dice)
 SERVONO = {"grafo": ("networkx", "scipy")}
-# gli stadi che girano solo nel container: sul PC, con lo strato di compatibilità, non sono ancora provati
+# gli stadi che girano solo in un recinto vero (il container, o quello del Mac): sul PC Windows, con lo strato di
+# compatibilità, non sono ancora provati
 SOLO_NEL_CONTAINER = {"grafo"}
 VIETATI = ("xs-l3-extract", "xs-l3-deep-extract", "xs-l3-index", "xs-l3-birthday-calendar", "xs-l3-decay", "xs-pipeline-run")
 # il tempo massimo di ogni passo e di ogni stadio
@@ -555,12 +561,58 @@ def sul_pc() -> bool:
     return os.name == "nt" or "JARVIS_SBK_CODICE" in os.environ
 
 
+def nel_recinto_del_mac() -> bool:
+    """Sul Mac, lanciato da Jarvis nel recinto del Mac (lib/sbk/mac.mjs). Che il recinto ci sia lo prova
+    `controlla_recinto`, non questa variabile."""
+    return sys.platform == "darwin" and os.environ.get("JARVIS_SBK_RECINTO") == "mac"
+
+
 def controlla_strato() -> None:
     """Fuori dal container (su Windows, o con le cartelle date da Jarvis per il PC) i passi di SBK girano solo con lo
     strato di compatibilità di Jarvis SBK acceso (sbk-windows/sitecustomize.py): senza, sostituirebbero male i file,
-    potrebbero mandare un Ctrl+C a un processo, andare in rete e scrivere fuori dalla cartella dati."""
+    potrebbero mandare un Ctrl+C a un processo, andare in rete e scrivere fuori dalla cartella dati. Sul Mac al posto
+    dello strato c'è il recinto, e lo controlla `controlla_recinto`."""
+    if nel_recinto_del_mac():
+        controlla_recinto()
+        return
     if sul_pc() and not getattr(sys.modules.get("sitecustomize"), "ATTIVO", False):
         raise Fermo("sul PC i passi di SBK girano solo con lo strato di compatibilità di Jarvis SBK (sbk-windows), su Windows")
+
+
+def controlla_recinto() -> None:
+    """Sul Mac: il recinto deve esserci davvero, prima di lanciare qualunque cosa. Si prova a fare due cose che il
+    recinto vieta, e tutte e due devono essere rifiutate dal sistema:
+    - una connessione verso questo computer (una porta qualsiasi): senza recinto risponderebbe «rifiutata», nel recinto
+      è «operazione non permessa» prima ancora di partire. Non esce niente in nessun caso: è verso questo computer;
+    - un file nella cartella d'ingresso di Jarvis, fuori dalla cartella dati di SBK. Se si crea, si toglie subito e ci
+      si ferma.
+    """
+    prova = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        prova.settimeout(2)
+        prova.connect(("127.0.0.1", 9))
+        rete = "aperta"
+    except PermissionError:
+        rete = "chiusa"
+    except OSError:
+        rete = "aperta"
+    finally:
+        prova.close()
+    if rete != "chiusa":
+        raise Fermo("sul Mac i passi di SBK girano solo nel recinto del Mac, senza rete: il recinto non c'è")
+    fuori = INGRESSO / f".prova-del-recinto-{os.getpid()}"
+    try:
+        with open(fuori, "x", encoding="utf-8") as file:
+            file.write("x")
+    except PermissionError:
+        return
+    except OSError:
+        raise Fermo("sul Mac non riesco a controllare il recinto: la cartella d'ingresso non si trova") from None
+    try:
+        fuori.unlink()
+    except OSError:
+        pass
+    raise Fermo("sul Mac i passi di SBK girano solo nel recinto del Mac, che scrive solo nella cartella dati: il recinto non c'è")
 
 
 def passi_ancora_accesi() -> list[str]:
@@ -709,7 +761,7 @@ def lancia_gratuiti() -> list[dict]:
     stadi = []
     with REGISTRO.open("a", encoding="utf-8") as registro:
         for nome, script, argomenti in GRATUITI:
-            if nome in SOLO_NEL_CONTAINER and sul_pc():
+            if nome in SOLO_NEL_CONTAINER and sul_pc() and not nel_recinto_del_mac():
                 stadi.append({"nome": nome, "codice": 0, "secondi": 0, "saltato": "sul PC non è ancora provato, gira nel container"})
                 continue
             mancano = [m for m in SERVONO.get(nome, ()) if importlib.util.find_spec(m) is None]
