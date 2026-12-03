@@ -361,7 +361,7 @@ test('la barra mostra nome, viste con contatore e stato del giro', () => {
   assert.doesNotMatch(html, /class="avviso"/);
   // I numeri accanto alle viste contano solo quello che aspetta una mossa: domande e riunioni tra poco, bozze
   // pronte, task che aspettano la persona (non tutti quelli aperti). Dove non c'è niente del genere, nessun numero.
-  assert.deepEqual(V.contatori(d, ADESSO), { oggi: 2, rispondere: 4, task: 3, persone: 0, chat: 0, scrivo: 0 });
+  assert.deepEqual(V.contatori(d, ADESSO), { oggi: 2, rispondere: 4, task: 3, persone: 0, chat: 0, scrivo: 0, sumisura: 0 });
   assert.ok(html.includes('<span class="voce-nome">Task</span><span class="conta conta-mossa num" title="3 task aspettano te" ' +
     'aria-label="3 task aspettano te">3</span></a>'));
   assert.ok(html.includes('<span class="conta conta-mossa num" title="4 bozze pronte" aria-label="4 bozze pronte">4</span>'));
@@ -1257,7 +1257,7 @@ test('vista() sceglie la vista per nome e parte da Oggi', () => {
   assert.equal(V.vista('personalizza', d, ADESSO), V.vistaPersonalizza(d, ADESSO));
   assert.equal(V.vista('dettaglio', d, ADESSO, { dettaglio: 'urgenze' }), V.vistaDettaglio('urgenze', d, ADESSO, { dettaglio: 'urgenze' }));
   assert.equal(V.vista('<script>', d, ADESSO), V.vistaOggi(d, ADESSO));
-  assert.deepEqual(V.VISTE.map((v) => v.id), ['oggi', 'rispondere', 'task', 'persone', 'rete', 'chat', 'collega', 'scrivo', 'personalizza']);
+  assert.deepEqual(V.VISTE.map((v) => v.id), ['oggi', 'rispondere', 'task', 'persone', 'rete', 'chat', 'collega', 'scrivo', 'sumisura', 'personalizza']);
 });
 
 // ───────────── dati ostili ─────────────
@@ -1469,8 +1469,8 @@ const SOLO_APPIGLIO = new Set(['riunione', 'bozza', 'bozze', 'sez-giorno', 'sez-
   'q-fonti', 'q-giorno', 'q-raffreddano', 'q-pr', 'q-riga-corpo',
   // in index.html: il posto dove la chat aspetta di essere spostata e quello del benvenuto
   'riserva', 'sopra',
-  // «Come scrivo» e «Cosa può fare» nella barra
-  'voce-scrivo', 'voce-permessi',
+  // «Come scrivo», «Cosa può fare» e «Su misura» nella barra
+  'voce-scrivo', 'voce-permessi', 'voce-sumisura',
   // la pagina «Fonti» dell'assistente installato: l'elenco del riquadro, con le sue regole
   'fonti-di-collega']);
 
@@ -1556,9 +1556,9 @@ test('index.html e stile.css: niente script o stili in linea, niente indirizzi e
 test('viste.js non tocca il DOM né la rete; app.js manda sempre il token e non usa codice in linea', () => {
   const viste = leggi('../pannello/pubblico/viste.js').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.doesNotMatch(viste, /\b(document|window|fetch|localStorage|innerHTML|navigator)\b/);
-  // viste.js importa solo le regole dell'aspetto, «Come scrivo», le due strade di Slack e «Cosa può fare», anche loro
-  // senza DOM e senza rete
-  assert.deepEqual([...viste.matchAll(/^\s*import\s[\s\S]*?from\s+'([^']+)'/gm)].map((m) => m[1]), ['./aspetto.js', './scrivo.js', './connettori.js', './permessi.js']);
+  // viste.js importa solo le regole dell'aspetto, «Come scrivo», le due strade di Slack, «Cosa può fare» e «Su
+  // misura», anche loro senza DOM e senza rete
+  assert.deepEqual([...viste.matchAll(/^\s*import\s[\s\S]*?from\s+'([^']+)'/gm)].map((m) => m[1]), ['./aspetto.js', './scrivo.js', './connettori.js', './permessi.js', './sumisura.js']);
   const connettori = leggi('../pannello/pubblico/connettori.js').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.doesNotMatch(connettori, /\b(document|window|fetch|localStorage|innerHTML|navigator)\b/);
   assert.deepEqual([...connettori.matchAll(/^\s*import\s[\s\S]*?from\s+'([^']+)'/gm)].map((m) => m[1]), ['./viste.js']);
@@ -1572,6 +1572,11 @@ test('viste.js non tocca il DOM né la rete; app.js manda sempre il token e non 
   const permessi = leggi('../pannello/pubblico/permessi.js').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.doesNotMatch(permessi, /\b(document|window|fetch|localStorage|innerHTML|navigator)\b/);
   assert.deepEqual([...permessi.matchAll(/^\s*import\s[\s\S]*?from\s+'([^']+)'/gm)].map((m) => m[1]), ['./viste.js']);
+  // sumisura.js anche: disegna e basta (i clic stanno in sumisura-azioni.js, che usa la rete di app.js)
+  const sumisura = leggi('../pannello/pubblico/sumisura.js').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.doesNotMatch(sumisura, /\b(document|window|fetch|localStorage|innerHTML|navigator)\b/);
+  assert.deepEqual([...sumisura.matchAll(/^\s*import\s[\s\S]*?from\s+'([^']+)'/gm)].map((m) => m[1]), ['./viste.js']);
+  assert.doesNotMatch(leggi('../pannello/pubblico/sumisura-azioni.js'), /\bfetch\(|XMLHttpRequest|innerHTML/);
 
   // l'unico indirizzo scritto in app.js è il nome dello spazio dei disegni SVG (per l'icona della scheda): non si chiama
   const app = leggi('../pannello/pubblico/app.js').replace(/^\s*\/\/.*$/gm, '').replace(/http:\/\/www\.w3\.org\/2000\/svg/g, '');
@@ -1831,7 +1836,7 @@ test('la modalità è scritta in grande nella barra: dati veri, dati di esempio,
   assert.ok(html.indexOf('class="marca-nome"') < html.indexOf('class="modo '));
   assert.ok(html.indexOf('class="modo ') < html.indexOf('class="voci"'));
   assert.equal(V.modoDi(d), 'vero');
-  assert.deepEqual(V.contatori(d, ADESSO), { oggi: 2, rispondere: 3, task: 4, persone: 0, chat: 0, scrivo: 0 });
+  assert.deepEqual(V.contatori(d, ADESSO), { oggi: 2, rispondere: 3, task: 4, persone: 0, chat: 0, scrivo: 0, sumisura: 0 });
 
   // Il server nuovo in modalità esempio: stessa etichetta, grande uguale, in ambra.
   const esempio = V.barra({ ...tutto(), modo: 'esempio' }, ADESSO, 'oggi');

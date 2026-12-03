@@ -38,6 +38,7 @@ import { dimenticaArgomento, dimenticaPersona, dimenticaTutto, memoriaPerLaPagin
 import { azioneStile, stilePerLaPagina } from '../lib/stile.mjs';
 import { CONNETTORI, FONTI_CON_CLAUDE, applicaConnettori, chiediLettura, conClaude, conStradeClaude, connettoriPerLaPagina, ioDaiConnettori, scollegaConnettore, segnaVerifica, verificaConnettore } from '../lib/collega/connettori.mjs';
 import { azionePermessi, permessiPerLaPagina } from '../lib/permessi.mjs';
+import { azioneSuMisura, chiudiOrdiniDi, suMisuraPerLaPagina, togliDallaHome } from '../lib/sumisura.mjs';
 import { COMANDO_AGGIUNGI, TASK_MANAGER, applicaTaskManager, connettoreTask, fraseConnettoreMancante, leggiSceltaTask, provaConnettoreTask, salvaSceltaTask } from '../lib/collega/taskmanager.mjs';
 import { RADICE } from '../lib/config.mjs';
 import { trovaProgramma } from '../lib/programmi.mjs';
@@ -326,6 +327,9 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
     stile: stilePerLaPagina(config.cartellaDati),
     // «Cosa può fare» (lib/permessi.mjs): gli interruttori della persona e le cartelle di lavoro; solo con i dati veri
     permessi: permessiSicuri(config),
+    // «Su misura» (lib/sumisura.mjs): gli adattamenti approvati dalla persona, le proposte del cervello, le richieste
+    // per chi fa il programma e dove sta il file; null se adesso non si legge
+    suMisura: suMisuraPerLaPagina(config.cartellaDati, { dati, adesso }),
     // il task manager attraverso il connettore del Claude Code della persona: solo nell'assistente
     // installato, dove si collega dalla pagina «Collega»; null altrove
     taskManager: config.modo === 'vero' && config.installato === true ? taskManagerPerLaPagina(config, dati, connettore) : null,
@@ -1028,6 +1032,15 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
     if (percorso === '/api/diretta') return apiDiretta(res, corpo);
     // «Come scrivo»: le regole scritte dalla persona, l'interruttore, le proposte approvate o rifiutate da lei
     if (percorso === '/api/stile') return rispondi(res, 200, azioneStile(config.cartellaDati, corpo, orologio()));
+    // «Su misura»: approvare, correggere, rifiutare, annullare, togliere. Solo da qui: il cervello può solo proporre
+    if (percorso === '/api/su-misura') {
+      const { tolti, ...esito } = azioneSuMisura(config.cartellaDati, corpo, orologio(), { negati: config.fonti.strumentiNegati });
+      // quello che non vale più non resta in coda per il cervello
+      chiudiOrdiniDi(dati, tolti);
+      // e un riquadro su misura annullato esce dalla home
+      togliDallaHome(config.cartellaDati, tolti);
+      return rispondi(res, 200, { ...esito, suMisura: suMisuraPerLaPagina(config.cartellaDati, { dati, adesso: orologio() }) });
+    }
     if (percorso === '/api/aspetto') {
       // l'icona del collegamento sul Desktop, se l'installabile ne ha messo uno: la pagina la manda disegnata. Si
       // controlla prima di salvare, così un'icona sbagliata non lascia le scelte a metà.

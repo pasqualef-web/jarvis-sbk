@@ -55,6 +55,9 @@ description: Esegue gli ordini arrivati dal pannello o scritti da Jarvis. Si usa
      - Se per farlo serve una scelta che spetta alla persona: `decidi "…" --dettaglio "…"`, chiudi l'ordine come fatto
        dicendo che aspetti la sua risposta, e riprendi quando arriva.
      - Se SBK o le fonti non sanno, dillo: non inventare.
+   - `su-misura`: un appuntamento che la persona ha approvato nella pagina «Su misura» (vedi la sezione «Su misura» del
+     `CLAUDE.md`). `ordini` ti dice cosa fare: fallo come se te lo avesse chiesto lei in chat, con le regole di sempre.
+     Niente riga «Ricevuto»; l'esito va in chat. Se `ordini` dice che non c'è più, non farlo e chiudilo come dice.
    - `decisione`: la risposta (sì o no) a una domanda che avevi fatto tu. `ordini` ti mostra la domanda e la risposta.
      Riprendi il lavoro che aspettava, poi chiudi l'ordine.
      Se era la conferma di un comando fermato dal freno, `ordini` ti mostra il comando e la cartella. Con il sì:

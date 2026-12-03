@@ -5618,6 +5618,157 @@ a.pr-mini:hover {
   }
 }
 
+/* ───────────── Su misura ───────────── */
+
+/* Le schede sono quelle di «Come scrivo»; in più il tipo, i dettagli in due colonne e il testo delle richieste. */
+.sm-tipo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+
+.sm-dettagli {
+  display: grid;
+  gap: 4px;
+  margin: 10px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.sm-dettagli > div {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 2px 14px;
+}
+
+.sm-dettagli dt {
+  color: var(--testo-3);
+  font-size: 12.5px;
+}
+
+.sm-dettagli dd {
+  margin: 0;
+  color: var(--testo-2);
+  overflow-wrap: anywhere;
+}
+
+.sm-frasi {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sm-rassicura {
+  margin-top: 8px;
+}
+
+.sm-gruppo + .sm-gruppo {
+  margin-top: 16px;
+}
+
+.sm-richiesta-testo {
+  max-height: 260px;
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  overflow: auto;
+  border-radius: var(--raggio-medio);
+  background: var(--sup-2);
+  color: var(--testo);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* un appuntamento: quando, e la prossima volta / l'ultima / in coda; una ricetta: i passi in ordine */
+.sm-quando {
+  margin: 2px 0 0;
+  color: var(--testo-2);
+  font-size: 13px;
+}
+
+.sm-stato {
+  display: grid;
+  gap: 2px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--testo-3);
+  font-size: 12.5px;
+}
+
+.sm-stato-ultima,
+.sm-stato-prossima {
+  color: var(--testo-3);
+}
+
+.sm-stato-spento,
+.sm-stato-saltato {
+  color: var(--ambra);
+}
+
+.sm-stato-in-corso,
+.sm-stato-in-coda {
+  color: var(--accento);
+}
+
+.sm-passi {
+  margin: 6px 0 0;
+  padding-left: 22px;
+  color: var(--testo-2);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.sm-passi li + li {
+  margin-top: 2px;
+}
+
+/* il riquadro su misura nella home, e la sua anteprima nella pagina: il testo scritto dal cervello, a capo compresi */
+.sm-q,
+.sm-anteprima {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.sm-anteprima {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--bordo);
+  border-radius: 10px;
+}
+
+.sm-q-testo {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  color: var(--testo);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.sm-q-corto {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.sm-q-quando {
+  margin: 2px 0 0;
+}
+
+@media (max-width: 640px) {
+  .sm-dettagli > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* ───────────── meno movimento ───────────── */
 
 @media (prefers-reduced-motion: reduce) {

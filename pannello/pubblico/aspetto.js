@@ -169,9 +169,21 @@ export const PROPOSTA = [
 
 export const MASSIMO_RIQUADRI = 16;
 
+/**
+ * I riquadri «su misura» (pannello/pubblico/sumisura.js): `sm-` e l'id dell'adattamento approvato dalla persona. Qui si
+ * riconoscono dalla forma; se esistono ancora lo dice la pagina con i dati (un riquadro annullato non si mostra).
+ */
+export const RIQUADRO_SU_MISURA = /^sm-m_[a-z0-9]{8}$/;
+
+/** Vero se il riquadro si può mettere nella home: uno del catalogo, o uno su misura. */
+export function riquadroConosciuto(tipo) {
+  return RIQUADRI.some((r) => r.id === tipo) || RIQUADRO_SU_MISURA.test(String(tipo ?? ''));
+}
+
 /** Il nome di un riquadro, con il nome dell'assistente dove serve. */
 export function nomeRiquadro(tipo, nomeAssistente = 'l\'assistente') {
   const voce = RIQUADRI.find((r) => r.id === tipo);
+  if (!voce && RIQUADRO_SU_MISURA.test(String(tipo ?? ''))) return 'Riquadro su misura';
   return voce ? voce.nome.replace('{nome}', nomeAssistente) : tipo;
 }
 
@@ -184,7 +196,8 @@ export function minimoDi(tipo) {
 
 /** La misura con cui un riquadro entra nella home, in caselle. */
 export function misuraIniziale(tipo) {
-  const m = MISURE.find((x) => x.id === RIQUADRI.find((r) => r.id === tipo)?.misura) ?? MISURE[0];
+  const misura = RIQUADRO_SU_MISURA.test(String(tipo ?? '')) ? 'largo' : RIQUADRI.find((r) => r.id === tipo)?.misura;
+  const m = MISURE.find((x) => x.id === misura) ?? MISURE[0];
   return { larghezza: m.larghezza, altezza: m.altezza };
 }
 
@@ -288,7 +301,7 @@ export function homePulita(valore) {
   const daMettere = [];
   for (const q of Array.isArray(valore) ? valore : []) {
     const tipo = typeof q?.tipo === 'string' ? q.tipo : '';
-    if (!RIQUADRI.some((r) => r.id === tipo) || visti.has(tipo)) continue;
+    if (!riquadroConosciuto(tipo) || visti.has(tipo)) continue;
     visti.add(tipo);
     const min = minimoDi(tipo);
     if (haPosto(q)) {
@@ -325,7 +338,7 @@ export function erroreHome(riquadri) {
   const visti = new Set();
   const messi = [];
   for (const q of riquadri) {
-    if (!q || typeof q !== 'object' || !RIQUADRI.some((r) => r.id === q.tipo)) return 'Uno dei riquadri non lo conosco.';
+    if (!q || typeof q !== 'object' || !riquadroConosciuto(q.tipo)) return 'Uno dei riquadri non lo conosco.';
     if (visti.has(q.tipo)) return 'Ogni riquadro sta nella home una volta sola.';
     visti.add(q.tipo);
     if (!haPosto(q)) {

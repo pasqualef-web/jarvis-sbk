@@ -29,6 +29,8 @@ import { cosaContaScrivo, passoScrivo, proposteDaGuardare, vistaScrivo } from '.
 import { conDueStrade, notaSlackConClaude, schedaDueStrade } from './connettori.js';
 // «Cosa può fare» (permessi.js): gli interruttori della persona, solo con i dati veri
 import { vistaPermessi } from './permessi.js';
+// «Su misura», lo strato personale, sta in un file suo (sumisura.js), come «Come scrivo»
+import { contenutoRiquadroSuMisura, cosaContaSuMisura, proposteSuMisura, riquadriSuMisura, titoloRiquadroSuMisura, vistaSuMisura } from './sumisura.js';
 
 export const ACCENTO_BASE = '#22c55e';
 
@@ -41,6 +43,7 @@ export const VISTE = [
   { id: 'chat', nome: 'Chat', icona: 'chat' },
   { id: 'collega', nome: 'Collega', icona: 'spina' },
   { id: 'scrivo', nome: 'Come scrivo', icona: 'penna' },
+  { id: 'sumisura', nome: 'Su misura', icona: 'scintilla' },
   { id: 'personalizza', nome: 'Personalizza', icona: 'personalizza' },
 ];
 
@@ -452,6 +455,7 @@ export function hrefRif(rif) {
     case 'bozza': return '#rispondere/' + id;
     case 'task': return '#task/' + id;
     case 'riunione': return '#oggi/' + id;
+    case 'sumisura': return '#sumisura';
     default: return '#oggi';
   }
 }
@@ -471,6 +475,7 @@ export function etichettaRif(rif) {
     case 'bozza': return 'Vai alla bozza';
     case 'task': return 'Vai al task';
     case 'riunione': return 'Vai al brief';
+    case 'sumisura': return 'Guarda in «Su misura»';
     default: return 'Vai al giorno';
   }
 }
@@ -756,6 +761,8 @@ export function contatori(dati, adesso) {
     chat: 0,
     // le proposte del cervello in «Come scrivo»: aspettano un sì, una correzione o un no
     scrivo: proposteDaGuardare(dati),
+    // le proposte su misura del cervello: valgono solo con il sì della persona
+    sumisura: proposteSuMisura(dati),
   };
 }
 
@@ -766,6 +773,7 @@ function cosaConta(vista, n) {
     case 'rispondere': return `${n} ${plurale(n, 'bozza pronta', 'bozze pronte')}`;
     case 'task': return `${n} ${plurale(n, 'task aspetta te', 'task aspettano te')}`;
     case 'scrivo': return cosaContaScrivo(n);
+    case 'sumisura': return cosaContaSuMisura(n);
     default: return `${n} ${plurale(n, 'elemento', 'elementi')}`;
   }
 }
@@ -1482,7 +1490,16 @@ export function riquadriDisponibili(dati) {
   // le PR: se ce ne sono, oppure se il server dice che le legge da GitHub (un server di prima non lo dice: vale la modalità vero)
   const prAttive = typeof dati?.prAttive === 'boolean' ? dati.prAttive : modoDi(dati) === 'vero';
   // gli strumenti di lavoro: il loro riquadro solo quando sono collegati
-  return RIQUADRI.filter((r) => (r.id !== 'pr' || elenco(dati?.pr).length > 0 || prAttive) && (!RIQUADRI_STRUMENTI.includes(r.id) || statoDiretta(dati, r.id).collegata === true));
+  return [
+    ...RIQUADRI.filter((r) => (r.id !== 'pr' || elenco(dati?.pr).length > 0 || prAttive) && (!RIQUADRI_STRUMENTI.includes(r.id) || statoDiretta(dati, r.id).collegata === true)),
+    // i riquadri che la persona si è fatta fare su misura (approvati in «Su misura»)
+    ...riquadriSuMisura(dati),
+  ];
+}
+
+/** Il nome di un riquadro: quello del catalogo, o il titolo di un riquadro su misura. */
+export function nomeDelRiquadro(tipo, dati) {
+  return titoloRiquadroSuMisura(tipo, dati) || nomeRiquadro(tipo, nomeAssistente(dati));
 }
 
 /**
@@ -1918,7 +1935,7 @@ export function contenutoRiquadro(tipo, misura, dati, adesso, ui = null, { tipi 
     case 'giorno': return contenutoGiorno(dati, adesso, forma);
     case 'raffreddano': return contenutoRaffreddano(dati, forma);
     case 'pr': return contenutoPr(dati, adesso, forma);
-    default: return '';
+    default: return contenutoRiquadroSuMisura(tipo, forma, dati, adesso, anteprima);
   }
 }
 
@@ -1940,7 +1957,7 @@ function comandiRiquadro(q, nome, libero) {
 }
 
 function riquadro(q, dati, adesso, u, { modifica, tipi, libero }) {
-  const nome = nomeRiquadro(q.tipo, nomeAssistente(dati));
+  const nome = nomeDelRiquadro(q.tipo, dati);
   const id = ANCORA_DEL_RIQUADRO[q.tipo] ?? `riquadro-${q.tipo}`;
   const classi = `riquadro q-${q.tipo} m-${q.misura} r-${q.riga} c-${q.colonna} l-${q.larghezza} a-${q.altezza}`;
   const apri = q.tipo === 'frase' ? '' : `<a class="riquadro-apri" href="${esc(hrefRiquadro(q.tipo))}">Apri<span class="solo-lettori"> ${esc(nome)}</span></a>`;
@@ -1958,7 +1975,6 @@ function riquadro(q, dati, adesso, u, { modifica, tipi, libero }) {
 // Il catalogo dei riquadri da aggiungere: nome, a cosa serve, un'anteprima con i dati veri, e «Aggiungi».
 function catalogo(dati, adesso, u, presenti) {
   const voci = riquadriDisponibili(dati).filter((r) => !presenti.has(r.id));
-  const nome = nomeAssistente(dati);
   return '<div class="catalogo-velo" data-k="catalogo" data-azione="home-catalogo-chiudi"></div>' +
     '<div class="catalogo" role="dialog" aria-modal="true" aria-labelledby="catalogo-titolo" data-k="catalogo-finestra">' +
     '<header class="catalogo-testa"><h2 id="catalogo-titolo" tabindex="-1">Cosa vuoi aggiungere?</h2>' +
@@ -1968,8 +1984,8 @@ function catalogo(dati, adesso, u, presenti) {
         const misura = r.misura;
         return `<li class="catalogo-voce" data-k="${r.id}">` +
           `<div class="anteprima m-${misura}" aria-hidden="true" inert><div class="anteprima-dentro">${contenutoRiquadro(r.id, misura === 'grande' ? 'largo' : misura, dati, adesso, u, { anteprima: true })}</div></div>` +
-          `<div class="catalogo-parole"><h3 class="catalogo-nome">${esc(nomeRiquadro(r.id, nome))}</h3><p class="catalogo-serve">${esc(r.serve)}</p></div>` +
-          `<button type="button" class="bottone" data-k="aggiungi" data-azione="home-scegli" data-id="${r.id}">${icona('piu')}<span>Aggiungi<span class="solo-lettori"> ${esc(nomeRiquadro(r.id, nome))}</span></span></button></li>`;
+          `<div class="catalogo-parole"><h3 class="catalogo-nome">${esc(nomeDelRiquadro(r.id, dati))}</h3><p class="catalogo-serve">${esc(r.serve)}</p></div>` +
+          `<button type="button" class="bottone" data-k="aggiungi" data-azione="home-scegli" data-id="${r.id}">${icona('piu')}<span>Aggiungi<span class="solo-lettori"> ${esc(nomeDelRiquadro(r.id, dati))}</span></span></button></li>`;
       }).join('')}</ul>`
       : '<p class="discreto">Nella home ci sono già tutti i riquadri.</p>') +
     '</div>';
@@ -2025,9 +2041,9 @@ export function vistaOggi(dati, adesso, ui = null) {
 
 /** La pagina di un riquadro aperto per intero («Apri» di un riquadro che non ha una vista sua). */
 export function vistaDettaglio(tipo, dati, adesso, ui = null) {
-  const voce = RIQUADRI.find((r) => r.id === tipo);
+  const voce = RIQUADRI.find((r) => r.id === tipo) ?? riquadriSuMisura(dati).find((r) => r.id === tipo);
   if (!voce) return testata('Oggi') + vuoto('Questo riquadro non c\'è.', 'Torna alla home.');
-  const nome = nomeRiquadro(tipo, nomeAssistente(dati));
+  const nome = nomeDelRiquadro(tipo, dati);
   return `<header class="testata"><h1>${esc(nome)}</h1><p class="testata-sotto"><a href="#oggi">Torna alla home</a></p></header>` +
     `<div class="dettaglio q-${tipo}" data-k="dettaglio-${tipo}" id="${ANCORA_DEL_RIQUADRO[tipo] ?? `riquadro-${tipo}`}">${contenutoRiquadro(tipo, 'pieno', dati, adesso, ui)}</div>`;
 }
@@ -3695,6 +3711,7 @@ export function vista(nome, dati, adesso, ui = null) {
   switch (nome) {
     case 'scrivo': return vistaScrivo(dati, adesso, ui);
     case 'permessi': return vistaPermessi(dati, adesso, ui);
+    case 'sumisura': return vistaSuMisura(dati, adesso, ui);
     case 'rispondere': return vistaRispondere(dati, adesso, ui);
     case 'task': return vistaTask(dati, adesso, ui);
     case 'persone': return vistaPersone(dati, adesso, ui);

@@ -23,6 +23,8 @@
 //   node jarvis.mjs task aspetta <id> "<cosa serve dalla persona>"
 //   node jarvis.mjs stile [--persona "<nome o email>"]   come la persona vuole che scriva (pagina «Come scrivo»)
 //   node jarvis.mjs stile campioni | stile proponi --regola "…" [--persona "…"] --da "…"   imparare come scrive
+//   node jarvis.mjs su-misura                  gli adattamenti approvati dalla persona (pagina «Su misura»)
+//   node jarvis.mjs su-misura proponi <tipo> --ordine <id> … | su-misura richiesta --ordine <id> …   proporre, mai approvare
 //
 // In modalità vero il cervello fa entrare le fonti con questi (ognuno controlla la forma del file che riceve):
 //   node jarvis.mjs cosa-leggere               da quando leggere, quali fonti, dove scrivere i file
@@ -71,6 +73,7 @@ import { aggiungiStorico, leggiRegistro, riassuntoRegistro } from './lib/sbk/ing
 import { resoconto } from './lib/task.mjs';
 import { installa, nomePulito } from './lib/installa.mjs';
 import { comandoStile } from './lib/stile.mjs';
+import { comandoSuMisura, rigaPerGliOrdini, testoOrdineSuMisura } from './lib/sumisura.mjs';
 import { TASK_MANAGER, leggiSceltaTask } from './lib/collega/taskmanager.mjs';
 import { importaConnettore, rigaStato, righeCosaLeggere } from './lib/collega/connettori.mjs';
 import { collegataNelFile, credenzialiDi } from './lib/collega/dirette.mjs';
@@ -89,6 +92,9 @@ Per il cervello:
   stile [--persona "<nome o email>"]   come la persona vuole che scrivi: leggilo prima di ogni risposta o bozza
   stile campioni             i messaggi inviati dalla persona, letti adesso e non salvati (solo con «Impara» acceso)
   stile proponi --regola "<regola>" [--persona "<nome o email>"] --da "<da dove viene>"   una proposta, non una regola
+  su-misura                  gli adattamenti su misura approvati dalla persona: leggili e seguili
+  su-misura proponi <tipo> --ordine <id> …   una PROPOSTA nata da una sua frase in chat: decide lei, nella pagina
+  su-misura richiesta --ordine <id> --titolo "…" --testo "…"   quello che vuole codice nuovo: lo manda lei
 Per le fonti vere (modalità vero):
   cosa-leggere | fonte task|riunioni|messaggi|scheda|giorno|stato|storico|slack <file.json> | freno
   permessi                   cosa puoi fare oltre a leggere (lo decide la persona nella pagina «Cosa può fare»)
@@ -451,6 +457,8 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
       const ordini = dati.ordiniPerCervello({ tutti: bandiere.has('tutti') });
       if (ordini.length === 0) return 'Nessun ordine per il cervello.';
       const decisioni = dati.leggiDecisioni();
+      // gli adattamenti su misura approvati dalla persona valgono anche per questi ordini (lib/sumisura.mjs)
+      const suMisura = rigaPerGliOrdini(config.cartellaDati);
       return ordini
         .map((o) => {
           const testa = `${o.id} · ${o.tipo} · ${o.stato} · ${oraLocale(new Date(o.creato))}`;
@@ -480,13 +488,14 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
               '  Solo chi, quando e oggetto o canale: MAI il testo dei messaggi o delle email.',
             ].join('\n');
           }
+          if (o.tipo === 'su-misura') return `${testa}\n${testoOrdineSuMisura(o, config.cartellaDati)}`;
           if (o.tipo === 'brief') {
             const riunione = dati.leggiRiunioni().find((r) => r.id === o.riunione);
             return `${testa}\n  Prepara il brief della riunione «${riunione?.titolo ?? '(non più in elenco)'}»: esegui /brief ${o.riunione}`;
           }
           return `${testa}\n  «${o.testo}»`;
         })
-        .join('\n');
+        .join('\n') + (suMisura ? `\n\n${suMisura}` : '');
     }
     case 'ordine': {
       const { resto: pezzi, valori } = leggiOpzioni(resto, ['risposta', 'esito']);
@@ -510,7 +519,9 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
         if (!valori.esito) throw uso('Per chiudere un ordine serve --esito "<cosa è successo>".');
         // «Rileggi le fonti» è un ordine che Jarvis si scrive da solo ogni tot minuti: quando va bene non fa rumore
         // in chat (l'esito resta nell'ordine). Una novità che conta il cervello la scrive apposta con `chat`.
-        const silenzioso = azione === 'fatto' && dati.leggiOrdine(id).tipo === 'fonti';
+        // così anche l'aggiornamento di un riquadro su misura (lib/sumisura.mjs): il contenuto si vede nella home
+        const chiuso = dati.leggiOrdine(id);
+        const silenzioso = azione === 'fatto' && (chiuso.tipo === 'fonti' || (chiuso.tipo === 'su-misura' && chiuso.suMisura?.cosa === 'riquadro'));
         dati.chiudiOrdine(id, { stato: azione, esito: valori.esito });
         if (!silenzioso) dati.aggiungiMessaggio({ da: 'jarvis', testo: azione === 'fatto' ? valori.esito : `Mi sono fermato: ${valori.esito}`, ordine: id });
         return azione === 'fatto' ? 'Ordine chiuso: fatto.' : 'Ordine chiuso: bloccato.';
@@ -529,6 +540,10 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
       const frenoOk = !ambiente.JARVIS_SBK_CONFIG || frenoVerificato(dati);
       return comandoStile(pezzi, valori, { config, adesso: orologio(), frenoOk, prove: dirette });
     }
+    case 'su-misura':
+      // «Su misura» (lib/sumisura.mjs): leggere gli adattamenti approvati, proporne di nuovi da una frase della
+      // persona in chat; approvare e annullare li fa solo la pagina
+      return comandoSuMisura(resto, { config, dati, adesso: orologio() });
     case 'decidi': {
       const { resto: parole, valori } = leggiOpzioni(resto, ['dettaglio']);
       const domanda = parole.join(' ').replace(/\s+/g, ' ').trim();
