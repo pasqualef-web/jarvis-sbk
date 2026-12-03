@@ -10,6 +10,8 @@ import * as A from './aspetto.js';
 import { azioneConnettore } from './connettori-azioni.js';
 // «Su misura»: i clic della sua pagina stanno in un file suo
 import { azioneSuMisura } from './sumisura-azioni.js';
+// la voce nella chat (il microfono accanto a «Invia»): tutto in un file suo
+import { collegaVoce } from './voce.js';
 
 const OGNI_VISIBILE = 3000;
 const OGNI_NASCOSTA = 15000;
@@ -1676,6 +1678,8 @@ document.addEventListener('pointermove', muoviGesto);
 document.addEventListener('pointerup', fineGesto);
 document.addEventListener('pointercancel', fineGesto);
 nodi.chatInvia.addEventListener('click', inviaMessaggio);
+// il dettato finisce nel campo e parte con la stessa funzione di Invio (stesso token, stesse regole)
+collegaVoce({ campo: nodi.chatTesto, invia: nodi.chatInvia, manda: inviaMessaggio });
 if (typeof ResizeObserver === 'function') new ResizeObserver(guardaLarghezza).observe(nodi.contenuto);
 
 window.addEventListener('hashchange', () => cambiaVista());

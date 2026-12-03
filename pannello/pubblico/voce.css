@@ -1,0 +1,97 @@
+/* La voce nella chat (voce.js): il tasto del microfono accanto a «Invia», la riga «Ti ascolto…» sotto la casella, la
+   riga che dice da dove passa la voce e quella d'aiuto. Stessi colori del foglio di stile (stile.css): mentre ascolta
+   il tasto e il bordo della casella sono rossi, e accanto c'è sempre la riga scritta «Ti ascolto…». */
+
+/* Il microfono: tondo come «Invia», ma senza il colore d'accento (quello resta per mandare). */
+.bottone-voce {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--bordo-forte);
+  color: var(--testo-2);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.bottone-voce:hover {
+  filter: none;
+  background: var(--velo);
+  color: var(--testo);
+}
+
+.bottone-voce .voce-barra {
+  display: none;
+}
+
+/* Il sistema ha detto di no al microfono o al riconoscimento: il tasto barrato, il clic spiega dove si ridà. */
+.bottone-voce.negata {
+  color: var(--testo-3);
+}
+
+.bottone-voce.negata .voce-barra {
+  display: inline;
+}
+
+/* Mentre ascolta: pieno di rosso, con un alone che respira. */
+.bottone-voce.in-ascolto {
+  background: var(--rosso);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--rosso) 45%, transparent);
+  color: var(--sfondo);
+  animation: voce-respira 1.6s ease-out infinite;
+}
+
+.chat-casella.in-ascolto,
+.chat-casella.in-ascolto:focus-within {
+  box-shadow: inset 0 0 0 1px var(--rosso), 0 0 0 3px color-mix(in srgb, var(--rosso) 16%, transparent);
+}
+
+@keyframes voce-respira {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--rosso) 45%, transparent);
+  }
+
+  100% {
+    box-shadow: 0 0 0 9px color-mix(in srgb, var(--rosso) 0%, transparent);
+  }
+}
+
+/* «Ti ascolto…» e le frasi del microfono: si vedono anche nel riquadro piccolo della home. */
+.chat-voce-riga {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  margin-top: 7px;
+  padding: 0 2px;
+  color: var(--testo-2);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.chat-voce-riga.chat-voce-ascolto::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--rosso);
+  transform: translateY(-1px);
+  animation: pulsa 1.2s ease-in-out infinite;
+}
+
+.chat-voce-riga.chat-voce-errore {
+  color: var(--rosso);
+}
+
+.chat-voce-nota {
+  margin-top: 6px;
+  padding: 0 2px;
+  color: var(--testo-3);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bottone-voce.in-ascolto,
+  .chat-voce-riga.chat-voce-ascolto::before {
+    animation: none;
+  }
+}
