@@ -85,6 +85,7 @@ import { collegataNelFile, credenzialiDi } from './lib/collega/dirette.mjs';
 import { interrogaDatabase, leggiSchemaSalvato, testoRisultato, testoSchema } from './lib/collega/database.mjs';
 import { righePermessi } from './lib/permessi.mjs';
 import { comandoPortati } from './lib/arrivi/comandi.mjs';
+import { righeOrdineDellaChat } from './lib/immagini.mjs';
 
 const USO = `Uso: node jarvis.mjs <comando>
   giorno | persona "<nome>" | cerca "<domanda>" | raffreddamento | rispondere | bozza "<nome>"
@@ -505,7 +506,8 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
             const riunione = dati.leggiRiunioni().find((r) => r.id === o.riunione);
             return `${testa}\n  Prepara il brief della riunione «${riunione?.titolo ?? '(non più in elenco)'}»: esegui /brief ${o.riunione}`;
           }
-          return `${testa}\n  «${o.testo}»`;
+          // un messaggio della chat, con le sue immagini se ne ha (lib/immagini.mjs)
+          return `${testa}\n${righeOrdineDellaChat(o, config.cartellaDati)}`;
         })
         .join('\n') + (suMisura ? `\n\n${suMisura}` : '');
     }

@@ -54,6 +54,7 @@ import { ambientePulito } from '../cervello/sessione.mjs';
 import { aspettoPieno } from './pubblico/aspetto.js';
 // «Configurati da solo» e la barra del sync (lib/configura/): lo stato per la pagina e le azioni della persona
 import { azioneConfigura, configuraPerLaPagina } from '../lib/configura/pannello.mjs';
+import { MASSIMO_CORPO_MESSAGGIO, leggiImmagine, mandaMessaggio, togliTutteLeImmagini } from '../lib/immagini.mjs';
 
 const PUBBLICO = path.join(path.dirname(fileURLToPath(import.meta.url)), 'pubblico');
 const MASSIMO_CORPO = 64 * 1024;
@@ -96,7 +97,8 @@ function csp(nonce) {
     "default-src 'none'",
     `script-src 'self' 'nonce-${nonce}'`,
     "style-src 'self'",
-    "img-src 'self' data:",
+    // blob: per le immagini della chat, che la pagina chiede con il token (GET /api/immagine)
+    "img-src 'self' data: blob:",
     "connect-src 'self'",
     "base-uri 'none'",
     "form-action 'none'",
@@ -1218,10 +1220,28 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
     return rispondi(res, 200, { ok: true, messaggio: `GitHub collegato con gh${prova.chi ? ` (account ${prova.chi})` : ''}: le PR arrivano nel riquadro «Le tue PR» al prossimo giro, sempre e solo in lettura.${token}` });
   }
 
+  /**
+   * Un'immagine della chat, solo per la pagina dell'assistente (con il token, come le altre richieste): il tipo è quello
+   * letto dai byte, e la risposta non si può eseguire né incorniciare.
+   */
+  function apiImmagine(res, indirizzo) {
+    const trovata = leggiImmagine(config.cartellaDati, indirizzo.searchParams.get('id'));
+    if (!trovata) return errore(res, 404, 'Questa immagine non c\'è più.');
+    res.writeHead(200, {
+      ...INTESTAZIONI,
+      'Content-Type': trovata.mime,
+      'Content-Length': trovata.byte.length,
+      'Content-Security-Policy': "default-src 'none'; sandbox",
+      'Content-Disposition': 'inline',
+    });
+    return res.end(trovata.byte);
+  }
+
   async function apiPost(req, res, percorso) {
     // le scelte di aspetto possono portare un'immagine piccola (l'icona propria, già rimpicciolita dalla pagina)
-    // e l'importazione dei md porta il testo dei file (lib/arrivi/pagina.mjs: al massimo 2 MB per volta)
-    const corpo = await leggiCorpo(req, percorso === '/api/aspetto' ? 4 * MASSIMO_CORPO : percorso === '/api/arrivi' ? 48 * MASSIMO_CORPO : MASSIMO_CORPO);
+    // e l'importazione dei md porta il testo dei file (lib/arrivi/pagina.mjs: al massimo 2 MB per volta), e un messaggio
+    // della chat le sue immagini (lib/immagini.mjs)
+    const corpo = await leggiCorpo(req, percorso === '/api/aspetto' ? 4 * MASSIMO_CORPO : percorso === '/api/arrivi' ? 48 * MASSIMO_CORPO : percorso === '/api/messaggio' ? MASSIMO_CORPO_MESSAGGIO : MASSIMO_CORPO);
     if (percorso === '/api/fonte') return apiFonte(res, corpo);
     if (percorso === '/api/diretta') return apiDiretta(res, corpo);
     // «Come scrivo»: le regole scritte dalla persona, l'interruttore, le proposte approvate o rifiutate da lei
@@ -1245,8 +1265,8 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
       return rispondi(res, 200, { ok: true, desktop, aspetto: { ...aspettoPieno(scelte, baseDi(config)), desktop: Boolean(config.icona) } });
     }
     if (percorso === '/api/messaggio') {
-      const ordine = dati.creaOrdine({ tipo: 'testo', testo: corpo.testo });
-      dati.aggiungiMessaggio({ da: 'tu', testo: ordine.testo, ordine: ordine.id });
+      // il testo e le immagini (controllate e salvate con un nome del pannello: lib/immagini.mjs)
+      const ordine = mandaMessaggio({ dati, cartellaDati: config.cartellaDati, corpo });
       dopoAzione();
       return rispondi(res, 200, { ok: true, ordine: ordine.id });
     }
@@ -1317,7 +1337,11 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
       if (config.modo !== 'vero') throw new ErroreJarvis('Con i dati di esempio la memoria è quella di prova: qui non si cancella niente.', { http: 400 });
       if (corpo.azione === 'dimentica-persona') dimenticaPersona(config.cartellaDati, corpo.chiave);
       else if (corpo.azione === 'dimentica-argomento') dimenticaArgomento(config.cartellaDati, corpo.chiave);
-      else if (corpo.azione === 'dimentica-tutto') dimenticaTutto(config.cartellaDati, orologio());
+      else if (corpo.azione === 'dimentica-tutto') {
+        dimenticaTutto(config.cartellaDati, orologio());
+        // anche le immagini mandate in chat
+        togliTutteLeImmagini(config.cartellaDati);
+      }
       else throw new ErroreJarvis('Sulla memoria puoi fare «dimentica-persona», «dimentica-argomento» oppure «dimentica-tutto».', { http: 400 });
       return rispondi(res, 200, { ok: true, messaggio: corpo.azione === 'dimentica-tutto' ? 'Ho dimenticato tutto.' : 'Dimenticato.' });
     }
@@ -1363,6 +1387,7 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
         spegnimento?.visto(); // una richiesta con il token giusto: la pagina è aperta
         if (percorso === '/api/tutto') return rispondi(res, 200, componiTutto({ config, dati, info, orologio, gh: trovaGh, fileConfig: collegamento.fileConfig ?? process.env.JARVIS_SBK_CONFIG, ...(collegamento.claudeCode ? { claude: collegamento.claudeCode } : {}), ...(collegamento.connettoreTask ? { connettore: collegamento.connettoreTask } : {}) }));
         if (percorso === '/api/persona') return apiPersona(res, indirizzo);
+        if (percorso === '/api/immagine') return apiImmagine(res, indirizzo);
         return errore(res, 404, 'Non trovato.');
       }
       if (percorso === '/' || percorso === '/index.html') return pagina(res);

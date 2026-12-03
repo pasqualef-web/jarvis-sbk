@@ -16,6 +16,8 @@ import { azioneConfigura } from './configura.js';
 import { azioneSuMisura } from './sumisura-azioni.js';
 // la voce nella chat (il microfono accanto a «Invia»): tutto in un file suo
 import { collegaVoce } from './voce.js';
+// le immagini nella chat (graffetta, incolla, trascina, miniature): tutto in un file suo
+import { collegaImmagini } from './immagini.js';
 
 const OGNI_VISIBILE = 3000;
 const OGNI_NASCOSTA = 15000;
@@ -1258,13 +1260,20 @@ function mostraErroreChat(frase) {
 async function inviaMessaggio() {
   const scritto = nodi.chatTesto.value;
   const testo = scritto.trim();
-  if (!testo || stato.ui.inCorso.chat) return;
+  // un messaggio può essere anche solo immagini (immagini.js)
+  const quante = immagini ? immagini.quante() : 0;
+  if ((!testo && !quante) || stato.ui.inCorso.chat) return;
+  if (immagini?.occupato()) {
+    mostraErroreChat('Sto ancora preparando le immagini: un attimo e rimanda.');
+    return;
+  }
   stato.ui.inCorso.chat = true;
   nodi.chatInvia.disabled = true;
   mostraErroreChat('');
   try {
-    await api('/api/messaggio', { testo });
+    await api('/api/messaggio', quante ? { testo, immagini: immagini.daMandare() } : { testo }, quante ? 60000 : 15000);
     if (nodi.chatTesto.value === scritto) nodi.chatTesto.value = '';
+    if (quante) immagini.svuota(quante);
     stato.chatInFondo = true;
   } catch (e) {
     mostraErroreChat(e && e.message ? e.message : 'Il messaggio non è partito.');
@@ -1735,6 +1744,8 @@ document.addEventListener('pointercancel', fineGesto);
 nodi.chatInvia.addEventListener('click', inviaMessaggio);
 // il dettato finisce nel campo e parte con la stessa funzione di Invio (stesso token, stesse regole)
 collegaVoce({ campo: nodi.chatTesto, invia: nodi.chatInvia, manda: inviaMessaggio });
+// la graffetta accanto al microfono, Cmd+V e il trascinamento: le immagini partono con «Invia»
+const immagini = collegaImmagini({ campo: nodi.chatTesto, invia: nodi.chatInvia, messaggi: nodi.chat, token, segnala: mostraErroreChat });
 if (typeof ResizeObserver === 'function') new ResizeObserver(guardaLarghezza).observe(nodi.contenuto);
 
 window.addEventListener('hashchange', () => cambiaVista());
