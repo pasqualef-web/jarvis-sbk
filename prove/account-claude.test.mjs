@@ -290,11 +290,12 @@ test('«Entra adesso» apre Claude Code nel Terminale con l\'account del cervell
   const stato = { claude: { trovato: false, collegato: false } };
   const p = await pannello(t, c, { claudeCode: () => stato.claude });
   let r = await p.chiedi('/api/cervello', { azione: 'ricontrolla' });
-  assert.deepEqual([r.codice, r.json.messaggio], [200, 'Claude Code ancora non c\'è su questo computer.']);
+  assert.deepEqual([r.codice, r.json.messaggio, r.json.trovato], [200, 'Claude Code ancora non c\'è su questo computer.', false]);
   r = await p.chiedi('/api/cervello', { azione: 'entra' });
   assert.deepEqual([r.codice, /prima installalo/.test(r.json.errore)], [409, true]);
   stato.claude = { trovato: true, collegato: false, motivo: 'mai' };
-  assert.equal((await p.chiedi('/api/cervello', { azione: 'ricontrolla' })).json.messaggio, 'Claude Code c\'è, ma non sei ancora entrato con il tuo account.');
+  r = await p.chiedi('/api/cervello', { azione: 'ricontrolla' });
+  assert.deepEqual([r.json.messaggio, r.json.trovato], ['Claude Code c\'è, ma non sei ancora entrato con il tuo account.', true], 'trovato: la pagina non ripete la frase');
   stato.claude = { trovato: true, collegato: false, motivo: 'scaduto' };
   assert.equal((await p.chiedi('/api/cervello', { azione: 'ricontrolla' })).json.messaggio, 'Claude Code c\'è, ma il login è scaduto.');
   r = await p.chiedi('/api/cervello', { azione: 'entra' });

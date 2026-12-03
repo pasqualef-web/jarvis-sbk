@@ -1063,7 +1063,8 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
     if (corpo.azione === 'ricontrolla') {
       rileggiAccount();
       const c = await (collegamento.claudeCode ?? claudeCodeAdesso)(config);
-      return rispondi(res, 200, { ok: true, messaggio: !c.trovato ? 'Claude Code ancora non c\'è su questo computer.' : c.collegato ? 'Claude Code c\'è, e sei entrato.' : c.motivo === 'scaduto' ? 'Claude Code c\'è, ma il login è scaduto.' : 'Claude Code c\'è, ma non sei ancora entrato con il tuo account.' });
+      // `trovato`: la pagina mostra la frase solo se non è cambiato niente (con Claude Code trovato si vede già il caso nuovo)
+      return rispondi(res, 200, { ok: true, trovato: c.trovato === true, messaggio: !c.trovato ? 'Claude Code ancora non c\'è su questo computer.' : c.collegato ? 'Claude Code c\'è, e sei entrato.' : c.motivo === 'scaduto' ? 'Claude Code c\'è, ma il login è scaduto.' : 'Claude Code c\'è, ma non sei ancora entrato con il tuo account.' });
     }
     // «Entra adesso»: Claude Code nel Terminale con l'account e l'ambiente del cervello (cervello/entra-in-claude.mjs)
     if (corpo.azione === 'entra') {

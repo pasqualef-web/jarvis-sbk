@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { usaCassaforte } from '../lib/cassaforte.mjs';
 import { leggiAvanzamento } from '../lib/configura/avanzamento.mjs';
-import { applica, cerca, leggiProposta, propostaPerLaPagina, sceltePer } from '../lib/configura/cerca.mjs';
+import { applica, cerca, frasePerConfigura, leggiProposta, propostaPerLaPagina, sceltePer } from '../lib/configura/cerca.mjs';
 import { ErroreJarvis } from '../lib/errori.mjs';
 import { accesoDiSerie, azioneConfigura, esitoApplica, faseConfigura, passoConfigura, quanteScelte, sceltaDi, schedaConfigura } from '../pannello/pubblico/configura.js';
 import { benvenuto } from '../pannello/pubblico/viste.js';
@@ -80,6 +80,33 @@ test('i connettori che l\'assistente sa usare si scelgono nella lista e si colle
   await cerca({ config: casa.config, ...opzioni });
   const senza = await applica({ config: casa.config, ids: [slack.id], ...opzioni });
   assert.match(senza.esiti[slack.id].messaggio, /si collega dalla sua scheda in «Collega»/);
+});
+
+test('nel risultato di «Configurati da solo» il perché di un connettore dice dove sono il comando e il pulsante (la sua scheda non si vede)', async (t) => {
+  const { fraseConnettoreMancante } = await import('../lib/collega/taskmanager.mjs');
+  const casa = casaInventata(t);
+  const { opzioni } = strumenti(casa);
+  await cerca({ config: casa.config, ...opzioni });
+  const conn = propostaPerLaPagina(casa.config.cartellaDati).voci.filter((v) => v.tipo === 'connettore');
+  const slack = conn.find((v) => v.gestito === 'slack');
+  const task = conn.find((v) => v.gestito === 'task');
+  // le frasi vere delle due schede: il task manager senza connettore, e un connettore di Claude da ricollegare
+  const frasi = {
+    task: fraseConnettoreMancante({}),
+    slack: 'Il connettore «claude.ai Slack» c\'è, ma non è collegato al tuo Slack (o il collegamento è scaduto). Collegalo su claude.ai, Slack, «Collega»; poi premi di nuovo «Verifica».',
+  };
+  assert.match(frasi.task, /qui sotto.*premi di nuovo «Prova il collegamento»/, 'la frase della scheda (se cambia, cambia anche qui)');
+  const { esiti } = await applica({ config: casa.config, ids: [slack.id, task.id], ...opzioni, collegaConnettore: async (g) => { throw new ErroreJarvis(frasi[g]); } });
+  for (const id of [slack.id, task.id]) {
+    const m = esiti[id].messaggio;
+    assert.doesNotMatch(m, /qui sotto|premi di nuovo|torna qui/, m);
+    assert.match(m, /nella sua scheda in «Collega»/, m);
+  }
+  assert.match(esiti[task.id].messaggio, /^Nel tuo Claude Code non c'è il connettore di Wevion Task\. Aggiungilo con il comando che trovi nella sua scheda in «Collega» \(.*\), poi premi «Prova il collegamento» nella sua scheda in «Collega»\.$/);
+  assert.match(esiti[slack.id].messaggio, /poi premi «Verifica» nella sua scheda in «Collega»\.$/);
+  // e le altre frasi restano com'erano
+  assert.equal(frasePerConfigura('Il connettore «x» c\'è, ma adesso Slack non risponde (forse manca la rete). Riprova fra qualche minuto.'), 'Il connettore «x» c\'è, ma adesso Slack non risponde (forse manca la rete). Riprova fra qualche minuto.');
+  assert.equal(frasePerConfigura('Nel tuo Claude non trovo il connettore di Slack. Aggiungilo su claude.ai. Poi torna qui e premi di nuovo «Verifica».'), 'Nel tuo Claude non trovo il connettore di Slack. Aggiungilo su claude.ai. Poi premi «Verifica» nella sua scheda in «Collega».');
 });
 
 // ───────────────────────────── la pagina ─────────────────────────────
@@ -225,6 +252,7 @@ test('app.js: il benvenuto si apre su Claude, va avanti da solo quando il cervel
   assert.match(app, /if \(b\.passo === 'configura' && !b\.avviata\) \{\s+b\.avviata = true;\s+if \(avanzamentoDi\(stato\.dati\)\?\.stato === 'in-corso'\) return;\s+azioneConfigura\('configura-cerca', null, \{ stato, api, esegui, disegna, connettori: stato\.dati\.cervello\?\.acceso === true \}\);/);
   assert.match(app, /seguiBenvenuto\(\);\s+disegna\(\);\s+\}/, 'a ogni dato nuovo');
   assert.match(app, /if \(azione === 'claude-entra' \|\| azione === 'claude-ricontrolla'\) \{\s+azioneCervello\(azione === 'claude-entra' \? 'entra' : 'ricontrolla'\);/);
+  assert.match(app, /if \(cosa === 'ricontrolla' && risposta\?\.trovato === true\) return;/, '«Ricontrolla»: niente frase doppia');
   assert.match(app, /case 'benvenuto-chiudi':\s+chiudiBenvenuto\(false\);/);
   assert.match(app, /await salvaAspetto\(\{ benvenuto: fatto \? \{ fatto: true \} : \{ chiuso: true \} \}\);/);
   // il benvenuto non si riapre da solo per chi l'ha già fatto o chiuso (chi aggiorna non lo rivede)

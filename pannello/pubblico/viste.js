@@ -3659,15 +3659,27 @@ function bloccoCervello(dati, ui, dove) {
     : (principale ? `<div class="azioni" data-k="azioni-cervello">${principale}</div>` : ''));
   const avanti = '<button type="button" class="bottone bottone-pieno" data-k="avanti" data-azione="benvenuto-avanti">Avanti</button>';
 
+  // con quale account (in Personalizza con «Cambia», che mostra la frase per l'altra sessione): una riga sola
+  const cambia = !benv && testo(claude.altraSessione)
+    ? ` · <button type="button" class="collegamento-bottone" data-k="claude-cambia" data-azione="claude-cambia" aria-expanded="${u.claudeCambia ? 'true' : 'false'}">Cambia</button>`
+    : '';
+  const rigaAccount = (segno) => `<p class="diretta-chi" data-k="claude">${segno ? icona('spunta') : ''}<span>Claude Code: account <strong data-k="account">${esc(accountInParole(claude))}</strong>${cambia}</span></p>` +
+    (u.claudeCambia && !benv
+      ? bloccoAltraSessione(claude, dove, 'Per usare un altro account, di\' questo alla sessione di Claude Code che lo usa:', u) +
+        (acceso ? '<p class="campo-aiuto" data-k="cambia-dopo">Il cervello acceso resta con l\'account con cui è partito: quello nuovo vale dalla prossima accensione.</p>' : '')
+      : '');
+
   if (acceso) {
     const dal = testo(dati.cervello.dal) ? ` dalle ${esc(ora(dati.cervello.dal))}` : '';
-    return `<p class="diretta-chi" data-k="claude">${icona('spunta')}<span>Il cervello è acceso${dal}, con ${esc(accountInParole(claude))}.</span></p>` +
-      (benv
-        ? coda + '<div class="benvenuto-azioni"><span></span><span class="benvenuto-destra">' + avanti + '</span></div>'
-        : (installato
-          ? '<p class="discreto cervello-come">Lavora nella sua finestra, con il tuo piano Claude. Per spegnerlo: il pulsante qui sotto, oppure chiudi quella finestra.</p>' +
-            coda + azioni(bottone({ azione: 'cervello-spegni', etichetta: 'Spegni il cervello', icona: 'spegni', fermo }))
-          : '<p class="discreto cervello-come">Si spegne chiudendo la sua sessione nel terminale.</p>' + coda));
+    if (benv) {
+      return `<p class="diretta-chi" data-k="claude">${icona('spunta')}<span>Il cervello è acceso${dal}, con ${esc(accountInParole(claude))}.</span></p>` +
+        coda + '<div class="benvenuto-azioni"><span></span><span class="benvenuto-destra">' + avanti + '</span></div>';
+    }
+    return `<p class="diretta-chi" data-k="cervello-acceso">${icona('spunta')}<span>Il cervello è acceso${dal}.</span></p>` + rigaAccount(false) +
+      (installato
+        ? '<p class="discreto cervello-come">Lavora nella sua finestra, con il tuo piano Claude. Per spegnerlo: il pulsante qui sotto, oppure chiudi quella finestra.</p>' +
+          coda + azioni(bottone({ azione: 'cervello-spegni', etichetta: 'Spegni il cervello', icona: 'spegni', fermo }))
+        : '<p class="discreto cervello-come">Si spegne chiudendo la sua sessione nel terminale.</p>' + coda);
   }
   if (claude.trovato !== true) {
     return `<p class="nota-riga" data-k="claude">Claude Code non c'è ancora su questo computer. Installalo: apri ${terminale}, incolla questo comando e premi Invio.</p>` +
@@ -3688,11 +3700,7 @@ function bloccoCervello(dati, ui, dove) {
       coda + (benv ? azioni('') : '');
   }
   // c'è e sei entrato: con quale account; nel benvenuto il pulsante grande, in Personalizza anche cosa fa
-  const cambia = !benv && testo(claude.altraSessione)
-    ? ` · <button type="button" class="collegamento-bottone" data-k="claude-cambia" data-azione="claude-cambia" aria-expanded="${u.claudeCambia ? 'true' : 'false'}">Cambia</button>`
-    : '';
-  const account = `<p class="diretta-chi" data-k="claude">${icona('spunta')}<span>Claude Code: account <strong data-k="account">${esc(accountInParole(claude))}</strong>${cambia}</span></p>` +
-    (u.claudeCambia && !benv ? bloccoAltraSessione(claude, dove, 'Per usare un altro account, di\' questo alla sessione di Claude Code che lo usa:', u) : '');
+  const account = rigaAccount(true);
   const accendi = bottone({ azione: 'cervello-accendi', etichetta: fermo ? 'Accendo…' : 'Accendi il cervello', icona: 'scintilla', classe: `bottone-pieno${benv ? ' bottone-grande' : ''}`, fermo });
   if (benv) {
     return account + '<p class="benvenuto-sotto">Si apre una finestra sua e usa il tuo piano Claude: lasciala aperta. La spegni quando vuoi.</p>' + coda + azioni(accendi);

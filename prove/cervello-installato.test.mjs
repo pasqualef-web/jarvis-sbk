@@ -322,7 +322,7 @@ test('le viste del cervello: nel benvenuto e in Personalizza, un caso alla volta
   assert.doesNotMatch(pers, /in arrivo/);
   // acceso: lo dice, con l'account e «Spegni il cervello»; nel benvenuto «Avanti»
   const acceso = V.vistaPersonalizza({ ...base, claudeCode: { trovato: true, collegato: true, email: 'anna@acme.example' }, cervello: { acceso: true, dal: '2026-03-12T08:30:00Z' } }, ADESSO, {});
-  assert.match(leggibile(acceso), /Il cervello Con Claude Code.* Il cervello è acceso dalle \d\d:30, con anna@acme\.example\. .*Spegni il cervello/);
+  assert.match(leggibile(acceso), /Il cervello Con Claude Code.* Il cervello è acceso dalle \d\d:30\. Claude Code: account anna@acme\.example .*Spegni il cervello/);
   assert.match(acceso, /data-azione="cervello-spegni"/);
   assert.match(passo({ ...base, claudeCode: { trovato: true, collegato: true }, cervello: { acceso: true } }), /Il cervello è acceso .*Avanti/);
   // fuori dall'installato: dal terminale
@@ -350,6 +350,11 @@ test('Personalizza: in un posto solo «Claude Code: account X · Cambia»; «Cam
   assert.match(aperta, /data-azione="claude-copia" data-casella="pers-altra-sessione"/);
   // dopo «Copia» il pulsante lo dice
   assert.match(leggibile(V.vistaPersonalizza(d, ADESSO, { claudeCambia: true, copiate: { 'pers-altra-sessione': true } })), /Copiato/);
+  // anche a cervello acceso, in una riga sola; il cambio vale dalla prossima accensione
+  const acceso = { ...d, cervello: { acceso: true, dal: '2026-03-12T08:30:00Z' } };
+  assert.equal(leggibile(V.vistaPersonalizza(acceso, ADESSO, {})).match(/Claude Code: account/g).length, 1);
+  assert.match(leggibile(V.vistaPersonalizza(acceso, ADESSO, {})), /Il cervello è acceso dalle \d\d:30\. Claude Code: account anna@acme\.example · Cambia/);
+  assert.match(leggibile(V.vistaPersonalizza(acceso, ADESSO, { claudeCambia: true })), /Dille|di' questo .* quello nuovo vale dalla prossima accensione\./);
   // senza la frase (fuori dall'installato) niente «Cambia»
   assert.doesNotMatch(V.vistaPersonalizza({ ...d, claudeCode: { trovato: true, collegato: true } }, ADESSO, {}), /claude-cambia/);
 });

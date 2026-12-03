@@ -1173,6 +1173,8 @@ function azioneCervello(cosa) {
   delete stato.ui.esiti.cervello;
   esegui('cervello', async () => {
     const risposta = await api('/api/cervello', { azione: cosa });
+    // «Ho fatto, ricontrolla» con Claude Code trovato: il caso nuovo lo dice già la pagina, la frase sarebbe doppia
+    if (cosa === 'ricontrolla' && risposta?.trovato === true) return;
     if (risposta && typeof risposta.messaggio === 'string') {
       stato.ui.esiti.cervello = risposta.messaggio;
       setTimeout(() => {
