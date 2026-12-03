@@ -88,35 +88,181 @@
   padding-left: 18px;
 }
 
-/* la proposta, voce per voce */
-.configura-voci {
-  margin: 8px 0;
+/* la lista delle scelte: una riga per cosa, il nome e una frase a sinistra, l'interruttore grande sì/no a destra */
+.scelte {
+  margin: 4px 0;
   padding: 0;
   list-style: none;
+  border: 1px solid var(--bordo);
+  border-radius: 14px;
+  background: var(--sup-2);
 }
 
-.configura-voce {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  padding: 8px 0;
-  border-bottom: 1px solid rgb(var(--inchiostro) / 0.08);
+.scelta-riga {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 14px;
+  align-items: center;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--bordo);
 }
 
-.configura-voce:last-child {
+.scelta-riga:last-child {
   border-bottom: 0;
 }
 
-.configura-voce input[type="checkbox"] {
-  margin-top: 3px;
-}
-
-.configura-voce-testo {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
+.scelta-testo {
+  display: grid;
   gap: 2px;
   min-width: 0;
+}
+
+.scelta-nome {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.scelta-frase {
+  color: var(--testo-2);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.scelta-riga .configura-esito {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.scelta-dettagli {
+  margin-top: 2px;
+  color: var(--testo-3);
+  font-size: 12.5px;
+}
+
+.scelta-dettagli summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.scelta-dettagli p {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+
+/* l'interruttore grande: si vede da lontano se è sì o no */
+.interruttore-grande {
+  min-width: 96px;
+  min-height: 44px;
+  justify-content: flex-start;
+  padding: 6px 14px 6px 8px;
+}
+
+.interruttore-grande .interruttore-segno {
+  width: 46px;
+  height: 28px;
+  border-radius: 14px;
+}
+
+.interruttore-grande .interruttore-segno::after {
+  width: 22px;
+  height: 22px;
+}
+
+.interruttore-grande[aria-checked="true"] .interruttore-segno::after {
+  transform: translateX(18px);
+}
+
+.interruttore-grande .interruttore-stato {
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.interruttore-grande[aria-checked="true"] .interruttore-stato {
+  color: var(--testo);
+}
+
+.scelta-si {
+  background: color-mix(in srgb, var(--accento) 6%, transparent);
+}
+
+.scelte-titolo {
+  margin: 12px 0 2px;
+  color: var(--testo-2);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.scelte-a-te .scelta-frase {
+  color: var(--testo-3);
+}
+
+.scelte-altro {
+  color: var(--testo-2);
+  font-size: 13.5px;
+}
+
+.scelte-altro summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.scelte-altro ul {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding-left: 18px;
+}
+
+/* il pulsante in fondo, sempre visibile: resta attaccato al bordo di sotto mentre la lista scorre */
+.scelte-piede {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+  margin: 6px -2px 0;
+  padding: 12px 2px 4px;
+  background: linear-gradient(to bottom, transparent, var(--sup-1) 14px);
+}
+
+/* dopo il clic: tre numeri chiari */
+.conti-fine {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 18px 0 4px;
+}
+
+.conto-fine {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 14px;
+  border: 1px solid var(--bordo);
+  border-radius: 14px;
+  background: var(--sup-2);
+  color: var(--testo-2);
+  font-size: 13.5px;
+}
+
+.conto-fine .num {
+  color: var(--testo);
+  font-size: 28px;
+  font-weight: 650;
+  line-height: 1.1;
+}
+
+.perche-no {
+  display: grid;
+  gap: 4px;
+  margin: 10px 0 0;
+  padding-left: 18px;
+  font-size: 13.5px;
 }
 
 /* la spunta «Guarda anche i connettori del mio Claude», prima del tasto */

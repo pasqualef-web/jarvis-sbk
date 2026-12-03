@@ -184,9 +184,26 @@ un piccolo avviatore, `AssistenteAI.exe`. Crea il collegamento nel menu Start e,
     status` (risponde subito e non usa il piano), lanciato con lo stesso ambiente del cervello: se la configurazione
     gli dà un altro account (`cervello.ambiente.CLAUDE_CONFIG_DIR`), guarda quello. Serve sul Mac, dove il login sta
     nel Portachiavi e nessun file dice se è scaduto. Solo se Claude Code non risponde in modo chiaro (una versione
-    vecchia) guarda i file delle credenziali, come prima. Se manca, la pagina dice come averlo; se c'è ma non è
-    collegato, o il login è scaduto, come entrare (`claude` in PowerShell o nel Terminale, con davanti la cartella
-    dell'account se la configurazione ne dà una).
+    vecchia) guarda i file delle credenziali, come prima. La pagina dice un caso alla volta, mai due insieme (dalla
+    0.6.0): se manca, come installarlo e «Ho fatto, ricontrolla»; se c'è ma non sei entrato, o il login è scaduto,
+    «Entra adesso» (apre Claude Code nel Terminale o in PowerShell con l'account e l'ambiente del cervello,
+    `cervello/entra-in-claude.mjs`) e la frase da dire a un'altra sessione di Claude Code (sotto); se è collegato, con
+    quale account (la mail, se Claude Code la dà, altrimenti la cartella) e «Accendi il cervello». Finché non è
+    collegato la pagina lo richiede ogni 5 secondi, poi ogni 20.
+  - **«--usa-questo-claude»: l'account di un'altra sessione.** Chi usa già Claude Code in un'altra sessione (Orca, un
+    terminale con `CLAUDE_CONFIG_DIR`) copia dalla pagina la frase «Fai in modo che l'Assistente AI usi il Claude che
+    stiamo usando: lancia "<app>/Contents/MacOS/AssistenteAI" --usa-questo-claude» e la dice a quella sessione. Il
+    comando (`usa-questo-claude.mjs`, `lib/account-claude.mjs`; fuori dall'app per Mac `node usa-questo-claude.mjs
+    --casa "<cartella dell'assistente>"`, su Windows lo stesso con `&` davanti) prende `CLAUDE_CONFIG_DIR` della
+    sessione che lo lancia (senza, l'account di serie `~/.claude`), chiede a Claude Code se quell'account è entrato
+    (`claude auth status --json`, che non usa il piano), scrive o toglie solo `cervello.ambiente.CLAUDE_CONFIG_DIR`
+    nella configurazione e risponde in una riga («Fatto: …» o «Non fatto: …», con il perché). Regge gli spazi nel
+    percorso. Non scrive mai nelle cartelle degli account e non stampa token. **Senza riavvio**: il pannello acceso,
+    quando il file della configurazione cambia, rilegge SOLO quella voce (al più ogni 2 secondi, mentre la pagina è
+    aperta) e richiede subito Claude Code; il cervello già acceso tiene l'account con cui è partito fino alla prossima
+    accensione. Il cervello non lo può lanciare: con il suo segno nell'ambiente (`JARVIS_SBK_SESSIONE`,
+    `JARVIS_SBK_CONFIG`) il comando si ferma, e il freno lo nega per nome. In Personalizza c'è una riga sola,
+    «Claude Code: account X · Cambia», e «Cambia» mostra la stessa frase.
   - Anche la sessione del cervello lo chiede, prima di partire: se Claude Code non è collegato non parte, scrive il
     motivo e il gesto da fare nella sua finestra e nella cartella dati (`cervello-problema.json`), e la pagina lo mostra
     subito, al posto di un cervello «acceso» che non prende ordini.
@@ -382,7 +399,8 @@ degli Strumenti di Apple; l'icona è la stessa di Windows (`windows/icona.mjs`),
 **Provarlo su un Mac dove l'assistente è già installato**: `sh mac/costruisci.sh --prova` costruisce la variante di
 prova (`mac/build-prova/Assistente-AI-Prova-<versione>-<commit>.dmg`): stesso codice, con nome («Assistente AI Prova»), cartella
 dei dati, porta (4986) e identificativo diversi. Si accende anche senza finestra, per le prove:
-`"…/Assistente AI Prova.app/Contents/MacOS/AssistenteAI" --senza-finestra` (e `--ferma` per spegnerla). Con
+`"…/Assistente AI Prova.app/Contents/MacOS/AssistenteAI" --senza-finestra` (e `--ferma` per spegnerla;
+`--usa-questo-claude` le fa usare l'account di Claude Code di chi lo lancia, vedi sopra). Con
 `JARVIS_SBK_CASA` (un percorso assoluto) la cartella dei dati è un'altra. L'app che la costruzione prepara
 (in `mac/build/radice.noindex`, `mac/build-prova/radice.noindex`) Spotlight non la indicizza, perché la cartella finisce
 per `.noindex`: cercando «Assistente AI» si trova solo quella installata (il `.pkg` e il `.dmg` sì, ma installano).
@@ -1092,32 +1110,22 @@ Se la tua azienda usa le chiavi di accesso invece del login unico, per AWS metti
 
 ## Il primo avvio: il benvenuto
 
-La prima volta che il pannello si apre c'è il **benvenuto**: «Benvenuto, sono il tuo assistente AI». Fa una domanda
-per schermata e ogni passo si può saltare (anche tutto il benvenuto, con «Salta»).
+La prima volta che il pannello si apre c'è il **benvenuto**. Dalla 0.6.0 sono **tre schermate**, non più quindici:
 
-Subito dopo il saluto il primo passo è **il cervello** (Claude Code: se c'è, se è collegato, come si accende), e con i
-dati veri subito dopo **«Configurati da solo»**: due righe su cosa guarda e cosa no, il permesso che il Mac chiederà, e
-«Sì, fallo» o «Più tardi» (vedi «Configurati da solo», più sotto). Poi:
+1. **«Collega Claude e accendi il cervello»**: un caso alla volta (Claude Code non c'è; c'è ma non sei entrato; il
+   login è scaduto; c'è ed è collegato), con il suo pulsante, come detto sopra («Il cervello con il Claude Code di chi
+   lo usa»). «Accendi il cervello» è il pulsante grande. **«Più tardi»** chiude il benvenuto: nella home resta una riga
+   sola, «Collega Claude e accendi il cervello», che riporta qui finché il cervello non è acceso.
+2. **«Mi configuro da solo»**: appena il cervello è acceso il benvenuto ci passa da solo e la ricerca parte senza un
+   clic (vedi «Configurati da solo», sotto): la barra dei passi, poi UNA schermata con quello che ha trovato e le
+   scelte, poi i tre numeri.
+3. **«Fatto»**: una guida di poche righe con i nomi e le scorciatoie veri (la chat, il microfono e la barra rapida
+   sul Mac, «Cosa può fare», «Collega», «Personalizza» e, nell'installato, cosa succede quando chiudi la finestra) e
+   «Comincia».
 
-1. **come si chiama l'assistente**: un nome qualunque, «Jarvis» è solo l'esempio scritto in grigio. Il nome compare
-   subito dappertutto: nella barra, nella chat, nel titolo della finestra. Prima della scelta il pannello si chiama
-   semplicemente «Assistente»;
-2. **come ti chiami**: serve a riconoscerti nelle riunioni e nei messaggi;
-3. **i colori**: tema scuro o chiaro e un colore d'accento fra quelli proposti. Ogni colore ha due versioni, una per
-   tema, e il pannello controlla che si legga sempre (contrasto almeno 4,5 su ogni sfondo);
-4. **l'icona**: una forma fra quelle proposte, oppure un'immagine tua (PNG, WebP o JPEG). L'immagine non esce dal
-   computer: la pagina la ritaglia a 128 pixel e la tiene nella cartella dati. L'icona va accanto al nome e nella
-   scheda del browser; con l'installabile anche sul collegamento del Desktop;
-5. **la home**: si compone sulla pagina vera, partendo dal vuoto (vedi sotto);
-6. **come scrivo**: in poche righe come vuoi che risponda alle persone (tono, lunghezza, saluti, cosa non fare); si
-   salta e si cambia da «Come scrivo»;
-7. la fine, che dice dove ritrovare tutto: **Personalizza**, nella barra, ha le stesse scelte, sempre raggiungibili, e
-   «Rivedi il benvenuto».
-
-Dopo «come scrivo» il benvenuto passa alle fonti (vedi sotto): Slack, la posta e il calendario, uno per schermata, poi
-**«Vuoi collegare anche altro?»** con gli strumenti di lavoro (facoltativo), e alla fine **«Ecco cosa ho capito di te,
-per ora»**. Con i dati di esempio il passo delle fonti dice solo a cosa servono e
-dove si collegano, e il benvenuto va alla fine.
+Nome, colori, icona, home, «come scrivo», le fonti una per una e «cosa ho capito» non sono più nel benvenuto: si
+fanno da **Personalizza** e da **Collega**, come prima. Con i dati di esempio il benvenuto ha solo Claude e la guida.
+Chi aggiorna con il benvenuto già fatto (o chiuso) non lo rivede; si riapre da Personalizza, «Rivedi il benvenuto».
 
 Le scelte stanno in `aspetto.json`, nella cartella dati di chi usa il pannello: non nel kit e non nella configurazione.
 `node avvia.mjs --da-capo` le toglie insieme al resto dello stato, e il benvenuto riparte. I nomi interni del codice
@@ -1127,9 +1135,9 @@ Le scelte stanno in `aspetto.json`, nella cartella dati di chi usa il pannello: 
 
 Chi arriva con le sue cose già pronte (le regole e la memoria di Claude Code, i `.env` dei progetti, `gh` entrato, un
 SBK o un Jarvis suo) non deve rifare tutto a mano. **«Configurati da solo»** guarda cosa c'è sul computer, propone cosa
-collegare e, dopo il sì, lo collega e dice com'è andata. Non parte mai da solo: lo lancia la persona, dal benvenuto
-(«Sì, fallo») o da **Personalizza** (la parte fissa «Configurati da solo», che si rilancia con «Rifallo»). Solo con i
-dati veri.
+collegare e, dopo il sì, lo collega e dice com'è andata. La ricerca parte da sola solo nel benvenuto, appena il
+cervello è acceso (legge e basta: non collega niente senza il sì); altrimenti la lancia la persona da **Personalizza**
+(la parte fissa «Configurati da solo», che si rilancia con «Rifallo»). Solo con i dati veri.
 
 **Chi fa cosa.** La ricerca e i collegamenti li fa il pannello, un programma senza modelli, in sola lettura
 (`lib/configura/cerca.mjs`). Le chiavi le legge il programma, mai Claude: il cervello non lancia la ricerca né i
@@ -1155,12 +1163,23 @@ Scrivania, Documenti o Scaricati, quella cartella si salta e la pagina lo dice.
 **I connettori solo con la spunta.** Per vedere i connettori l'assistente chiede l'elenco a Claude (`claude mcp list`),
 che li controlla uno per uno: quelli che sono programmi sul computer partono per un momento, con le loro chiavi. Per
 questo la pagina lo dice prima del clic, e il passo si fa solo con la spunta «Guarda anche i connettori del mio Claude»,
-spenta di serie (senza, la barra lo segna «saltato» e non parte niente; anche `cerca()` di suo non li guarda). Se Claude non risponde entro un minuto si chiude
+spenta di serie (senza, la barra lo segna «saltato» e non parte niente; anche `cerca()` di suo non li guarda). Nel
+benvenuto la spunta non c'è: la ricerca parte con il cervello acceso, che ha già aperto gli stessi connettori
+accendendosi (il cervello parte senza `--strict-mcp-config`), e la pagina lo scrive mentre cerca. Se Claude Code non
+si può usare, la barra dice quale dei casi: non c'è, non sei entrato, il login è scaduto. Se Claude non risponde entro un minuto si chiude
 lui e tutto quello che ha fatto partire (il suo gruppo di processi), e lo stesso se l'assistente si spegne a metà.
 
 **La proposta, poi il sì.** Finita la ricerca la pagina dice cosa ha trovato in parole e numeri («34 regole e 12
 ricordi nei tuoi md; una chiave per PostHog; GitHub già pronto con gh; 5 connettori nel tuo Claude…»), e per ogni voce
-cosa propone. Si sceglie voce per voce (le caselle) o «Sì a tutte»; la pagina manda solo gli id delle voci. Le fonti si
+cosa propone. Dalla 0.6.0 è una lista corta, una riga per cosa: il nome in chiaro, una frase su cosa succede se dici
+sì e un interruttore grande sì/no a destra; i dettagli (file, variabili, percorsi) stanno dietro «Dettagli», chiuso.
+Nasce acceso quello che è sicuro (le fonti con la chiave che c'è già, GitHub con `gh`: si leggono soltanto); nascono
+spenti le regole e i ricordi dei tuoi md e i connettori del tuo Claude che l'assistente sa usare (Slack, Gmail,
+Google Calendar, il task manager), e la frase dice perché. Un solo pulsante, sempre visibile in fondo: «Collega quello
+che ho scelto (N)», e nel benvenuto «Non adesso». Dopo il clic la barra, poi tre numeri: collegati, saltati e non
+riusciti, con il perché di ognuno. Slack con una chiave di un `.env` e le fonti a cui manca un campo restano in elenco
+senza interruttore, «da collegare tu». La pagina manda solo gli id delle voci scelte. I connettori scelti si collegano
+con la stessa strada del loro «Collega» (`claude mcp list`); «tutte» (`tutte: true`, senza id) non li prende mai. Le fonti si
 collegano con **«collega una fonte da dove sta la chiave»** (`lib/configura/da-dove.mjs`, la stessa funzione della
 porta MCP): riceve per ogni campo DOVE sta il valore (un file di variabili e il nome, anche con le barre rovesciate
 davanti ai trattini bassi; una sezione dei due file di aws; oppure `{ comando: "gh" }`), legge lei, passa alla strada
@@ -1210,7 +1229,7 @@ Nella cartella dati: `configura-proposta.json` (nomi, percorsi e conti, mai valo
 Per capire con chi lavori e di cosa ti occupi servono tre fonti: Slack, la posta e il calendario, sempre e solo in
 lettura. **Nell'assistente installato la strada consigliata è «Con Claude»**, i connettori che hai già nel tuo Claude:
 è spiegata una volta sola più sotto, in «Con Claude». Qui sotto la seconda strada, «con una chiave tua», che il
-pannello legge **da solo e senza il cervello**. Si collegano nel benvenuto oppure dalla pagina **Collega** nella barra. Per ognuna la pagina dice a cosa
+pannello legge **da solo e senza il cervello**. Si collegano dalla pagina **Collega** nella barra (o, con «Configurati da solo», da dove sta già la chiave). Per ognuna la pagina dice a cosa
 serve, cosa serve e come si fa, poi fa una **prova vera** del collegamento; se va, comincia subito la prima lettura (le
 ultime 4 settimane) e mostra l'avanzamento. Dopo rilegge da sola l'ultima settimana ogni `fonti.minuti` minuti (almeno 5).
 
@@ -1228,7 +1247,7 @@ TLS).
 
 Quello che legge va nel registro per SBK (`sbk-ingresso/`, come lo storico letto dal cervello). Da lì:
 
-- **«Cosa ho capito di te»**, nel benvenuto e in Collega: le persone con cui lavori di più (tu escluso) e di cosa ti
+- **«Cosa ho capito di te»**, in Collega: le persone con cui lavori di più (tu escluso) e di cosa ti
   occupi (canali, riunioni e oggetti che tornano), dichiarato **provvisorio**. Sotto, **«Di cosa si occupa ognuno»**:
   per ogni persona con cui lavori, i canali di Slack, le riunioni e gli oggetti delle email che tornano di più con lei
   (per esempio «Mario Rossi: #progetto-orione · «Preventivo Orione» · «Revisione progetto Orione»»). Sono solo titoli,
@@ -1279,8 +1298,8 @@ se GitHub è collegato da Collega (vedi sotto).
 ### «Con Claude»: Slack, posta e calendario (nell'assistente installato, la strada consigliata)
 
 Nell'assistente installato **una fonte si collega prima di tutto con il tuo Claude**: i connettori che hai già nel tuo
-account di Claude (claude.ai). Un clic, nessuna app da creare, nessuna chiave o password da incollare. In Collega e nel
-benvenuto le schede di Slack, posta e calendario hanno due linguette:
+account di Claude (claude.ai). Un clic, nessuna app da creare, nessuna chiave o password da incollare. In Collega le
+schede di Slack, posta e calendario hanno due linguette:
 
 - **«Con Claude»** (la prima, consigliata): usa il connettore ufficiale nel tuo Claude. Per la posta vale con
   **Gmail** (anche quello dell'azienda, Google Workspace), per il calendario con **Google Calendar**.
@@ -1442,8 +1461,7 @@ connettori finti, persone inventate e il freno vero: nessun connettore vero e ne
 
 ## Collegare gli strumenti di lavoro: GitHub, Clarity, Sentry, PostHog, CloudWatch
 
-Accanto alle tre fonti, in Collega c'è la sezione **«Gli strumenti di lavoro»**, e nel benvenuto, dopo il calendario,
-il passo facoltativo **«Vuoi collegare anche altro?»** (ogni strumento in una piega; si può saltare). Come per le fonti,
+Accanto alle tre fonti, in Collega c'è la sezione **«Gli strumenti di lavoro»** (ogni strumento in una piega). Come per le fonti,
 la scheda dice a cosa serve, cosa serve e i passi (i nomi delle voci sono quelli della documentazione ufficiale di ogni
 servizio), poi fa una **prova vera**; se va, fa subito la prima lettura e mostra l'avanzamento. «Rileggi adesso»
 rilegge, «Scollega» toglie le credenziali e mostra come revocarle presso il servizio. Ogni strumento collegato ha il suo

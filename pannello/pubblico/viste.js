@@ -24,7 +24,7 @@ import {
   COLONNE, FORME, PALETTE, PROPOSTA, RIQUADRI, TEMI, caselleVuote, homePulita, nomeRiquadro, posiziona, svgForma,
 } from './aspetto.js';
 // «Come scrivo» sta in un file suo (scrivo.js), che prende da qui gli attrezzi comuni
-import { cosaContaScrivo, passoScrivo, proposteDaGuardare, vistaScrivo } from './scrivo.js';
+import { cosaContaScrivo, proposteDaGuardare, vistaScrivo } from './scrivo.js';
 // Slack con due strade («con Claude» e «con una chiave tua») sta in un file suo (connettori.js)
 import { conDueStrade, githubConGh, notaSlackConClaude, notaStrumentoConClaude, schedaDueStrade, schedaGithub, sezioneAltriConnettori } from './connettori.js';
 // «Cosa può fare» (permessi.js): gli interruttori della persona, solo con i dati veri
@@ -36,7 +36,7 @@ import { arriviDi, bloccoTenuti, rigaCollegataDa, schedaArrivi } from './arrivi.
 // «Su misura», lo strato personale, sta in un file suo (sumisura.js), come «Come scrivo»
 import { contenutoRiquadroSuMisura, cosaContaSuMisura, proposteSuMisura, riquadriSuMisura, titoloRiquadroSuMisura, vistaSuMisura } from './sumisura.js';
 // «Configurati da solo» e la barra del sync (configura.js): in alto nella barra mentre gira
-import { barraSync, configuraDi, passoConfigura, rigaFineConfigura, schedaConfigura, vistaConfigura } from './configura.js';
+import { barraSync, configuraDi, passoConfigura, schedaConfigura, vistaConfigura } from './configura.js';
 // le immagini mandate in chat: le miniature nei messaggi
 import { immaginiNelMessaggio } from './immagini-regole.js';
 // «La barra rapida» in Personalizza, solo sul Mac (barra-sezione.js; i clic in barra-impostazioni.js)
@@ -2066,7 +2066,7 @@ export function vistaOggi(dati, adesso, ui = null) {
   const griglia = `<div class="home${modifica ? ' home-modifica' : ''}${vuota ? ' home-vuota' : ''} colonne-${colonne}" data-k="home" data-colonne="${colonne}">` +
     posti.map((q) => riquadro(q, dati, adesso, u, { modifica, tipi, libero })).join('') + zone + '</div>';
 
-  return testa + sezionePrimoAvvio(dati?.primoAvvio) + domanda + griglia + (u.catalogo ? catalogo(dati, adesso, u, tipi) : '');
+  return testa + rigaRiprendiBenvenuto(dati, u) + sezionePrimoAvvio(dati?.primoAvvio) + domanda + griglia + (u.catalogo ? catalogo(dati, adesso, u, tipi) : '');
 }
 
 /** La pagina di un riquadro aperto per intero («Apri» di un riquadro che non ha una vista sua). */
@@ -3033,7 +3033,7 @@ export function vistaPersonalizza(dati, adesso, ui = null) {
         `<div class="azioni"><a class="bottone" data-k="vai-memoria" href="#memoria">${icona('persone')}<span>Apri la tua memoria</span></a></div>`, 'memoria')
       : '') +
     sezioneBarraRapida(dati, u) +
-    sezione('Il benvenuto', '<p class="discreto">Le stesse domande del primo avvio, una alla volta.</p>' +
+    sezione('Il benvenuto', '<p class="discreto">Collega Claude e accendi il cervello, poi mi configuro da solo.</p>' +
       `<div class="azioni"><button type="button" class="bottone" data-k="riapri" data-azione="benvenuto-apri">${icona('scintilla')}<span>Rivedi il benvenuto</span></button></div>`, 'benvenuto') +
     (installato
       ? sezione('Lo spegnimento', `<p class="discreto">${esc(fraseSpegnimentoCorta(installato.ore, suMac(dati)))}</p>` +
@@ -3604,73 +3604,136 @@ function fonteDellaConfigurazione(dati) {
 }
 
 /**
- * I passi del benvenuto, in ordine. «home» si fa nella home vera, con la domanda in una striscia in alto. Dopo la home
- * «scrivo» (come rispondere alle persone, scrivo.js), poi le fonti: con i dati di esempio dopo «fonti» si va alla fine
- * (`passoDopo`).
+ * I passi del benvenuto, in ordine: tre schermate. «claude» (collega Claude e accendi il cervello: l'unico che conta),
+ * «configura» («Mi configuro da solo»: parte da sola appena il cervello è acceso, poi UNA schermata con le scelte) e
+ * «fine» (la guida, corta). Nome, colori, icona, home, come scrivo e fonti stanno in Personalizza e in Collega.
  */
-export const PASSI_BENVENUTO = ['ciao', 'cervello', 'configura', 'nome', 'persona', 'colori', 'icona', 'home', 'scrivo', 'fonti', 'slack', 'posta', 'calendario', 'altro', 'capito', 'fine'];
-const PASSI_SOLO_VERO = ['slack', 'posta', 'calendario', 'altro', 'capito'];
+export const PASSI_BENVENUTO = ['claude', 'configura', 'fine'];
 
 function passiDi(dati) {
-  // «cervello» c'è se il server dice se Claude Code è su questo computer (un server di prima non lo dice)
-  const conCervello = typeof dati?.claudeCode?.trovato === 'boolean';
-  // «configura» («Configurati da solo») c'è se il server lo manda: solo con i dati veri
-  return PASSI_BENVENUTO.filter((p) => (modoDi(dati) === 'vero' || !PASSI_SOLO_VERO.includes(p)) && (p !== 'cervello' || conCervello) && (p !== 'configura' || Boolean(configuraDi(dati))));
+  // «claude» c'è se il server dice se Claude Code è su questo computer (un server di prima non lo dice)
+  const conClaude = typeof dati?.claudeCode?.trovato === 'boolean';
+  // «configura» («Mi configuro da solo») c'è se il server lo manda: solo con i dati veri
+  return PASSI_BENVENUTO.filter((p) => (p !== 'claude' || conClaude) && (p !== 'configura' || Boolean(configuraDi(dati))));
 }
 
-/** Il passo sul cervello: cosa aggiunge Claude Code, se c'è su questo computer e, se manca, come averlo. */
-function passoCervello(dati, ui = null) {
-  return '<h2 id="benvenuto-titolo" tabindex="-1">Prima di tutto: il cervello.</h2>' +
-    '<p class="benvenuto-sotto">Molto lo faccio da solo. Con Claude Code, il programma di Anthropic, faccio di più: ' +
-    'preparo il brief prima delle riunioni, il riassunto del giorno e le bozze delle risposte. Usa il tuo piano Claude.</p>' +
-    bloccoCervello(dati, ui, 'benv');
+/** L'account di Claude Code in parole: la mail se Claude Code la dà, altrimenti la cartella dell'account. */
+function accountInParole(claude) {
+  return testo(claude?.email) || testo(claude?.account?.cartella) || 'quello di serie';
+}
+
+/** La frase da dire a un'altra sessione di Claude Code (Orca, un terminale), con «Copia». Solo nell'installato. */
+function bloccoAltraSessione(claude, dove, titolo, u = null) {
+  const t = testo(claude?.altraSessione);
+  if (!t) return '';
+  const copiata = u?.copiate?.[`${dove}-altra-sessione`] === true;
+  return `<div class="altra-sessione" data-k="altra-sessione-${dove}"><p class="altra-sessione-titolo">${esc(titolo)}</p>` +
+    `<div class="altra-sessione-riga"><pre class="manifest comando-claude" id="${dove}-altra-sessione" data-k="testo-altra-sessione">${esc(t)}</pre>` +
+    `<button type="button" class="bottone" data-k="copia-altra-sessione" data-azione="claude-copia" data-casella="${dove}-altra-sessione">${icona(copiata ? 'spunta' : 'copia')}<span>${copiata ? 'Copiato' : 'Copia'}</span></button></div></div>`;
 }
 
 /**
- * Il cervello: c'è Claude Code? È collegato? Nell'assistente installato si accende e si spegne da qui (nel benvenuto e
- * in Personalizza); fuori, dal terminale. Dice sempre cosa fa, che usa il piano Claude di chi lo usa e come si spegne.
+ * Claude Code e il cervello, in uno solo dei suoi casi, con il suo pulsante: non c'è (come si installa, «Ho fatto,
+ * ricontrolla»); c'è ma non sei entrato, o il login è scaduto («Entra adesso», oppure la frase per un'altra sessione);
+ * c'è e sei entrato (con quale account, «Accendi il cervello»); il cervello è acceso. Nel benvenuto (`dove` 'benv')
+ * con «Più tardi»; in Personalizza ('pers') con «Spegni il cervello» e l'account che si cambia.
  */
 function bloccoCervello(dati, ui, dove) {
   const u = uiPiena(ui);
   const claude = dati?.claudeCode ?? {};
   const installato = installatoDi(dati);
   const acceso = dati?.cervello?.acceso === true;
+  const benv = dove === 'benv';
+  const terminale = suMac(dati) ? 'il Terminale' : 'PowerShell';
   const esito = testo(u.esiti?.cervello);
   // perché non è partito l'ultima volta (lo scrive la sessione del cervello, per esempio Claude Code non collegato):
   // sopra il «si apre la sua finestra» rimasto dal clic, che non vale più
   const problema = !acceso ? testo(dati?.cervello?.problema?.testo) : '';
   const coda = (problema ? `<p class="errore" role="alert" data-k="problema-cervello">${icona('avviso')}<span>${esc(problema)}</span></p>` : '') +
     (esito && !problema ? `<p class="fonte-esito" role="status" data-k="esito-cervello">${esc(esito)}</p>` : '') + errore(u, 'cervello');
+  const fermo = u.inCorso.cervello === true;
+  // le azioni: nel benvenuto «Più tardi» a sinistra del pulsante principale, in Personalizza solo il pulsante
+  const azioni = (principale) => (benv
+    ? '<div class="benvenuto-azioni" data-k="azioni-cervello"><span></span><span class="benvenuto-destra">' +
+      '<button type="button" class="bottone bottone-quieto" data-k="dopo" data-azione="benvenuto-chiudi">Più tardi</button>' + `${principale}</span></div>`
+    : (principale ? `<div class="azioni" data-k="azioni-cervello">${principale}</div>` : ''));
+  const avanti = '<button type="button" class="bottone bottone-pieno" data-k="avanti" data-azione="benvenuto-avanti">Avanti</button>';
+
   if (acceso) {
-    return `<p class="diretta-chi" data-k="claude">${icona('spunta')}<span>Il cervello è acceso${testo(dati.cervello.dal) ? ` dalle ${esc(ora(dati.cervello.dal))}` : ''}: prende gli ordini della chat.</span></p>` +
-      (installato
-        ? '<p class="benvenuto-sotto cervello-come">Lavora nella sua finestra, con il tuo piano Claude. Per spegnerlo: il pulsante qui sotto, oppure chiudi quella finestra.</p>' +
-          `<div class="azioni" data-k="azioni-cervello">${bottone({ azione: 'cervello-spegni', etichetta: 'Spegni il cervello', icona: 'spegni', fermo: u.inCorso.cervello === true })}</div>`
-        : '<p class="benvenuto-sotto cervello-come">Si spegne chiudendo la sua sessione nel terminale.</p>') + coda;
+    const dal = testo(dati.cervello.dal) ? ` dalle ${esc(ora(dati.cervello.dal))}` : '';
+    return `<p class="diretta-chi" data-k="claude">${icona('spunta')}<span>Il cervello è acceso${dal}, con ${esc(accountInParole(claude))}.</span></p>` +
+      (benv
+        ? coda + '<div class="benvenuto-azioni"><span></span><span class="benvenuto-destra">' + avanti + '</span></div>'
+        : (installato
+          ? '<p class="discreto cervello-come">Lavora nella sua finestra, con il tuo piano Claude. Per spegnerlo: il pulsante qui sotto, oppure chiudi quella finestra.</p>' +
+            coda + azioni(bottone({ azione: 'cervello-spegni', etichetta: 'Spegni il cervello', icona: 'spegni', fermo }))
+          : '<p class="discreto cervello-come">Si spegne chiudendo la sua sessione nel terminale.</p>' + coda));
   }
   if (claude.trovato !== true) {
-    return '<p class="nota-riga" data-k="claude">Claude Code non c\'è su questo computer. Senza, tutto il resto funziona lo stesso.</p>' +
-      `<p class="benvenuto-sotto">Se lo vuoi: apri ${suMac(dati) ? 'il Terminale' : 'PowerShell'}, scrivi il comando qui sotto e premi Invio; poi entra con il tuo account Claude e riapri l'assistente.</p>` +
-      `<pre class="manifest comando-claude" data-k="comando-${dove}">${suMac(dati) ? 'curl -fsSL https://claude.ai/install.sh | bash' : 'irm https://claude.ai/install.ps1 | iex'}</pre>` + coda;
+    return `<p class="nota-riga" data-k="claude">Claude Code non c'è ancora su questo computer. Installalo: apri ${terminale}, incolla questo comando e premi Invio.</p>` +
+      `<pre class="manifest comando-claude" data-k="comando-${dove}">${suMac(dati) ? 'curl -fsSL https://claude.ai/install.sh | bash' : 'irm https://claude.ai/install.ps1 | iex'}</pre>` +
+      coda + azioni(bottone({ azione: 'claude-ricontrolla', etichetta: fermo ? 'Controllo…' : 'Ho fatto, ricontrolla', icona: 'spunta', classe: 'bottone-pieno', fermo }));
   }
   if (!installato) {
     return `<p class="diretta-chi" data-k="claude">${icona('spunta')}<span>Claude Code c'è su questo computer.</span></p>` +
-      '<p class="benvenuto-sotto">Qui il cervello si accende dal terminale, con «node avvia.mjs --cervello».</p>' + coda;
+      '<p class="discreto">Qui il cervello si accende dal terminale, con «node avvia.mjs --cervello».</p>' + coda + (benv ? azioni(avanti) : '');
   }
   if (claude.collegato !== true) {
     const scaduto = claude.motivo === 'scaduto';
-    return `<p class="diretta-chi" data-k="claude">${icona('spunta')}<span>Claude Code c'è su questo computer.</span></p>` +
-      `<p class="nota-riga" data-k="claude-entra">${scaduto ? 'Il login del tuo account Claude è scaduto' : 'Non sei ancora entrato con il tuo account'}: apri ${suMac(dati) ? 'il Terminale' : 'PowerShell'}, scrivi il comando qui sotto, premi Invio ed entra ${scaduto ? 'di nuovo ' : ''}con il tuo account Claude. Poi torna qui.</p>` +
-      `<pre class="manifest comando-claude" data-k="comando-${dove}">${esc(testo(claude.comando) || 'claude')}</pre>` + coda;
+    return `<p class="nota-riga" data-k="claude-entra">${scaduto ? 'Claude Code c\'è, ma il login del tuo account è scaduto.' : 'Claude Code c\'è, ma non sei ancora entrato con il tuo account.'}</p>` +
+      '<div class="strade-claude" data-k="strade-claude">' +
+      `<div class="strada-claude strada-prima" data-k="strada-entra"><p class="campo-aiuto">Si apre ${terminale} con Claude Code: entra${scaduto ? ' di nuovo' : ''} con il tuo account, e qui me ne accorgo da solo.</p>` +
+      `<div class="azioni">${bottone({ azione: 'claude-entra', etichetta: fermo ? 'Apro…' : 'Entra adesso', icona: 'spina', classe: 'bottone-pieno', fermo })}</div></div>` +
+      bloccoAltraSessione(claude, dove, 'Usi già Claude Code in un\'altra sessione (Orca, un terminale)? Dille questo:', u) + '</div>' +
+      coda + (benv ? azioni('') : '');
   }
-  return `<p class="diretta-chi" data-k="claude">${icona('spunta')}<span>Claude Code c'è su questo computer, ed è collegato al tuo account.</span></p>` +
+  // c'è e sei entrato: con quale account; nel benvenuto il pulsante grande, in Personalizza anche cosa fa
+  const cambia = !benv && testo(claude.altraSessione)
+    ? ` · <button type="button" class="collegamento-bottone" data-k="claude-cambia" data-azione="claude-cambia" aria-expanded="${u.claudeCambia ? 'true' : 'false'}">Cambia</button>`
+    : '';
+  const account = `<p class="diretta-chi" data-k="claude">${icona('spunta')}<span>Claude Code: account <strong data-k="account">${esc(accountInParole(claude))}</strong>${cambia}</span></p>` +
+    (u.claudeCambia && !benv ? bloccoAltraSessione(claude, dove, 'Per usare un altro account, di\' questo alla sessione di Claude Code che lo usa:', u) : '');
+  const accendi = bottone({ azione: 'cervello-accendi', etichetta: fermo ? 'Accendo…' : 'Accendi il cervello', icona: 'scintilla', classe: `bottone-pieno${benv ? ' bottone-grande' : ''}`, fermo });
+  if (benv) {
+    return account + '<p class="benvenuto-sotto">Si apre una finestra sua e usa il tuo piano Claude: lasciala aperta. La spegni quando vuoi.</p>' + coda + azioni(accendi);
+  }
+  return account +
     '<ul class="cervello-cosa" data-k="cervello-cosa">' +
     '<li><strong>Cosa fa:</strong> prende gli ordini che mi scrivi in chat, prepara brief e bozze, e costruisce la memoria delle persone imparando da come lavori. Verso gli altri solo bozze: non invia niente.</li>' +
     '<li><strong>Cosa consuma:</strong> il tuo piano Claude, come quando usi Claude Code tu.</li>' +
-    '<li><strong>Come si spegne:</strong> «Spegni il cervello» qui o in Personalizza, oppure chiudendo la sua finestra. Si spegne anche quando spegni l\'assistente.</li>' +
-    '</ul>' +
-    `<div class="azioni" data-k="azioni-cervello">${bottone({ azione: 'cervello-accendi', etichetta: u.inCorso.cervello ? 'Accendo…' : 'Accendi il cervello', icona: 'scintilla', classe: 'bottone-pieno', fermo: u.inCorso.cervello === true })}</div>` +
-    '<p class="campo-aiuto">Si apre una finestra sua: lasciala aperta mentre lavori.</p>' + coda;
+    '<li><strong>Come si spegne:</strong> «Spegni il cervello» qui, oppure chiudendo la sua finestra. Si spegne anche quando spegni l\'assistente.</li>' +
+    '</ul>' + azioni(accendi) + '<p class="campo-aiuto">Si apre una finestra sua: lasciala aperta mentre lavori.</p>' + coda;
+}
+
+/** Il passo 1 del benvenuto: collega Claude e accendi il cervello. */
+function passoClaude(dati, u) {
+  const acceso = dati?.cervello?.acceso === true;
+  return `<h2 id="benvenuto-titolo" tabindex="-1">${acceso ? 'Il cervello è acceso' : 'Collega Claude e accendi il cervello'}</h2>` +
+    (acceso ? '' : '<p class="benvenuto-sotto">Il cervello è Claude Code, il programma di Anthropic, con il tuo piano Claude. Appena è acceso mi configuro da solo.</p>') +
+    bloccoCervello(dati, u, 'benv');
+}
+
+/** La guida, una schermata: una riga per gesto, con i nomi e le scorciatoie veri dell'installazione. */
+function passoFine(dati) {
+  const a = aspettoDi(dati);
+  const b = dati?.barra;
+  const barra = b && typeof b === 'object' && b.acceso === true && testo(b.etichetta)
+    ? ` Da qualunque programma: ${testo(b.etichetta)} (${testo(b.aParole)}) apre la barra rapida.`
+    : '';
+  const righe = [
+    `<li data-k="guida-parla"><strong>Parlami</strong>: scrivimi nella chat${suMac(dati) ? ', o detta con il microfono accanto a «Invia»' : ''}.${esc(barra)}</li>`,
+    modoDi(dati) === 'vero' ? '<li data-k="guida-permessi"><strong>Cosa posso fare e cosa no</strong> lo decidi tu, in «Cosa può fare».</li>' : '',
+    '<li data-k="guida-collega"><strong>Le altre fonti</strong> le colleghi in «Collega».</li>',
+    // nell'installato anche che, chiusa la finestra, resto acceso, quando mi spengo da solo e come mi spegni
+    installatoDi(dati)
+      ? `<li data-k="spegnimento"><strong>Nome, colori e home</strong> li cambi in «Personalizza». ${esc(fraseSpegnimento(installatoDi(dati).ore))}</li>`
+      : '<li data-k="guida-personalizza"><strong>Nome, colori e home</strong> li cambi in «Personalizza».</li>',
+  ].filter(Boolean).join('');
+  return `<div class="benvenuto-segno" aria-hidden="true">${segnoIcona(dati)}</div>` +
+    `<h2 id="benvenuto-titolo" tabindex="-1">Fatto: ${esc(a.assistente)} è pronto.</h2>` +
+    `<ul class="guida" data-k="guida">${righe}</ul>` +
+    '<div class="benvenuto-azioni"><span></span><span class="benvenuto-destra">' +
+    '<button type="button" class="bottone bottone-pieno bottone-grande" data-k="avanti" data-azione="benvenuto-fine">Comincia</button></span></div>';
 }
 
 // ───────────────────────────── La tua memoria ─────────────────────────────
@@ -3722,6 +3785,11 @@ export function passoDopo(passo, dati, verso = 1) {
   return passi[i + verso] ?? null;
 }
 
+/** Il primo passo del benvenuto (per «Rivedi il benvenuto» e per la riga in home). */
+export function primoPasso(dati) {
+  return passiDi(dati)[0] ?? 'fine';
+}
+
 function passiPuntini(passo, dati) {
   const passi = passiDi(dati);
   const i = passi.indexOf(passo);
@@ -3729,106 +3797,34 @@ function passiPuntini(passo, dati) {
     passi.map((p, j) => `<span class="passo-punto${j < i ? ' passo-fatto' : j === i ? ' passo-ora' : ''}" aria-hidden="true"></span>`).join('') + '</p>';
 }
 
-function azioniBenvenuto({ indietro = true, salta = true, avanti = 'Avanti', azioneAvanti = 'benvenuto-avanti' } = {}) {
-  return '<div class="benvenuto-azioni">' +
-    (indietro ? '<button type="button" class="bottone bottone-quieto" data-k="indietro" data-azione="benvenuto-indietro">Indietro</button>' : '<span></span>') +
-    '<span class="benvenuto-destra">' +
-    (salta ? '<button type="button" class="bottone bottone-quieto" data-k="salta" data-azione="benvenuto-salta">Salta</button>' : '') +
-    `<button type="button" class="bottone bottone-pieno" data-k="avanti" data-azione="${azioneAvanti}">${esc(avanti)}</button></span></div>`;
-}
-
 /**
- * Il benvenuto, se è aperto (`ui.benvenuto.passo`). Un passo per schermata, con «Indietro», «Salta» e «Avanti»; si
- * chiude con «Più tardi» e si riprende da Personalizza. Vuoto se è chiuso.
+ * Il benvenuto, se è aperto (`ui.benvenuto.passo`): tre schermate. Si chiude con «Più tardi» (in home resta una riga
+ * che riporta qui) e si riprende da Personalizza. Vuoto se è chiuso.
  */
 export function benvenuto(dati, adesso, ui = null) {
   const u = uiPiena(ui);
   const passo = u.benvenuto?.passo;
   if (!passiDi(dati).includes(passo)) return '';
-  const a = aspettoDi(dati);
-  const sbaglio = errore(u, 'aspetto');
-  if (passo === 'home') {
-    return `<div class="benvenuto-striscia" role="region" aria-labelledby="benvenuto-titolo" data-k="striscia">` +
-      passiPuntini(passo, dati) +
-      '<div class="benvenuto-striscia-testo"><h2 id="benvenuto-titolo" tabindex="-1">Componi la tua home</h2>' +
-      '<p>Premi un «+» e scegli un riquadro, poi la sua misura; oppure parti dalla proposta. Quando ti piace, «Avanti».</p></div>' +
-      sbaglio + azioniBenvenuto({ avanti: a.home.length ? 'Avanti' : 'Avanti senza riquadri' }) + '</div>';
-  }
   let corpo;
-  if (passo === 'ciao') {
-    corpo = `<div class="benvenuto-segno" aria-hidden="true">${segnoIcona(dati)}</div>` +
-      '<h2 id="benvenuto-titolo" tabindex="-1">Benvenuto, sono il tuo assistente AI.</h2>' +
-      '<p class="benvenuto-sotto">Ti aiuto a non perdere di vista niente: riunioni, risposte da dare, cose da decidere, persone. ' +
-      'Prima colleghiamo il cervello, poi ci mettiamo d\'accordo su come mi chiamo, come mi vedi e cosa vuoi avere sotto controllo. Ci vogliono un paio di minuti.</p>' +
-      '<div class="benvenuto-azioni"><span></span><span class="benvenuto-destra">' +
-      '<button type="button" class="bottone bottone-quieto" data-k="dopo" data-azione="benvenuto-chiudi">Più tardi</button>' +
-      '<button type="button" class="bottone bottone-pieno" data-k="via" data-azione="benvenuto-avanti">Cominciamo</button></span></div>';
-  } else if (passo === 'nome') {
-    corpo = '<h2 id="benvenuto-titolo" tabindex="-1">Come vuoi chiamarmi?</h2>' +
-      '<p class="benvenuto-sotto">Scegli tu il nome: non tutti gli assistenti si chiamano uguale.</p>' +
-      campoNome('assistente', a, 'benv', { conPulsante: false }) + sbaglio + azioniBenvenuto();
-  } else if (passo === 'persona') {
-    corpo = '<h2 id="benvenuto-titolo" tabindex="-1">E tu come ti chiami?</h2>' +
-      campoNome('persona', a, 'benv', { conPulsante: false }) + sbaglio + azioniBenvenuto();
-  } else if (passo === 'colori') {
-    corpo = '<h2 id="benvenuto-titolo" tabindex="-1">Che colori preferisci?</h2>' +
-      '<p class="benvenuto-sotto">Si vede subito. Ogni colore è scelto perché il testo resti leggibile.</p>' +
-      sceltaColori(a) + sbaglio + azioniBenvenuto();
-  } else if (passo === 'icona') {
-    corpo = '<h2 id="benvenuto-titolo" tabindex="-1">Che icona mi dai?</h2>' +
-      `<div class="icona-anteprima" data-k="anteprima"><span class="marca-segno segno-grande" aria-hidden="true">${segnoIcona(dati)}</span>` +
-      `<strong class="marca-nome">${esc(a.assistente)}</strong></div>` + sceltaIcona(a, 'benv') + sbaglio + azioniBenvenuto();
-  } else if (passo === 'scrivo') {
-    // come rispondere alle persone (scrivo.js): una casella, si salta
-    corpo = passoScrivo(dati, u) + sbaglio + azioniBenvenuto();
-  } else if (passo === 'fonti') {
-    const vero = modoDi(dati) === 'vero';
-    const tre = FONTI_DIRETTE.map((f) => `<li><strong>${esc(f.nome)}</strong>: ${esc(f.serve)}</li>`).join('');
-    corpo = '<h2 id="benvenuto-titolo" tabindex="-1">Adesso fammi conoscere il tuo lavoro.</h2>' +
-      '<p class="benvenuto-sotto">Per capire con chi lavori e di cosa ti occupi leggo tre cose. Solo in lettura: non scrivo e non invio mai ' +
-      'niente, e quello che leggo resta su questo computer.</p>' +
-      `<ul class="benvenuto-elenco">${tre}</ul>` +
-      (vero
-        ? '<p class="benvenuto-sotto">Una alla volta, con le istruzioni. Puoi saltarne una e collegarla dopo dalla pagina «Collega».</p>'
-        : '<p class="nota-riga" data-k="esempio">Qui i dati sono di esempio: le tue fonti si collegano nell\'assistente con i tuoi dati, dalla pagina «Collega».</p>') +
-      sbaglio + azioniBenvenuto();
-  } else if (passo === 'altro') {
-    // gli strumenti di lavoro, tutti facoltativi: ognuno in una piega, con la sua scheda (passi, campi, prova)
-    const collegati = STRUMENTI.filter((f) => statoDiretta(dati, f.id).collegata === true).length;
-    corpo = '<h2 id="benvenuto-titolo" tabindex="-1">Vuoi collegare anche altro?</h2>' +
-      '<p class="benvenuto-sotto">Se lavori con il codice, gli errori o i numeri di un prodotto, collega i tuoi strumenti: ognuno con una chiave in sola lettura, e avrà il suo riquadro nella home. Puoi saltare e farlo dopo da «Collega».</p>' +
-      (dati?.altriConnettori && typeof dati.altriConnettori === 'object' ? '<p class="benvenuto-sotto" data-k="altri-in-collega">Gli altri connettori del tuo Claude li accendi da «Collega», in «Gli altri connettori del tuo Claude»: li consulto solo quando me lo chiedi.</p>' : '') +
-      `<div class="benvenuto-strumenti" data-k="strumenti">${STRUMENTI.map((f) => piega(`${f.nome}: ${statoDiretta(dati, f.id).collegata === true ? 'collegato' : 'da collegare'}`, schedaDiretta(f, dati, adesso, u, { dove: 'benv' }), 'strumento', { chiave: `strumento-${f.id}` })).join('')}</div>` +
-      sbaglio + azioniBenvenuto({ avanti: collegati ? 'Avanti' : 'Avanti senza collegare altro' });
-  } else if (PASSI_SOLO_VERO.includes(passo) && passo !== 'capito') {
-    const fonte = FONTI_DIRETTE.find((f) => f.id === passo);
-    const s = statoDiretta(dati, passo);
-    corpo = `<h2 id="benvenuto-titolo" tabindex="-1">Colleghiamo ${esc(fonte.nome === 'Posta' ? 'la posta' : fonte.nome === 'Calendario' ? 'il calendario' : fonte.nome)}</h2>` +
-      schedaDiretta(fonte, dati, adesso, u, { dove: 'benv' }) + sbaglio +
-      azioniBenvenuto({ avanti: s.collegata === true ? 'Avanti' : 'Avanti senza collegarla' });
-  } else if (passo === 'capito') {
-    corpo = '<h2 id="benvenuto-titolo" tabindex="-1">Ecco cosa ho capito di te, per ora.</h2>' +
-      `<div class="benvenuto-capito" data-k="capito">${bloccoCapito(dati, adesso)}</div>` +
-      // SBK incluso: se le fonti non hanno detto chi sei, qui si scrive l'email (sbk.js)
-      (memoriaSbkDi(dati)?.acceso && Array.isArray(memoriaSbkDi(dati).chiSei?.mancano) && memoriaSbkDi(dati).chiSei.mancano.length ? schedaMemoriaSbk(dati, adesso, u, { dove: 'benv' }) : '') +
-      sbaglio + azioniBenvenuto({ salta: false });
-  } else if (passo === 'cervello') {
-    corpo = passoCervello(dati, u) + sbaglio + azioniBenvenuto({ salta: false });
-  } else if (passo === 'configura') {
-    // «Configurati da solo» (configura.js): «Sì, fallo» lo lancia e va avanti, «Più tardi» va avanti e basta
-    corpo = passoConfigura(dati, u);
-  } else {
-    // nell'installato la fine dice anche che, chiusa la finestra, resto acceso, quando mi spengo da solo e come mi spegni
-    const installato = installatoDi(dati);
-    corpo = `<div class="benvenuto-segno" aria-hidden="true">${segnoIcona(dati)}</div>` +
-      `<h2 id="benvenuto-titolo" tabindex="-1">Fatto: ${esc(a.assistente)} è pronto.</h2>` +
-      '<p class="benvenuto-sotto">Cambi tutto quando vuoi da «Personalizza», nella barra a sinistra.</p>' +
-      (installato ? `<p class="benvenuto-sotto" data-k="spegnimento">${esc(fraseSpegnimento(installato.ore))}</p>` : '') +
-      rigaFineConfigura(dati) + sbaglio + azioniBenvenuto({ salta: false, avanti: 'Vai alla home', azioneAvanti: 'benvenuto-fine' });
-  }
+  if (passo === 'claude') corpo = passoClaude(dati, u);
+  else if (passo === 'configura') corpo = passoConfigura(dati, u, adesso);
+  else corpo = passoFine(dati) + errore(u, 'aspetto');
   return '<div class="benvenuto-velo" data-k="velo"></div>' +
     `<div class="benvenuto" role="dialog" aria-modal="true" aria-labelledby="benvenuto-titolo" data-k="benvenuto">` +
     `<div class="benvenuto-dentro" data-k="passo-${passo}">${passiPuntini(passo, dati)}${corpo}</div></div>`;
+}
+
+/**
+ * La riga in home dopo «Più tardi»: una sola, visibile, che riporta al passo 1. Finché il benvenuto non è fatto e il
+ * cervello non è acceso.
+ */
+export function rigaRiprendiBenvenuto(dati, ui = null) {
+  const b = dati?.aspetto?.benvenuto;
+  if (!b || b.chiuso !== true || b.fatto === true || ui?.benvenuto) return '';
+  if (!passiDi(dati).includes('claude') || dati?.cervello?.acceso === true) return '';
+  return '<p class="riga-riprendi" data-k="riprendi-benvenuto">' +
+    `<button type="button" class="bottone bottone-pieno" data-k="riprendi" data-azione="benvenuto-apri">${icona('scintilla')}<span>Collega Claude e accendi il cervello</span></button>` +
+    '<span class="discreto">Poi mi configuro da solo.</span></p>';
 }
 
 /** La pagina della chat: la chat vera (una sola nella pagina) ci arriva da app.js, nel posto. */

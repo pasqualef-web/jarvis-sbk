@@ -16,11 +16,20 @@ const ambiente = process.env;
 
 // `claude auth status --json`: il login, come lo dice Claude Code (prima del registro: chi lancia la sessione lo chiede
 // sempre, e le prove contano solo le sessioni). FINTO_CLAUDE_LOGIN: «no» (mai entrati), «scaduto», altrimenti entrato.
+// Con un account inventato (CLAUDE_CONFIG_DIR che porta a una cartella di prova con «finto-login.json», solo LETTO:
+// { "login": "si"|"no"|"scaduto", "email": "…" }) risponde per quell'account, con la mail come Claude Code vero.
 if (process.argv[2] === 'auth' && process.argv[3] === 'status') {
-  const login = ambiente.FINTO_CLAUDE_LOGIN ?? 'si';
+  let account = null;
+  try {
+    if (ambiente.CLAUDE_CONFIG_DIR) account = JSON.parse(fs.readFileSync(path.join(ambiente.CLAUDE_CONFIG_DIR, 'finto-login.json'), 'utf8'));
+  } catch {
+    account = null;
+  }
+  const login = account?.login ?? ambiente.FINTO_CLAUDE_LOGIN ?? 'si';
   const dentro = login !== 'no';
   const scade = login === 'scaduto' ? '2020-01-01T00:00:00.000Z' : dentro ? '2999-01-01T00:00:00.000Z' : null;
-  process.stdout.write(`${JSON.stringify({ loggedIn: dentro, authMethod: dentro ? 'claude.ai' : 'none', loginExpiresAt: scade }, null, 2)}\n`);
+  const email = account?.email ?? ambiente.FINTO_CLAUDE_EMAIL;
+  process.stdout.write(`${JSON.stringify({ loggedIn: dentro, authMethod: dentro ? 'claude.ai' : 'none', loginExpiresAt: scade, ...(dentro && email ? { email } : {}) }, null, 2)}\n`);
   process.exit(dentro ? 0 : 1);
 }
 

@@ -232,7 +232,10 @@ async function pannello(t, { installato = true, modo = 'vero', claude = { trovat
 
 test('le rotte del cervello: si accende solo nell\'installato, con Claude Code presente e collegato; si spegne con una richiesta', async (t) => {
   const p = await pannello(t, { claude: { trovato: false, collegato: false } });
-  assert.deepEqual((await p.chiedi('/api/tutto')).json.claudeCode, { trovato: false, collegato: false });
+  const cc = (await p.chiedi('/api/tutto')).json.claudeCode;
+  assert.deepEqual([cc.trovato, cc.collegato, cc.account], [false, false, { cartella: '~/.claude, quello di serie', diSerie: true }]);
+  // la frase per un'altra sessione di Claude Code, con il comando che la fa usare all'assistente
+  assert.match(cc.altraSessione, /^Fai in modo che l'Assistente AI usi il Claude che stiamo usando: lancia ".*" ".*usa-questo-claude\.mjs"/);
   let r = await p.chiedi('/api/cervello', { azione: 'accendi' });
   assert.deepEqual([r.codice, /non c'è su questo computer/.test(r.json.errore)], [409, true]);
   p.stato.claude = { trovato: true, collegato: false };
@@ -288,31 +291,67 @@ test('le rotte della memoria: la pagina la riceve, e «dimentica» toglie davver
   assert.equal((await esempio.chiedi('/api/tutto')).json.tuaMemoria, null);
 });
 
-test('le viste del cervello: nel benvenuto e in Personalizza, per ogni caso; dice cosa fa, cosa consuma e come si spegne', () => {
+test('le viste del cervello: nel benvenuto e in Personalizza, un caso alla volta; dice cosa fa, cosa consuma e come si spegne', () => {
   const base = { modo: 'vero', sbk: { tipo: 'nessuno' }, installato: { spegniDopoOre: 3 }, aspetto: { benvenuto: { fatto: true } } };
-  const passo = (d, ui = {}) => leggibile(V.benvenuto(d, ADESSO, { ...ui, benvenuto: { passo: 'cervello' } }));
-  // non c'è: come averlo
-  assert.match(passo({ ...base, claudeCode: { trovato: false, collegato: false } }), /Claude Code non c'è su questo computer\. .*irm https:\/\/claude\.ai\/install\.ps1 \| iex/);
-  // c'è ma non è collegato: come entrare
-  assert.match(passo({ ...base, claudeCode: { trovato: true, collegato: false } }), /Non sei ancora entrato con il tuo account: apri PowerShell, .* claude /);
-  // pronto: cosa fa, cosa consuma, come si spegne, e il pulsante
-  const pronto = V.benvenuto({ ...base, claudeCode: { trovato: true, collegato: true } }, ADESSO, { benvenuto: { passo: 'cervello' } });
-  assert.match(leggibile(pronto), /Cosa fa: prende gli ordini .* Cosa consuma: il tuo piano Claude.* Come si spegne: «Spegni il cervello» qui o in Personalizza, oppure chiudendo la sua finestra\./);
-  assert.match(pronto, /data-azione="cervello-accendi"/);
-  assert.doesNotMatch(pronto, /in arrivo/);
-  // acceso: lo dice, con «Spegni il cervello»
-  const acceso = V.vistaPersonalizza({ ...base, claudeCode: { trovato: true, collegato: true }, cervello: { acceso: true, dal: '2026-03-12T08:30:00Z' } }, ADESSO, {});
-  assert.match(leggibile(acceso), /Il cervello Con Claude Code.* Il cervello è acceso dalle \d\d:30: prende gli ordini della chat\. .*Spegni il cervello/);
+  const altra = 'Fai in modo che l\'Assistente AI usi il Claude che stiamo usando: lancia "/Applications/Assistente AI.app/Contents/MacOS/AssistenteAI" --usa-questo-claude';
+  const passo = (d, ui = {}) => leggibile(V.benvenuto(d, ADESSO, { ...ui, benvenuto: { passo: 'claude' } }));
+  // non c'è: come averlo, e «Ho fatto, ricontrolla»
+  const manca = V.benvenuto({ ...base, claudeCode: { trovato: false, collegato: false } }, ADESSO, { benvenuto: { passo: 'claude' } });
+  assert.match(leggibile(manca), /Claude Code non c'è ancora su questo computer\. .*irm https:\/\/claude\.ai\/install\.ps1 \| iex/);
+  assert.match(manca, /data-azione="claude-ricontrolla"[^>]*>.*Ho fatto, ricontrolla/);
+  assert.doesNotMatch(manca, /cervello-accendi|claude-entra/);
+  // c'è ma non sei entrato: «Entra adesso» e la frase per un'altra sessione, con «Copia»; mai «non c'è, o non sei entrato»
+  const fuori = V.benvenuto({ ...base, claudeCode: { trovato: true, collegato: false, motivo: 'mai', altraSessione: altra } }, ADESSO, { benvenuto: { passo: 'claude' } });
+  assert.match(leggibile(fuori), /Claude Code c'è, ma non sei ancora entrato con il tuo account\. .*Entra adesso .*Usi già Claude Code in un'altra sessione \(Orca, un terminale\)\? Dille questo: Fai in modo che l'Assistente AI usi il Claude che stiamo usando: lancia "\/Applications\/Assistente AI\.app\/Contents\/MacOS\/AssistenteAI" --usa-questo-claude Copia/);
+  assert.match(fuori, /data-azione="claude-entra"/);
+  assert.match(fuori, /data-azione="claude-copia" data-casella="benv-altra-sessione"/);
+  assert.match(fuori, /id="benv-altra-sessione"/);
+  assert.doesNotMatch(fuori, /cervello-accendi/);
+  assert.doesNotMatch(leggibile(fuori), /non c'è, o non sei entrato/);
+  // senza la frase (fuori dall'installato non c'è) il riquadro non compare
+  assert.doesNotMatch(V.benvenuto({ ...base, claudeCode: { trovato: true, collegato: false } }, ADESSO, { benvenuto: { passo: 'claude' } }), /altra-sessione/);
+  // pronto: l'account (la mail se Claude Code la dà) e il pulsante grande
+  const pronto = V.benvenuto({ ...base, claudeCode: { trovato: true, collegato: true, email: 'anna@acme.example', account: { cartella: '~/.claude-lavoro' } } }, ADESSO, { benvenuto: { passo: 'claude' } });
+  assert.match(leggibile(pronto), /Claude Code: account anna@acme\.example .*Più tardi .*Accendi il cervello/);
+  assert.match(pronto, /class="bottone bottone-pieno bottone-grande" data-k="cervello-accendi" data-azione="cervello-accendi"/);
+  // senza la mail: la cartella dell'account
+  assert.match(passo({ ...base, claudeCode: { trovato: true, collegato: true, account: { cartella: '~/.claude-lavoro' } } }), /Claude Code: account ~\/\.claude-lavoro/);
+  // in Personalizza: cosa fa, cosa consuma, come si spegne
+  const pers = V.vistaPersonalizza({ ...base, claudeCode: { trovato: true, collegato: true, email: 'anna@acme.example', altraSessione: altra } }, ADESSO, {});
+  assert.match(leggibile(pers), /Cosa fa: prende gli ordini .* Cosa consuma: il tuo piano Claude.* Come si spegne: «Spegni il cervello» qui, oppure chiudendo la sua finestra\./);
+  assert.doesNotMatch(pers, /in arrivo/);
+  // acceso: lo dice, con l'account e «Spegni il cervello»; nel benvenuto «Avanti»
+  const acceso = V.vistaPersonalizza({ ...base, claudeCode: { trovato: true, collegato: true, email: 'anna@acme.example' }, cervello: { acceso: true, dal: '2026-03-12T08:30:00Z' } }, ADESSO, {});
+  assert.match(leggibile(acceso), /Il cervello Con Claude Code.* Il cervello è acceso dalle \d\d:30, con anna@acme\.example\. .*Spegni il cervello/);
   assert.match(acceso, /data-azione="cervello-spegni"/);
+  assert.match(passo({ ...base, claudeCode: { trovato: true, collegato: true }, cervello: { acceso: true } }), /Il cervello è acceso .*Avanti/);
   // fuori dall'installato: dal terminale
   const kit = { modo: 'vero', sbk: { tipo: 'nessuno' }, claudeCode: { trovato: true, collegato: true }, aspetto: { benvenuto: { fatto: true } } };
   assert.match(passo(kit), /Qui il cervello si accende dal terminale, con «node avvia\.mjs --cervello»\./);
-  assert.doesNotMatch(V.benvenuto(kit, ADESSO, { benvenuto: { passo: 'cervello' } }), /cervello-accendi/);
+  assert.doesNotMatch(V.benvenuto(kit, ADESSO, { benvenuto: { passo: 'claude' } }), /cervello-accendi/);
   // l'esito e l'errore della pagina
   assert.match(passo({ ...base, claudeCode: { trovato: true, collegato: true } }, { esiti: { cervello: 'Accendo il cervello: si apre la sua finestra.' } }), /Accendo il cervello: si apre la sua finestra\./);
   // Personalizza porta alla memoria (solo con i dati veri)
   assert.match(acceso, /href="#memoria"/);
   assert.doesNotMatch(V.vistaPersonalizza({ modo: 'esempio', claudeCode: { trovato: false } }, ADESSO, {}), /href="#memoria"/);
+});
+
+test('Personalizza: in un posto solo «Claude Code: account X · Cambia»; «Cambia» apre la frase per l\'altra sessione', () => {
+  const base = { modo: 'vero', sbk: { tipo: 'nessuno' }, installato: { spegniDopoOre: 3 }, aspetto: { benvenuto: { fatto: true } } };
+  const altra = 'Fai in modo che l\'Assistente AI usi il Claude che stiamo usando: lancia "/x/AssistenteAI" --usa-questo-claude';
+  const d = { ...base, claudeCode: { trovato: true, collegato: true, email: 'anna@acme.example', altraSessione: altra } };
+  const chiusa = V.vistaPersonalizza(d, ADESSO, {});
+  assert.equal(leggibile(chiusa).match(/Claude Code: account/g).length, 1);
+  assert.match(leggibile(chiusa), /Claude Code: account anna@acme\.example · Cambia/);
+  assert.match(chiusa, /data-azione="claude-cambia" aria-expanded="false"/);
+  assert.doesNotMatch(chiusa, /altra-sessione/);
+  const aperta = V.vistaPersonalizza(d, ADESSO, { claudeCambia: true });
+  assert.match(leggibile(aperta), /Per usare un altro account, di' questo alla sessione di Claude Code che lo usa: Fai in modo che l'Assistente AI usi il Claude/);
+  assert.match(aperta, /data-azione="claude-copia" data-casella="pers-altra-sessione"/);
+  // dopo «Copia» il pulsante lo dice
+  assert.match(leggibile(V.vistaPersonalizza(d, ADESSO, { claudeCambia: true, copiate: { 'pers-altra-sessione': true } })), /Copiato/);
+  // senza la frase (fuori dall'installato) niente «Cambia»
+  assert.doesNotMatch(V.vistaPersonalizza({ ...d, claudeCode: { trovato: true, collegato: true } }, ADESSO, {}), /claude-cambia/);
 });
 
 test('la vista «La tua memoria»: le persone e gli argomenti con «Dimentica», «Dimentica tutto» con la conferma; vuota e di esempio lo dicono', () => {
@@ -466,17 +505,18 @@ test('la pagina: il cancello chiede il login adesso, il motivo se è scaduto, e 
   assert.equal(fs.existsSync(path.join(p.config.cartellaDati, FILE_PROBLEMA_CERVELLO)), false);
 });
 
-test('le viste: login scaduto, il comando con la cartella dell\'account, e il problema sopra il «si apre la sua finestra»', () => {
+test('le viste: login scaduto con le stesse due strade, e il problema sopra il «si apre la sua finestra»', () => {
   const base = { modo: 'vero', sbk: { tipo: 'nessuno' }, installato: { spegniDopoOre: 3 }, aspetto: { benvenuto: { fatto: true } } };
-  const passo = (d, ui = {}) => V.benvenuto(d, ADESSO, { ...ui, benvenuto: { passo: 'cervello' } });
-  const scaduto = passo({ ...base, claudeCode: { trovato: true, collegato: false, motivo: 'scaduto', comando: "CLAUDE_CONFIG_DIR='/Users/anna/.claude-lavoro' claude" } });
-  assert.match(leggibile(scaduto), /Il login del tuo account Claude è scaduto: .* entra di nuovo con il tuo account Claude/);
-  assert.match(scaduto, /<pre class="manifest comando-claude" data-k="comando-benv">CLAUDE_CONFIG_DIR=&#39;\/Users\/anna\/\.claude-lavoro&#39; claude<\/pre>/);
+  const passo = (d, ui = {}) => V.benvenuto(d, ADESSO, { ...ui, benvenuto: { passo: 'claude' } });
+  const scaduto = passo({ ...base, claudeCode: { trovato: true, collegato: false, motivo: 'scaduto', altraSessione: 'Fai in modo che… --usa-questo-claude' } });
+  assert.match(leggibile(scaduto), /Claude Code c'è, ma il login del tuo account è scaduto\. .*entra di nuovo con il tuo account.*Entra adesso .*Usi già Claude Code in un'altra sessione/);
+  assert.match(scaduto, /data-azione="claude-entra"/);
+  assert.doesNotMatch(leggibile(scaduto), /non sei ancora entrato/);
   const conProblema = passo({ ...base, claudeCode: { trovato: true, collegato: true }, cervello: { acceso: false, problema: { motivo: 'login', testo: 'Il cervello non è partito. <b>x</b>' } } },
     { esiti: { cervello: 'Accendo il cervello: si apre la sua finestra.' } });
   assert.match(conProblema, /data-k="problema-cervello"/);
   assert.match(conProblema, /Il cervello non è partito\. &lt;b&gt;x&lt;\/b&gt;/);
-  assert.doesNotMatch(conProblema, /si apre la sua finestra\./, 'la frase del clic non vale più');
+  assert.doesNotMatch(conProblema, /Accendo il cervello: si apre la sua finestra\./, 'la frase del clic non vale più');
   // acceso: il problema di prima non c'è
   assert.doesNotMatch(passo({ ...base, claudeCode: { trovato: true, collegato: true }, cervello: { acceso: true, problema: { testo: 'vecchio' } } }), /problema-cervello/);
 });

@@ -307,13 +307,13 @@ test('viste: «Spegni» in Personalizza, con la frase corta e come riaccenderlo,
 
 test('viste: il benvenuto, alla fine, dice che resto acceso, quando mi spengo da solo e come mi spegni; solo nell\'installato', () => {
   const fine = (d) => V.benvenuto(d, ADESSO, { benvenuto: { passo: 'fine' } });
-  assert.match(leggibile(fine(conInstallato())), /Cambi tutto quando vuoi da «Personalizza», nella barra a sinistra\. Quando chiudi la finestra resto acceso per rileggere le fonti; dopo 3 ore senza la finestra aperta mi spengo da solo\. Puoi spegnermi quando vuoi da «Personalizza», «Spegni»\. Indietro Vai alla home/);
-  assert.match(fine(conInstallato()), /<p class="benvenuto-sotto" data-k="spegnimento">/);
+  assert.match(leggibile(fine(conInstallato())), /Nome, colori e home li cambi in «Personalizza»\. Quando chiudi la finestra resto acceso per rileggere le fonti; dopo 3 ore senza la finestra aperta mi spengo da solo\. Puoi spegnermi quando vuoi da «Personalizza», «Spegni»\. Comincia/);
+  assert.match(fine(conInstallato()), /<li data-k="spegnimento">/);
   assert.match(leggibile(fine(conInstallato(5))), /dopo 5 ore senza la finestra aperta/);
   assert.match(leggibile(fine(conInstallato(0))), /Quando chiudi la finestra resto acceso per rileggere le fonti\. Puoi spegnermi quando vuoi da «Personalizza», «Spegni»\./);
   for (const d of [vero(), esempio()]) assert.doesNotMatch(fine(d), /spengo|Spegni/);
   // solo alla fine: negli altri passi no
-  for (const passo of ['ciao', 'nome', 'colori', 'fonti', 'capito']) assert.doesNotMatch(V.benvenuto(conInstallato(), ADESSO, { benvenuto: { passo } }), /spengo|Spegni/, passo);
+  for (const passo of ['claude', 'configura']) assert.doesNotMatch(V.benvenuto(conInstallato(), ADESSO, { benvenuto: { passo } }), /spengo|Spegni/, passo);
   // le frasi pure
   assert.equal(V.fraseSpegnimento(3), 'Quando chiudi la finestra resto acceso per rileggere le fonti; dopo 3 ore senza la finestra aperta mi spengo da solo. Puoi spegnermi quando vuoi da «Personalizza», «Spegni».');
   assert.deepEqual([V.installatoDi(vero()), V.installatoDi(conInstallato()), V.installatoDi(conInstallato(0)), V.installatoDi({ installato: { spegniDopoOre: -2 } }), V.installatoDi({ installato: {} })],
@@ -343,13 +343,14 @@ test('viste sul Mac (il server manda «mac: true»): Launchpad, Dock e Terminale
   assert.match(icona(mac(conInstallato())), /La stessa icona va anche nel Dock, mentre l'assistente è aperto\./);
   assert.match(icona(conInstallato()), /collegamento del Desktop \(Windows può metterci un momento ad aggiornarla\)/, 'su Windows come prima');
   // il cervello: Claude Code che manca si installa dal Terminale con il comando per Mac; per entrare, il Terminale
-  const passo = (d) => V.benvenuto(d, ADESSO, { benvenuto: { passo: 'cervello' } });
+  const passo = (d) => V.benvenuto(d, ADESSO, { benvenuto: { passo: 'claude' } });
   const senza = passo(mac({ ...conInstallato(), cervello: { acceso: false }, claudeCode: { trovato: false, collegato: false } }));
-  assert.match(leggibile(senza), /apri il Terminale, scrivi il comando qui sotto e premi Invio/);
-  assert.match(senza, /<pre class="manifest comando-claude" data-k="comando-[a-z]+">curl -fsSL https:\/\/claude\.ai\/install\.sh \| bash<\/pre>/);
+  assert.match(leggibile(senza), /apri il Terminale, incolla questo comando e premi Invio/);
+  assert.match(senza, /<pre class="manifest comando-claude" data-k="comando-benv">curl -fsSL https:\/\/claude\.ai\/install\.sh \| bash<\/pre>/);
   assert.doesNotMatch(senza, /PowerShell|install\.ps1/);
   assert.match(passo({ ...conInstallato(), cervello: { acceso: false }, claudeCode: { trovato: false, collegato: false } }), /irm https:\/\/claude\.ai\/install\.ps1 \| iex/, 'su Windows come prima');
-  assert.match(leggibile(passo(mac({ ...conInstallato(), cervello: { acceso: false }, claudeCode: { trovato: true, collegato: false } }))), /Non sei ancora entrato con il tuo account: apri il Terminale, scrivi il comando qui sotto/);
+  assert.match(leggibile(passo(mac({ ...conInstallato(), cervello: { acceso: false }, claudeCode: { trovato: true, collegato: false } }))), /Si apre il Terminale con Claude Code: entra con il tuo account/);
+  assert.match(leggibile(passo({ ...conInstallato(), cervello: { acceso: false }, claudeCode: { trovato: true, collegato: false } })), /Si apre PowerShell con Claude Code/, 'su Windows PowerShell');
   // niente «menu Start» né «PowerShell» in nessuna pagina del Mac
   for (const html of [V.vistaPersonalizza(mac(conInstallato()), ADESSO, {}), V.vistaCollega(mac(conInstallato()), ADESSO, {}), senza]) {
     assert.doesNotMatch(html, /menu Start|PowerShell/);

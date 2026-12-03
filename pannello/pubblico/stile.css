@@ -2777,6 +2777,96 @@ a.fonte-link[aria-current="true"] {
   gap: 8px;
 }
 
+/* il pulsante principale di un passo, più grande: «Accendi il cervello», «Collega quello che ho scelto», «Comincia» */
+.bottone-grande {
+  min-height: 46px;
+  padding: 0 22px;
+  font-size: 15.5px;
+}
+
+/* nel benvenuto la lista delle scelte scorre dentro la finestra, il pulsante resta in fondo */
+.benvenuto .configura-proposta {
+  margin-top: 14px;
+}
+
+/* Claude Code: le due strade per entrare (Entra adesso; la frase per un'altra sessione) */
+.strade-claude {
+  display: grid;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.strada-claude .azioni {
+  margin-top: 8px;
+}
+
+.altra-sessione {
+  padding: 12px 14px;
+  border: 1px solid var(--bordo);
+  border-radius: 14px;
+  background: var(--sup-2);
+}
+
+.altra-sessione-titolo {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.altra-sessione-riga {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: start;
+}
+
+.altra-sessione-riga .comando-claude {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+/* «Cambia» accanto all'account: un pulsante che sembra un collegamento */
+.collegamento-bottone {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accento);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+/* la guida della fine: poche righe, una per gesto */
+.guida {
+  display: grid;
+  gap: 10px;
+  margin: 16px 0 0;
+  padding-left: 20px;
+  color: var(--testo-2);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.guida strong {
+  color: var(--testo);
+}
+
+/* in home, dopo «Più tardi»: una riga sola che riporta al benvenuto */
+.riga-riprendi {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  align-items: center;
+  margin: 0 0 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--accento-bordo);
+  border-radius: 16px;
+  background: var(--sup-1);
+}
+
 /* Il passo della home si fa nella home vera: la domanda sta in una striscia in basso, la griglia resta libera. */
 .benvenuto-striscia {
   position: fixed;

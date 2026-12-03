@@ -17,6 +17,8 @@
 // Opzioni (per l'installabile e per le prove, non per chi lo usa):
 //   --ferma            chiude la finestra e spegne il pannello: lo usa l'installabile prima di cambiare i file
 //   --senza-finestra   accende il pannello senza aprire la finestra (esce con 0 se risponde l'assistente)
+//   --usa-questo-claude  fa usare all'assistente l'account di Claude Code della sessione che lo lancia (la pagina dà la
+//                      frase da dire a un'altra sessione di Claude Code, con questo comando dentro): risponde in una riga
 //
 // Configurazione e dati stanno in ~/Library/Application Support/Assistente AI (oppure nella cartella in
 // JARVIS_SBK_CASA, se c'è): l'app non ci scrive dentro e un'app nuova sopra la vecchia non li tocca. Il kit si copia da
@@ -253,6 +255,30 @@ func lanciaNode(_ argomenti: [String], casa: String, kit: String) -> pid_t? {
   var pid: pid_t = 0
   let esito = posix_spawn(&pid, NODE, &azioni, &attributi, argv, envp)
   return esito == 0 ? pid : nil
+}
+
+/**
+ * «--usa-questo-claude»: lo script del kit dentro l'app (usa-questo-claude.mjs), con il Node dell'app, l'ambiente di
+ * chi lo lancia (è lì l'account di Claude Code da usare: CLAUDE_CONFIG_DIR) e la cartella dell'assistente. La risposta,
+ * una riga, va nel terminale di chi l'ha lanciato; l'uscita è quella dello script. Niente finestra, niente pannello.
+ */
+func usaQuestoClaude(_ casa: String) -> Int32 {
+  var ambiente = ambienteSenzaInstallatore(ProcessInfo.processInfo.environment)
+  ambiente["PATH"] = percorsoProgrammi(ambiente["PATH"])
+  ambiente["JARVIS_SBK_CASA"] = casa
+  let p = Process()
+  p.executableURL = URL(fileURLWithPath: NODE)
+  p.arguments = [unisci(KIT_NELL_APP, "usa-questo-claude.mjs")]
+  p.currentDirectoryURL = URL(fileURLWithPath: KIT_NELL_APP)
+  p.environment = ambiente
+  do {
+    try p.run()
+  } catch {
+    print("Non fatto: non riesco a far partire il programma dell'assistente.")
+    return 1
+  }
+  p.waitUntilExit()
+  return p.terminationStatus
 }
 
 /** Vero se il processo figlio è finito (e lo raccoglie). */
@@ -1098,6 +1124,10 @@ if argomenti.contains("--ferma") {
 
 if argomenti.contains("--senza-finestra") {
   exit(accendi(casa).chi == .assistente ? 0 : 1)
+}
+
+if argomenti.contains("--usa-questo-claude") {
+  exit(usaQuestoClaude(casa))
 }
 
 // Una finestra sola per cartella: se è già aperta, la si porta davanti e basta.

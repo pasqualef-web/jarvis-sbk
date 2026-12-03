@@ -11,7 +11,7 @@ import { azioneConnettore } from './connettori-azioni.js';
 import { azioneSbk } from './sbk.js';
 import { azioneArrivi, collegaTrascinamento, sceltaArrivi } from './arrivi-azioni.js';
 // «Configurati da solo» (configura.js): i clic stanno in un file suo
-import { azioneConfigura } from './configura.js';
+import { avanzamentoDi, azioneConfigura } from './configura.js';
 // «Su misura»: i clic della sua pagina stanno in un file suo
 import { azioneSuMisura } from './sumisura-azioni.js';
 // «Inviati da me»: gli invii automatici che aspettano (con «Annulla») e quelli partiti; la pagina e i suoi clic
@@ -210,8 +210,9 @@ function accogli(dati) {
   // il benvenuto si apre da solo al primo avvio, finché non è fatto o non l'hai rimandato
   if (!stato.benvenutoGuardato && dati.aspetto && typeof dati.aspetto === 'object') {
     stato.benvenutoGuardato = true;
-    if (dati.aspetto.benvenuto?.fatto !== true && dati.aspetto.benvenuto?.chiuso !== true) apriBenvenuto('ciao');
+    if (dati.aspetto.benvenuto?.fatto !== true && dati.aspetto.benvenuto?.chiuso !== true) apriBenvenuto(V.primoPasso(dati));
   }
+  seguiBenvenuto();
   disegna();
 }
 
@@ -885,11 +886,35 @@ function guardaLarghezza() {
 // ───────────────────────────── il benvenuto ─────────────────────────────
 
 function apriBenvenuto(passo) {
-  stato.ui.benvenuto = { passo, fuoco: true };
+  const prima = stato.ui.benvenuto;
+  // `daSpento`: il passo di Claude aperto con il cervello spento; quando si accende si va avanti da soli.
+  // `avviata`: la ricerca di «Mi configuro da solo» è già partita (o già trovata in corso) in questo benvenuto.
+  stato.ui.benvenuto = {
+    passo, fuoco: true,
+    daSpento: prima?.daSpento === true || stato.dati?.cervello?.acceso !== true,
+    ...(prima?.avviata ? { avviata: true, partita: prima.partita, connettori: prima.connettori } : {}),
+  };
   delete stato.ui.errori.aspetto;
-  if (passo === 'home') {
-    stato.ui.modifica = true;
-    if (stato.vista !== 'oggi') window.location.hash = '#oggi';
+  seguiBenvenuto();
+}
+
+// Il benvenuto va avanti da solo: dal passo di Claude a «Mi configuro da solo» appena il cervello si accende, e lì la
+// ricerca parte senza un clic (con i connettori del suo Claude: il cervello acceso li ha già aperti, vedi configura.js).
+function seguiBenvenuto() {
+  const b = stato.ui.benvenuto;
+  if (!b || !stato.dati) return;
+  if (b.passo === 'claude' && b.daSpento && stato.dati.cervello?.acceso === true) {
+    const prossimo = V.passoDopo('claude', stato.dati, 1);
+    if (prossimo === 'configura') {
+      stato.ui.benvenuto = { ...b, passo: prossimo, fuoco: true };
+      return seguiBenvenuto();
+    }
+  }
+  if (b.passo === 'configura' && !b.avviata) {
+    b.avviata = true;
+    // una ricerca o un collegamento già in corso (partito da Personalizza): si guarda quello
+    if (avanzamentoDi(stato.dati)?.stato === 'in-corso') return;
+    azioneConfigura('configura-cerca', null, { stato, api, esegui, disegna, connettori: stato.dati.cervello?.acceso === true });
   }
 }
 
@@ -898,34 +923,11 @@ function vaiAlPasso(verso) {
   // con i dati di esempio i passi delle fonti vere non ci sono: lo sa viste.js
   const prossimo = V.passoDopo(passo, stato.dati, verso);
   if (!prossimo) return;
-  if (passo === 'home') stato.ui.modifica = false;
-  // «Come scrivo» saltato: quello che era scritto e non salvato non resta in giro
-  if (passo === 'scrivo') delete stato.ui.scrivo.testi.generali;
   apriBenvenuto(prossimo);
   disegna();
 }
 
-async function avantiBenvenuto() {
-  const passo = stato.ui.benvenuto?.passo;
-  if (passo === 'nome' || passo === 'persona') {
-    const campo = passo === 'nome' ? 'assistente' : 'persona';
-    const scritto = (perId(`benv-${campo}`)?.value ?? '').trim();
-    if (!scritto) {
-      stato.ui.errori.aspetto = passo === 'nome' ? 'Scrivi un nome, oppure premi «Salta».' : 'Scrivi il tuo nome, oppure premi «Salta».';
-      disegna();
-      perId(`benv-${campo}`)?.focus();
-      return;
-    }
-    if (!(await salvaAspetto({ [campo]: scritto }))) return;
-  }
-  // come scrivere: si salva solo se è cambiato (anche vuoto, se prima c'era qualcosa)
-  if (passo === 'scrivo') {
-    const casella = perId('benv-scrivo-generali');
-    const salvato = typeof stato.dati?.stile?.generali === 'string' ? stato.dati.stile.generali : '';
-    // (la frase «Ho salvato…» non resta nella pagina: nel benvenuto basta andare avanti)
-    if (casella && casella.value.trim() !== salvato.trim() &&
-        !(await salvaScrivo('scrivo:generali', { azione: 'generali', testo: casella.value }, { generali: casella.value }, () => delete stato.ui.esiti['scrivo:generali']))) return;
-  }
+function avantiBenvenuto() {
   vaiAlPasso(1);
 }
 
@@ -1165,6 +1167,8 @@ function azioneTunnel(azione, bersaglio) {
 
 // Il cervello dell'assistente installato: «Accendi il cervello» apre la sua finestra, «Spegni il cervello» la chiude.
 // La frase del server resta sotto il pulsante per qualche secondo; lo stato vero (acceso o no) arriva da /api/tutto.
+// Il cervello e Claude Code: «Accendi il cervello», «Spegni il cervello», «Entra adesso» (apre Claude Code nel
+// Terminale, con l'account del cervello) e «Ho fatto, ricontrolla» (chiede di nuovo a Claude Code se c'è).
 function azioneCervello(cosa) {
   delete stato.ui.esiti.cervello;
   esegui('cervello', async () => {
@@ -1248,6 +1252,41 @@ function azioneBozza(id, azione) {
     // persona ha scritto ancora, quello che ha scritto dopo non si tocca.
     if (azione !== 'salva' || stato.ui.testi[id] === salvato) delete stato.ui.testi[id];
   });
+}
+
+// «Copia» di un testo che sta in un riquadro della pagina (la frase per un'altra sessione di Claude Code): negli
+// appunti, oppure selezionato perché lo si copi a mano. Il «Copiato» resta un paio di secondi sul pulsante.
+async function copiaCasella(idCasella, chiave) {
+  const casella = perId(idCasella);
+  if (!casella) return;
+  let copiata = false;
+  try {
+    await navigator.clipboard.writeText(casella.textContent);
+    copiata = true;
+  } catch {
+    const scelta = window.getSelection();
+    const pezzo = document.createRange();
+    pezzo.selectNodeContents(casella);
+    scelta?.removeAllRanges();
+    scelta?.addRange(pezzo);
+    try {
+      copiata = document.execCommand('copy');
+    } catch {
+      copiata = false;
+    }
+  }
+  if (!copiata) {
+    stato.ui.errori[chiave] = 'Non riesco a copiare da solo: il testo è selezionato, copialo a mano.';
+    disegna();
+    return;
+  }
+  delete stato.ui.errori[chiave];
+  stato.ui.copiate[idCasella] = true;
+  disegna();
+  setTimeout(() => {
+    delete stato.ui.copiate[idCasella];
+    disegna();
+  }, 2000);
 }
 
 async function copiaBozza(id) {
@@ -1684,6 +1723,19 @@ function alClic(evento) {
     azioneCervello(azione === 'cervello-accendi' ? 'accendi' : 'spegni');
     return;
   }
+  if (azione === 'claude-entra' || azione === 'claude-ricontrolla') {
+    azioneCervello(azione === 'claude-entra' ? 'entra' : 'ricontrolla');
+    return;
+  }
+  if (azione === 'claude-copia') {
+    copiaCasella(bersaglio.dataset.casella || '', 'cervello');
+    return;
+  }
+  if (azione === 'claude-cambia') {
+    stato.ui.claudeCambia = !stato.ui.claudeCambia;
+    disegna();
+    return;
+  }
   if (azione.startsWith('memoria-')) {
     azioneMemoria(azione, bersaglio);
     return;
@@ -1703,7 +1755,7 @@ function alClic(evento) {
   }
   // «Configurati da solo» (configura.js)
   if (azione.startsWith('configura-')) {
-    azioneConfigura(azione, bersaglio, { stato, api, esegui, disegna, avanti: avantiBenvenuto });
+    azioneConfigura(azione, bersaglio, { stato, api, esegui, disegna, ...(stato.ui.benvenuto ? { connettori: stato.dati?.cervello?.acceso === true } : {}) });
     return;
   }
   // «La barra rapida» in Personalizza (barra-impostazioni.js)
@@ -1718,7 +1770,7 @@ function alClic(evento) {
   }
   switch (azione) {
     case 'benvenuto-apri':
-      apriBenvenuto('ciao');
+      apriBenvenuto(V.primoPasso(stato.dati));
       disegna();
       break;
     case 'benvenuto-avanti':

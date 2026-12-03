@@ -447,7 +447,7 @@ test('schede: posta e calendario hanno due strade, «Con Claude» per prima e co
   assert.match(chiave, /data-diretta-campo="indirizzo"/);
 });
 
-test('schede: collegate con Claude dicono quando hanno letto, la storia, gli strumenti visti; nel benvenuto le stesse due strade', () => {
+test('schede: collegate con Claude dicono quando hanno letto, la storia, gli strumenti visti; il benvenuto non ha più i loro passi', () => {
   const letta = new Date(ADESSO.getTime() - 5 * 60000).toISOString();
   const dati = datiPagina({
     dirette: {
@@ -471,9 +471,6 @@ test('schede: collegate con Claude dicono quando hanno letto, la storia, gli str
   assert.match(t, /Nel connettore il cervello vede 7 strumenti: usa solo i 3 che leggono, gli altri sono negati/);
   // la barra: posta e calendario «con Claude» non li rilegge il pannello
   assert.ok(!/rileggo io/.test(leggibile(V.barra(dati, ADESSO))));
-  // nel benvenuto, i passi della posta e del calendario
-  for (const passo of ['posta', 'calendario']) {
-    const b = leggibile(V.benvenuto(datiPagina(), ADESSO, { benvenuto: { passo } }));
-    assert.match(b, /Colleghiamo (la posta|il calendario) .* Con Claude consigliata .* Verifica/, passo);
-  }
+  // il benvenuto non ha più i passi della posta e del calendario: si collegano da «Collega»
+  for (const passo of ['posta', 'calendario']) assert.equal(V.benvenuto(datiPagina(), ADESSO, { benvenuto: { passo } }), '', passo);
 });

@@ -135,6 +135,8 @@ function spuntaConnettori(u, fermo) {
     `<span><strong>Guarda anche i connettori del mio Claude</strong><span class="discreto" data-k="frase-connettori">${esc(FRASE_CONNETTORI)}</span></span></label>`;
 }
 const COSA_NO = 'Non guardo login, impostazioni e conversazioni di Claude, né il portachiavi. Le chiavi le legge il programma, mai Claude, e non collego niente finché non mi dici di sì.';
+// nel benvenuto i connettori non hanno la spunta (vedi FRASE_CONNETTORI_BENVENUTO): il resto è lo stesso
+const COSA_GUARDO_BENVENUTO = 'Guardo sul tuo computer cosa hai già: i tuoi md di Claude Code (regole, memoria, passaggi), i .env dei tuoi progetti (solo i nomi delle variabili), gh e aws, un SBK o un Jarvis. Poi ti propongo cosa collegare.';
 const PERMESSO_MAC = 'La prima volta il Mac ti chiede il permesso per Scrivania, Documenti e Scaricati: è normale. Se dici no, salto quella cartella e te lo dico.';
 
 /** La proposta dell'ultima ricerca, oppure null. */
@@ -188,10 +190,48 @@ function esitoVoce(v) {
   return `<p class="configura-esito ${e.ok ? 'configura-esito-ok' : 'configura-esito-no'}" data-k="esito-${esc(v.id)}">${icona(e.ok ? 'spunta' : 'avviso')}<span>${esc(e.messaggio)}</span></p>`;
 }
 
+// ───────────────────────────── la lista delle scelte ─────────────────────────────
+//
+// Una riga per ogni cosa trovata: il nome in chiaro, una frase su cosa succede se dici sì, e un interruttore grande
+// sì/no a destra. Nasce acceso quello che il programma giudica sicuro (le fonti con la chiave che hai già, gh: si
+// leggono soltanto); nasce spento quello che vuole una tua scelta esplicita (le regole e i ricordi dei tuoi md, i
+// connettori del tuo Claude, che possono anche scrivere). I dettagli (file, variabili, percorsi) stanno dietro
+// «Dettagli», chiuso. In fondo un solo pulsante: «Collega quello che ho scelto (N)».
+
+const NOMI_CONNETTORI = { slack: 'Slack', posta: 'La posta (Gmail)', calendario: 'Il calendario (Google Calendar)', task: 'Il task manager' };
+
+/** Acceso di serie: le fonti con la chiave che c'è e gh (solo lettura). Spento: md e connettori, scelta esplicita. */
+export function accesoDiSerie(v) {
+  return v?.tipo === 'fonte' || v?.tipo === 'gh';
+}
+
+/** La scelta di adesso per una voce: quella della persona se ha toccato l'interruttore, altrimenti quella di serie. */
+export function sceltaDi(v, u) {
+  const s = u?.configura?.scelte?.[v?.id];
+  return typeof s === 'boolean' ? s : accesoDiSerie(v);
+}
+
+/** Il nome in chiaro di una voce. */
+function nomeVoce(v) {
+  if (v.tipo === 'md') return `${v.id === 'md-progetti' ? 'Dai CLAUDE.md dei tuoi progetti' : 'Dai tuoi md di Claude Code'}: ${contiMd(v.conti) || 'niente'}`;
+  if (v.tipo === 'gh') return 'GitHub';
+  if (v.tipo === 'connettore') return `${NOMI_CONNETTORI[v.gestito] ?? testo(v.nome)}, con il tuo Claude`;
+  return testo(v.nome);
+}
+
+/** Cosa succede se dici sì, in una frase; per quello che nasce spento, anche perché. */
+function fraseVoce(v) {
+  if (v.tipo === 'md') return 'Le porto qui: entrano solo quando dici «Tieni», e non mi danno permessi. Parte su no: le scegli tu.';
+  if (v.tipo === 'gh') return 'Leggo le tue PR con il gh di questo computer, solo in lettura.';
+  if (v.tipo === 'connettore') return `Lo leggo con il tuo Claude, solo in lettura. Parte su no: è un connettore che può anche scrivere.`;
+  return 'Lo leggo in sola lettura, con la chiave che hai già, e ti dico se funziona.';
+}
+
+/** I dettagli di una voce (file, variabili, percorsi): dietro «Dettagli», chiuso. */
 function dettaglioVoce(v) {
   if (v.tipo === 'md') {
     const dove = lista(v.dove).map(testo).filter(Boolean).join(', ');
-    return `${contiMd(v.conti)}${finito(v.file) ? ` · ${v.file} ${plurale(v.file, 'file', 'file')}` : ''}${dove ? ` · da ${dove}` : ''}`;
+    return `${finito(v.file) ? `${v.file} ${plurale(v.file, 'file', 'file')}` : ''}${dove ? ` · da ${dove}` : ''}`;
   }
   if (v.tipo === 'fonte') {
     const nomi = lista(v.nomi).map(testo).filter(Boolean).join(', ');
@@ -199,106 +239,134 @@ function dettaglioVoce(v) {
     return `da ${testo(v.dove)}${nomi ? ` (${nomi})` : ''}${altri}`;
   }
   if (v.tipo === 'gh') return `con il gh di questo computer${testo(v.chi) ? `, account ${testo(v.chi)}` : ''}: non leggo nessun token`;
+  if (v.tipo === 'connettore') return [testo(v.indirizzo) || testo(v.programma), v.stato === 'auth' ? 'da autorizzare nel tuo Claude' : ''].filter(Boolean).join(' · ');
   return '';
 }
 
-function vocePerScegliere(v, u, fermo) {
-  const tolta = u?.configura?.tolte?.[v.id] === true;
-  return `<li class="configura-voce" data-k="voce-${esc(v.id)}"><label class="configura-voce-testo">` +
-    `<input type="checkbox" data-azione="configura-scegli" data-id="${esc(v.id)}"${tolta ? '' : ' checked'}${fermo ? ' disabled' : ''}>` +
-    `<span><strong>${esc(testo(v.nome))}</strong><span class="discreto">${esc(dettaglioVoce(v))}</span></span></label>${esitoVoce(v)}</li>`;
+function dettagli(v) {
+  const d = dettaglioVoce(v);
+  return d ? `<details class="scelta-dettagli" data-k="dettagli-${esc(v.id)}"><summary>Dettagli</summary><p>${esc(d)}</p></details>` : '';
 }
 
-function connettore(v, u) {
-  const host = testo(v.indirizzo) || testo(v.programma);
-  const chi = `<strong>${esc(testo(v.nome))}</strong>${host ? `<span class="discreto">${esc(host)}</span>` : ''}`;
-  if (!v.gestito) return `<li class="configura-voce" data-k="conn-${esc(v.id)}"><span class="configura-voce-testo"><span>${chi}</span></span></li>`;
-  if (v.gia) return `<li class="configura-voce" data-k="conn-${esc(v.id)}"><span class="configura-voce-testo">${icona('spunta')}<span>${chi}<span class="discreto">già collegato</span></span></span></li>`;
-  const task = v.gestito === 'task';
-  const chiave = task ? 'taskmanager' : `connettore:${v.gestito}`;
-  const esito = testo(u?.esiti?.[chiave]);
-  const sbaglio = testo(u?.errori?.[chiave]);
-  const fermo = u?.inCorso?.[chiave] === true;
-  const tasto = task
-    ? bottone({ azione: 'task-manager-prova', etichetta: fermo ? 'Collego…' : 'Collega', icona: 'spina', fermo })
-    : bottone({ azione: 'connettore-verifica', id: v.gestito, etichetta: fermo ? 'Collego…' : 'Collega', icona: 'spina', fermo });
-  return `<li class="configura-voce" data-k="conn-${esc(v.id)}"><span class="configura-voce-testo"><span>${chi}` +
-    (v.stato === 'auth' ? '<span class="discreto">da autorizzare nel tuo Claude: «Collega» ti dice come</span>' : '') + `</span></span>${tasto}` +
-    (esito ? `<p class="configura-esito configura-esito-ok" role="status">${esc(esito)}</p>` : '') +
-    (sbaglio ? `<p class="configura-esito configura-esito-no" role="alert">${icona('avviso')}<span>${esc(sbaglio)}</span></p>` : '') + '</li>';
+/** L'interruttore grande sì/no di una riga: lo stato si capisce senza leggere (colore e posizione), e c'è la parola. */
+function interruttoreScelta(v, acceso, fermo) {
+  return `<button type="button" class="interruttore interruttore-grande" role="switch" aria-checked="${acceso ? 'true' : 'false'}" ` +
+    `aria-label="${esc(nomeVoce(v))}" data-k="si-no-${esc(v.id)}" data-azione="configura-scegli" data-id="${esc(v.id)}"${fermo ? ' disabled' : ''}>` +
+    `<span class="interruttore-segno" aria-hidden="true"></span><span class="interruttore-stato">${acceso ? 'Sì' : 'No'}</span></button>`;
 }
 
-/** La proposta: cosa ho trovato, cosa si collega da qui (con le caselle), il resto con i suoi pulsanti o rimandi. */
-function bloccoProposta(dati, adesso, u) {
+function rigaScelta(v, u, fermo) {
+  const acceso = sceltaDi(v, u);
+  return `<li class="scelta-riga${acceso ? ' scelta-si' : ''}" data-k="voce-${esc(v.id)}"><div class="scelta-testo">` +
+    `<strong class="scelta-nome">${esc(nomeVoce(v))}</strong><span class="scelta-frase">${esc(fraseVoce(v))}</span>${dettagli(v)}</div>` +
+    `${interruttoreScelta(v, acceso, fermo)}${esitoVoce(v)}</li>`;
+}
+
+/** Una riga senza interruttore: quello che si collega da «Collega» (la chiave di Slack, una fonte a cui manca un campo). */
+function rigaATe(v, frase) {
+  return `<li class="scelta-riga" data-k="a-mano-${esc(v.id)}"><div class="scelta-testo"><strong class="scelta-nome">${esc(testo(v.nome))}</strong>` +
+    `<span class="scelta-frase">${esc(frase)}</span></div></li>`;
+}
+
+/** Le voci che si possono scegliere, nell'ordine della lista: prima quelle che nascono accese. */
+function vociDaScegliere(p) {
+  const si = lista(p?.voci).filter((v) => v.si === true && !v.gia);
+  return [...si.filter(accesoDiSerie), ...si.filter((v) => !accesoDiSerie(v))];
+}
+
+/** Quante voci sono scelte adesso (il numero sul pulsante). */
+export function quanteScelte(dati, u) {
+  return vociDaScegliere(propostaDi(dati)).filter((v) => sceltaDi(v, u)).length;
+}
+
+/** Il resto, chiuso dietro «Altro che ho visto»: già collegate, SBK, Jarvis, progetti, connettori non gestiti, saltato. */
+function altroVisto(p) {
+  const voci = lista(p.voci);
+  const pezzi = [];
+  const gia = voci.filter((v) => v.gia && v.tipo !== 'connettore');
+  if (gia.length) pezzi.push(`<li data-k="gia">${esc(`Già collegate: ${gia.map(nomeVoce).join(', ')}.`)}</li>`);
+  const connGia = voci.filter((v) => v.tipo === 'connettore' && v.gia);
+  if (connGia.length) pezzi.push(`<li>${esc(`Già collegati con il tuo Claude: ${connGia.map(nomeVoce).join(', ')}.`)}</li>`);
+  const altri = voci.filter((v) => v.tipo === 'connettore' && !v.gestito);
+  if (altri.length) pezzi.push(`<li data-k="non-gestiti">${esc(`Connettori che non so ancora usare: ${altri.map((c) => testo(c.nome)).join(', ')}. Non li do al cervello.`)}</li>`);
+  const sbk = voci.find((v) => v.tipo === 'sbk');
+  if (sbk) {
+    pezzi.push(`<li data-k="sbk">${esc(`Hai già SBK su questo computer${testo(sbk.comando) ? ` (${testo(sbk.comando)})` : ''}, con i dati in ${testo(sbk.dati)}.`)} Per usarlo come memoria al posto di quello incluso, metti questo nella configurazione dell'assistente (README, «Collegare SBK vero») e riaccendilo:` +
+      `<pre class="manifest configura-comando" data-k="sbk-blocco">${esc(testo(sbk.blocco))}</pre></li>`);
+  }
+  const jarvis = voci.find((v) => v.tipo === 'jarvis');
+  if (jarvis) {
+    const dove = lista(jarvis.trovati).map((t) => `${testo(t.cosa)} (${testo(t.dove)})`).join(', ');
+    pezzi.push(`<li data-k="jarvis">${esc(`Ho visto ${dove}.`)} Per portare qui quello che ha già collegato: in «Collega», «Il tuo SBK, il tuo Jarvis, i tuoi md», accendi la porta e incolla nel suo Claude il comando che trovi lì.</li>`);
+  }
+  const progetti = voci.find((v) => v.tipo === 'progetti');
+  if (progetti) {
+    const prime = lista(progetti.cartelle).slice(0, 8).map(testo);
+    pezzi.push(`<li data-k="progetti">${esc(`${progetti.quanti} ${plurale(progetti.quanti, 'progetto', 'progetti')}: ${prime.join(', ')}${progetti.quanti > prime.length ? '…' : ''}.`)} Se vuoi che ci lavori, sceglili in «Cosa può fare»: da qui non accendo niente.</li>`);
+  }
+  for (const x of lista(p.saltati).filter((y) => testo(y?.cosa))) pezzi.push(`<li data-k="saltati">${esc(`${testo(x.cosa)}: ${testo(x.perche)}`)}</li>`);
+  if (!pezzi.length) return '';
+  return `<details class="scelte-altro" data-k="altro-visto"><summary>Altro che ho visto (${pezzi.length})</summary><ul>${pezzi.join('')}</ul></details>`;
+}
+
+/** Il giro dopo il clic: chi era stato scelto in quel giro, con gli esiti, e quante voci sono rimaste da parte. */
+export function esitoApplica(p) {
+  const quando = testo(p?.applicata?.quando);
+  if (!quando || (testo(p?.finito) && quando < testo(p.finito))) return null;
+  const voci = lista(p.voci);
+  const diQuesto = voci.filter((v) => v.esito && testo(v.esito.quando) === quando);
+  const collegati = diQuesto.filter((v) => v.esito.ok === true);
+  const no = diQuesto.filter((v) => v.esito.ok !== true);
+  const saltati = voci.filter((v) => v.si === true && !v.gia && !diQuesto.includes(v));
+  return { collegati, no, saltati, md: collegati.some((v) => v.tipo === 'md') };
+}
+
+/** Dopo il clic, a lavoro finito: tre numeri chiari e, per quello che non è riuscito, il perché in una riga. */
+function contiFine(e) {
+  const numero = (n, uno, molti, k) => `<p class="conto-fine" data-k="${k}"><strong class="num">${n}</strong><span>${n === 1 ? uno : molti}</span></p>`;
+  return `<div class="conti-fine" data-k="conti-fine">${numero(e.collegati.length, 'collegato', 'collegati', 'n-collegati')}` +
+    `${numero(e.saltati.length, 'saltato', 'saltati', 'n-saltati')}${numero(e.no.length, 'non riuscito', 'non riusciti', 'n-no')}</div>` +
+    (e.no.length ? `<ul class="perche-no" data-k="perche-no">${e.no.map((v) => `<li><strong>${esc(nomeVoce(v))}</strong>: ${esc(testo(v.esito?.messaggio))}</li>`).join('')}</ul>` : '') +
+    (e.md ? '<p class="discreto" data-k="fine-tieni">Le regole e i ricordi aspettano il tuo «Tieni» in «Collega», «Il tuo SBK, il tuo Jarvis, i tuoi md».</p>' : '');
+}
+
+/**
+ * La lista delle scelte dell'ultima ricerca, con il pulsante in fondo. `benvenuto`: nel passo del benvenuto, con «Non
+ * adesso» accanto (va avanti senza collegare niente).
+ */
+function bloccoProposta(dati, adesso, u, { benvenuto = false } = {}) {
   const p = propostaDi(dati);
   if (!p) return '';
   const voci = lista(p.voci);
   const quando = testo(p.finito) ? ` · ${tempoFa(p.finito, adesso)}` : '';
-  if (!voci.length) {
-    return `<div class="configura-proposta" data-k="proposta"><p class="nota-riga" data-k="niente">Non ho trovato niente da portare dentro${esc(quando)}. Puoi collegare le fonti una per una da «Collega».</p>${saltati(p)}</div>`;
-  }
   const fermo = u?.inCorso?.configura === true || inCorsoOra(dati);
-  const daFare = voci.filter((v) => v.si);
-  const gia = voci.filter((v) => (v.tipo === 'fonte' || v.tipo === 'gh' || v.tipo === 'md') && v.gia);
+  const daScegliere = vociDaScegliere(p);
   const incomplete = voci.filter((v) => v.tipo === 'fonte' && !v.gia && v.aMano !== true && lista(v.manca).length);
-  // Slack con la chiave: solo in elenco, senza spunta né tasto (la chiave di un .env può essere di un altro)
+  // Slack con la chiave: solo in elenco, senza interruttore (la chiave di un .env può essere di un altro)
   const aMano = voci.filter((v) => v.tipo === 'fonte' && !v.gia && v.aMano === true);
-  const conn = voci.filter((v) => v.tipo === 'connettore');
-  const sbk = voci.find((v) => v.tipo === 'sbk');
-  const jarvis = voci.find((v) => v.tipo === 'jarvis');
-  const progetti = voci.find((v) => v.tipo === 'progetti');
-  const scelte = daFare.filter((v) => u?.configura?.tolte?.[v.id] !== true).length;
-  let html = `<p data-k="trovato"><strong>Ho trovato</strong>${esc(quando)}: ${esc(fraseTrovato(p))}.</p>`;
-  if (daFare.length) {
-    html += '<h4>Da collegare adesso</h4>' +
-      `<ul class="configura-voci" data-k="da-fare">${daFare.map((v) => vocePerScegliere(v, u, fermo)).join('')}</ul>` +
-      '<p class="discreto">I md non entrano subito nella memoria: aspettano il tuo «Tieni» in Collega, «Il tuo SBK, il tuo Jarvis, i tuoi md». Le fonti le provo in sola lettura e ti dico com\'è andata, una per una.</p>' +
-      `<div class="azioni" data-k="azioni-proposta">${bottone({ azione: 'configura-applica', etichetta: `Sì, collega quelle scelte (${scelte})`, icona: 'spunta', classe: 'bottone-pieno', fermo: fermo || !scelte })}` +
-      `${bottone({ azione: 'configura-tutte', etichetta: 'Sì a tutte', fermo })}</div>`;
+  const fatte = voci.filter((v) => !v.si && v.esito && !daScegliere.includes(v));
+  const n = daScegliere.filter((v) => sceltaDi(v, u)).length;
+  let html = '';
+  if (!daScegliere.length && !incomplete.length && !aMano.length) {
+    html += `<p class="nota-riga" data-k="niente">${voci.length ? 'Non c\'è niente di nuovo da collegare' : 'Non ho trovato niente da portare dentro'}${esc(quando)}. Le fonti le colleghi una per una da «Collega».</p>`;
+  } else {
+    html += `<p class="discreto" data-k="trovato">Ho trovato${esc(quando)}: ${esc(fraseTrovato(p))}.</p>`;
   }
-  const esitiFatti = voci.filter((v) => !v.si && v.esito);
-  if (gia.length || esitiFatti.length) {
-    html += '<h4>Già collegate</h4>' + `<ul class="configura-voci" data-k="gia">${[...new Set([...gia, ...esitiFatti])].map((v) => `<li class="configura-voce"><span class="configura-voce-testo">${icona('spunta')}<span><strong>${esc(testo(v.nome))}</strong><span class="discreto">${esc(dettaglioVoce(v))}</span></span></span>${esitoVoce(v)}</li>`).join('')}</ul>`;
+  if (daScegliere.length) html += `<ul class="scelte" data-k="da-fare">${daScegliere.map((v) => rigaScelta(v, u, fermo)).join('')}</ul>`;
+  if (fatte.length) html += `<ul class="scelte scelte-fatte" data-k="fatte">${fatte.map((v) => `<li class="scelta-riga" data-k="fatta-${esc(v.id)}"><div class="scelta-testo"><strong class="scelta-nome">${esc(nomeVoce(v))}</strong></div>${esitoVoce(v)}</li>`).join('')}</ul>`;
+  if (incomplete.length || aMano.length) {
+    html += `<h4 class="scelte-titolo">Da collegare tu, da «Collega»</h4><ul class="scelte scelte-a-te" data-k="a-mano">${[
+      ...incomplete.map((v) => rigaATe(v, `Ho trovato la chiave in ${testo(v.dove)}, ma non ${elencoParole(lista(v.manca).map((m) => `«${testo(m)}»`))}: aggiungilo in quel file e rifallo, oppure collegala da «Collega».`)),
+      ...aMano.map((v) => rigaATe(v, `Ho trovato una chiave di ${testo(v.nome)} in ${testo(v.dove)}: se è tua collegala tu da «Collega», dove vedi di chi è.`)),
+    ].join('')}</ul>`;
   }
-  if (incomplete.length) {
-    html += '<h4>Da completare</h4>' + `<ul class="configura-voci" data-k="incomplete">${incomplete.map((v) => `<li class="configura-voce"><span class="configura-voce-testo"><span><strong>${esc(testo(v.nome))}</strong>` +
-      `<span class="discreto">${esc(`Ho trovato la chiave in ${testo(v.dove)}, ma non ${elencoParole(lista(v.manca).map((m) => `«${testo(m)}»`))}: aggiungilo in quel file e rifallo, oppure collegala da «Collega».`)}</span></span></span></li>`).join('')}</ul>`;
+  html += altroVisto(p);
+  if (daScegliere.length || benvenuto) {
+    html += '<div class="scelte-piede" data-k="azioni-proposta">' +
+      (daScegliere.length ? bottone({ azione: 'configura-applica', etichetta: `Collega quello che ho scelto (${n})`, icona: 'spunta', classe: 'bottone-pieno bottone-grande', fermo: fermo || !n }) : '') +
+      (benvenuto ? `<button type="button" class="bottone bottone-quieto" data-k="non-adesso" data-azione="benvenuto-avanti">${daScegliere.length ? 'Non adesso' : 'Avanti'}</button>` : '') + '</div>';
   }
-  if (aMano.length) {
-    html += '<h4>Da collegare tu</h4>' + `<ul class="configura-voci" data-k="a-mano">${aMano.map((v) => `<li class="configura-voce" data-k="a-mano-${esc(v.id)}"><span class="configura-voce-testo"><span><strong>${esc(testo(v.nome))}</strong>` +
-      `<span class="discreto">${esc(`Ho trovato una chiave di ${testo(v.nome)} in ${testo(v.dove)}: se è tua collegala tu da «Collega», dove vedi di chi è.`)}</span></span></span></li>`).join('')}</ul>`;
-  }
-  if (conn.length) {
-    const gestiti = conn.filter((c) => c.gestito);
-    const altri = conn.filter((c) => !c.gestito);
-    html += '<h4>I connettori del tuo Claude</h4>' +
-      (gestiti.length ? `<p class="discreto">Questi li so già usare: «Collega» li prova con il tuo Claude, uno per volta (se serve un accesso, passa dal browser).</p><ul class="configura-voci" data-k="conn-gestiti">${gestiti.map((c) => connettore(c, u)).join('')}</ul>` : '') +
-      (altri.length ? `<p class="discreto" data-k="non-gestiti">Non ancora gestiti: ${esc(altri.map((c) => testo(c.nome)).join(', '))}. Non li do al cervello.</p>` : '');
-  }
-  if (sbk) {
-    html += '<h4>Il tuo SBK</h4>' +
-      `<p class="discreto" data-k="sbk">${esc(`Hai già SBK su questo computer${testo(sbk.comando) ? ` (${testo(sbk.comando)})` : ''}, con i dati in ${testo(sbk.dati)}.`)} Per usarlo come memoria al posto di quello incluso, metti questo nella configurazione dell'assistente (come dice il README, «Collegare SBK vero») e riaccendilo:</p>` +
-      `<pre class="manifest configura-comando" data-k="sbk-blocco">${esc(testo(sbk.blocco))}</pre>`;
-  }
-  if (jarvis) {
-    const dove = lista(jarvis.trovati).map((t) => `${testo(t.cosa)} (${testo(t.dove)})`).join(', ');
-    html += '<h4>Il tuo Jarvis</h4>' +
-      `<p class="discreto" data-k="jarvis">${esc(`Ho visto ${dove}.`)} Per portare qui quello che ha già collegato: accendi la porta in «Il tuo SBK, il tuo Jarvis, i tuoi md» e incolla nel suo Claude il comando che trovi lì. Il travaso si vede in questa stessa barra.</p>` +
-      `<div class="azioni"><a class="bottone" data-k="vai-arrivi" href="#collega">${icona('spina')}<span>Apri «Il tuo SBK, il tuo Jarvis, i tuoi md»</span></a></div>`;
-  }
-  if (progetti) {
-    const prime = lista(progetti.cartelle).slice(0, 8).map(testo);
-    html += '<h4>I tuoi progetti</h4>' +
-      `<p class="discreto" data-k="progetti">${esc(`${progetti.quanti} ${plurale(progetti.quanti, 'progetto', 'progetti')}: ${prime.join(', ')}${progetti.quanti > prime.length ? '…' : ''}.`)} Se vuoi che ci lavori, sceglili come cartelle di lavoro in «Cosa può fare»: da qui non accendo niente.</p>` +
-      `<div class="azioni"><a class="bottone" data-k="vai-permessi" href="#permessi">${icona('scudo')}<span>Apri «Cosa può fare»</span></a></div>`;
-  }
-  return `<div class="configura-proposta" data-k="proposta">${html}${saltati(p)}</div>`;
-}
-
-function saltati(p) {
-  const s = lista(p?.saltati).filter((x) => testo(x?.cosa));
-  if (!s.length) return '';
-  return `<h4>Saltato</h4><ul class="discreto" data-k="saltati">${s.map((x) => `<li>${esc(`${testo(x.cosa)}: ${testo(x.perche)}`)}</li>`).join('')}</ul>`;
+  return `<div class="configura-proposta" data-k="proposta">${html}</div>`;
 }
 
 /**
@@ -328,36 +396,75 @@ export function vistaConfigura(dati, adesso, u) {
   return testa + schedaConfigura(dati, adesso, u);
 }
 
-/** Il passo del benvenuto, subito dopo il cervello: due righe su cosa guarda e cosa no, «Sì, fallo» e «Più tardi». */
-export function passoConfigura(dati, u) {
-  const inCorso = inCorsoOra(dati);
-  const fermo = u?.inCorso?.configura === true;
-  return '<h2 id="benvenuto-titolo" tabindex="-1">Vuoi che mi configuri da solo?</h2>' +
-    `<p class="benvenuto-sotto">${esc(COSA_GUARDO)}</p>` +
-    `<p class="benvenuto-sotto">${esc(COSA_NO)}</p>` +
-    (dati?.mac ? `<p class="nota-riga" data-k="permesso-mac">${esc(PERMESSO_MAC)}</p>` : '') +
-    spuntaConnettori(u, fermo || inCorso) +
-    (inCorso ? '<p class="fonte-esito" role="status" data-k="gia-in-corso">Sto già guardando: la barra in alto ti dice a che punto sono.</p>' : '') +
-    errore(u ?? { errori: {} }, 'configura') +
-    '<div class="benvenuto-azioni"><button type="button" class="bottone bottone-quieto" data-k="indietro" data-azione="benvenuto-indietro">Indietro</button>' +
-    '<span class="benvenuto-destra"><button type="button" class="bottone bottone-quieto" data-k="dopo" data-azione="benvenuto-avanti">Più tardi</button>' +
-    `<button type="button" class="bottone bottone-pieno" data-k="si-fallo" data-azione="configura-cerca" data-poi="avanti"${fermo || inCorso ? ' disabled' : ''}>Sì, fallo</button></span></div>`;
-}
+/** Nel benvenuto, al posto della spunta: con il cervello acceso i connettori del suo Claude li ha già aperti lui. */
+const FRASE_CONNETTORI_BENVENUTO = 'Guardo anche i connettori del tuo Claude: chiedo l\'elenco a Claude, e quelli che sono programmi sul tuo computer partono per un momento, come quando si è acceso il cervello.';
 
-/** Nella fine del benvenuto: dove trovare quello che ha trovato (solo se si è cercato). */
-export function rigaFineConfigura(dati) {
-  if (!inCorsoOra(dati) && !propostaDi(dati)) return '';
-  return '<p class="benvenuto-sotto" data-k="fine-configura">Quello che ho trovato sul tuo computer ti aspetta in <a href="#configura">«Configurati da solo»</a>: lì scegli cosa collegare.</p>';
+/**
+ * A che punto è il passo «Mi configuro da solo» del benvenuto: 'lavoro' (la ricerca o i collegamenti girano),
+ * 'scelte' (la lista da scegliere), 'fatto' (dopo il clic: i tre numeri), 'parto' (non c'è ancora niente: la pagina
+ * lancia la ricerca da sola), 'errore' (la ricerca si è fermata).
+ */
+export function faseConfigura(dati, u) {
+  const a = avanzamentoDi(dati);
+  if (a?.stato === 'in-corso' || u?.inCorso?.configura === true) return 'lavoro';
+  const p = propostaDi(dati);
+  // una ricerca partita da questo benvenuto e non ancora vista finire: si aspetta lei, non la proposta di prima
+  const partita = testo(u?.benvenuto?.partita);
+  if (partita && (!p || !testo(p.cercato) || testo(p.cercato) < partita)) return a?.stato === 'errore' && testo(a.iniziato) >= partita ? 'errore' : 'parto';
+  if (!p) return a?.stato === 'errore' ? 'errore' : 'parto';
+  return esitoApplica(p) ? 'fatto' : 'scelte';
 }
 
 /**
- * I clic di «Configurati da solo»: la spunta dei connettori, «cerca» (dal benvenuto anche il passo dopo), le caselle
- * delle voci, «applica» con le voci scelte o «tutte», «Ferma». La rete gliela dà app.js (`api`, `esegui`).
+ * Il passo del benvenuto, appena Claude è collegato e il cervello acceso: la ricerca parte da sola (app.js), qui la
+ * barra; poi UNA schermata con quello che ha trovato e le scelte; dopo il clic la barra e i tre numeri, e «Avanti».
  */
-export function azioneConfigura(azione, bersaglio, { stato, api, esegui, disegna, avanti }) {
+export function passoConfigura(dati, u, adesso = new Date()) {
+  const fase = faseConfigura(dati, u);
+  const titolo = '<h2 id="benvenuto-titolo" tabindex="-1">Mi configuro da solo</h2>';
+  const avanti = (etichetta = 'Avanti') => '<div class="benvenuto-azioni"><span></span><span class="benvenuto-destra">' +
+    `<button type="button" class="bottone bottone-pieno" data-k="avanti" data-azione="benvenuto-avanti">${esc(etichetta)}</button></span></div>`;
+  const sbaglio = errore(u ?? { errori: {} }, 'configura');
+  if (fase === 'lavoro' || fase === 'parto') {
+    const a = avanzamentoDi(dati);
+    return titolo +
+      // i collegamenti dopo il clic non hanno il passo delle chiavi, la ricerca sì
+      (a?.stato === 'in-corso' && !lista(a.passi).some((x) => x?.id === 'chiavi')
+        ? '<p class="benvenuto-sotto">Collego quello che hai scelto.</p>'
+        : `<p class="benvenuto-sotto" data-k="cosa-guardo">${esc(COSA_GUARDO_BENVENUTO)}</p><p class="discreto" data-k="cosa-no">${esc(COSA_NO)}</p>`) +
+      (dati?.mac ? `<p class="nota-riga" data-k="permesso-mac">${esc(PERMESSO_MAC)}</p>` : '') +
+      (u?.benvenuto?.connettori === true ? `<p class="discreto" data-k="frase-connettori-benvenuto">${esc(FRASE_CONNETTORI_BENVENUTO)}</p>` : '') +
+      (a?.stato === 'in-corso' ? bloccoAvanzamento(dati, adesso, u) : '<p class="discreto" data-k="parto">Comincio…</p>') + sbaglio +
+      // se non è partita (per esempio gira già un altro sync): si riprova o si va avanti
+      (u?.errori?.configura && a?.stato !== 'in-corso'
+        ? '<div class="benvenuto-azioni"><span></span><span class="benvenuto-destra">' +
+          '<button type="button" class="bottone bottone-quieto" data-k="avanti" data-azione="benvenuto-avanti">Avanti</button>' +
+          '<button type="button" class="bottone bottone-pieno" data-k="riprova" data-azione="configura-cerca">Riprova</button></span></div>'
+        : '');
+  }
+  if (fase === 'errore') {
+    return titolo + '<p class="benvenuto-sotto">La ricerca si è fermata.</p>' + bloccoAvanzamento(dati, adesso, u) + sbaglio +
+      '<div class="benvenuto-azioni"><span></span><span class="benvenuto-destra">' +
+      '<button type="button" class="bottone bottone-quieto" data-k="avanti" data-azione="benvenuto-avanti">Avanti</button>' +
+      `<button type="button" class="bottone bottone-pieno" data-k="riprova" data-azione="configura-cerca">Riprova</button></span></div>`;
+  }
+  if (fase === 'fatto') {
+    return titolo + '<p class="benvenuto-sotto">Fatto. Ecco com\'è andata.</p>' + contiFine(esitoApplica(propostaDi(dati))) + sbaglio + avanti();
+  }
+  return titolo + '<p class="benvenuto-sotto">Ecco cosa ho trovato. Scegli tu cosa collegare: il sì è l\'interruttore a destra.</p>' +
+    bloccoProposta(dati, adesso, u, { benvenuto: true }) + sbaglio;
+}
+
+/**
+ * I clic di «Configurati da solo»: la spunta dei connettori (in Personalizza), «cerca», gli interruttori delle voci,
+ * «Collega quello che ho scelto» (`applica` con gli id scelti), «Ferma». La rete gliela dà app.js (`api`, `esegui`).
+ * `cerca` dal benvenuto: `connettori` lo decide app.js (sì quando il cervello è acceso, vedi FRASE_CONNETTORI_BENVENUTO).
+ */
+export function azioneConfigura(azione, bersaglio, { stato, api, esegui, disegna, connettori = null }) {
   const cosa = azione.slice('configura-'.length);
-  if (!stato.ui.configura) stato.ui.configura = { tolte: {}, connettori: false };
+  if (!stato.ui.configura) stato.ui.configura = { scelte: {}, connettori: false };
   const ui = stato.ui.configura;
+  if (!ui.scelte) ui.scelte = {};
   const tieniEsito = (r) => {
     if (r && typeof r.messaggio === 'string') stato.ui.esiti.configura = r.messaggio;
   };
@@ -367,11 +474,14 @@ export function azioneConfigura(azione, bersaglio, { stato, api, esegui, disegna
   }
   if (cosa === 'cerca') {
     delete stato.ui.esiti.configura;
-    ui.tolte = {};
-    // i connettori solo con la spunta (spenta di serie)
-    const corpo = { azione: 'cerca', connettori: ui.connettori === true };
+    ui.scelte = {};
+    // in Personalizza i connettori solo con la spunta (spenta di serie); dal benvenuto lo dice app.js
+    const corpo = { azione: 'cerca', connettori: typeof connettori === 'boolean' ? connettori : ui.connettori === true };
+    if (stato.ui.benvenuto) {
+      stato.ui.benvenuto.partita = new Date(Date.now() + (stato.scarto ?? 0) - 1000).toISOString();
+      stato.ui.benvenuto.connettori = corpo.connettori;
+    }
     esegui('configura', async () => tieniEsito(await api('/api/configura', corpo)));
-    if (bersaglio?.dataset?.poi === 'avanti' && typeof avanti === 'function') avanti();
     return;
   }
   if (cosa === 'connettori') {
@@ -381,14 +491,20 @@ export function azioneConfigura(azione, bersaglio, { stato, api, esegui, disegna
   }
   if (cosa === 'scegli') {
     const id = bersaglio?.dataset?.id || '';
-    if (id) ui.tolte[id] = ui.tolte[id] !== true;
+    const v = lista(propostaDi(stato.dati)?.voci).find((x) => x.id === id);
+    if (v) ui.scelte[id] = !sceltaDi(v, { configura: ui });
     if (typeof disegna === 'function') disegna();
     return;
   }
   if (cosa === 'applica' || cosa === 'tutte') {
-    const voci = lista(propostaDi(stato.dati)?.voci).filter((v) => v.si);
-    const corpo = cosa === 'tutte' ? { azione: 'applica', tutte: true } : { azione: 'applica', ids: voci.filter((v) => ui.tolte[v.id] !== true).map((v) => v.id) };
+    const voci = vociDaScegliere(propostaDi(stato.dati));
+    const corpo = cosa === 'tutte' ? { azione: 'applica', tutte: true } : { azione: 'applica', ids: voci.filter((v) => sceltaDi(v, { configura: ui })).map((v) => v.id) };
+    if (corpo.ids && !corpo.ids.length) return;
     delete stato.ui.esiti.configura;
-    esegui('configura', async () => tieniEsito(await api('/api/configura', corpo)));
+    // nel benvenuto la frase non serve: la barra e poi i tre numeri dicono tutto
+    esegui('configura', async () => {
+      const r = await api('/api/configura', corpo);
+      if (!stato.ui.benvenuto) tieniEsito(r);
+    });
   }
 }

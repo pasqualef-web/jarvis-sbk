@@ -123,8 +123,8 @@ test('Slack, posta e calendario «con Claude» entrano in «Di cosa si occupa og
   assert.match(html, /Di cosa si occupa ognuno Mario Rossi : #progetto-orione · «Preventivo Orione» · «Revisione progetto Orione»/);
   assert.match(html, /Giulia Conti : /);
   assert.match(html, /provvisorio Sto ancora leggendo la storia \(1 su 4\): a ogni lettura diventa più preciso\./);
-  // anche nel benvenuto, al passo «capito»
-  assert.match(leggibile(V.benvenuto(tutto, ADESSO, { benvenuto: { passo: 'capito' } })), /Di cosa si occupa ognuno .* Sto ancora leggendo la storia \(1 su 4\)/);
+  // il benvenuto non ha più il passo «capito»: sta in «Collega»
+  assert.equal(V.benvenuto(tutto, ADESSO, { benvenuto: { passo: 'capito' } }), '');
 
   // `capito()` non cambia: la voce della pagina è la sua uscita, più le due voci nuove
   const config = caricaConfig({ file }).config;

@@ -148,24 +148,10 @@ test('Come scrivo nella barra, fra Collega e Personalizza, con il numero delle p
   assert.deepEqual(scrivoDi({}).letto, false);
 });
 
-test('il benvenuto: dopo la home «Come vuoi che scriva per te?», con i dati veri e con quelli di esempio; si salta', () => {
+test('«Come scrivo» non è più un passo del benvenuto: sta nella sua pagina', () => {
   const d = conStile();
-  assert.equal(V.passoDopo('home', d), 'scrivo');
-  assert.equal(V.passoDopo('scrivo', d), 'fonti');
-  assert.equal(V.passoDopo('fonti', d, -1), 'scrivo');
-  assert.equal(V.passoDopo('home', esempio()), 'scrivo');
-  assert.equal(V.passoDopo('scrivo', esempio()), 'fonti');
-  const passo = V.benvenuto(d, ADESSO, { benvenuto: { passo: 'scrivo' } });
-  const t = leggibile(passo);
-  assert.match(t, /Passo 7 di 14 Come vuoi che scriva per te\? Quando ti preparo una risposta o una bozza, la scrivo come piace a te\. In poche righe: tono, lunghezza, saluti, cosa non fare\. Puoi saltare e farlo dopo da «Come scrivo», dove dai anche regole diverse per singole persone\. Come devo scrivere, a tutti/);
-  assert.match(t, /Indietro Salta Avanti $/);
-  assert.match(passo, /<div class="benvenuto-dentro" data-k="passo-scrivo">/);
-  // la casella ha un id suo (nella pagina dietro può esserci la stessa casella) e quello che c'è già scritto
-  assert.match(passo, /<textarea class="casella casella-testo" id="benv-scrivo-generali" rows="5" maxlength="4000" data-scrivo-campo="generali"[^>]*>\nDo del tu ai colleghi\.\nCorto: tre righe\.<\/textarea>/);
-  assert.match(leggibile(V.benvenuto(esempio(), ADESSO, { benvenuto: { passo: 'scrivo' } })), /Passo 7 di 9 Come vuoi che scriva per te\?/);
-  // l'errore del salvataggio si vede nel passo
-  assert.match(V.benvenuto(d, ADESSO, { benvenuto: { passo: 'scrivo' }, errori: { 'scrivo:generali': 'Le regole per tutti stanno in 4000 caratteri: accorciale.' } }), /role="alert"[^>]*>.*Le regole per tutti stanno in 4000 caratteri/);
-  sicuro(passo, 'passo');
+  for (const dati of [d, esempio()]) assert.equal(V.benvenuto(dati, ADESSO, { benvenuto: { passo: 'scrivo' } }), '');
+  assert.match(leggibile(vistaScrivo(d, ADESSO, {})), /Do del tu ai colleghi\./);
 });
 
 test('ogni classe di «Come scrivo» ha la sua regola nel foglio di stile', () => {
@@ -175,7 +161,6 @@ test('ogni classe di «Come scrivo» ha la sua regola nel foglio di stile', () =
     vistaScrivo(d, ADESSO, {}),
     vistaScrivo(d, ADESSO, { scrivo: { correggi: 'q_firma001', cancella: true } }),
     vistaScrivo({ ...vero(), stile: null }, ADESSO, {}),
-    V.benvenuto(d, ADESSO, { benvenuto: { passo: 'scrivo' } }),
     V.barra(d, ADESSO, 'scrivo'),
   ];
   const usate = new Set();

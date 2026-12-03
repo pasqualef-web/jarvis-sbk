@@ -228,16 +228,6 @@ export function vistaScrivo(dati, adesso, ui = null) {
     sezione('Dove stanno', sezioneFile(s, u), 'scrivo-file');
 }
 
-/** Il passo breve del benvenuto (dopo la home): le regole per tutti, in una casella. Si salta. */
-export function passoScrivo(dati, ui = null) {
-  const u = uiPiena(ui);
-  const s = scrivoDi(dati);
-  return '<h2 id="benvenuto-titolo" tabindex="-1">Come vuoi che scriva per te?</h2>' +
-    '<p class="benvenuto-sotto">Quando ti preparo una risposta o una bozza, la scrivo come piace a te. In poche righe: tono, lunghezza, saluti, cosa non fare. ' +
-    'Puoi saltare e farlo dopo da «Come scrivo», dove dai anche regole diverse per singole persone.</p>' +
-    campoGenerali(s, u, 'benv') + errore(u, 'scrivo:generali');
-}
-
 /** Cosa dice il numero accanto a «Come scrivo» nella barra. */
 export function cosaContaScrivo(n) {
   return `${n} ${plurale(n, 'proposta da guardare', 'proposte da guardare')}`;

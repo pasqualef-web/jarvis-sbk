@@ -173,80 +173,99 @@ test('cosa ho capito: mentre legge lo dice; senza niente dice di collegare una f
   assert.match(leggibile(V.vistaCollega(d, ADESSO, {})), /Cosa ho capito di te Non ho ancora letto niente\. Collega almeno una fonte: dopo la prima lettura ti dico cosa ho capito\./);
 });
 
-test('il benvenuto, dati veri: dopo la home le fonti, una per schermata, poi cosa ho capito; con i dati di esempio si salta', () => {
-  const d = collegate();
+const PROPOSTA = {
+  cercato: '2026-03-12T09:10:00.000Z', finito: '2026-03-12T09:10:05.000Z', applicata: null, negati: [], saltati: [{ cosa: 'Scaricati', perche: 'il Mac non ha dato il permesso' }],
+  voci: [
+    { id: 'md-claude', tipo: 'md', nome: 'I tuoi md di Claude Code', gia: false, si: true, esito: null, file: 4, dove: ['~/.claude'], conti: { regole: 3, ricordi: 1, documenti: 0 } },
+    { id: 'fonte-posthog', tipo: 'fonte', nome: 'PostHog', fonte: 'posthog', dove: '~/Progetti/sito/.env', nomi: ['POSTHOG_PERSONAL_API_KEY'], manca: [], altri: [], gia: false, si: true, aMano: false, esito: null },
+    { id: 'gh', tipo: 'gh', nome: 'GitHub con gh', fonte: 'github', chi: 'anna-verdi', gia: false, si: true, esito: null },
+    { id: 'connettore-posta', tipo: 'connettore', nome: 'Gmail', indirizzo: 'https://gmail.mcp.claude.com/mcp', programma: '', stato: 'ok', gestito: 'posta', gia: false, si: true, esito: null },
+    { id: 'connettore-linear', tipo: 'connettore', nome: 'linear', indirizzo: 'https://mcp.linear.app/sse', programma: '', stato: 'ok', gestito: null, gia: false, si: false, esito: null },
+    { id: 'fonte-slack', tipo: 'fonte', nome: 'Slack', fonte: 'slack', dove: '~/Progetti/chat/.env', nomi: ['SLACK_USER_TOKEN'], manca: [], altri: [], gia: false, si: false, aMano: true, esito: null },
+    { id: 'fonte-sentry', tipo: 'fonte', nome: 'Sentry', fonte: 'sentry', dove: '~/Progetti/api/.env', nomi: ['SENTRY_AUTH_TOKEN'], manca: ['Slug dell\'organizzazione'], altri: [], gia: false, si: false, aMano: false, esito: null },
+    { id: 'progetti', tipo: 'progetti', nome: 'I tuoi progetti', cartelle: ['sito', 'api'], quanti: 2, gia: false, si: false, esito: null },
+  ],
+};
+
+test('il benvenuto: tre schermate (Claude e il cervello, mi configuro da solo, la guida); con i dati di esempio resta corto', () => {
+  const d = { ...collegate(), installato: { spegniDopoOre: 3 }, claudeCode: { trovato: true, collegato: true }, configura: { avanzamento: null, proposta: null } };
+  d.cervello = { ...d.cervello, acceso: false };
   const passi = [];
-  for (let p = 'ciao'; p; p = V.passoDopo(p, d)) passi.push(p);
-  assert.deepEqual(passi, ['ciao', 'nome', 'persona', 'colori', 'icona', 'home', 'scrivo', 'fonti', 'slack', 'posta', 'calendario', 'altro', 'capito', 'fine']);
-  assert.equal(V.passoDopo('slack', d, -1), 'fonti');
+  for (let p = V.primoPasso(d); p; p = V.passoDopo(p, d)) passi.push(p);
+  assert.deepEqual(passi, ['claude', 'configura', 'fine']);
+  assert.deepEqual(V.PASSI_BENVENUTO, ['claude', 'configura', 'fine']);
+  assert.equal(V.passoDopo('fine', d, -1), 'configura');
+  // con i dati di esempio niente «Mi configuro da solo»: Claude e la guida
+  const es = { ...esempio(), claudeCode: { trovato: false, collegato: false } };
   const diEsempio = [];
-  for (let p = 'ciao'; p; p = V.passoDopo(p, esempio())) diEsempio.push(p);
-  assert.deepEqual(diEsempio, ['ciao', 'nome', 'persona', 'colori', 'icona', 'home', 'scrivo', 'fonti', 'fine']);
-  // con i dati di esempio i passi delle fonti vere non si aprono nemmeno chiedendoli
-  assert.equal(V.benvenuto(esempio(), ADESSO, { benvenuto: { passo: 'slack' } }), '');
-
-  const fonti = V.benvenuto(d, ADESSO, { benvenuto: { passo: 'fonti' } });
-  assert.match(leggibile(fonti), /Passo 8 di 14 Adesso fammi conoscere il tuo lavoro\. Per capire con chi lavori e di cosa ti occupi leggo tre cose\. Solo in lettura: non scrivo e non invio mai niente, e quello che leggo resta su questo computer\. Slack : Con chi parli/);
-  assert.match(leggibile(fonti), /Puoi saltarne una e collegarla dopo dalla pagina «Collega»\./);
-  assert.match(leggibile(V.benvenuto(esempio(), ADESSO, { benvenuto: { passo: 'fonti' } })), /Passo 8 di 9 .* Qui i dati sono di esempio: le tue fonti si collegano nell'assistente con i tuoi dati, dalla pagina «Collega»\./);
-
-  // la posta da collegare: la stessa scheda della pagina, con caselle sue (id diversi) e «Avanti senza collegarla»
-  const posta = V.benvenuto(d, ADESSO, { benvenuto: { passo: 'posta' } });
-  assert.match(leggibile(posta), /Passo 10 di 14 Colleghiamo la posta /);
-  assert.match(posta, /id="benv-posta-server"/);
-  assert.match(posta, /data-azione="diretta-prova" data-id="posta"/);
-  assert.match(leggibile(posta), /Indietro Salta Avanti senza collegarla $/);
-  // Slack collegato: si va avanti normale, e la lettura si vede anche qui
-  assert.match(leggibile(V.benvenuto(d, ADESSO, { benvenuto: { passo: 'slack' } })), /Colleghiamo Slack .* Sto leggendo i messaggi: 12 su 40 .* Indietro Salta Avanti $/);
-  const capito = V.benvenuto(d, ADESSO, { benvenuto: { passo: 'capito' } });
-  assert.match(leggibile(capito), /Passo 13 di 14 Ecco cosa ho capito di te, per ora\. Le persone con cui lavori di più AB Ada Bianchi 14 contatti/);
-  assert.doesNotMatch(capito, /benvenuto-salta/);
-  // «Collega altro»: facoltativo, gli strumenti di lavoro in pieghe, ognuno con la sua scheda (caselle con id suoi)
-  const altro = V.benvenuto(d, ADESSO, { benvenuto: { passo: 'altro' } });
-  assert.match(leggibile(altro), /Passo 12 di 14 Vuoi collegare anche altro\? .* Puoi saltare e farlo dopo da «Collega»\./);
-  assert.equal(conta(altro, '<details class="piega piega-strumento"'), V.STRUMENTI.length);
-  assert.match(altro, /id="benv-github-token"/);
-  assert.match(leggibile(altro), /GitHub: da collegare/);
-  assert.match(leggibile(altro), /Indietro Salta Avanti senza collegare altro $/);
-  const conGithub = structuredClone(d);
-  conGithub.dirette.github = { collegata: true, chi: 'marta (Marta)', riassunto: { totali: { mie: 2, revisioni: 1 } } };
-  assert.match(leggibile(V.benvenuto(conGithub, ADESSO, { benvenuto: { passo: 'altro' } })), /GitHub: collegato .* Indietro Salta Avanti $/);
-  // ogni classe nuova ha la sua regola nel foglio di stile
-  const css = leggi('../pannello/pubblico/stile.css');
-  const tutteLeClassi = new Set();
-  for (const html of [V.vistaCollega(d, ADESSO, {}), V.vistaCollega({ ...d, dirette: { slack: { collegata: false } } }, ADESSO, {}), posta, capito, fonti, altro]) {
-    for (const m of html.matchAll(/\sclass="([^"]*)"/g)) for (const c of m[1].split(/\s+/).filter(Boolean)) tutteLeClassi.add(c);
+  for (let p = V.primoPasso(es); p; p = V.passoDopo(p, es)) diEsempio.push(p);
+  assert.deepEqual(diEsempio, ['claude', 'fine']);
+  // un server di prima (senza la voce di Claude Code): solo la guida
+  assert.equal(V.primoPasso(esempio()), 'fine');
+  // i passi di prima non si aprono più, nemmeno chiedendoli: stanno in Personalizza e in Collega
+  for (const passo of ['ciao', 'cervello', 'nome', 'persona', 'colori', 'icona', 'home', 'scrivo', 'fonti', 'slack', 'posta', 'calendario', 'altro', 'capito']) {
+    assert.equal(V.benvenuto(d, ADESSO, { benvenuto: { passo } }), '', passo);
   }
-  const appigli = new Set(['diretta-slack', 'diretta-posta', 'diretta-calendario', ...V.STRUMENTI.map((s) => `diretta-${s.id}`), 'sez-dirette', 'sez-capito', 'sez-strumenti', 'esterno', 'num']);
-  const mancanti = [...tutteLeClassi].filter((c) => !appigli.has(c) && !new RegExp(`\\.${c}(?![A-Za-z0-9_-])`).test(css));
+  const claude = V.benvenuto(d, ADESSO, { benvenuto: { passo: 'claude' } });
+  assert.match(leggibile(claude), /^ Passo 1 di 3 Collega Claude e accendi il cervello /);
+  assert.match(claude, /data-azione="benvenuto-chiudi">Più tardi/);
+  assert.doesNotMatch(claude, /benvenuto-salta|benvenuto-indietro/);
+  // la guida: al massimo 5 righe e «Comincia»
+  const fine = V.benvenuto({ ...d, mac: true, barra: { acceso: true, etichetta: '⌃⌥Spazio', aParole: 'Ctrl+Opzione+Spazio' } }, ADESSO, { benvenuto: { passo: 'fine' } });
+  assert.ok(conta(fine, '<li ') <= 5, 'al massimo 5 righe');
+  assert.match(leggibile(fine), /Passo 3 di 3 .*Fatto: .* è pronto\. Parlami : scrivimi nella chat, o detta con il microfono accanto a «Invia»\. Da qualunque programma: ⌃⌥Spazio \(Ctrl\+Opzione\+Spazio\) apre la barra rapida\. Cosa posso fare e cosa no lo decidi tu, in «Cosa può fare»\. Le altre fonti le colleghi in «Collega»\. Nome, colori e home li cambi in «Personalizza»\. .*Comincia $/);
+  assert.match(fine, /data-azione="benvenuto-fine"[^>]*>Comincia/);
+  // la barra spenta non si nomina; su Windows niente microfono
+  assert.doesNotMatch(leggibile(V.benvenuto({ ...d, barra: { acceso: false, etichetta: 'x' } }, ADESSO, { benvenuto: { passo: 'fine' } })), /barra rapida|microfono/);
+  // con i dati di esempio la guida non parla di «Cosa può fare» (lì non c'è)
+  assert.doesNotMatch(leggibile(V.benvenuto(es, ADESSO, { benvenuto: { passo: 'fine' } })), /Cosa può fare/);
+
+  // ogni classe nuova ha la sua regola nel foglio di stile (stile.css e configura.css)
+  const css = leggi('../pannello/pubblico/stile.css') + leggi('../pannello/pubblico/configura.css');
+  const conProposta = { ...d, cervello: { ...d.cervello, acceso: true }, configura: { avanzamento: null, proposta: PROPOSTA } };
+  const fatta = structuredClone(PROPOSTA);
+  fatta.applicata = { quando: '2026-03-12T09:11:00.000Z' };
+  fatta.voci[1].esito = { ok: true, messaggio: 'Fonte collegata: PostHog.', quando: '2026-03-12T09:11:00.000Z' };
+  fatta.voci[1].si = false;
+  fatta.voci[3].esito = { ok: false, messaggio: 'Gmail non risponde.', quando: '2026-03-12T09:11:00.000Z' };
+  const html = [
+    claude, fine,
+    V.benvenuto({ ...d, claudeCode: { trovato: false } }, ADESSO, { benvenuto: { passo: 'claude' } }),
+    V.benvenuto({ ...d, claudeCode: { trovato: true, collegato: false, altraSessione: 'Fai in modo che… --usa-questo-claude' } }, ADESSO, { benvenuto: { passo: 'claude' } }),
+    V.benvenuto(conProposta, ADESSO, { benvenuto: { passo: 'configura' } }),
+    V.benvenuto({ ...conProposta, configura: { avanzamento: null, proposta: fatta } }, ADESSO, { benvenuto: { passo: 'configura' } }),
+    V.vistaOggi({ ...d, aspetto: { ...d.aspetto, benvenuto: { chiuso: true } } }, ADESSO, {}),
+    V.vistaPersonalizza({ ...d, claudeCode: { trovato: true, collegato: true, email: 'anna@acme.example', altraSessione: 'x' } }, ADESSO, { claudeCambia: true }),
+  ];
+  const usate = new Set();
+  for (const h of html) for (const m of h.matchAll(/\sclass="([^"]*)"/g)) for (const c of m[1].split(/\s+/).filter(Boolean)) usate.add(c);
+  for (const c of ['scelta-riga', 'interruttore-grande', 'scelte-piede', 'conti-fine', 'altra-sessione', 'guida', 'riga-riprendi', 'bottone-grande']) assert.ok(usate.has(c), c);
+  // appigli senza stile proprio, di Personalizza e della home (c'erano già)
+  const appigli = new Set(['diretta-slack', 'diretta-posta', 'diretta-calendario', ...V.STRUMENTI.map((s) => `diretta-${s.id}`), 'sez-dirette', 'sez-capito', 'sez-strumenti', 'esterno', 'num',
+    'home-vuota', 'scelta-tema', 'gruppo-colori', 'scelta-colore', 'gruppo-forme']);
+  const mancanti = [...usate].filter((c) => !appigli.has(c) && !/^(sez|voce|q|r|c|w|misura|riquadro|tipo|colonne)-[a-z0-9-]+$/.test(c) && !new RegExp(`\\.${c}(?![A-Za-z0-9_-])`).test(css));
   assert.deepEqual(mancanti, []);
 });
 
-test('il passo del cervello: cosa aggiunge Claude Code; se c\'è lo dice, se manca dice come averlo; un server di prima non lo ha', () => {
-  const d = collegate();
-  // senza la voce del server il passo non c'è (come prima)
-  assert.equal(V.passoDopo('ciao', d), 'nome');
-  assert.equal(V.passoDopo('capito', d), 'fine');
-  // il cervello è il PRIMO passo dopo il saluto, e subito dopo «Configurati da solo» (se il server lo manda);
-  // il cervello spento: il passo dice come accenderlo (acceso lo dice e basta)
-  const con = { ...d, claudeCode: { trovato: true }, cervello: { ...d.cervello, acceso: false } };
-  assert.equal(V.passoDopo('ciao', con), 'cervello');
-  assert.equal(V.passoDopo('cervello', con), 'nome');
-  assert.equal(V.passoDopo('capito', con), 'fine');
-  const conConfigura = { ...con, configura: { avanzamento: null, proposta: null } };
-  assert.equal(V.passoDopo('cervello', conConfigura), 'configura');
-  assert.equal(V.passoDopo('configura', conConfigura), 'nome');
-  assert.equal(V.passoDopo('ciao', { ...esempio(), claudeCode: { trovato: false } }), 'cervello', 'anche con i dati di esempio');
-  assert.equal(V.passoDopo('cervello', { ...esempio(), claudeCode: { trovato: false }, configura: null }), 'nome', 'con i dati di esempio niente «Configurati da solo»');
-  const c = leggibile(V.benvenuto(con, ADESSO, { benvenuto: { passo: 'cervello' } }));
-  assert.match(c, /Passo 2 di 15 Prima di tutto: il cervello\. Molto lo faccio da solo\. Con Claude Code, il programma di Anthropic, faccio di più: preparo il brief prima delle riunioni, il riassunto del giorno e le bozze delle risposte\. Usa il tuo piano Claude\. Claude Code c'è su questo computer\. Qui il cervello si accende dal terminale, con «node avvia\.mjs --cervello»\./);
-  assert.doesNotMatch(c, /in arrivo/);
-  const senza = V.benvenuto({ ...d, claudeCode: { trovato: false }, cervello: { ...d.cervello, acceso: false } }, ADESSO, { benvenuto: { passo: 'cervello' } });
-  assert.match(leggibile(senza), /Claude Code non c'è su questo computer\. Senza, tutto il resto funziona lo stesso\. Se lo vuoi: apri PowerShell, scrivi il comando qui sotto e premi Invio/);
-  assert.match(senza, /<pre class="manifest comando-claude" data-k="comando-benv">irm https:\/\/claude\.ai\/install\.ps1 \| iex<\/pre>/);
-  // niente collegamenti verso fuori e niente pulsanti che lanciano qualcosa: il comando lo scrive la persona
-  assert.doesNotMatch(senza, /href="https|data-azione="(?!benvenuto-)/);
-  assert.match(leggi('../pannello/pubblico/stile.css'), /\.comando-claude[\s,{]/);
+test('«Più tardi» al passo 1: in home una riga sola che riporta al benvenuto, finché il cervello non è acceso', () => {
+  const d = { ...collegate(), installato: { spegniDopoOre: 3 }, claudeCode: { trovato: true, collegato: true }, configura: { avanzamento: null, proposta: null } };
+  d.cervello = { ...d.cervello, acceso: false };
+  const home = (dati, ui = {}) => V.vistaOggi(dati, ADESSO, ui);
+  const chiuso = { ...d, aspetto: { ...d.aspetto, benvenuto: { chiuso: true } } };
+  assert.equal(conta(home(chiuso), 'data-k="riprendi-benvenuto"'), 1);
+  assert.match(leggibile(home(chiuso)), /Collega Claude e accendi il cervello Poi mi configuro da solo\./);
+  assert.match(home(chiuso), /data-azione="benvenuto-apri"/);
+  // fatto, mai chiuso, aperto adesso, o con il cervello acceso: niente riga
+  assert.doesNotMatch(home({ ...d, aspetto: { ...d.aspetto, benvenuto: { fatto: true } } }), /riprendi-benvenuto/);
+  assert.doesNotMatch(home({ ...d, aspetto: { ...d.aspetto, benvenuto: {} } }), /riprendi-benvenuto/);
+  assert.doesNotMatch(home(chiuso, { benvenuto: { passo: 'claude' } }), /riprendi-benvenuto/);
+  assert.doesNotMatch(home({ ...chiuso, cervello: { ...d.cervello, acceso: true } }), /riprendi-benvenuto/);
+});
+
+test('mai più «non c\'è, o non sei entrato» in una frase sola: nella pagina e nel programma', () => {
+  for (const file of ['../pannello/pubblico/viste.js', '../pannello/pubblico/configura.js', '../pannello/server.mjs', '../lib/configura/cerca.mjs', '../lib/accensione.mjs']) {
+    assert.doesNotMatch(leggi(file), /non c'è,? o non (sei|è) entrat|non c\\'è,? o non (sei|è) entrat|manca o non (sei|è) entrat/i, file);
+  }
 });
 
 test('il riquadro di Slack: i messaggi diretti che aspettano una risposta, dalla lettura; ogni nome porta alla sua scheda', () => {

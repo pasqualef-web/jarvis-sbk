@@ -39,7 +39,7 @@ import { prDalRiassunto } from '../lib/collega/github.mjs';
 import { servizio } from '../lib/collega/servizi.mjs';
 import { manifestSlack } from '../lib/collega/slack.mjs';
 import {
-  accendiCervello, chiediSpegnimentoCervello, claudeCodePronto, claudeCodeQui, comandoPerEntrare, fraseNonCollegato, problemaCervello,
+  accendiCervello, ambienteDelCervello, chiediSpegnimentoCervello, claudeCodePronto, claudeCodeQui, comandoPerEntrare, fraseNonCollegato, problemaCervello,
 } from '../lib/accensione.mjs';
 import { dimenticaArgomento, dimenticaPersona, dimenticaTutto, memoriaPerLaPagina } from '../lib/memoria.mjs';
 import { arriviPerLaPagina, azioneArrivi } from '../lib/arrivi/pagina.mjs';
@@ -55,6 +55,7 @@ import { trovaProgramma } from '../lib/programmi.mjs';
 import { aRichiestaPerLaPagina, accendiARichiesta, applicaARichiesta, guardaConnettori, riprovaARichiesta, spegniARichiesta } from '../lib/collega/altri.mjs';
 import { applicaGh, ghPerLaPagina, leggiGh, provaGh, smettiGh, usaGh } from '../lib/collega/gh.mjs';
 import { ambientePulito } from '../cervello/sessione.mjs';
+import { accountNellaConfigurazione, nomeCartella, testoPerAltraSessione } from '../lib/account-claude.mjs';
 import { aspettoPieno } from './pubblico/aspetto.js';
 // «Configurati da solo» e la barra del sync (lib/configura/): lo stato per la pagina e le azioni della persona
 import { azioneConfigura, configuraPerLaPagina } from '../lib/configura/pannello.mjs';
@@ -253,8 +254,9 @@ function reteSicura(config) {
  * @param {() => Date} [cosa.orologio]
  */
 export function componiTutto({ config, dati, info = () => ({}), orologio = () => new Date(), claude = claudeCodeVisto, connettore = connettoreVisto, gh = ghVisto, fileConfig = process.env.JARVIS_SBK_CONFIG, tunnel = null }) {
-  // c'è Claude Code su questo computer, ed è collegato all'account che userà il cervello?
-  const claudeCode = claude(config);
+  // c'è Claude Code su questo computer, ed è collegato all'account che userà il cervello? Con quale account, e (solo
+  // nell'installato) la frase da dire a un'altra sessione di Claude Code per fargli usare il suo
+  const claudeCode = conAccount(claude(config), config, fileConfig);
   const adesso = orologio();
   const oggi = giornoLocale(adesso);
   const domani = giornoLocale(new Date(adesso.getTime() + 86400000));
@@ -429,20 +431,48 @@ function inviiSicuri(config, adesso) {
 // (`claude auth status` con l'ambiente del cervello, lib/accensione.mjs: non usa il piano) al massimo una volta ogni 20
 // secondi, in sottofondo: la pagina ha subito l'ultima risposta. La prima volta, finché Claude Code non ha risposto,
 // valgono i file (com'era prima). I pulsanti che ne hanno bisogno lo richiedono adesso (`claudeCodeAdesso`).
+// Finché non è collegato la risposta si richiede ogni 5 secondi (la persona sta entrando, la pagina deve accorgersene
+// presto); poi ogni 20.
 let claudeVisto = { quando: 0, valore: null, inCorso: null };
+const OGNI_COLLEGATO_MS = 20000;
+const OGNI_DA_COLLEGARE_MS = 5000;
 function perLaPagina(c, config) {
   return {
     trovato: c.trovato === true,
     collegato: c.collegato === true,
+    ...(typeof c.email === 'string' && c.email ? { email: c.email } : {}),
     ...(c.trovato === true && c.collegato !== true ? { motivo: c.motivo === 'scaduto' ? 'scaduto' : 'mai', comando: comandoPerEntrare(config?.cervello?.ambiente ?? {}) } : {}),
   };
 }
+
+/**
+ * Con quale account parte il cervello (la cartella di `cervello.ambiente`, o quella di serie), per la pagina. La frase
+ * per l'altra sessione porta la cartella dell'assistente (quella della configurazione) quando non è l'app per Mac.
+ */
+function conAccount(c, config, fileConfig = process.env.JARVIS_SBK_CONFIG) {
+  if (!c || typeof c !== 'object') return c;
+  const cartella = typeof config?.cervello?.ambiente?.CLAUDE_CONFIG_DIR === 'string' && config.cervello.ambiente.CLAUDE_CONFIG_DIR ? config.cervello.ambiente.CLAUDE_CONFIG_DIR : null;
+  return {
+    ...c,
+    account: { cartella: nomeCartella(cartella, casaDi(process.env)), diSerie: !cartella },
+    ...(config?.installato === true
+      ? { altraSessione: testoPerAltraSessione({ casa: process.env.JARVIS_SBK_CASA || (fileConfig ? path.dirname(fileConfig) : undefined) }) }
+      : {}),
+  };
+}
+
+/** Dimentica l'ultima risposta di Claude Code: la prossima pagina la richiede subito (l'account è cambiato). */
+function dimenticaClaudeVisto() {
+  claudeVisto = { quando: 0, valore: null, inCorso: null };
+}
+
 function claudeCodeVisto(config) {
   const ora = Date.now();
+  const ogni = claudeVisto.valore?.collegato === true ? OGNI_COLLEGATO_MS : OGNI_DA_COLLEGARE_MS;
   // fuori dall'installato il cervello si accende dal terminale e la pagina guarda solo se Claude Code c'è: bastano i
   // file, senza lanciare niente
   const installato = config?.installato === true;
-  if (!claudeVisto.valore || (!installato && ora - claudeVisto.quando >= 20000)) {
+  if (!claudeVisto.valore || (!installato && ora - claudeVisto.quando >= ogni)) {
     let valore = { trovato: false, collegato: false };
     try {
       const ambiente = ambienteDelCervelloPer(config);
@@ -453,7 +483,7 @@ function claudeCodeVisto(config) {
     claudeVisto.valore = valore;
     if (!installato) claudeVisto.quando = ora;
   }
-  if (installato && ora - claudeVisto.quando >= 20000 && !claudeVisto.inCorso) {
+  if (installato && ora - claudeVisto.quando >= ogni && !claudeVisto.inCorso) {
     claudeVisto.quando = ora;
     claudeVisto.inCorso = claudeCodeAdesso(config).catch(() => null).finally(() => { claudeVisto.inCorso = null; });
   }
@@ -709,6 +739,39 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
   const trovaGh = collegamento.trovaGh ?? ghVisto;
   // nell'assistente installato, senza la pagina aperta per un po' il pannello si spegne da solo (nasce dopo l'ascolto)
   let spegnimento = null;
+  // L'account di Claude Code del cervello si può cambiare da fuori: «--usa-questo-claude» (lib/account-claude.mjs)
+  // scrive solo `cervello.ambiente.CLAUDE_CONFIG_DIR` nel file della configurazione. Il pannello, che la legge solo
+  // all'avvio, rilegge SOLO quella voce quando il file cambia (a ogni richiesta della pagina, al più ogni 2 secondi):
+  // niente riavvio, e nessun'altra voce cambia mentre è acceso.
+  const fileDellaConfig = collegamento.fileConfig ?? process.env.JARVIS_SBK_CONFIG;
+  const rileggiOgniMs = Number.isFinite(collegamento.rileggiAccountMs) ? collegamento.rileggiAccountMs : 2000;
+  let segnoConfig = null;
+  let guardatoConfig = 0;
+  function rileggiAccount() {
+    if (config.installato !== true || !fileDellaConfig) return false;
+    const ora = Date.now();
+    if (ora - guardatoConfig < rileggiOgniMs) return false;
+    guardatoConfig = ora;
+    let info;
+    try {
+      info = fs.statSync(fileDellaConfig);
+    } catch {
+      return false;
+    }
+    const segno = `${info.mtimeMs}:${info.size}`;
+    if (segno === segnoConfig) return false;
+    segnoConfig = segno;
+    const letto = accountNellaConfigurazione(fileDellaConfig);
+    if (letto === undefined) return false;
+    const prima = typeof config.cervello.ambiente.CLAUDE_CONFIG_DIR === 'string' ? config.cervello.ambiente.CLAUDE_CONFIG_DIR : null;
+    if (letto === prima) return false;
+    if (letto) config.cervello.ambiente.CLAUDE_CONFIG_DIR = letto;
+    else delete config.cervello.ambiente.CLAUDE_CONFIG_DIR;
+    dimenticaClaudeVisto();
+    dimenticaConnettore();
+    return true;
+  }
+
   // nell'installato il login di Claude Code si chiede subito, in sottofondo: la prima pagina ha già la risposta di
   // Claude Code e non quella dei file (che sul Mac può dire «collegato» a login scaduto)
   if (config.installato === true && !collegamento.claudeCode) {
@@ -985,6 +1048,7 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
    * cervello si accende dal terminale, come sempre.
    */
   async function apiCervello(res, corpo) {
+    rileggiAccount();
     if (config.installato !== true) {
       throw new ErroreJarvis('Da qui il cervello si accende solo nell\'assistente installato: dal terminale, «node avvia.mjs --cervello».', { http: 409 });
     }
@@ -995,7 +1059,28 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
       const finestra = SU_MAC ? 'fra un momento si ferma, poi chiudi pure la sua finestra del Terminale' : 'la sua finestra si chiude fra un momento';
       return rispondi(res, 200, { ok: true, messaggio: acceso ? `Spengo il cervello: ${finestra}.` : 'Il cervello era già spento.' });
     }
-    if (corpo.azione !== 'accendi') throw new ErroreJarvis('Sul cervello puoi fare «accendi» oppure «spegni».', { http: 400 });
+    // «Ho fatto, ricontrolla»: Claude Code adesso, con l'account scritto adesso nella configurazione
+    if (corpo.azione === 'ricontrolla') {
+      rileggiAccount();
+      const c = await (collegamento.claudeCode ?? claudeCodeAdesso)(config);
+      return rispondi(res, 200, { ok: true, messaggio: !c.trovato ? 'Claude Code ancora non c\'è su questo computer.' : c.collegato ? 'Claude Code c\'è, e sei entrato.' : c.motivo === 'scaduto' ? 'Claude Code c\'è, ma il login è scaduto.' : 'Claude Code c\'è, ma non sei ancora entrato con il tuo account.' });
+    }
+    // «Entra adesso»: Claude Code nel Terminale con l'account e l'ambiente del cervello (cervello/entra-in-claude.mjs)
+    if (corpo.azione === 'entra') {
+      rileggiAccount();
+      const c = await (collegamento.claudeCode ?? claudeCodeAdesso)(config);
+      if (!c.trovato) throw new ErroreJarvis('Claude Code non c\'è su questo computer: prima installalo, poi «Ho fatto, ricontrolla».', { http: 409 });
+      if (c.collegato) return rispondi(res, 200, { ok: true, messaggio: 'Sei già entrato: puoi accendere il cervello.' });
+      await apriTerminale({
+        comando: [process.execPath, path.join('cervello', 'entra-in-claude.mjs')],
+        cartella: RADICE,
+        titolo: `${config.nome} - entra in Claude`,
+        finale: null,
+        ambiente: ambienteDelCervello(process.env, { fileConfig: collegamento.fileConfig ?? process.env.JARVIS_SBK_CONFIG }),
+      });
+      return rispondi(res, 200, { ok: true, messaggio: `Si apre ${TERMINALE} con Claude Code: entra con il tuo account. Questa pagina se ne accorge da sola.` });
+    }
+    if (corpo.azione !== 'accendi') throw new ErroreJarvis('Sul cervello puoi fare «accendi», «spegni», «entra» oppure «ricontrolla».', { http: 400 });
     if (statoCervello(dati).acceso) throw new ErroreJarvis('Il cervello è già acceso.', { http: 409 });
     // chiesto adesso, con l'ambiente del cervello (la cartella dell'account di «cervello.ambiente» compresa)
     const claude = await (collegamento.claudeCode ?? claudeCodeAdesso)(config);
@@ -1035,6 +1120,14 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
       return rispondi(res, 200, { ok: true, messaggio: 'Ho chiesto al cervello di rileggere i tuoi task: la pagina si aggiorna appena ha finito.' });
     }
     if (corpo.azione !== 'prova') throw new ErroreJarvis('Sul task manager puoi fare «prova», «rileggi» oppure «scollega».', { http: 400 });
+    return rispondi(res, 200, { ok: true, messaggio: await collegaTaskManager() });
+  }
+
+  /** «Collega» del task manager (dalla sua scheda, o da «Collega quello che ho scelto»): la frase, oppure un errore. */
+  async function collegaTaskManager() {
+    if (config.modo !== 'vero' || config.installato !== true) {
+      throw new ErroreJarvis('Da qui il task manager si collega solo nell\'assistente installato.', { http: 409 });
+    }
     if (provaTaskInCorso) throw new ErroreJarvis('Sto già provando il collegamento.', { http: 429 });
     provaTaskInCorso = true;
     try {
@@ -1079,7 +1172,7 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
         dati.creaOrdine({ tipo: 'fonti' });
         seguito = 'Il cervello legge i tuoi task adesso.';
       }
-      return rispondi(res, 200, { ok: true, messaggio: `Task manager collegato. ${seguito}` });
+      return `Task manager collegato. ${seguito}`;
     } finally {
       provaTaskInCorso = false;
     }
@@ -1124,6 +1217,18 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
         : `Ho chiesto al cervello di rileggere ${nome}: la scheda si aggiorna appena ha finito.` });
     }
     if (corpo.azione !== 'verifica') throw new ErroreJarvis(`Su ${nome} con Claude puoi fare «verifica», «rileggi» oppure «scollega».`, { http: 400 });
+    return rispondi(res, 200, { ok: true, messaggio: await verificaConClaude(id) });
+  }
+
+  /**
+   * «Collega» di Slack, posta o calendario «con Claude» (dalla scheda, o da «Collega quello che ho scelto»): controlla
+   * il connettore con `claude mcp list` e, se c'è, sceglie questa strada. La frase, oppure un errore.
+   */
+  async function verificaConClaude(id) {
+    if (config.modo !== 'vero' || config.installato !== true || !FONTI_CON_CLAUDE.includes(id)) {
+      throw new ErroreJarvis('Da qui Slack, la posta e il calendario si collegano «con Claude» solo nell\'assistente installato.', { http: 409 });
+    }
+    const nome = CONNETTORI[id].nome;
     if (verificheConnettori.has(id)) throw new ErroreJarvis('Sto già verificando il connettore.', { http: 429 });
     verificheConnettori.add(id);
     try {
@@ -1160,7 +1265,7 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
           : 'Lo provo adesso con la prima lettura: prima l\'ultima settimana, poi a fette le altre tre.';
       }
       const chiave = statoDirette(config.cartellaDati)?.[id]?.collegata === true ? ' La tua chiave resta salvata ma non la uso: se non ti serve più, scollegala dalla strada «Con una chiave tua».' : '';
-      return rispondi(res, 200, { ok: true, messaggio: `${nome}: il connettore «${risultato.nome}» c'è nel tuo Claude. ${seguito} Se l'accesso non è ancora stato dato, la scheda ti dice come darlo.${chiave}` });
+      return `${nome}: il connettore «${risultato.nome}» c'è nel tuo Claude. ${seguito} Se l'accesso non è ancora stato dato, la scheda ti dice come darlo.${chiave}`;
     } finally {
       verificheConnettori.delete(id);
     }
@@ -1267,7 +1372,9 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
   function strumentiConfigura() {
     const comeClaude = async () => {
       const claude = await (collegamento.claudeCode ?? claudeCodeAdesso)(config);
-      if (!claude.trovato || !claude.collegato) return null;
+      // perché no, con i due casi separati: Claude Code non c'è, oppure c'è ma non si è entrati (o il login è scaduto)
+      if (!claude.trovato) return { programma: null, perche: 'manca' };
+      if (!claude.collegato) return { programma: null, perche: claude.motivo === 'scaduto' ? 'scaduto' : 'mai' };
       const [comando, ...primi] = config.cervello.comando;
       let programma = claude.programma ?? null;
       if (!programma) {
@@ -1279,7 +1386,9 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
       }
       return programma ? { programma, primi, cartella: path.join(RADICE, 'cervello'), ambiente: ambienteDelCervelloPer(config), esegui: collegamento.esegui } : null;
     };
-    return { trovaGh, eseguiGh: collegamento.eseguiGh, comeClaude, prove: proveDirette, ...(collegamento.configura ?? {}) };
+    // i connettori scelti in «Collega quello che ho scelto»: la stessa strada del loro «Collega»
+    const collegaConnettore = (gestito) => (gestito === 'task' ? collegaTaskManager() : verificaConClaude(gestito));
+    return { trovaGh, eseguiGh: collegamento.eseguiGh, comeClaude, collegaConnettore, prove: proveDirette, ...(collegamento.configura ?? {}) };
   }
 
   /**
@@ -1468,6 +1577,7 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
       if (api) {
         if (!tokenGiusto(req)) return errore(res, 403, 'Manca il permesso: ricarica la pagina.');
         spegnimento?.visto(); // una richiesta con il token giusto: la pagina è aperta
+        if (percorso === '/api/tutto') rileggiAccount();
         if (percorso === '/api/tutto') return rispondi(res, 200, componiTutto({ config, dati, info, orologio, gh: trovaGh, tunnel, fileConfig: collegamento.fileConfig ?? process.env.JARVIS_SBK_CONFIG, ...(collegamento.claudeCode ? { claude: collegamento.claudeCode } : {}), ...(collegamento.connettoreTask ? { connettore: collegamento.connettoreTask } : {}) }));
         if (percorso === '/api/persona') return apiPersona(res, indirizzo);
         if (percorso === '/api/immagine') return apiImmagine(res, indirizzo);

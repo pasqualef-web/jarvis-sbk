@@ -1,4 +1,4 @@
 {
   "spiegazione": "I file del progetto che vanno nel kit dell'assistente installato: solo quelli che l'installato usa (il cervello compreso: si accende dalla pagina con il Claude Code di chi lo usa; di SBK solo lo script della preparazione e il recinto del Mac, che servono a SBK incluso nell'app per Mac; fuori restano il resto dell'aggancio a SBK e i dati inventati). Un nome che finisce con / vuol dire tutta la cartella. Lo leggono windows/costruisci.ps1, mac/costruisci.sh e prove/installabile.test.mjs.",
-  "dentro": ["avvia.mjs", "ferma.mjs", "package.json", "jarvis.mjs", "lib/", "mcp/", "pannello/", "cervello/", "sbk-contenitore/prepara.py", "sbk-mac/"]
+  "dentro": ["avvia.mjs", "ferma.mjs", "usa-questo-claude.mjs", "package.json", "jarvis.mjs", "lib/", "mcp/", "pannello/", "cervello/", "sbk-contenitore/prepara.py", "sbk-mac/"]
 }

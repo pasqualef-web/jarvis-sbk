@@ -180,13 +180,15 @@ test('dalla pagina: «Configurati da solo» cerca, la proposta arriva con /api/t
   assert.ok(p.voci.length >= 8);
   scheda = schedaConfigura(stato, Date.now(), { inCorso: {}, errori: {}, esiti: {} });
   assert.match(leggibile(scheda), /Ho trovato[^:]*: \d+ regole, 1 ricordo e 1 documento nei tuoi md; (una chiave|le chiavi) per [^;]*PostHog[^;]*; GitHub già pronto con gh; 4 connettori nel tuo Claude; il tuo SBK; un Jarvis e Orca, con le sue sessioni di Claude Code; 2 progetti\./);
-  assert.match(scheda, /data-azione="configura-scegli" data-id="fonte-posthog" checked/);
-  assert.match(scheda, /data-azione="configura-tutte"/);
-  assert.match(scheda, /data-azione="connettore-verifica" data-id="slack"/, 'Slack: «Collega» per la strada con Claude');
-  assert.match(scheda, /data-azione="task-manager-prova"/, 'il task manager: «Collega»');
-  assert.match(leggibile(scheda), /Non ancora gestiti: stripe, linear\. Non li do al cervello\./);
-  assert.match(scheda, /href="#permessi"/);
-  assert.match(scheda, /href="#collega"/);
+  // una riga per cosa, con l'interruttore: le fonti e gh nascono accese, i md e i connettori spenti
+  assert.match(scheda, /role="switch" aria-checked="true" aria-label="PostHog" data-k="si-no-fonte-posthog" data-azione="configura-scegli" data-id="fonte-posthog"/);
+  assert.match(scheda, /aria-checked="true" aria-label="GitHub"/);
+  assert.match(scheda, /aria-checked="false" aria-label="Dai tuoi md di Claude Code: [^"]*" data-k="si-no-md-claude"/);
+  assert.match(scheda, /aria-checked="false" aria-label="Slack, con il tuo Claude"/, 'Slack: con il tuo Claude, spento');
+  assert.match(scheda, /aria-checked="false" aria-label="Il task manager, con il tuo Claude"/);
+  assert.doesNotMatch(scheda, /configura-tutte|type="checkbox" data-azione="configura-scegli"|connettore-verifica|task-manager-prova/, 'niente «Sì a tutte», niente caselle, niente «Collega» per voce');
+  assert.match(scheda, /data-azione="configura-applica"[^>]*>.*Collega quello che ho scelto \(\d+\)/);
+  assert.match(leggibile(scheda), /Connettori che non so ancora usare: stripe, linear\. Non li do al cervello\./);
   assert.match(leggibile(scheda), /Sentry Ho trovato la chiave in ~\/Progetti\/api\/\.env\.local, ma non «Slug dell'organizzazione»/);
 
   // ids sbagliati: no
@@ -212,24 +214,29 @@ test('dalla pagina: «Configurati da solo» cerca, la proposta arriva con /api/t
   datiSenzaValori(conCasa.config.cartellaDati);
 });
 
-test('il passo del benvenuto: subito dopo il cervello, due righe su cosa guarda e cosa no, «Sì, fallo» e «Più tardi»', async (t) => {
-  const { tutto } = await accendiPannello(t);
+test('il passo del benvenuto: la ricerca parte da sola; mentre gira dice cosa guarda e cosa no, e che i connettori che sono programmi partono', async (t) => {
+  const { tutto, config } = await accendiPannello(t);
   const stato = { ...(await tutto()), claudeCode: { trovato: true }, mac: true };
-  const passo = benvenuto(stato, Date.now(), { benvenuto: { passo: 'configura' } });
-  const l = leggibile(passo);
-  assert.match(l, /Passo 3 di \d+ Vuoi che mi configuri da solo\?/);
+  // appena entrati: niente pulsante da premere, la pagina la lancia (app.js)
+  const prima = benvenuto(stato, Date.now(), { benvenuto: { passo: 'configura' } });
+  const l = leggibile(prima);
+  assert.match(l, /Passo 2 di 3 Mi configuro da solo/);
   assert.match(l, /i \.env dei tuoi progetti \(solo i nomi delle variabili\)/);
   assert.match(l, /Non guardo login, impostazioni e conversazioni di Claude, né il portachiavi\. Le chiavi le legge il programma, mai Claude/);
   assert.match(l, /La prima volta il Mac ti chiede il permesso per Scrivania, Documenti e Scaricati/);
-  assert.match(passo, /data-azione="configura-cerca" data-poi="avanti"[^>]*>Sì, fallo/);
-  assert.match(passo, /data-azione="benvenuto-avanti">Più tardi/);
-  // M3: prima del clic dice che i connettori che sono programmi partono, e la spunta per saltarli (spenta di serie)
+  assert.doesNotMatch(prima, /Sì, fallo|configura-connettori/);
+  // M3 nel benvenuto: senza spunta (il cervello acceso ha già aperto i connettori), ma lo dice
+  const conConnettori = leggibile(benvenuto(stato, Date.now(), { benvenuto: { passo: 'configura', partita: new Date().toISOString(), connettori: true } }));
+  assert.match(conConnettori, /Guardo anche i connettori del tuo Claude: chiedo l'elenco a Claude, e quelli che sono programmi sul tuo computer partono per un momento, come quando si è acceso il cervello\./);
+  // mentre gira: la barra dei passi
+  const a = creaAvanzamento({ cartellaDati: config.cartellaDati, origine: 'pannello', passi: [{ id: 'md', titolo: 'I tuoi md' }, { id: 'chiavi', titolo: 'Le chiavi nei .env' }] });
+  a.passo('md', { totale: 4 });
+  const gira = benvenuto(await tutto(), Date.now(), { benvenuto: { passo: 'configura' } });
+  assert.match(gira, /data-azione="configura-ferma"/);
+  assert.match(leggibile(gira), /I tuoi md/);
+  a.fine({});
+  // la pagina di «Configurati da solo» e la sezione in Personalizza tengono la spunta (spenta di serie)
   const FRASE = /Guarda anche i connettori del mio Claude Per vedere i tuoi connettori chiedo l'elenco a Claude, che li controlla uno per uno: quelli che sono programmi sul tuo computer partono per un momento\./;
-  assert.match(l, FRASE);
-  assert.match(passo, /<input type="checkbox" data-azione="configura-connettori">/, 'spenta di serie');
-  assert.ok(passo.indexOf('configura-connettori') < passo.indexOf('Sì, fallo'), 'prima di «Sì, fallo»');
-  assert.match(benvenuto(stato, Date.now(), { benvenuto: { passo: 'configura' }, configura: { tolte: {}, connettori: true } }), /data-azione="configura-connettori" checked/);
-  // la pagina di «Configurati da solo» e la sezione in Personalizza
   const pagina = vista('configura', stato, Date.now(), {});
   assert.match(leggibile(pagina), FRASE);
   assert.match(pagina, /<input type="checkbox" data-azione="configura-connettori">/);
@@ -264,7 +271,7 @@ test('M3: la spunta dei connettori nella pagina: spenta di serie, il clic la cam
   assert.equal(stato.ui.configura.connettori, true);
 });
 
-test('Slack con la chiave nella proposta: «Da collegare tu», senza spunta e senza tasto', () => {
+test('Slack con la chiave nella proposta: «Da collegare tu», senza interruttore e senza tasto', () => {
   const proposta = {
     cercato: '2026-12-03T17:00:00.000Z', finito: '2026-12-03T17:00:05.000Z', applicata: null, negati: [], saltati: [],
     voci: [
@@ -273,11 +280,11 @@ test('Slack con la chiave nella proposta: «Da collegare tu», senza spunta e se
     ],
   };
   const html = schedaConfigura({ configura: { proposta } }, new Date('2026-12-03T17:01:00Z'), { esiti: {}, errori: {}, inCorso: {} });
-  assert.match(html, /<h4>Da collegare tu<\/h4>/);
+  assert.match(html, /<h4 class="scelte-titolo">Da collegare tu, da «Collega»<\/h4>/);
   assert.match(html, /Ho trovato una chiave di Slack in ~\/Progetti\/chat\/\.env: se è tua collegala tu da «Collega», dove vedi di chi è\./);
   const voceSlack = html.slice(html.indexOf('data-k="a-mano-fonte-slack"'));
-  assert.doesNotMatch(voceSlack.slice(0, voceSlack.indexOf('</li>')), /<input|<button/, 'niente spunta, niente tasto');
+  assert.doesNotMatch(voceSlack.slice(0, voceSlack.indexOf('</li>')), /<input|<button|<a /, 'niente interruttore, niente tasto');
   assert.doesNotMatch(html, /data-id="fonte-slack"/, 'non fra le voci da scegliere');
   assert.match(html, /data-id="fonte-posthog"/, 'PostHog sì');
-  assert.match(html, /Sì, collega quelle scelte \(1\)/);
+  assert.match(html, /Collega quello che ho scelto \(1\)/);
 });

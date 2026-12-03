@@ -264,12 +264,13 @@ test('rotta: «Guarda» mostra l\'elenco vero, «Accendi» e «Spegni» cambiano
   assert.equal(giudicaConnettore(`${NOTION}notion_search`, zone(carica(p.file))).esito, 'nega');
 });
 
-test('la pagina: la sezione c\'è solo nell\'assistente installato; nel benvenuto una riga che rimanda a «Collega»', () => {
+test('la pagina: la sezione c\'è solo nell\'assistente installato; il benvenuto non ne parla più (sta in «Collega»)', () => {
   const base = { modo: 'vero', installato: { spegniDopoOre: 3 }, claudeCode: { trovato: true, collegato: true }, cervello: { acceso: false } };
   assert.ok(!leggibile(V.vistaCollega(base, ADESSO)).includes('Gli altri connettori del tuo Claude'));
   assert.ok(!leggibile(V.vistaCollega({ ...base, modo: 'esempio', altriConnettori: { visti: null, voci: [] } }, ADESSO)).includes('Gli altri connettori del tuo Claude'));
   const conAltri = { ...base, altriConnettori: { visti: null, voci: [] } };
-  assert.match(leggibile(V.benvenuto(conAltri, ADESSO, { benvenuto: { passo: 'altro' } })), /Gli altri connettori del tuo Claude li accendi da «Collega»/);
+  assert.match(leggibile(V.vistaCollega(conAltri, ADESSO)), /Gli altri connettori del tuo Claude/);
+  assert.equal(V.benvenuto(conAltri, ADESSO, { benvenuto: { passo: 'altro' } }), '', 'il passo «altro» non c\'è più');
 });
 
 // ───────────────────────────── GitHub con gh ─────────────────────────────
