@@ -117,6 +117,8 @@ test('guarda, accendi, spegni: solo un connettore di claude.ai collegato all\'ul
   assert.equal(spegniARichiesta(dati, 'claude_ai_Notion').nome, 'Notion');
   assert.deepEqual(leggiARichiesta(dati).accesi, []);
   assert.throws(() => spegniARichiesta(dati, 'claude_ai_Notion'), /non è acceso/);
+  const uno = await guardaConnettori({ cartellaDati: dati, programma: 'claude', esegui: eseguiFinto('claude.ai Notion: https://mcp.notion.com/mcp - ! Needs authentication\n'), adesso: ADESSO });
+  assert.equal(uno.messaggio, 'Nel tuo Claude c\'è 1 altro connettore: 0 collegati, 1 da autorizzare.');
   // Claude Code che non risponde: una frase, niente elenco
   const fermo = await guardaConnettori({ cartellaDati: dati, programma: 'claude', esegui: eseguiFinto('', Object.assign(new Error('x'), { code: 'ENOENT' })) });
   assert.equal(fermo.ok, false);
