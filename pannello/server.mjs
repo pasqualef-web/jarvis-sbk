@@ -34,7 +34,7 @@ import { manifestSlack } from '../lib/collega/slack.mjs';
 import { accendiCervello, chiediSpegnimentoCervello, claudeCodeQui } from '../lib/accensione.mjs';
 import { dimenticaArgomento, dimenticaPersona, dimenticaTutto, memoriaPerLaPagina } from '../lib/memoria.mjs';
 import { azioneStile, stilePerLaPagina } from '../lib/stile.mjs';
-import { azioneSuMisura, suMisuraPerLaPagina } from '../lib/sumisura.mjs';
+import { azioneSuMisura, chiudiOrdiniDi, suMisuraPerLaPagina } from '../lib/sumisura.mjs';
 import { COMANDO_AGGIUNGI, TASK_MANAGER, applicaTaskManager, connettoreTask, fraseConnettoreMancante, leggiSceltaTask, provaConnettoreTask, salvaSceltaTask } from '../lib/collega/taskmanager.mjs';
 import { RADICE } from '../lib/config.mjs';
 import { trovaProgramma } from '../lib/programmi.mjs';
@@ -317,7 +317,7 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
     stile: stilePerLaPagina(config.cartellaDati),
     // «Su misura» (lib/sumisura.mjs): gli adattamenti approvati dalla persona, le proposte del cervello, le richieste
     // per chi fa il programma e dove sta il file; null se adesso non si legge
-    suMisura: suMisuraPerLaPagina(config.cartellaDati),
+    suMisura: suMisuraPerLaPagina(config.cartellaDati, { dati, adesso }),
     // il task manager attraverso il connettore del Claude Code della persona: solo nell'assistente
     // installato, dove si collega dalla pagina «Collega»; null altrove
     taskManager: config.modo === 'vero' && config.installato === true ? taskManagerPerLaPagina(config, dati, connettore) : null,
@@ -859,8 +859,10 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
     if (percorso === '/api/stile') return rispondi(res, 200, azioneStile(config.cartellaDati, corpo, orologio()));
     // «Su misura»: approvare, correggere, rifiutare, annullare, togliere. Solo da qui: il cervello può solo proporre
     if (percorso === '/api/su-misura') {
-      const { tolti: _tolti, ...esito } = azioneSuMisura(config.cartellaDati, corpo, orologio(), { negati: config.fonti.strumentiNegati });
-      return rispondi(res, 200, esito);
+      const { tolti, ...esito } = azioneSuMisura(config.cartellaDati, corpo, orologio(), { negati: config.fonti.strumentiNegati });
+      // quello che non vale più non resta in coda per il cervello
+      chiudiOrdiniDi(dati, tolti);
+      return rispondi(res, 200, { ...esito, suMisura: suMisuraPerLaPagina(config.cartellaDati, { dati, adesso: orologio() }) });
     }
     if (percorso === '/api/aspetto') {
       // l'icona del collegamento sul Desktop, se l'installabile ne ha messo uno: la pagina la manda disegnata. Si

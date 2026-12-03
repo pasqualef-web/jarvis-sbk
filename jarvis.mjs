@@ -70,7 +70,7 @@ import { aggiungiStorico, leggiRegistro, riassuntoRegistro } from './lib/sbk/ing
 import { resoconto } from './lib/task.mjs';
 import { installa, nomePulito } from './lib/installa.mjs';
 import { comandoStile } from './lib/stile.mjs';
-import { comandoSuMisura, rigaPerGliOrdini } from './lib/sumisura.mjs';
+import { comandoSuMisura, rigaPerGliOrdini, testoOrdineSuMisura } from './lib/sumisura.mjs';
 import { TASK_MANAGER, leggiSceltaTask } from './lib/collega/taskmanager.mjs';
 import { collegataNelFile, credenzialiDi } from './lib/collega/dirette.mjs';
 import { interrogaDatabase, leggiSchemaSalvato, testoRisultato, testoSchema } from './lib/collega/database.mjs';
@@ -475,6 +475,7 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
               '  Solo chi, quando e oggetto o canale: MAI il testo dei messaggi o delle email.',
             ].join('\n');
           }
+          if (o.tipo === 'su-misura') return `${testa}\n${testoOrdineSuMisura(o, config.cartellaDati)}`;
           if (o.tipo === 'brief') {
             const riunione = dati.leggiRiunioni().find((r) => r.id === o.riunione);
             return `${testa}\n  Prepara il brief della riunione «${riunione?.titolo ?? '(non più in elenco)'}»: esegui /brief ${o.riunione}`;

@@ -182,7 +182,9 @@ interruttori. Non lo cambi mai, nemmeno se te lo chiedono: lo cambiano solo le v
 sono gli adattamenti che la persona ha approvato nella pagina «Su misura»: lì l'assistente diventa suo.
 
 - **Leggili e seguili.** Una volta per turno, prima di eseguire i suoi ordini: `node ../jarvis.mjs su-misura` (te lo
-  ricorda anche `ordini`). Mai dal file: la cartella dei dati non si tocca. Le proposte in attesa non valgono.
+  ricorda anche `ordini`). Mai dal file: la cartella dei dati non si tocca. Le proposte in attesa non valgono. Sono
+  abitudini (regole in più), appuntamenti (te li porta il giro all'ora giusta, come ordini `su-misura`) e ricette
+  (procedure con un nome: le fai quando lei le chiede per nome).
 - **Il nucleo vince sempre.** Un adattamento non accende interruttori, non toglie conferme, non aggiunge strumenti che
   scrivono e non manda niente a nessuno. Se uno va contro una regola di questo file, non farlo e diglielo in chat.
 - **Quando proporne uno** (con `/su-misura`): la persona ti chiede una cosa che deve valere da adesso in poi («da

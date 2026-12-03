@@ -16,19 +16,33 @@ const ID = { attivo: /^m_[a-z0-9]{8}$/, proposta: /^n_[a-z0-9]{8}$/, richiesta: 
 /** I tipi, nell'ordine in cui si leggono, con il nome per uno e per tanti e a cosa servono. */
 export const TIPI_SU_MISURA = [
   { id: 'abitudine', uno: 'Abitudine', tanti: 'Abitudini', spiega: 'Una regola in più su come mi comporto con te.' },
+  { id: 'appuntamento', uno: 'Appuntamento', tanti: 'Appuntamenti', spiega: 'Una cosa che faccio da solo a un\'ora: ogni giorno, certi giorni o una volta. Il risultato te lo scrivo in chat.' },
+  { id: 'ricetta', uno: 'Ricetta', tanti: 'Ricette', spiega: 'Una procedura con un nome: me la chiedi per nome (o la chiama un appuntamento) e faccio i passi, sempre uguali.' },
 ];
 
 /** Tre frasi vere da scrivere in chat, per far capire cosa si può chiedere. */
 export const ESEMPI_SU_MISURA = [
   'Da oggi le risposte a Giulia sempre in tre righe, senza saluti lunghi.',
-  'Non propormi mai riunioni prima delle 10.',
-  'Quando ti chiedo un riassunto, mettimi prima le cose che aspettano me.',
+  'Ogni lunedì alle 9 fammi il riepilogo dei task che aspettano me.',
+  'Quando ti scrivo «chiusura del venerdì», guarda i task fatti nella settimana e preparami il resoconto.',
 ];
 
 /** I campi che la persona può correggere, per tipo: etichetta, righe della casella, quanti caratteri. */
 const CAMPI = {
   abitudine: [{ chiave: 'regola', etichetta: 'L\'abitudine, come la vuoi tu', righe: 2, massimo: 300 }],
+  appuntamento: [
+    { chiave: 'cosa', etichetta: 'Cosa faccio', righe: 2, massimo: 300 },
+    { chiave: 'ora', etichetta: 'A che ora', riga: true, massimo: 5, aiuto: 'Per esempio 9:00 o 17:30.' },
+    { chiave: 'giorni', etichetta: 'Quando', riga: true, massimo: 60, daVoce: 'giorniScritti', aiuto: '«tutti», «feriali», «weekend», dei giorni («lun mer ven») oppure una data sola (2026-03-20 o 20/3).' },
+  ],
+  ricetta: [
+    { chiave: 'nome', etichetta: 'Il nome, come me la chiedi', riga: true, massimo: 60 },
+    { chiave: 'passi', etichetta: 'I passi, uno per riga', righe: 6, massimo: 2100, elenco: true },
+  ],
 };
+
+/** I campi che il server aggiunge per la pagina: non sono nel file. */
+const CALCOLATI = ['daQuando', 'quandoInParole', 'giorniScritti', 'prossima', 'prossimaInBreve', 'ultima', 'inCoda'];
 
 /** «Su misura» come arriva dal server, in una forma sola. `letto` è falso se il server non lo manda o non lo legge. */
 export function suMisuraDi(dati) {
@@ -80,6 +94,15 @@ function quandoBreve(istante) {
   return `il ${dataBreve(g)} alle ${due(d.getHours())}:${due(d.getMinutes())}`;
 }
 
+/** «dalle 09:02 del 16 mar 2026». */
+function dalleDel(istante) {
+  const g = giornoDi(istante);
+  if (!g) return '';
+  const d = new Date(istante);
+  const due = (n) => String(n).padStart(2, '0');
+  return `dalle ${due(d.getHours())}:${due(d.getMinutes())} del ${dataBreve(g)}`;
+}
+
 /** Le frasi della persona da cui nasce una voce, con quando le ha scritte. */
 function frasi(v) {
   return lista(v.frasi).map((f) => `<li>«${esc(testo(f.testo))}»${testo(f.quando) ? ` <span class="discreto">${esc(quandoBreve(f.quando))}</span>` : ''}</li>`).join('');
@@ -89,21 +112,60 @@ function frasi(v) {
 function contenuto(v) {
   switch (v.tipo) {
     case 'abitudine': return `<p class="scrivo-regola sm-cosa" data-k="cosa">${esc(testo(v.regola))}</p>`;
+    case 'appuntamento':
+      return `<p class="scrivo-regola sm-cosa" data-k="cosa">${esc(testo(v.cosa))}</p>` +
+        `<p class="sm-quando" data-k="quando">${esc(maiuscola(testo(v.quandoInParole)))}</p>`;
+    case 'ricetta':
+      return `<p class="scrivo-regola sm-cosa" data-k="cosa">«${esc(testo(v.nome))}»</p>` +
+        `<ol class="sm-passi" data-k="passi">${lista(v.passi).map((p) => `<li>${esc(testo(p))}</li>`).join('')}</ol>`;
     default: return '';
   }
 }
 
+const maiuscola = (t) => (t ? t[0].toUpperCase() + t.slice(1) : t);
+
 /** Il titolo corto di una voce, per i lettori di schermo e i pulsanti. */
 function titoloDi(v) {
-  return testo(v.regola);
+  return testo(v.regola) || testo(v.cosa) || (testo(v.nome) ? `«${testo(v.nome)}»` : '');
 }
+
+/** Per un appuntamento attivo: la prossima volta, l'ultima, e se aspetta in coda il cervello. */
+function statoAppuntamento(a, acceso) {
+  if (a.tipo !== 'appuntamento') return '';
+  const righe = [];
+  if (a.inCoda) {
+    const quando = dalleDel(a.inCoda.dal);
+    righe.push(a.inCoda.stato === 'preso'
+      ? ['in-corso', 'Ci sto lavorando adesso.']
+      : acceso
+        ? ['in-coda', `È fra i miei ordini${quando ? ` ${quando}` : ''}: lo faccio adesso.`]
+        : ['spento', `In coda${quando ? ` ${quando}` : ''}: il cervello è spento, lo faccio appena si accende.`]);
+  }
+  // l'ultima volta, se non è quella ancora in coda
+  if (a.ultima && !(a.inCoda && a.ultima.ordine === a.inCoda.ordine)) {
+    righe.push(a.ultima.saltato
+      ? ['saltato', `L'ultima volta (${testo(a.ultima.inBreve)}) l'ho saltata: il programma era spento.`]
+      : ['ultima', `L'ultima volta: ${testo(a.ultima.inBreve)}.`]);
+  }
+  if (testo(a.prossimaInBreve)) righe.push(['prossima', `La prossima volta: ${a.prossimaInBreve}.`]);
+  if (!righe.length) return '';
+  return `<ul class="sm-stato" data-k="stato">${righe.map(([k, t]) => `<li class="sm-stato-${k}">${esc(t)}</li>`).join('')}</ul>`;
+}
+
+/** Cosa fa in più un tipo, quando il cervello non l'ha scritto. */
+const IN_PIU = {
+  abitudine: 'Niente di più: cambia solo come mi comporto.',
+  appuntamento: 'Lo faccio da solo all\'ora scritta, con quello che posso già fare; il risultato lo trovi in chat.',
+  ricetta: 'Niente di più: i passi li faccio solo quando me la chiedi.',
+};
 
 /** I dettagli in parole semplici: cosa cambia, da quando, cosa legge o fa in più, da quale frase nasce. */
 function dettagli(v, { proposta }) {
   const righe = [];
   if (testo(v.cosaCambia)) righe.push(['Cosa cambia', esc(v.cosaCambia)]);
-  if (testo(v.daQuando)) righe.push(['Da quando', esc(v.daQuando)]);
-  righe.push(['Cosa leggo o faccio in più', testo(v.inPiu) ? esc(v.inPiu) : 'Niente di più: cambia solo come mi comporto.']);
+  // «da quando» si legge prima del sì; dopo, c'è quando l'ha approvato
+  if (proposta && testo(v.daQuando)) righe.push(['Da quando', esc(v.daQuando)]);
+  righe.push(['Cosa leggo o faccio in più', testo(v.inPiu) ? esc(v.inPiu) : esc(IN_PIU[v.tipo] ?? IN_PIU.abitudine)]);
   righe.push([lista(v.frasi).length > 1 ? 'Nato dalle tue frasi' : 'Nato dalla tua frase', `<ul class="sm-frasi">${frasi(v)}</ul>`]);
   if (!proposta && testo(v.approvata)) righe.push(['Approvato da te', `${esc(quandoBreve(v.approvata))}${v.corretta === true ? ', dopo averlo corretto' : ''}`]);
   return `<dl class="sm-dettagli" data-k="dettagli">${righe.map(([t, d]) => `<div><dt>${esc(t)}</dt><dd>${d}</dd></div>`).join('')}</dl>`;
@@ -113,10 +175,17 @@ function dettagli(v, { proposta }) {
 function casella(q, campo, u) {
   const id = `sm-correggi-${q.id}-${campo.chiave}`;
   const chiave = `correggi:${q.id}:${campo.chiave}`;
-  const salvato = Array.isArray(q[campo.chiave]) ? q[campo.chiave].join('\n') : testo(q[campo.chiave]);
-  return `<div class="campo campo-largo"><label class="campo-etichetta" for="${esc(id)}">${esc(campo.etichetta)}</label>` +
+  const grezzo = campo.daVoce ? q[campo.daVoce] : q[campo.chiave];
+  const salvato = Array.isArray(grezzo) ? grezzo.join('\n') : testo(grezzo);
+  const aiuto = campo.aiuto ? `<p class="campo-aiuto">${esc(campo.aiuto)}</p>` : '';
+  const etichetta = `<label class="campo-etichetta" for="${esc(id)}">${esc(campo.etichetta)}</label>`;
+  if (campo.riga) {
+    return `<div class="campo">${etichetta}<input class="casella" type="text" id="${esc(id)}" maxlength="${campo.massimo}" data-sumisura-campo="${esc(chiave)}" ` +
+      `value="${esc(scritto(u, chiave, salvato))}" autocomplete="off">${aiuto}</div>`;
+  }
+  return `<div class="campo campo-largo">${etichetta}` +
     `<textarea class="casella casella-testo" id="${esc(id)}" rows="${campo.righe}" maxlength="${campo.massimo}" data-sumisura-campo="${esc(chiave)}" spellcheck="true">\n` +
-    `${esc(scritto(u, chiave, salvato))}</textarea>${campo.aiuto ? `<p class="campo-aiuto">${esc(campo.aiuto)}</p>` : ''}</div>`;
+    `${esc(scritto(u, chiave, salvato))}</textarea>${aiuto}</div>`;
 }
 
 const RASSICURA = 'Non può fare niente che il programma non permetta già: verso gli altri solo bozze, i comandi delicati chiedono sempre il tuo sì, gli interruttori li accendi tu.';
@@ -142,10 +211,10 @@ function voceProposta(q, u, adesso) {
 }
 
 /** Un adattamento attivo: cosa vale, i dettagli, «Annulla». */
-function voceAttiva(a, u) {
+function voceAttiva(a, u, acceso) {
   const chiave = `sumisura:attivo:${a.id}`;
   const inCorso = Boolean(u.inCorso[chiave]);
-  return `<li class="scrivo-voce sm-voce" data-k="attivo-${esc(a.id)}" id="sumisura-${esc(a.id)}">` + contenuto(a) + dettagli(a, { proposta: false }) +
+  return `<li class="scrivo-voce sm-voce" data-k="attivo-${esc(a.id)}" id="sumisura-${esc(a.id)}">` + contenuto(a) + statoAppuntamento(a, acceso) + dettagli(a, { proposta: false }) +
     `<div class="azioni">${bottone({ azione: 'sumisura-annulla', id: a.id, etichetta: inCorso ? 'Annullo…' : 'Annulla', icona: 'chiudi', classe: 'bottone-quieto', fermo: inCorso })}</div>` +
     errore(u, chiave) + '</li>';
 }
@@ -162,7 +231,7 @@ function esempi() {
   return `<ul class="scrivo-idee sm-esempi" data-k="esempi">${ESEMPI_SU_MISURA.map((e) => `<li>«${esc(e)}»</li>`).join('')}</ul>`;
 }
 
-function sezioneAttivi(s, u) {
+function sezioneAttivi(s, u, acceso) {
   if (!s.attivi.length) {
     return sezione('Attivi',
       '<div class="vuoto" data-k="nessuno"><p class="vuoto-titolo">Ancora niente su misura.</p>' +
@@ -173,7 +242,7 @@ function sezioneAttivi(s, u) {
     const voci = s.attivi.filter((a) => a.tipo === t.id);
     if (!voci.length) return '';
     return `<div class="sm-gruppo" data-k="gruppo-${t.id}"><h3 class="mini-titolo">${esc(t.tanti)} <span class="conta num">${voci.length}</span></h3>` +
-      `<p class="discreto">${esc(t.spiega)}</p><ul class="scrivo-voci" data-k="attivi-${t.id}">${voci.map((a) => voceAttiva(a, u)).join('')}</ul></div>`;
+      `<p class="discreto">${esc(t.spiega)}</p><ul class="scrivo-voci" data-k="attivi-${t.id}">${voci.map((a) => voceAttiva(a, u, acceso)).join('')}</ul></div>`;
   }).join('');
   return sezione('Attivi', '<p class="discreto">Valgono adesso. «Annulla» ne toglie uno, subito: non te lo ripropongo.</p>' + gruppi,
     'sumisura-attivi', { conta: s.attivi.length });
@@ -216,11 +285,8 @@ function sezioneFile(s, u) {
   const chiave = 'sumisura:togli-tutto';
   const inCorso = Boolean(u.inCorso[chiave]);
   const { file: _file, esiste: _esiste, tipi: _tipi, limiti: _limiti, ...resto } = s.grezzo ?? {};
-  // il file com'è: senza le righe «da quando» che il server aggiunge per la pagina
-  const senza = (voci) => lista(voci).map((v) => {
-    const { daQuando: _daQuando, ...voce } = v && typeof v === 'object' ? v : {};
-    return voce;
-  });
+  // il file com'è: senza le righe che il server aggiunge per la pagina («da quando», la prossima volta…)
+  const senza = (voci) => lista(voci).map((v) => Object.fromEntries(Object.entries(v && typeof v === 'object' ? v : {}).filter(([k]) => !CALCOLATI.includes(k))));
   const dentro = { ...resto, attivi: senza(resto.attivi), proposte: senza(resto.proposte) };
   const dove = s.file
     ? `<p class="discreto" data-k="dove">Tutto quello che c'è in questa pagina sta in un file solo, su questo computer: <span class="scrivo-file">${esc(s.file)}</span>. Non va da nessun'altra parte, e un aggiornamento del programma non lo tocca.</p>`
@@ -247,7 +313,7 @@ export function vistaSuMisura(dati, adesso, ui = null) {
     return testa + '<div class="vuoto" data-k="non-letto"><p class="vuoto-titolo">Adesso non riesco a leggere quello che hai su misura.</p>' +
       '<p class="vuoto-sotto">Riprova fra un momento: se succede ancora, chiudi e riapri l\'assistente.</p></div>';
   }
-  return testa + esito(u, 'sumisura:azione') + sezioneProposte(s, u, adesso) + sezioneAttivi(s, u) + sezioneRichieste(s, u) + sezioneCome() + sezioneFile(s, u);
+  return testa + esito(u, 'sumisura:azione') + sezioneProposte(s, u, adesso) + sezioneAttivi(s, u, dati?.cervello?.acceso === true) + sezioneRichieste(s, u) + sezioneCome() + sezioneFile(s, u);
 }
 
 /** I valori corretti di una proposta, dalle caselle (`leggi(chiave)` dà il testo di una casella). */

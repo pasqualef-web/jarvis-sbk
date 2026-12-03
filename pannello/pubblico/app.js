@@ -1557,7 +1557,7 @@ function allaScrittura(evento) {
     return;
   }
   // «Su misura»: lo stesso per le correzioni di una proposta
-  if (casella instanceof HTMLTextAreaElement && casella.dataset.sumisuraCampo) {
+  if ((casella instanceof HTMLInputElement || casella instanceof HTMLTextAreaElement) && casella.dataset.sumisuraCampo) {
     stato.ui.sumisura.testi[casella.dataset.sumisuraCampo] = casella.value;
     return;
   }

@@ -1031,9 +1031,18 @@ quando, e cosa leggerà o farà in più. La approvi, la correggi o la rifiuti: f
 
 Cosa puoi chiedere:
 - **abitudini**: una regola in più su come si comporta con te (come scrive, cosa ti propone, in che ordine ti dice le
-  cose).
+  cose);
+- **appuntamenti**: una cosa che fa da solo a un'ora, ogni giorno, certi giorni o una volta sola. All'ora giusta il
+  giro del pannello la passa al cervello come un ordine, e il risultato arriva in chat. Se il cervello è spento
+  l'ordine resta in coda e la pagina lo dice («In coda dalle 9:02: il cervello è spento, lo faccio appena si
+  accende»); se il programma era spento da più di tre ore, quella volta si salta, e la pagina lo dice. Mai prima del
+  tuo sì, e una volta sola per ogni ora prevista;
+- **ricette**: una procedura con un nome, fatta di passi (al massimo 10). La chiedi per nome in chat, o la chiama un
+  appuntamento. I passi sono solo testo: un comando del terminale, del codice o un comando che scrive fuori fermano la
+  proposta.
 
-Limiti: al massimo 10 proposte in attesa, 30 abitudini, 20 richieste; un'abitudine sta in 300 caratteri; da una
+Limiti: al massimo 10 proposte in attesa, 30 abitudini, 20 appuntamenti, 20 ricette, 20 richieste; un'abitudine sta in
+300 caratteri, un passo in 200; da una
 frase nascono al massimo 3 proposte, e la frase deve essere degli ultimi 14 giorni. Il cervello legge gli adattamenti
 con `node ../jarvis.mjs su-misura` (glielo ricorda anche `ordini`) e propone con `su-misura proponi`, seguendo la
 procedura `/su-misura`.
