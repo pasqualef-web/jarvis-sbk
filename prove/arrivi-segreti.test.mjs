@@ -133,7 +133,6 @@ test('la prosa resta: «Password: usa quella di …» non è un valore, e le par
     'risk-' + finto(30),
     'Una chiave: si chiede alla persona.',
     'Basic authenticationmechanism',
-    'Bearer authenticationmechanism',
   ]) {
     const r = togliSegreti(t);
     assert.equal(r.tolti, 0, t);
@@ -306,7 +305,6 @@ test('M5: gli indirizzi con una / o una @ nella password, Azure, psw e pw, il we
     'PW_TEST_HTML_REPORT_OPEN=never',
     'lancia pwd per vedere la cartella',
     'monkey-business',
-    'Bearer authenticationmechanism',
   ]) assert.deepEqual(togliSegreti(t), { testo: t, tolti: 0 }, t);
 });
 
@@ -315,4 +313,25 @@ test('quello che non è testo dà un testo vuoto, senza errori', () => {
   assert.deepEqual(togliSegreti(42), { testo: '', tolti: 0 });
   assert.deepEqual(togliSegreti(''), { testo: '', tolti: 0 });
   assert.equal(haSegreti(null), false);
+});
+
+test('M5, seconda passata: il valore senza virgolette con & o ; va via tutto, Bearer senza cifre, Mailgun con lettere', () => {
+  for (const [prima, dopo] of [
+    ['PASSWORD=pa&ssw0rd-lunga-segreta', `PASSWORD=${SEGNO}`],
+    ['token=abc;def-ghi-segreto-lungo', `token=${SEGNO}`],
+    ['export DB_PASSWORD=pa)ss,w0rd;x&y fine', `export DB_PASSWORD=${SEGNO} fine`],
+    ['password: pa&ss;w0rd-lunga', `password: ${SEGNO}`],
+    // un nome che non è da segreto non nasconde quello dopo
+    ['host=db.esempio.example;password=pa&ss-segreta', `host=db.esempio.example;password=${SEGNO}`],
+    ['Authorization: Bearer abcdefabcdefabcdefabcdef', `Authorization: Bearer ${SEGNO}`],
+    [`mailgun ${'key-'}${'3ax6xnjp29jd6fds4gc373sgvjxteol0'}`, `mailgun ${SEGNO}`],
+  ]) {
+    const r = togliSegreti(prima);
+    assert.equal(r.testo, dopo, prima);
+    assert.ok(r.tolti >= 1, prima);
+  }
+  // restano: i nomi che non sono da segreto, un indirizzo con la query, i segnaposto
+  for (const t of ['https://esempio.example/?page=2&sort=nome', 'MAX_TOKENS=4096;TOKEN_TTL=3600', 'PASSWORD=${DB_PASSWORD}']) {
+    assert.deepEqual(togliSegreti(t), { testo: t, tolti: 0 }, t);
+  }
 });
