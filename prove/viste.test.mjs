@@ -1558,7 +1558,11 @@ test('viste.js non tocca il DOM né la rete; app.js manda sempre il token e non 
   assert.doesNotMatch(viste, /\b(document|window|fetch|localStorage|innerHTML|navigator)\b/);
   // viste.js importa solo le regole dell'aspetto, «Come scrivo», le due strade di Slack, «Cosa può fare», «Memoria SBK»
   // e «Su misura», anche loro senza DOM e senza rete
-  assert.deepEqual([...viste.matchAll(/^\s*import\s[\s\S]*?from\s+'([^']+)'/gm)].map((m) => m[1]), ['./aspetto.js', './scrivo.js', './connettori.js', './permessi.js', './sbk.js', './sumisura.js']);
+  assert.deepEqual([...viste.matchAll(/^\s*import\s[\s\S]*?from\s+'([^']+)'/gm)].map((m) => m[1]), ['./aspetto.js', './scrivo.js', './connettori.js', './permessi.js', './sbk.js', './sumisura.js', './configura.js']);
+  // configura.js («Configurati da solo» e la barra del sync) disegna e basta: la rete gliela dà app.js
+  const configura = leggi('../pannello/pubblico/configura.js').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.doesNotMatch(configura, /\b(document|window|fetch|localStorage|innerHTML|navigator)\b/);
+  assert.deepEqual([...configura.matchAll(/^\s*import\s[\s\S]*?from\s+'([^']+)'/gm)].map((m) => m[1]), ['./viste.js']);
   const connettori = leggi('../pannello/pubblico/connettori.js').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.doesNotMatch(connettori, /\b(document|window|fetch|localStorage|innerHTML|navigator)\b/);
   assert.deepEqual([...connettori.matchAll(/^\s*import\s[\s\S]*?from\s+'([^']+)'/gm)].map((m) => m[1]), ['./viste.js']);

@@ -1,0 +1,138 @@
+/* «Configurati da solo» e la barra di avanzamento del sync (configura.js). Usa i colori e le misure di stile.css. */
+
+/* la barra piccola in alto nella barra laterale, solo mentre un sync gira: porta alla pagina */
+.sync-in-alto {
+  display: block;
+  margin: 4px 0 12px;
+  padding: 8px 10px;
+  border: 1px solid rgb(var(--inchiostro) / 0.12);
+  border-radius: 10px;
+  color: inherit;
+  text-decoration: none;
+  background: rgb(var(--inchiostro) / 0.03);
+}
+
+.sync-in-alto:hover,
+.sync-in-alto:focus-visible {
+  border-color: var(--accento);
+}
+
+.sync-testa {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 13px;
+}
+
+.sync-conto {
+  margin-left: auto;
+  color: var(--testo-3);
+  font-size: 12px;
+}
+
+.sync-ora {
+  display: block;
+  margin-top: 6px;
+  overflow: hidden;
+  color: var(--testo-3);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* la barra grande nella pagina */
+.sync {
+  margin: 12px 0;
+}
+
+.sync-titolo {
+  margin: 0;
+}
+
+.sync-passi {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sync-passo {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 3px 0;
+}
+
+.sync-attesa {
+  color: var(--testo-3);
+}
+
+.sync-errore {
+  color: var(--rosso, inherit);
+}
+
+.sync-vuoto {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border: 1px solid rgb(var(--inchiostro) / 0.25);
+  border-radius: 50%;
+}
+
+.sync-riassunto h4 {
+  margin: 12px 0 4px;
+  font-size: 13px;
+}
+
+.sync-riassunto ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+/* la proposta, voce per voce */
+.configura-voci {
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.configura-voce {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 8px 0;
+  border-bottom: 1px solid rgb(var(--inchiostro) / 0.08);
+}
+
+.configura-voce:last-child {
+  border-bottom: 0;
+}
+
+.configura-voce input[type="checkbox"] {
+  margin-top: 3px;
+}
+
+.configura-voce-testo {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.configura-esito {
+  font-size: 13px;
+}
+
+.configura-esito-ok {
+  color: var(--accento);
+}
+
+.configura-esito-no {
+  color: var(--rosso, inherit);
+}
+
+.configura-comando {
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+}

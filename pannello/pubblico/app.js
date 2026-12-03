@@ -9,6 +9,8 @@ import * as A from './aspetto.js';
 // Slack «con Claude»: i clic delle due strade stanno in un file suo
 import { azioneConnettore } from './connettori-azioni.js';
 import { azioneSbk } from './sbk.js';
+// «Configurati da solo» (configura.js): i clic stanno in un file suo
+import { azioneConfigura } from './configura.js';
 // «Su misura»: i clic della sua pagina stanno in un file suo
 import { azioneSuMisura } from './sumisura-azioni.js';
 // la voce nella chat (il microfono accanto a «Invia»): tutto in un file suo
@@ -1522,6 +1524,11 @@ function alClic(evento) {
   }
   if (azione === 'task-manager-prova' || azione === 'task-manager-rileggi' || azione === 'task-manager-scollega') {
     azioneTaskManager(azione.slice('task-manager-'.length));
+    return;
+  }
+  // «Configurati da solo» (configura.js)
+  if (azione.startsWith('configura-')) {
+    azioneConfigura(azione, bersaglio, { stato, api, esegui, disegna });
     return;
   }
   // «Memoria SBK» in Collega e nel benvenuto (sbk.js)

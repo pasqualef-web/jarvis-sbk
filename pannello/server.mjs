@@ -51,6 +51,8 @@ import { aRichiestaPerLaPagina, accendiARichiesta, applicaARichiesta, guardaConn
 import { applicaGh, ghPerLaPagina, leggiGh, provaGh, smettiGh, usaGh } from '../lib/collega/gh.mjs';
 import { ambientePulito } from '../cervello/sessione.mjs';
 import { aspettoPieno } from './pubblico/aspetto.js';
+// «Configurati da solo» e la barra del sync (lib/configura/): lo stato per la pagina e le azioni della persona
+import { azioneConfigura, configuraPerLaPagina } from '../lib/configura/pannello.mjs';
 
 const PUBBLICO = path.join(path.dirname(fileURLToPath(import.meta.url)), 'pubblico');
 const MASSIMO_CORPO = 64 * 1024;
@@ -368,6 +370,9 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
     // solo sul Mac (altrove la voce non c'è): la pagina parla di Dock, Launchpad e Terminale al posto di menu Start e
     // PowerShell
     ...(SU_MAC ? { mac: true } : {}),
+    // «Configurati da solo» (lib/configura/pannello.mjs): l'avanzamento dell'ultimo sync, del pannello o della porta MCP;
+    // null con i dati di esempio
+    configura: configuraPerLaPagina(config, adesso),
   };
 }
 
@@ -1292,6 +1297,8 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
     if (percorso === '/api/connettore') return apiConnettore(res, corpo);
     if (percorso === '/api/altri-connettori') return apiAltriConnettori(res, corpo);
     if (percorso === '/api/github-gh') return apiGithubGh(res, corpo);
+    // «Configurati da solo» (lib/configura/pannello.mjs): solo dalla pagina, con il token
+    if (percorso === '/api/configura') return rispondi(res, 200, await azioneConfigura({ config, corpo, adesso: orologio() }));
     // «Memoria SBK» in Collega: prepara adesso, accendi, spegni, chi sei. La preparazione gira in sottofondo
     if (percorso === '/api/memoria-sbk') {
       const { promessa, ...esito } = azioneMemoriaSbk({ config, dati, corpo, adesso: orologio() });
