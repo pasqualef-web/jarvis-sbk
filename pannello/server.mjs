@@ -4,7 +4,9 @@
 // una fonte («Verifica adesso») e la finestra con il login ufficiale di una fonte («Avvia il collegamento»), dove
 // il login lo fa la persona. In più, solo sul Mac e solo con un indirizzo fisso, `open` sulla pagina «Accesso completo al
 // disco» delle Impostazioni di sistema, quando la persona preme il tasto in «Cosa può fare»: la apre e basta, non cambia
-// niente. Le regole di sicurezza stanno in docs/CONTRATTO.md.
+// niente. E il tunnel del database a richiesta (lib/collega/tunnel.mjs): il comando che la persona ha scritto nella scheda
+// del Database, senza shell, solo quando serve una lettura e la porta non risponde; si chiude dopo 5 minuti senza
+// letture e quando il pannello si spegne. Le regole di sicurezza stanno in docs/CONTRATTO.md.
 
 import fs from 'node:fs';
 import http from 'node:http';
@@ -30,7 +32,8 @@ import { arricchisciScheda, leggiMemoria, voceDellaMemoria } from '../lib/sbk/me
 import { leggiSveglia } from '../lib/sveglia.mjs';
 import { giornoLocale } from '../lib/ore.mjs';
 import { applicaAspetto, baseDi, icoDaPagina, leggiScelte, salvaScelte, scriviIconaDesktop } from '../lib/aspetto.mjs';
-import { capito, creaLettoreDiretto, ioDalleDirette, provaDiretta, scollegaDiretta, statoDirette } from '../lib/collega/dirette.mjs';
+import { capito, collegataNelFile, credenzialiDi, creaLettoreDiretto, ioDalleDirette, provaDiretta, scollegaDiretta, statoDirette } from '../lib/collega/dirette.mjs';
+import { azioneTunnel, creaGestoreTunnel, tunnelPerLaPagina } from '../lib/collega/tunnel.mjs';
 import { prDalRiassunto } from '../lib/collega/github.mjs';
 import { servizio } from '../lib/collega/servizi.mjs';
 import { manifestSlack } from '../lib/collega/slack.mjs';
@@ -240,7 +243,7 @@ function reteSicura(config) {
  * @param {() => { prossimo?: string|null, inCorso?: boolean }} [cosa.info] quello che sa chi tiene acceso il giro
  * @param {() => Date} [cosa.orologio]
  */
-export function componiTutto({ config, dati, info = () => ({}), orologio = () => new Date(), claude = claudeCodeVisto, connettore = connettoreVisto, gh = ghVisto }) {
+export function componiTutto({ config, dati, info = () => ({}), orologio = () => new Date(), claude = claudeCodeVisto, connettore = connettoreVisto, gh = ghVisto, tunnel = null }) {
   // c'è Claude Code su questo computer, ed è collegato all'account che userà il cervello?
   const claudeCode = claude(config);
   const adesso = orologio();
@@ -346,6 +349,9 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
     stile: stilePerLaPagina(config.cartellaDati),
     // «Cosa può fare» (lib/permessi.mjs): gli interruttori della persona e le cartelle di lavoro; solo con i dati veri
     permessi: permessiSicuri(config),
+    // il tunnel del database a richiesta (lib/collega/tunnel.mjs): il comando salvato, se è aperto da qui, l'ultimo
+    // errore (senza segreti). Solo con i dati veri
+    tunnel: config.modo === 'vero' ? tunnelSicuro(config, tunnel) : null,
     // «Su misura» (lib/sumisura.mjs): gli adattamenti approvati dalla persona, le proposte del cervello, le richieste
     // per chi fa il programma e dove sta il file; null se adesso non si legge
     suMisura: suMisuraPerLaPagina(config.cartellaDati, { dati, adesso }),
@@ -365,6 +371,15 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
     // PowerShell
     ...(SU_MAC ? { mac: true } : {}),
   };
+}
+
+/** Il tunnel per la pagina: un file rovinato non ferma il resto del pannello. */
+function tunnelSicuro(config, gestore) {
+  try {
+    return tunnelPerLaPagina(config.cartellaDati, gestore);
+  } catch {
+    return null;
+  }
 }
 
 /** «Cosa può fare» per la pagina: un file rovinato non ferma il resto del pannello (la pagina dice che non si legge). */
@@ -650,7 +665,10 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
   const ATTESA_FINESTRA_MS = 15000;
   // Slack, posta e calendario: chi legge, una lettura per fonte alla volta. `collegamento.dirette` sono le
   // finte delle prove (fetch, server della posta, calendario su 127.0.0.1): le prove non escono mai dal computer.
-  const proveDirette = collegamento.dirette ?? {};
+  // il tunnel del database a richiesta: solo il pannello lo lancia (nelle prove, `collegamento.tunnel` cambia il timer
+  // e i tempi). Prima di ogni lettura del database del pannello (prova, «Rileggi») si chiama `assicura`
+  const tunnel = creaGestoreTunnel({ cartellaDati: config.cartellaDati, ...(collegamento.tunnel ?? {}) });
+  const proveDirette = { ...(collegamento.dirette ?? {}), tunnel: (credenziali) => tunnel.assicura(credenziali) };
   // una fonte collegata «con Claude» la legge il cervello: la lettura diretta la salta, anche se la chiave è salvata
   // e GitHub acceso con `gh` (dal pannello o dalla configurazione) lo legge il giro: il token, se c'è, si salta
   const lettore = creaLettoreDiretto({ config, dati, orologio, prove: proveDirette, salta: (id) => conClaude(config.cartellaDati, id) || (id === 'github' && config.fonti.github.attivo === true) });
@@ -1267,6 +1285,15 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
       dopoAzione();
       return rispondi(res, 200, { ok: true });
     }
+    // il tunnel del database: la pagina salva o toglie il comando e lo chiude; `node jarvis.mjs db` chiede di aprirlo
+    // prima di una lettura (solo il comando salvato, solo se la porta non risponde)
+    if (percorso === '/api/tunnel') {
+      if (config.modo !== 'vero') throw new ErroreJarvis('Il tunnel del database c\'è solo con i tuoi dati veri.', { http: 409 });
+      if (corpo.azione === 'apri' && !collegataNelFile(config.cartellaDati, 'database')) return rispondi(res, 200, { ok: true, aperto: false, lanciato: false });
+      const credenziali = corpo.azione === 'apri' ? credenzialiDi(config.cartellaDati, 'database') : null;
+      const esito = await azioneTunnel({ cartellaDati: config.cartellaDati, corpo, gestore: tunnel, credenziali, adesso: orologio() });
+      return rispondi(res, 200, { ...esito, tunnel: tunnelPerLaPagina(config.cartellaDati, tunnel) });
+    }
     // «Cosa può fare»: gli interruttori e le cartelle di lavoro. Solo da qui, con il token: il cervello non ci arriva
     if (percorso === '/api/permessi') {
       // sul Mac: apre la pagina «Accesso completo al disco» delle Impostazioni di sistema, dove la persona dà
@@ -1336,7 +1363,7 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
       if (api) {
         if (!tokenGiusto(req)) return errore(res, 403, 'Manca il permesso: ricarica la pagina.');
         spegnimento?.visto(); // una richiesta con il token giusto: la pagina è aperta
-        if (percorso === '/api/tutto') return rispondi(res, 200, componiTutto({ config, dati, info, orologio, gh: trovaGh, ...(collegamento.claudeCode ? { claude: collegamento.claudeCode } : {}), ...(collegamento.connettoreTask ? { connettore: collegamento.connettoreTask } : {}) }));
+        if (percorso === '/api/tutto') return rispondi(res, 200, componiTutto({ config, dati, info, orologio, gh: trovaGh, tunnel, ...(collegamento.claudeCode ? { claude: collegamento.claudeCode } : {}), ...(collegamento.connettoreTask ? { connettore: collegamento.connettoreTask } : {}) }));
         if (percorso === '/api/persona') return apiPersona(res, indirizzo);
         return errore(res, 404, 'Non trovato.');
       }
@@ -1349,7 +1376,8 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
     if (req.headers.origin !== origine() && req.headers.origin !== `http://localhost:${porta}`) return errore(res, 403, 'Richiesta non permessa.');
     if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '')) return errore(res, 415, 'La richiesta deve essere in JSON.');
     if (!tokenGiusto(req)) return errore(res, 403, 'Manca il permesso: ricarica la pagina.');
-    spegnimento?.visto();
+    // il tunnel lo chiede anche `node jarvis.mjs db`, non solo la pagina: quella richiesta non dice che la pagina è aperta
+    if (percorso !== '/api/tunnel') spegnimento?.visto();
     return apiPost(req, res, percorso);
   }
 
@@ -1388,6 +1416,8 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
 
   async function chiudi() {
     spegnimento.ferma();
+    // il tunnel aperto da qui si chiude sempre con il pannello (con i programmi che ha lanciato)
+    await tunnel.ferma().catch(() => {});
     await lettore.ferma().catch(() => {});
     try {
       if (fs.readFileSync(filePid, 'utf8').trim() === String(process.pid)) fs.rmSync(filePid, { force: true });

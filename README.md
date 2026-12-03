@@ -1238,6 +1238,37 @@ solo quando la persona gli chiede un dato che sta lì.
   Le righe escono solo nell'uscita del comando, una per riga in JSON, con un promemoria: in chat scrive il dato che
   serve, e le righe non le copia in file, schede, brief, bozze o memoria (`cervello/CLAUDE.md`, «Il database»).
   `stato` gli dice se il database è collegato.
+- **Il tunnel a richiesta** (facoltativo). Spesso il database si raggiunge solo con un tunnel acceso su questo computer
+  (per esempio `aws ssm start-session … AWS-StartPortForwardingSessionToRemoteHost`, porta locale 15432): tenerlo
+  acceso a mano vuol dire che quando si chiude la scheda dà errore. Nella scheda del Database c'è il campo «Comando del
+  tunnel»: lo scrivi tu, come lo scriveresti nel Terminale, e lo salvi. Da lì:
+  - lo lancia **solo il pannello**, mai il cervello, e solo quando serve una lettura (la prova, «Rileggi», un
+    `db "SELECT…"` del cervello) e la porta del database non risponde. Se la porta risponde già (un tunnel che hai
+    aperto tu) non lancia niente;
+  - lo lancia **senza shell**: il comando si spezza in parole (le virgolette tengono insieme una parola con spazi) e
+    deve cominciare con il programma, per nome (`aws`, `ssh`, `cloudflared`) o con il percorso intero. La pagina
+    rifiuta `;` `|` `&` `>` `<` `$` `` ` ``, gli a capo, le shell e i programmi che ne lanciano altri (`sh`, `bash`,
+    `env`, `sudo`, `osascript`, `nohup`…) e il codice scritto nel comando (`python -c`, `node -e`), con il perché;
+  - **niente password dentro il comando**: la pagina lo dice e rifiuta le parole che le somigliano (password, token,
+    secret, una chiave di AWS). Le chiavi il programma le prende dai suoi file (per esempio `--profile` di AWS);
+  - aspetta al massimo 30 secondi che la porta risponda, poi fa la lettura. Lo chiude dopo 5 minuti senza letture, e
+    sempre quando il pannello si spegne, insieme ai programmi che ha lanciato (il tunnel di AWS ne lancia un secondo):
+    il tunnel parte in un gruppo di processi suo e si chiude il gruppo intero. «Chiudi il tunnel adesso» lo chiude
+    subito;
+  - uno solo alla volta: due letture che arrivano insieme aspettano lo stesso tunnel;
+  - se non si apre, la scheda (e la risposta al cervello) lo dicono con l'ultima riga del programma, senza segreti:
+    chiavi di AWS, `token=…`, `password: …`, stringhe lunghe da token e utente:password negli indirizzi diventano
+    `[nascosto]`.
+
+  Il comando del cervello (`node jarvis.mjs db`) non lancia niente: prima della lettura chiede al pannello acceso di
+  aprire il tunnel (`POST /api/tunnel` con il segreto del pannello, che il comando legge dalla cartella dei dati). Se
+  il pannello è spento, la lettura prova lo stesso e, se la porta non risponde, dice di aprire il tunnel. Il comando
+  sta in `dati/db-tunnel.json`: il cervello non lo legge e non lo scrive (il freno gli nega la cartella dei dati), i
+  comandi di Jarvis non hanno un verbo per cambiarlo e un adattamento «su misura» che lo tocca si rifiuta. Le prove
+  (`prove/tunnel.test.mjs`) usano un tunnel finto (`prove/finti/tunnel-finto.mjs`) che apre una porta su 127.0.0.1 e
+  la gira al PostgreSQL finto: nessun tunnel vero, niente AWS. Un tunnel di AWS vero non è provato. Se il pannello
+  cade di colpo (non con «Spegni», `ferma.mjs` o la chiusura dell'app), il tunnel resta aperto: alla lettura dopo la
+  porta risponde e lo si usa com'è, senza lanciarne un altro.
 
 I paletti, garantiti dal programma e non solo dall'utente del database:
 
@@ -1289,7 +1320,11 @@ Fa anche un database grande, 640 tabelle in 3 schemi, per l'elenco a pagine e pe
   - le funzioni con lo schema davanti e quelle che parlano con l'esterno, rifiutate senza connessione;
   - `db` dalla sessione del cervello senza il freno verificato: nessuna connessione;
   - la password assente da errori, registro e file;
-  - il tunnel chiuso.
+  - il tunnel chiuso;
+  - il tunnel a richiesta con il tunnel finto: parte solo se la porta non risponde, aspetta la porta, due letture
+    insieme ne aprono uno solo, si chiude dopo l'inattività e allo spegnimento del pannello (nessun processo rimasto,
+    nemmeno quello che il tunnel lancia), il tempo massimo, l'errore senza segreti, `db` del cervello che lo fa aprire
+    al pannello.
 - **Non verificato**: un PostgreSQL vero. La prima prova vera la fa la persona sul suo computer, con la sua password.
   In particolare non sono provati un TLS con un certificato vero e il comportamento di un server vero oltre a quello
   che dice la documentazione del protocollo.

@@ -5432,6 +5432,21 @@ a.pr-mini:hover {
   margin-top: 12px;
 }
 
+/* Il tunnel del database a richiesta: sotto i campi, staccato da una riga; la casella del comando è larga tutta. */
+.diretta-tunnel {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--bordo);
+}
+
+.diretta-tunnel .casella {
+  flex: none;
+  width: 100%;
+  margin-top: 6px;
+  font-family: var(--mono);
+  font-size: 13px;
+}
+
 /* qui la casella sta da sola sotto la sua etichetta (non in una riga con un pulsante): alta una riga, larga tutta */
 .diretta-campi .casella {
   flex: none;

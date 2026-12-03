@@ -81,6 +81,7 @@ import { fontiDaLeggere, importaConnettore, rigaStato, righeCosaLeggere } from '
 import { righeARichiesta, segnaUsoARichiesta } from './lib/collega/altri.mjs';
 import { collegataNelFile, credenzialiDi } from './lib/collega/dirette.mjs';
 import { interrogaDatabase, leggiSchemaSalvato, testoRisultato, testoSchema } from './lib/collega/database.mjs';
+import { chiediTunnelAlPannello } from './lib/collega/tunnel.mjs';
 import { righePermessi } from './lib/permessi.mjs';
 
 const USO = `Uso: node jarvis.mjs <comando>
@@ -863,7 +864,10 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
       }
       const credenziali = credenzialiDi(config.cartellaDati, 'database');
       const prove = dirette && typeof dirette === 'object' ? dirette : {};
-      const r = await interrogaDatabase({ ...prove, credenziali, cartellaDati: config.cartellaDati, sql: testo, adesso: orologio(), chi: 'cervello' });
+      // il tunnel a richiesta lo apre il pannello, non questo comando: prima della lettura glielo si chiede (se il
+      // pannello è spento, la lettura prova lo stesso e l'errore dice di aprire il tunnel)
+      const tunnel = typeof prove.tunnel === 'function' ? prove.tunnel : () => chiediTunnelAlPannello({ porta: config.porta, cartellaDati: config.cartellaDati });
+      const r = await interrogaDatabase({ ...prove, tunnel, credenziali, cartellaDati: config.cartellaDati, sql: testo, adesso: orologio(), chi: 'cervello' });
       return testoRisultato(r);
     }
     case 'a-richiesta': {
