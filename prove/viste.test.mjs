@@ -1556,9 +1556,15 @@ test('index.html e stile.css: niente script o stili in linea, niente indirizzi e
 test('viste.js non tocca il DOM né la rete; app.js manda sempre il token e non usa codice in linea', () => {
   const viste = leggi('../pannello/pubblico/viste.js').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.doesNotMatch(viste, /\b(document|window|fetch|localStorage|innerHTML|navigator)\b/);
-  // viste.js importa solo le regole dell'aspetto, «Come scrivo», le due strade di Slack, «Cosa può fare», «Memoria SBK»
-  // e «Su misura», anche loro senza DOM e senza rete
-  assert.deepEqual([...viste.matchAll(/^\s*import\s[\s\S]*?from\s+'([^']+)'/gm)].map((m) => m[1]), ['./aspetto.js', './scrivo.js', './connettori.js', './permessi.js', './sbk.js', './sumisura.js', './immagini-regole.js']);
+  // viste.js importa solo le regole dell'aspetto, «Come scrivo», le due strade di Slack, «Cosa può fare», «Memoria SBK»,
+  // «Su misura» e «La barra rapida», anche loro senza DOM e senza rete
+  assert.deepEqual([...viste.matchAll(/^\s*import\s[\s\S]*?from\s+'([^']+)'/gm)].map((m) => m[1]), ['./aspetto.js', './scrivo.js', './connettori.js', './permessi.js', './sbk.js', './sumisura.js', './immagini-regole.js', './barra-sezione.js']);
+  // la voce della barra rapida disegna e basta (i clic e i tasti in barra-impostazioni.js); le sue regole senza import
+  const barraSezione = leggi('../pannello/pubblico/barra-sezione.js').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.doesNotMatch(barraSezione, /\b(document|window|fetch|localStorage|innerHTML|navigator)\b/);
+  assert.deepEqual([...barraSezione.matchAll(/^\s*import\s[\s\S]*?from\s+'([^']+)'/gm)].map((m) => m[1]), ['./barra-regole.js', './viste.js']);
+  const barraRegole = leggi('../pannello/pubblico/barra-regole.js').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.doesNotMatch(barraRegole, /\b(document|window|fetch|localStorage|innerHTML|navigator)\b|^\s*import\s/m);
   // le regole delle immagini della chat: niente DOM, niente rete, niente import
   const regoleImmagini = leggi('../pannello/pubblico/immagini-regole.js').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.doesNotMatch(regoleImmagini, /\b(document|window|fetch|localStorage|innerHTML|navigator)\b|^\s*import\s/m);

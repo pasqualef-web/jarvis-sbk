@@ -28,6 +28,15 @@ export const MASSIMO_MESSAGGI = 12;
 export const ALTEZZA_MASSIMA = 640;
 
 const testo = (v) => (typeof v === 'string' ? v : '');
+/** Quante immagini ha un messaggio (mandate dalla chat grande: le miniature restano lì, qui se ne dice il numero). */
+const quanteImmagini = (m) => (Array.isArray(m?.immagini) ? m.immagini.length : 0);
+
+/** Il testo di un messaggio nella barra: le parole, e le immagini dette a parole. */
+export function testoDelMessaggio(m) {
+  const n = quanteImmagini(m);
+  const immagini = n === 1 ? '(un\'immagine)' : n > 1 ? `(${n} immagini)` : '';
+  return [testo(m?.testo), immagini].filter(Boolean).join(' ');
+}
 
 // ───────────────────────────── le regole, senza DOM ─────────────────────────────
 
@@ -36,7 +45,7 @@ const testo = (v) => (typeof v === 'string' ? v : '');
  * senza, dall'ultimo messaggio tuo, purché la chat si sia mossa nell'ultima mezz'ora. Al massimo MASSIMO_MESSAGGI.
  */
 export function scambioDaMostrare(chat, { dal = '', adesso = Date.now() } = {}) {
-  const tutti = Array.isArray(chat) ? chat.filter((m) => m && typeof m === 'object' && typeof m.testo === 'string' && m.testo !== '') : [];
+  const tutti = Array.isArray(chat) ? chat.filter((m) => m && typeof m === 'object' && testoDelMessaggio(m) !== '') : [];
   if (!tutti.length) return [];
   let inizio = dal ? tutti.findIndex((m) => m.da === 'tu' && m.ordine === dal) : -1;
   if (inizio < 0) {
@@ -200,7 +209,7 @@ export function avviaBarra({ finestra = globalThis.window, documento = globalThi
     fumetto.className = chi === 'sistema' ? 'br-sistema' : 'fumetto';
     const p = documento.createElement('p');
     p.className = 'messaggio-testo';
-    p.textContent = m.testo;
+    p.textContent = testoDelMessaggio(m);
     fumetto.appendChild(p);
     li.append(lettori, fumetto);
     if (m.quando) {
@@ -221,7 +230,7 @@ export function avviaBarra({ finestra = globalThis.window, documento = globalThi
     const scambio = scambioDaMostrare(dati.chat, { dal: stato.dal, adesso });
     const lavora = pensa(dati, scambio);
     const riga = rigaCervello(dati);
-    const impronta = JSON.stringify([scambio.map((m) => [m.id, m.testo]), lavora, riga, stato.esito, nome]);
+    const impronta = JSON.stringify([scambio.map((m) => [m.id, testoDelMessaggio(m)]), lavora, riga, stato.esito, nome]);
     if (impronta !== stato.impronta) {
       stato.impronta = impronta;
       const elenco = documento.createElement('ol');

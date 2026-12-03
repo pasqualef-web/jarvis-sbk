@@ -902,10 +902,16 @@ if falliti.isEmpty { print("tutto bene") } else { print(falliti.joined(separator
   assert.equal(stdout.trim(), 'tutto bene');
 });
 
-test('l\'avviatore intero si compila, normale e di prova, con il ponte della voce', { skip: senzaSwift, timeout: 300000 }, async () => {
-  const sorgente = path.join(RADICE, 'mac', 'Avviatore.swift');
+test('l\'avviatore intero si compila, normale e di prova, con il ponte della voce', { skip: senzaSwift, timeout: 300000 }, async (t) => {
+  // come in mac/costruisci.sh: Avviatore.swift è il programma (main.swift), gli altri file Swift di mac/ gli stanno accanto
+  const cartella = cartellaTemporanea(t);
+  fs.copyFileSync(path.join(RADICE, 'mac', 'Avviatore.swift'), path.join(cartella, 'main.swift'));
+  const altri = fs.readdirSync(path.join(RADICE, 'mac')).filter((f) => f.endsWith('.swift') && f !== 'Avviatore.swift');
+  assert.ok(altri.includes('Barra.swift'), 'la barra rapida si compila con l\'avviatore');
+  for (const f of altri) fs.copyFileSync(path.join(RADICE, 'mac', f), path.join(cartella, f));
+  const sorgenti = ['main.swift', ...altri].map((f) => path.join(cartella, f));
   for (const opzioni of [[], ['-D', 'PROVA']]) {
-    const { stderr } = await eseguiFile('xcrun', ['--sdk', 'macosx', 'swiftc', '-typecheck', '-target', 'arm64-apple-macos13.5', ...opzioni, sorgente], { timeout: 240000 });
+    const { stderr } = await eseguiFile('xcrun', ['--sdk', 'macosx', 'swiftc', '-typecheck', '-target', 'arm64-apple-macos13.5', ...opzioni, ...sorgenti], { timeout: 240000 });
     assert.doesNotMatch(stderr, /error:/, opzioni.join(' '));
   }
 });
