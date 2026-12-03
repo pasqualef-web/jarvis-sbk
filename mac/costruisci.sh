@@ -77,13 +77,11 @@ if [ -n "$SPORCO" ]; then
 fi
 COMMIT=$(git -C "$RADICE" rev-parse --short HEAD)
 
-# la cartella build è solo di questo script: si rifà da capo ogni volta. Spotlight non la deve indicizzare: l'app che
-# si prepara qui dentro (anche quella di prova) non deve comparire cercando «Assistente AI», dove si aprirebbe al posto
-# di quella installata. Due modi insieme: il file .metadata_never_index nella cartella e la cartella dell'app che finisce
-# per .noindex (quella che Spotlight salta sempre)
+# la cartella build è solo di questo script: si rifà da capo ogni volta. L'app che si prepara qui dentro (anche quella
+# di prova) non deve comparire in Spotlight cercando «Assistente AI», dove si aprirebbe al posto di quella installata:
+# sta in una cartella che finisce per .noindex, che Spotlight salta sempre (un file .metadata_never_index in una
+# cartella qualsiasi invece non basta: provato su macOS 27)
 rm -rf "$BUILD"
-mkdir -p "$BUILD"
-: > "$BUILD/.metadata_never_index"
 RADICE_APP="$BUILD/radice.noindex"
 APP="$RADICE_APP/$NOME.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Helpers" "$APP/Contents/Resources/kit" "$CACHE"

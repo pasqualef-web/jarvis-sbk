@@ -346,9 +346,9 @@ degli Strumenti di Apple; l'icona è la stessa di Windows (`windows/icona.mjs`),
 prova (`mac/build-prova/Assistente-AI-Prova-<versione>.dmg`): stesso codice, con nome («Assistente AI Prova»), cartella
 dei dati, porta (4986) e identificativo diversi. Si accende anche senza finestra, per le prove:
 `"…/Assistente AI Prova.app/Contents/MacOS/AssistenteAI" --senza-finestra` (e `--ferma` per spegnerla). Con
-`JARVIS_SBK_CASA` (un percorso assoluto) la cartella dei dati è un'altra. La cartella di costruzione
-(`mac/build`, `mac/build-prova`) Spotlight non la indicizza (`.metadata_never_index`, e l'app sta in `radice.noindex`):
-cercando «Assistente AI» si trova solo quella installata.
+`JARVIS_SBK_CASA` (un percorso assoluto) la cartella dei dati è un'altra. L'app che la costruzione prepara
+(in `mac/build/radice.noindex`, `mac/build-prova/radice.noindex`) Spotlight non la indicizza, perché la cartella finisce
+per `.noindex`: cercando «Assistente AI» si trova solo quella installata (il `.pkg` e il `.dmg` sì, ma installano).
 
 ## La modalità vero: le tue fonti, in sola lettura
 
