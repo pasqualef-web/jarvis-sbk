@@ -519,7 +519,11 @@ test('l\'avviatore: la barra si prepara con la porta, il ponte della scorciatoia
   assert.match(avviatore, /pagina\.callAsyncJavaScript\("if \(location\.hash !== dove\) location\.hash = dove;", arguments: \["dove": dove\]/);
 
   const costruisci = leggi('mac', 'costruisci.sh');
-  assert.match(costruisci, /^VERSIONE='0\.5\.3'$/m);
+  // la barra arriva con la 0.5.3: la versione è almeno quella (anche dopo l'unione con altri rami che la alzano)
+  const versione = costruisci.match(/^VERSIONE='(\d+)\.(\d+)\.(\d+)'$/m)?.slice(1).map(Number);
+  assert.ok(versione, 'VERSIONE in mac/costruisci.sh');
+  const [a, b, c] = versione;
+  assert.ok(a > 0 || b > 5 || (b === 5 && c >= 3), `versione ${versione.join('.')} prima della 0.5.3`);
   assert.match(costruisci, /cp "\$QUI\/Avviatore\.swift" "\$SORGENTI\/main\.swift"/);
   assert.match(costruisci, /-o "\$APP\/Contents\/MacOS\/AssistenteAI" "\$SORGENTI"\/\*\.swift/);
   assert.doesNotMatch(costruisci, /swiftc[^\n]*"\$QUI\/Avviatore\.swift"/);

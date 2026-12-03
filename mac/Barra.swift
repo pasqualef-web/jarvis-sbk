@@ -144,7 +144,7 @@ final class ScorciatoiaGlobale {
   /** L'ultimo no del sistema, per la pagina («sistema» o il codice di Carbon). */
   private(set) var ultimoNo = ""
   private var ref: EventHotKeyRef?
-  private var idAttivo: UInt32 = 0
+  private(set) var idAttivo: UInt32 = 0
   private var prossimo: UInt32 = 1
   private var gestore: EventHandlerRef?
   private var ripresa: Timer?

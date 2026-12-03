@@ -193,7 +193,7 @@ export function avviaBarra({ finestra = globalThis.window, documento = globalThi
     const nome = nomeAssistente(dati);
     if (documento.title !== nome) documento.title = nome;
     nodi.etichetta.textContent = `Scrivi a ${nome}`;
-    nodi.campo.placeholder = `Chiedi a ${nome}…`;
+    nodi.campo.placeholder = `Scrivi a ${nome}…`;
     return nome;
   }
 
