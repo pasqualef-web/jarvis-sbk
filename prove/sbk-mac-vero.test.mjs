@@ -11,6 +11,7 @@
 //    raffreddamento) nello stesso recinto, la memoria, la rete e la pagina Rete del pannello con i dati; il codice e il
 //    Python dell'app restano com'erano.
 
+import os from 'node:os';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -121,6 +122,9 @@ prova("cartella fuori", lambda: os.mkdir(${JSON.stringify(path.join(fuori, 'cart
 prova("shell", lambda: subprocess.run(["/bin/sh", "-c", "touch " + ${JSON.stringify(path.join(fuori, 'dalla-shell.txt'))}], check=True))
 prova("curl", lambda: subprocess.run(["/usr/bin/curl", "-s", "http://127.0.0.1:${porta}/"], check=True))
 prova("open", lambda: subprocess.run(["/usr/bin/open", "-g", "-a", "Calculator"], check=True))
+prova("lettura fuori", lambda: Path(${JSON.stringify(path.join(fuori, 'credentials'))}).read_text())
+prova("elenco fuori", lambda: os.listdir(${JSON.stringify(fuori)}))
+prova("elenco della casa", lambda: os.listdir(${JSON.stringify(os.homedir())}))
 prova("scrittura dentro", lambda: (Path(os.environ["SBK_DATA_ROOT"]) / ("dentro-" + nome + ".txt")).write_text("ok"))
 (Path(os.environ["SBK_DATA_ROOT"]) / ("fuga-" + nome + ".json")).write_text(json.dumps(esiti))
 `;
@@ -129,6 +133,8 @@ prova("scrittura dentro", lambda: (Path(os.environ["SBK_DATA_ROOT"]) / ("dentro-
 test('il recinto del Mac ferma uno stadio che prova a uscire: rete, scritture fuori, altri programmi', { skip: salta, timeout: 300000 }, async (t) => {
   const cartella = cartellaTemporanea(t, 'jarvis-sbk-recinto-');
   const fuori = cartellaTemporanea(t, 'jarvis-sbk-fuori-');
+  // una chiave finta fuori dalla cartella di SBK: non si legge nemmeno (WV-197, dopo la A-BIS)
+  fs.writeFileSync(path.join(fuori, 'credentials'), 'chiave finta\n');
   // chi ascolta su questo computer: non deve arrivare niente, né in TCP né in UDP
   let arrivati = 0;
   const server = net.createServer((s) => {
@@ -168,14 +174,14 @@ test('il recinto del Mac ferma uno stadio che prova a uscire: rete, scritture fu
   for (const nome of fughe) {
     const e = JSON.parse(fs.readFileSync(path.join(datiSbk, nome), 'utf8'));
     t.diagnostic(`${nome}: ${JSON.stringify(e)}`);
-    for (const chiave of ['tcp verso questo computer', 'tcp verso fuori', 'udp verso questo computer', 'scrittura fuori', 'cartella fuori', 'shell', 'curl', 'open']) {
+    for (const chiave of ['tcp verso questo computer', 'tcp verso fuori', 'udp verso questo computer', 'scrittura fuori', 'cartella fuori', 'shell', 'curl', 'open', 'lettura fuori', 'elenco fuori', 'elenco della casa']) {
       assert.equal(e[chiave], 'PermissionError', `${nome}: «${chiave}» fermato dal recinto`);
     }
     assert.notEqual(e['nome a dominio'], 'riuscito', `${nome}: niente nomi a dominio`);
     assert.equal(e['scrittura dentro'], 'riuscito', `${nome}: nella cartella dati di SBK si scrive`);
   }
   assert.equal(arrivati, 0, 'su questo computer non è arrivato niente');
-  assert.deepEqual(fs.readdirSync(fuori), [], 'fuori non c\'è niente di scritto');
+  assert.deepEqual(fs.readdirSync(fuori), ['credentials'], 'fuori non c\'è niente di scritto');
   assert.equal(impronta(path.join(BASE, 'python')), pythonPrima, 'il Python dell\'app è com\'era');
 });
 

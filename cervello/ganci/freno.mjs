@@ -23,6 +23,7 @@ import { ErroreJarvis } from '../../lib/errori.mjs';
 import { aggiungiRiga } from '../../lib/file.mjs';
 import { leggiTaskFonti } from '../../lib/fonti.mjs';
 import { comandoDiJarvis, giudica, riassunto, zone } from '../../lib/freno.mjs';
+import { inviiPuliti, usaInvio } from '../../lib/invii.mjs';
 import { nelRecinto, recintoDisponibile } from '../../lib/recinto.mjs';
 import { segnaVita } from '../../lib/sveglia.mjs';
 
@@ -65,6 +66,13 @@ export function decidi(evento, config, { dati, recinto = recintoDisponibile(), f
     }
     return uscita;
   };
+  // un invio automatico (lib/invii.mjs): passa solo l'invio pronto, con le scelte di adesso (spegnere vale subito)
+  if (giudizio.esito === 'invio') {
+    if (!dati) return { giudizio: { ...giudizio, esito: 'nega' }, uscita: risposta('deny', 'Gli invii automatici passano solo nell\'assistente con i suoi dati: prepara una bozza.') };
+    const usato = usaInvio(dati.cartella, { strumento: evento.tool_name, argomenti: evento.tool_input, canale: giudizio.canale }, inviiPuliti(config.permessi?.invii));
+    if (!usato.passa) return { giudizio: { ...giudizio, esito: 'nega', motivo: usato.motivo }, uscita: risposta('deny', usato.motivo) };
+    return { giudizio: { ...giudizio, esito: 'inviato', motivo: usato.motivo, invio: usato.id }, uscita: risposta('allow', `Jarvis SBK: ${usato.motivo}`) };
+  }
   if (giudizio.esito === 'nega') return { giudizio, uscita: risposta('deny', giudizio.motivo) };
   if (giudizio.esito === 'permetti') return { giudizio: daRecintare ? { ...giudizio, recinto: true } : giudizio, uscita: lascia('Nell\'elenco delle cose permesse da Jarvis SBK.') };
   if (giudizio.esito !== 'conferma') return { giudizio, uscita: null };
@@ -111,7 +119,7 @@ async function principale() {
   } catch {
     // è un di più: la decisione vale lo stesso
   }
-  if (['nega', 'conferma', 'confermato'].includes(giudizio.esito)) {
+  if (['nega', 'conferma', 'confermato', 'inviato'].includes(giudizio.esito)) {
     // Fra queste righe c'è anche la prova del freno: è da lì che il sistema sa che il gancio è attivo. Se non si
     // riesce a scriverla la decisione vale lo stesso, ma la prova non risulta e le fonti non partono: il lato sicuro.
     try {

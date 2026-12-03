@@ -92,7 +92,9 @@ test('gli strumenti della porta, se il Claude della persona l\'ha aggiunta anche
   const m = macFinto(t);
   const config = m.carica();
   for (const nome of ['assistente-ai', 'assistente-ai-prova', 'jarvis-sbk']) {
-    for (const s of ['stato', 'persone', 'conoscenza', 'impegni', 'fonti', 'manda_persone', 'manda_fatti', 'manda_documenti', 'collega_fonte', 'manda_connettori']) {
+    // anche uno strumento che la porta non ha (un nome inventato): gli strumenti mcp__ che l'assistente non conosce
+    // restano negati di serie
+    for (const s of ['stato', 'persone', 'conoscenza', 'impegni', 'fonti', 'manda_persone', 'manda_fatti', 'manda_documenti', 'collega_fonte', 'manda_connettori', 'a_che_punto', 'accendi_automatico']) {
       assert.equal(m.prova(config, `mcp__${nome}__${s}`, {}).esito, 'nega', `mcp__${nome}__${s}`);
     }
   }

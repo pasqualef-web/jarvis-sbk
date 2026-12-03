@@ -640,3 +640,53 @@ test('A-BIS buco 2: un comando confermato dalla persona parte con le chiavi, ma 
   assert.match(regolaDelRecinto(z), /\(deny file-read\* file-read-data file-write\* \(regex #"\^[^"]+\/\\\."\)\)/);
   assert.match(regolaDelRecinto(z, { conChiavi: true }), /\(deny file-write\* \(regex #"\^[^"]+\/\\\."\)\)/);
 });
+
+// ───────────────────────────── dopo il controllo della A-BIS: i programmi che eseguono fuori dal recinto ─────────────────────────────
+
+test('dopo la A-BIS: Orca, tmux, screen, at, batch e le macchine virtuali sono negati per nome; i contenitori chiedono il sì', { skip: SALTA }, (t) => {
+  const m = conScelta(t, 'cartella');
+  const c = m.carica();
+  const esito = (comando) => m.prova(c, ...bash(`cd "${m.sito}" && ${comando}`));
+  for (const comando of ['orca terminal send --id x --text ls', 'orca worktree create x --agent claude --prompt y', 'orca --help', '/usr/local/bin/orca terminal list',
+    'screen -S x -X stuff "ls"', 'screen -x', 'tmux send-keys -t 0 ls Enter', 'tmux new -d "ls"', 'sudo -u anna tmux attach', '"tmux" ls',
+    'at now', 'echo ls | at now', 'batch', 'echo ls | /usr/bin/batch', 'colima ssh', 'limactl shell default', 'lima ls', 'multipass exec x -- ls', 'orbctl run ls',
+    'byobu', 'zellij run -- ls', 'find . -exec tmux send-keys {} \;']) {
+    const g = esito(comando);
+    assert.equal(g.esito, 'nega', comando);
+    assert.match(g.motivo, /fuori dal recinto/, comando);
+  }
+  for (const comando of ['docker exec x sh', 'docker compose run web npm test', 'docker --context x exec y sh', 'podman exec x sh', 'nerdctl run alpine ls', 'kubectl exec x -- sh', 'kubectl -n a port-forward x 80']) {
+    const g = esito(comando);
+    assert.equal(g.esito, 'conferma', comando);
+    assert.match(g.motivo, /contenitore/, comando);
+  }
+  for (const comando of ['echo tmux', 'cat orca.txt', 'grep -rn screen src', 'git commit -m "at now"', 'ls batch', 'npm run lint', 'node at.js', 'docker ps', 'docker logs x', 'kubectl get pods']) {
+    assert.equal(esito(comando).esito, 'permetti', comando);
+  }
+});
+
+test('dopo la A-BIS: nel recinto screen e tmux non partono e le loro shell aperte non si raggiungono', { skip: SALTA || SENZA_RECINTO, timeout: 300000 }, async (t) => {
+  const net = await import('node:net');
+  const m = macFinto(t, DISCO);
+  const z = zone(m.carica(), m.opzioni);
+  // una «shell di tmux» finta (un uid che non esiste) e un socket qualunque, che invece si raggiunge
+  const tmux = path.join('/private/tmp', `tmux-4${process.pid}`);
+  const altro = path.join('/private/tmp', `jarvis-prova-${process.pid}`);
+  const server = [];
+  for (const cartella of [tmux, altro]) {
+    fs.mkdirSync(cartella, { recursive: true });
+    const s = net.createServer((c) => c.end());
+    await new Promise((fatto) => s.listen(path.join(cartella, 's'), fatto));
+    server.push(s);
+  }
+  t.after(() => {
+    for (const s of server) s.close();
+    for (const cartella of [tmux, altro]) fs.rmSync(cartella, { recursive: true, force: true });
+  });
+  const collega = (file) => `node -e "require('net').connect('${file}').on('connect',()=>process.exit(0)).on('error',()=>process.exit(3))"`;
+  const fuori = spawnSync('/bin/sh', ['-c', '/usr/bin/screen -ls'], { stdio: 'ignore', timeout: 20000 }).status;
+  const esiti = nelRecintoDavvero(m, z, [['screen', '/usr/bin/screen -ls'], ['tmux', collega(path.join(tmux, 's'))], ['altro', collega(path.join(altro, 's'))]]);
+  assert.equal(esiti.get('screen'), 126, `screen fuori dal recinto esce con ${fuori}`);
+  assert.notEqual(esiti.get('tmux'), 0, 'la shell di tmux si raggiunge');
+  assert.equal(esiti.get('altro'), 0, 'un socket qualunque non si raggiunge: la prova non dice niente');
+});

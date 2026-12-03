@@ -113,7 +113,7 @@ test('di serie è tutto spento; una scelta storta si legge spenta; in modalità 
 
   // un file scritto male: niente si accende per sbaglio
   scegli({ file: { acceso: 'sì', cartelle: ['relativa/x', 5, lavoro, lavoro] }, bozze: { acceso: 1 }, task: 'acceso', cambiato: 'ieri' });
-  assert.deepEqual(leggiPermessi(dati), { file: { acceso: false, cartelle: [lavoro], discoCompleto: false, chiuse: [] }, bozze: { acceso: false }, task: { acceso: false }, cambiato: null });
+  assert.deepEqual(leggiPermessi(dati), { file: { acceso: false, cartelle: [lavoro], discoCompleto: false, chiuse: [] }, bozze: { acceso: false }, task: { acceso: false }, invii: { automatico: false, slack: false, posta: false, commenti: false, domini: [], attesaMinuti: 2, tetto: 20 }, cambiato: null });
   fs.writeFileSync(path.join(dati, FILE_PERMESSI), '{ non è json');
   assert.deepEqual(carica().permessi, permessiSpenti());
 
