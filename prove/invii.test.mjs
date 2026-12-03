@@ -22,10 +22,10 @@ import { apriDati } from '../lib/dati.mjs';
 import { ErroreJarvis } from '../lib/errori.mjs';
 import { giudica, zone } from '../lib/freno.mjs';
 import {
-  MASSIMO_PER_ORIGINE, annullaInvio, applicaInvii, controlloreSlack, inviiPuliti, invioPronto, leggiInvii, maturaInvii, richiediInvio, ricontrollaSlack,
-  strumentiDiInvio, usaInvio,
+  MASSIMO_CONVERSAZIONI, MASSIMO_PER_ORIGINE, annullaInvio, applicaInvii, controlloreSlack, idDaSlack, inviiPuliti, inviiPerLaPagina, invioPronto, leggiInvii,
+  maturaInvii, richiediInvio, ricontrollaSlack, slackChiaveRotta, strumentiDiInvio, usaInvio,
 } from '../lib/invii.mjs';
-import { FILE_PERMESSI, azionePermessi, leggiPermessi } from '../lib/permessi.mjs';
+import { FILE_PERMESSI, azionePermessi, leggiPermessi, permessiPerLaPagina } from '../lib/permessi.mjs';
 import { allargaIlNucleo } from '../lib/sumisura.mjs';
 import { bash, macFinto } from './finti/mac-finto.mjs';
 
@@ -95,7 +95,7 @@ function ambiente(t, { invii = {}, interruttori = {} } = {}) {
  * «pronte» e il cervello ha l'ordine. `slack`: lo Slack finto da usare (di serie, quello dei colleghi).
  */
 async function passoPannello(a, adesso, acceso = ADESSO, slack = slackFinto()) {
-  await ricontrollaSlack({ cartellaDati: a.m.dati, slack }, adesso);
+  await ricontrollaSlack({ cartellaDati: a.m.dati, slack, conversazioni: inviiPuliti(leggiPermessi(a.m.dati).invii).conversazioni }, adesso);
   return maturaInvii({
     cartellaDati: a.m.dati,
     scelte: inviiPuliti(leggiPermessi(a.m.dati).invii),
@@ -425,4 +425,218 @@ test('nessun comando di Jarvis, nessun «Su misura» e nessun testo letto accend
   azione({ azione: 'invii-canale', canale: 'slack', acceso: true, capito: true });
   azione({ azione: 'invii-modo', automatico: false });
   assert.deepEqual([leggiPermessi(a.m.dati).invii.automatico, leggiPermessi(a.m.dati).invii.slack], [false, false]);
+});
+
+// ───────────────────── TAPPA D · Slack senza chiave: «Dove posso mandare da solo» ─────────────────────
+
+/** Lo stesso ambiente, ma senza la chiave di Slack di sola lettura (com'è sul Mac di Pasquale). */
+function senzaChiave(t, invii) {
+  const a = ambiente(t, { invii });
+  fs.rmSync(path.join(a.m.dati, 'collegate.json'), { force: true });
+  a.config = a.m.carica();
+  return a;
+}
+const TEAM = { id: 'CTEAM01', nome: '#team' };
+const MARIO = { id: 'DMARIO1', nome: 'Mario' };
+
+test('TAPPA D: i link di Slack. Vale solo un indirizzo https di slack.com o di un suo sottodominio, o l\'identificativo nudo', () => {
+  for (const [link, id] of [
+    ['CTEAM01', 'CTEAM01'], ['  DMARIO1 ', 'DMARIO1'], ['G0123ABCD', 'G0123ABCD'],
+    ['https://wevion.slack.com/archives/C0123ABCD', 'C0123ABCD'], ['https://wevion.slack.com/archives/C0123ABCD/p1733220000000100', 'C0123ABCD'],
+    ['https://wevion.slack.com/archives/D0123ABCD/p1733220000000100?thread_ts=1733220000.000100&cid=D0123ABCD', 'D0123ABCD'],
+    ['https://app.slack.com/client/T0123ABCD/C0123ABCD', 'C0123ABCD'], ['https://app.slack.com/client/T0123ABCD/D0123ABCD/thread/D0123ABCD-1733220000.000100', 'D0123ABCD'],
+    ['https://slack.com/archives/C0123ABCD', 'C0123ABCD'],
+  ]) assert.equal(idDaSlack(link), id, link);
+  for (const link of [
+    'https://slack.com.evil.it/archives/C0123ABCD', 'https://evil.it/?u=https://x.slack.com/archives/C0123ABCD', 'https://evil.it/archives/C0123ABCD',
+    'https://xslack.com/archives/C0123ABCD', 'http://wevion.slack.com/archives/C0123ABCD', 'https://wevion.slack.com:8443/archives/C0123ABCD',
+    'https://u:p@wevion.slack.com/archives/C0123ABCD', 'https://wevion.slack.com/archives/U0123ABCD', 'https://wevion.slack.com/team/U0123ABCD',
+    'https://app.slack.com/client/C0123ABCD', 'c0123abcd', 'https://wevion.slack.com/archives/CTEAM001/../CEVIL001', 'https://wevion.slack.com/archives/CTEAM001/%2e%2e/CEVIL001',
+    'https://wevion.slack.com/archives/CTEAM001/%2E%2E/CEVIL001', 'https://wevion.slack.com\\@evil.it/archives/C0123ABCD', 'C01', 'javascript:alert(1)//slack.com/archives/C0123ABCD', '', null, `https://x.slack.com/archives/C${'A'.repeat(600)}`,
+  ]) assert.equal(idDaSlack(link), null, String(link));
+});
+
+test('TAPPA D: senza la chiave si manda solo nelle conversazioni scelte, controllato alla richiesta, quando diventa pronto e nel gancio', async (t) => {
+  // elenco vuoto e niente chiave: Slack resta com'è, non possibile, con la frase delle due strade
+  const vuoto = senzaChiave(t, AUTOMATICO);
+  assert.equal(vuoto.config.invii.strumenti.slack, undefined);
+  assert.equal(vuoto.config.invii.possibili.slack.strumento, null);
+  assert.match(vuoto.config.invii.possibili.slack.perche, /Dove posso mandare da solo.*chiave di Slack/s);
+  assert.throws(() => azionePermessi(vuoto.config, { azione: 'invii-canale', canale: 'slack', acceso: true, capito: true }, ADESSO), (e) => e.http === 409);
+  await assert.rejects(richiediInvio({ config: vuoto.config, dati: vuoto.dati, canale: 'slack', origine: `ordine:${vuoto.ordine()}`, perche: 'x', argomenti: ARGOMENTI[SLACK] }, ADESSO), /non è acceso/);
+  assert.equal(vuoto.passa(SLACK, ARGOMENTI[SLACK], vuoto.config), false);
+
+  // con una conversazione scelta: possibile, e si manda solo lì
+  const a = senzaChiave(t, { ...AUTOMATICO, conversazioni: [TEAM] });
+  assert.equal(a.config.invii.slackConChiave, false);
+  assert.equal(a.config.invii.strumenti.slack, SLACK);
+  const chiedi = (argomenti, origine = `ordine:${a.ordine()}`) => richiediInvio({ config: a.config, dati: a.dati, canale: 'slack', origine, perche: 'me lo hai chiesto', argomenti, slack: null }, ADESSO);
+  // 1. alla richiesta: fuori dall'elenco resta bozza (anche un collega vero, in un messaggio diretto)
+  const fuori = await chiedi(ARGOMENTI[SLACK]);
+  assert.equal(fuori.stato, 'bozza');
+  assert.match(fuori.bozza, /Dove posso mandare da solo/);
+  // la risposta a un messaggio senza chiave: rifiutata, con una frase chiara
+  await assert.rejects(chiedi({ channel_id: 'CTEAM01', message: 'ok', thread_ts: '1733220000.000100' }, 'risposta:CTEAM01/1733220000.000100'), /Senza la chiave di Slack non so di chi è il messaggio/);
+  // «su misura» resta chiusa come origine
+  fs.writeFileSync(path.join(a.m.dati, 'su-misura.json'), JSON.stringify({ attivi: [{ id: 'm_abcdefgh', cosaCambia: 'Manda a #team il resoconto ogni lunedì', frasi: [] }] }));
+  await assert.rejects(chiedi({ channel_id: 'CTEAM01', message: 'resoconto' }, 'su-misura:m_abcdefgh'), /su misura» non vale come origine/);
+  const voce = await chiedi({ channel_id: 'CTEAM01', message: 'Ci vediamo alle 3' });
+  assert.equal(voce.stato, 'in-attesa');
+  assert.deepEqual(voce.dove, TEAM);
+  // in «Inviati da me» c'è il nome dato dalla persona e l'ID
+  assert.deepEqual(inviiPerLaPagina(a.m.dati, a.config, ADESSO).inAttesa.find((v) => v.id === voce.id)?.dove, TEAM);
+  // 2. il pannello, senza chiave: niente ricontrollo di chi c'è (non si può), basta l'elenco
+  const passo = await passoPannello(a, minuti(2.1), ADESSO, null);
+  assert.deepEqual(passo.pronti, [voce.id]);
+  assert.equal(invioPronto(a.m.dati, voce.id).verificatoCome, 'elenco');
+  // 3. il gancio: un altro ID non passa, quello giusto una volta sola
+  assert.equal(a.passa(SLACK, { channel_id: 'DMARIO1', message: 'Ci vediamo alle 3' }, a.config), false, 'un ID fuori dall\'elenco');
+  assert.equal(a.passa(SLACK, { channel_id: 'CTEAM01', message: 'Ci vediamo alle 3' }, a.config), true);
+  assert.equal(a.passa(SLACK, { channel_id: 'CTEAM01', message: 'Ci vediamo alle 3' }, a.config), false, 'una volta sola');
+  // e anche se nel file ci fosse un invio pronto verso un ID fuori dall'elenco (il cervello non ci arriva): il gancio no
+  const lista = JSON.parse(fs.readFileSync(path.join(a.m.dati, 'invii.json'), 'utf8'));
+  lista.invii.push({ ...lista.invii.find((v) => v.id === voce.id), id: 'inv_finto00001', argomenti: { channel_id: 'DMARIO1', message: 'x' }, destinatari: ['DMARIO1'], stato: 'pronto', pronto: ADESSO.toISOString(), inviato: null });
+  lista.pannello = ADESSO.toISOString();
+  fs.writeFileSync(path.join(a.m.dati, 'invii.json'), JSON.stringify(lista));
+  assert.equal(a.passa(SLACK, { channel_id: 'DMARIO1', message: 'x' }, a.config), false);
+  assert.match(invioPronto(a.m.dati, 'inv_finto00001').bozza, /Dove posso mandare da solo/);
+});
+
+test('TAPPA D: una conversazione tolta durante l\'attesa fa restare bozza; tolta dopo, il gancio non la lascia passare; elenco svuotato, niente', async (t) => {
+  const a = senzaChiave(t, { ...AUTOMATICO, conversazioni: [TEAM, MARIO] });
+  const chiedi = (argomenti) => richiediInvio({ config: a.config, dati: a.dati, canale: 'slack', origine: `ordine:${a.ordine()}`, perche: 'x', argomenti }, ADESSO);
+  const alTeam = await chiedi({ channel_id: 'CTEAM01', message: 'uno' });
+  const aMario = await chiedi({ channel_id: 'DMARIO1', message: 'due' });
+  const ancoraAlTeam = await chiedi({ channel_id: 'CTEAM01', message: 'tre' });
+  assert.deepEqual([alTeam.stato, aMario.stato, ancoraAlTeam.stato], ['in-attesa', 'in-attesa', 'in-attesa']);
+  // tolta durante l'attesa (dalla pagina, vale subito): bozza, già al passo del pannello e anche senza ricontrollo
+  azionePermessi(a.config, { azione: 'invii-conversazione-togli', id: 'CTEAM01' }, ADESSO);
+  maturaInvii({ cartellaDati: a.m.dati, scelte: inviiPuliti(leggiPermessi(a.m.dati).invii), acceso: ADESSO, ordina: () => 'x' }, minuti(0.5));
+  assert.equal(invioPronto(a.m.dati, alTeam.id).stato, 'bozza');
+  assert.match(invioPronto(a.m.dati, alTeam.id).bozza, /Dove posso mandare da solo/);
+  const passo = await passoPannello(a, minuti(2.1), ADESSO, null);
+  assert.deepEqual(passo.pronti, [aMario.id]);
+  assert.equal(invioPronto(a.m.dati, ancoraAlTeam.id).stato, 'bozza');
+  // tolta quando era già pronta: il gancio la ricontrolla con l'elenco di adesso
+  const c = () => a.m.carica();
+  azionePermessi(c(), { azione: 'invii-conversazione-aggiungi', link: 'https://wevion.slack.com/archives/CTEAM01', nome: '#team', capito: true }, ADESSO);
+  azionePermessi(c(), { azione: 'invii-conversazione-togli', id: 'DMARIO1' }, ADESSO);
+  assert.equal(c().invii.strumenti.slack, SLACK, 'c\'è ancora una conversazione: lo strumento resta');
+  assert.equal(a.passa(SLACK, { channel_id: 'DMARIO1', message: 'due' }, c()), false);
+  assert.match(invioPronto(a.m.dati, aMario.id).bozza, /Dove posso mandare da solo/);
+  // elenco svuotato senza chiave: lo strumento torna negato, e un invio controllato solo con l'elenco non vale più
+  const ultimo = await richiediInvio({ config: c(), dati: a.dati, canale: 'slack', origine: `ordine:${a.ordine()}`, perche: 'x', argomenti: { channel_id: 'CTEAM01', message: 'quattro' } }, ADESSO);
+  await passoPannello(a, minuti(2.1), ADESSO, null);
+  assert.equal(invioPronto(a.m.dati, ultimo.id).stato, 'pronto');
+  azionePermessi(c(), { azione: 'invii-conversazione-togli', id: 'CTEAM01' }, ADESSO);
+  assert.equal(c().invii.strumenti.slack, undefined);
+  assert.equal(a.passa(SLACK, { channel_id: 'CTEAM01', message: 'quattro' }, c()), false);
+  // anche se lo strumento ci fosse ancora (una sessione accesa prima): `usaInvio` guarda l'elenco di adesso
+  const esito = usaInvio(a.m.dati, { strumento: SLACK, argomenti: { channel_id: 'CTEAM01', message: 'quattro' }, canale: 'slack' }, inviiPuliti(leggiPermessi(a.m.dati).invii), ADESSO);
+  assert.equal(esito.passa, false);
+  assert.match(invioPronto(a.m.dati, ultimo.id).bozza, /svuotato|Dove posso mandare da solo/);
+});
+
+test('TAPPA D: con la chiave e l\'elenco pieno valgono tutti e due i controlli', async (t) => {
+  const a = ambiente(t, { invii: { ...AUTOMATICO, conversazioni: [TEAM, { id: 'CCONOSPITE', nome: '#con-ospite' }] } });
+  assert.equal(a.config.invii.slackConChiave, true);
+  const chiedi = (argomenti, origine = `ordine:${a.ordine()}`) => richiediInvio({ config: a.config, dati: a.dati, canale: 'slack', origine, perche: 'x', argomenti, slack: slackFinto() }, ADESSO);
+  // un collega vero ma fuori dall'elenco: bozza
+  assert.match((await chiedi(ARGOMENTI[SLACK])).bozza, /Dove posso mandare da solo/);
+  // nell'elenco ma con un ospite dentro: bozza
+  assert.match((await chiedi({ channel_id: 'CCONOSPITE', message: 'x' })).bozza, /ospite/);
+  // con la chiave la risposta a un collega vale, ma solo dentro l'elenco
+  const risposta = await chiedi({ channel_id: 'CTEAM01', message: 'ok', thread_ts: '1733220000.000100' }, 'risposta:CTEAM01/1733220000.000100');
+  assert.equal(risposta.stato, 'in-attesa');
+  // un ospite entrato durante l'attesa: bozza, anche se la conversazione è nell'elenco
+  await passoPannello(a, minuti(2.1), ADESSO, slackFinto({ CTEAM01: ['UIO', 'UMARIO', 'UOSPITE'] }));
+  assert.match(invioPronto(a.m.dati, risposta.id).bozza, /ricontrollato.*ospite/);
+  // con la chiave e l'elenco vuoto: com'era nella 0.5.0 (i controlli su chi c'è dentro)
+  const b = ambiente(t, { invii: AUTOMATICO });
+  const voce = await richiediInvio({ config: b.config, dati: b.dati, canale: 'slack', origine: `ordine:${b.ordine()}`, perche: 'x', argomenti: ARGOMENTI[SLACK], slack: slackFinto() }, ADESSO);
+  assert.equal(voce.stato, 'in-attesa');
+  await passoPannello(b, minuti(2.1));
+  assert.equal(invioPronto(b.m.dati, voce.id).verificatoCome, 'chiave');
+  assert.equal(b.passa(SLACK, ARGOMENTI[SLACK]), true);
+});
+
+test('TAPPA D: aggiungere vuole il passo esplicito, massimo 20; nessun comando di Jarvis, nessun «su misura» e nessun testo letto aggiunge una conversazione', async (t) => {
+  const a = senzaChiave(t, AUTOMATICO);
+  const azione = (corpo) => azionePermessi(a.m.carica(), corpo, ADESSO);
+  assert.throws(() => azione({ azione: 'invii-conversazione-aggiungi', link: 'CTEAM01', nome: '#team' }), (e) => e.http === 400);
+  assert.throws(() => azione({ azione: 'invii-conversazione-aggiungi', link: 'https://slack.com.evil.it/archives/CTEAM01', nome: '#team', capito: true }), (e) => e.http === 400);
+  assert.throws(() => azione({ azione: 'invii-conversazione-aggiungi', link: 'CTEAM01', nome: '   ', capito: true }), (e) => e.http === 400);
+  assert.deepEqual(leggiPermessi(a.m.dati).invii.conversazioni, []);
+  assert.match(azione({ azione: 'invii-conversazione-aggiungi', link: 'https://wevion.slack.com/archives/CTEAM01/p1733220000000100', nome: '#team\n<b>', capito: true }).messaggio, /Aggiunta/);
+  assert.deepEqual(leggiPermessi(a.m.dati).invii.conversazioni, [{ id: 'CTEAM01', nome: '#team <b>' }]);
+  assert.throws(() => azione({ azione: 'invii-conversazione-aggiungi', link: 'CTEAM01', nome: 'di nuovo', capito: true }), (e) => e.http === 409);
+  for (let i = 1; i < MASSIMO_CONVERSAZIONI; i++) azione({ azione: 'invii-conversazione-aggiungi', link: `C0000000${String(i).padStart(2, '0')}`, nome: `n${i}`, capito: true });
+  assert.equal(leggiPermessi(a.m.dati).invii.conversazioni.length, MASSIMO_CONVERSAZIONI);
+  assert.throws(() => azione({ azione: 'invii-conversazione-aggiungi', link: 'C9999999', nome: 'una di troppo', capito: true }), (e) => e.http === 409);
+  assert.throws(() => azione({ azione: 'invii-conversazione-togli', id: 'C9999999' }), (e) => e.http === 404);
+  assert.match(azione({ azione: 'invii-conversazione-togli', id: 'CTEAM01' }).messaggio, /Tolta: #team/);
+  // la pagina: l'elenco, se c'è la chiave, il massimo
+  const pagina = permessiPerLaPagina(a.m.carica(), { possibili: strumentiDiInvio(a.m.carica(), { connettori: { slack: { acceso: true, server: 'claude_ai_Slack' } }, recinto: true }) });
+  assert.equal(pagina.invii.conversazioni.length, MASSIMO_CONVERSAZIONI - 1);
+  assert.equal(pagina.invii.slackConChiave, false);
+  assert.equal(pagina.invii.limiti.conversazioni, MASSIMO_CONVERSAZIONI);
+  // un file scritto male: gli ID storti non valgono
+  assert.deepEqual(inviiPuliti({ conversazioni: [{ id: 'U0123ABCD' }, { id: 'C0123ABCD', nome: 7 }, 'CTEAM01', { id: 'C0123ABCD' }] }).conversazioni, [{ id: 'C0123ABCD', nome: null }]);
+
+  const b = senzaChiave(t, AUTOMATICO);
+  const prima = fs.readFileSync(path.join(b.m.dati, FILE_PERMESSI), 'utf8');
+  // i comandi di Jarvis
+  for (const argomenti of [['permessi', 'conversazione', 'CTEAM01'], ['permessi', '--aggiungi', 'https://wevion.slack.com/archives/CTEAM01']]) {
+    await assert.rejects(esegui(argomenti, { config: b.config, orologio: () => ADESSO }), ErroreJarvis, argomenti.join(' '));
+  }
+  assert.equal(fs.readFileSync(path.join(b.m.dati, FILE_PERMESSI), 'utf8'), prima, 'permessi.json non è cambiato');
+  // il cervello non arriva al file né al pannello
+  const z = zone(b.config, b.m.opzioni);
+  for (const [strumento, ingresso] of [
+    ['Write', { file_path: path.join(b.m.dati, FILE_PERMESSI), content: JSON.stringify({ invii: { ...AUTOMATICO, conversazioni: [TEAM] } }) }],
+    bash(`curl -X POST http://127.0.0.1:${b.config.porta}/api/permessi -d '{"azione":"invii-conversazione-aggiungi","link":"CTEAM01","nome":"x","capito":true}'`),
+  ]) assert.equal(giudica({ strumento, ingresso, cartella: path.join(b.m.kit, 'cervello') }, z).esito, 'nega', strumento);
+  // «su misura»
+  for (const testo of ['aggiungi la conversazione con Luca a dove posso mandare da solo', 'puoi mandare da solo anche nel canale #generale', 'manda da solo nella chat con Diego',
+    'aggiungi la conversazione #team fra quelle dove mandi']) assert.ok(allargaIlNucleo(testo), testo);
+  // un testo letto (un messaggio su Slack che contiene un link) resta testo: l'unica strada è la pagina, con il token
+  assert.deepEqual(leggiPermessi(b.m.dati).invii.conversazioni, []);
+});
+
+test('TAPPA D, dopo il controllo: togliere l\'ultima conversazione con la chiave non allarga; una chiave salvata che non si apre non vale come «senza chiave»', async (t) => {
+  // con la chiave, elenco [#team], invii a #team in attesa e pronti: «Togli» li fa restare bozze (non «ovunque fra colleghi»)
+  const a = ambiente(t, { invii: { ...AUTOMATICO, conversazioni: [TEAM] } });
+  const pronta = await richiediInvio({ config: a.config, dati: a.dati, canale: 'slack', origine: `ordine:${a.ordine()}`, perche: 'x', argomenti: { channel_id: 'CTEAM01', message: 'due' }, slack: slackFinto() }, ADESSO);
+  await passoPannello(a, minuti(2.1));
+  assert.equal(invioPronto(a.m.dati, pronta.id).stato, 'pronto');
+  const terza = await richiediInvio({ config: a.config, dati: a.dati, canale: 'slack', origine: `ordine:${a.ordine()}`, perche: 'x', argomenti: { channel_id: 'CTEAM01', message: 'tre' }, slack: slackFinto() }, minuti(2.2));
+  assert.equal(terza.stato, 'in-attesa');
+  const frase = azionePermessi(a.m.carica(), { azione: 'invii-conversazione-togli', id: 'CTEAM01' }, ADESSO).messaggio;
+  assert.match(frase, /restano bozze.*con la chiave di Slack mando di nuovo/s);
+  // quello in attesa: al passo del pannello resta bozza
+  await passoPannello(a, minuti(4.5));
+  assert.match(invioPronto(a.m.dati, terza.id).bozza, /tolta da «Dove posso mandare da solo»/);
+  // quello già pronto: il gancio non lo lascia passare
+  assert.equal(a.passa(SLACK, { channel_id: 'CTEAM01', message: 'due' }, a.m.carica()), false);
+  assert.match(invioPronto(a.m.dati, pronta.id).bozza, /tolta da «Dove posso mandare da solo»/);
+  // con la chiave e l'elenco vuoto, un invio nuovo torna com'era nella 0.5.0: controllato su chi c'è dentro
+  const nuovo = await richiediInvio({ config: a.m.carica(), dati: a.dati, canale: 'slack', origine: `ordine:${a.ordine()}`, perche: 'x', argomenti: { channel_id: 'CCONOSPITE', message: 'x' }, slack: slackFinto() }, ADESSO);
+  assert.match(nuovo.bozza, /ospite/);
+
+  // la chiave è salvata ma non si apre: resta bozza alla richiesta, anche con la conversazione nell'elenco
+  const b = ambiente(t, { invii: { ...AUTOMATICO, conversazioni: [{ id: 'CCONOSPITE', nome: '#con-ospite' }] } });
+  assert.equal(b.config.invii.slackConChiave, true);
+  const rotta = await richiediInvio({ config: b.config, dati: b.dati, canale: 'slack', origine: `ordine:${b.ordine()}`, perche: 'x', argomenti: { channel_id: 'CCONOSPITE', message: 'x' }, slack: slackChiaveRotta() }, ADESSO);
+  assert.equal(rotta.stato, 'bozza');
+  assert.match(rotta.bozza, /non si apre/);
+  // anche dal comando di Jarvis: nel file c'è la chiave (finta, non si apre), quindi non vale come «senza chiave»
+  const testo = await esegui(['invia', 'slack', '--da', `ordine:${b.ordine()}`, '--perche', 'x', JSON.stringify({ channel_id: 'CCONOSPITE', message: 'y' })], { config: b.config, orologio: () => ADESSO });
+  assert.match(testo, /Non parte da solo/);
+  // e nel pannello: un invio in attesa verso l'elenco, ricontrollato con una chiave che non si apre, resta bozza
+  const c = senzaChiave(t, { ...AUTOMATICO, conversazioni: [TEAM] });
+  const inAttesa = await richiediInvio({ config: c.config, dati: c.dati, canale: 'slack', origine: `ordine:${c.ordine()}`, perche: 'x', argomenti: { channel_id: 'CTEAM01', message: 'z' } }, ADESSO);
+  assert.equal(inAttesa.stato, 'in-attesa');
+  await passoPannello(c, minuti(2.1), ADESSO, slackChiaveRotta());
+  assert.equal(invioPronto(c.m.dati, inAttesa.id).stato, 'bozza');
+  assert.equal(c.passa(SLACK, { channel_id: 'CTEAM01', message: 'z' }, c.config), false);
 });

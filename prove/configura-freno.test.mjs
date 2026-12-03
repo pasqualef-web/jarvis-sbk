@@ -139,6 +139,8 @@ test('dopo «Sì a tutte»: i connettori trovati non diventano strumenti del cer
   assert.equal(dopo.invii.scelte.posta, false);
   assert.equal(dopo.invii.scelte.commenti, false);
   assert.deepEqual(dopo.invii.scelte.domini, []);
+  // TAPPA D di modi: le conversazioni di Slack dove mandare da solo le sceglie solo la persona
+  assert.deepEqual(dopo.invii.scelte.conversazioni, []);
   assert.deepEqual(dopo.invii.strumenti, {});
   assert.deepEqual(zone(dopo, { ...m.opzioni, fileConfig: m.file }).invii.strumenti, {});
   // gli strumenti dei connettori trovati (gestiti e non) restano negati di serie, in lettura e in scrittura
