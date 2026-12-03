@@ -251,9 +251,13 @@ test('la prova: «Connected» è collegato; gli altri esiti hanno la loro frase;
   assert.match(rotto.messaggio, /si è fermato con un errore.*claude mcp list/);
 });
 
-test('la prova non resta mai appesa: se Claude Code non risponde (un connettore rimasto vivo), finisce comunque', async () => {
+test('la prova non resta mai appesa: se Claude Code non risponde (un connettore rimasto vivo), finisce comunque', async (t) => {
   // un execFile finto che non richiama mai e non ha un processo (niente da chiudere: nessun taskkill su pid veri)
   const muto = () => undefined;
+  // i timer della prova non tengono acceso il processo, e qui non c'è un processo di Claude Code che lo faccia: lo tiene
+  // acceso la prova, se no (sul Mac) il processo delle prove finisce prima che scadano
+  const tieni = setInterval(() => {}, 1000);
+  t.after(() => clearInterval(tieni));
   const inizio = Date.now();
   const r = await provaConnettoreTask({ programma: 'c', server: 'wevion', esegui: muto, tempoMs: 50, margineMs: 50 });
   assert.equal(r.esito, 'errore');

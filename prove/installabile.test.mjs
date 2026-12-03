@@ -217,7 +217,9 @@ test('il kit dell\'installato: solo quello che usa, il cervello compreso; niente
 });
 
 test('il kit dell\'installato, da solo in una cartella, si accende: pagina e pannello rispondono, e si spegne', { timeout: 60000 }, async (t) => {
-  const cartella = cartellaTemporanea(t, 'jarvis-kit-');
+  // il percorso vero: sul Mac la cartella temporanea passa da un collegamento (/var è /private/var), e avvia.mjs parte
+  // solo se il percorso con cui lo si lancia è quello del modulo
+  const cartella = fs.realpathSync(cartellaTemporanea(t, 'jarvis-kit-'));
   const kit = path.join(cartella, 'kit');
   for (const f of fileDelKitInstallato()) {
     fs.mkdirSync(path.dirname(path.join(kit, f)), { recursive: true });

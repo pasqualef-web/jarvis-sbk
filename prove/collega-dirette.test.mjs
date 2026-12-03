@@ -765,6 +765,9 @@ test('programma rilegge le fonti collegate da solo, l\'ultima settimana; ferma s
   lettore.programma();
   lettore.programma();
   assert.equal(timer(), prima, 'il timer non tiene acceso il processo');
+  // allora lo tiene acceso la prova, mentre aspetta: se no (sul Mac) il processo delle prove finisce prima della lettura
+  const tieni = setInterval(() => {}, 1000);
+  t.after(() => clearInterval(tieni));
   const parametri = await letta;
   assert.equal(parametri.oldest, ts(7), 'si rilegge l\'ultima settimana');
   await lettore.ferma();

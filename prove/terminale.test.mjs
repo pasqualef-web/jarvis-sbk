@@ -100,7 +100,7 @@ test('aprire la finestra: parte staccata, senza leggere niente, e torna subito c
   await assert.rejects(() => apriTerminale({ comando: [programma, 'login'], sistema: 'win32', lancia: rotto.lancia }), /non si è aperta/);
 });
 
-test('su Windows, dentro la finestra partono anche i .cmd del PATH (az, gcloud); il percorso resta com\'è, spazi compresi', (t) => {
+test('su Windows, dentro la finestra partono anche i .cmd del PATH (az, gcloud); il percorso resta com\'è, spazi compresi', { skip: process.platform !== 'win32' && 'solo su Windows: il .cmd si cerca con i percorsi di Windows' }, (t) => {
   const cartella = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-sbk-terminale-'));
   t.after(() => fs.rmSync(cartella, { recursive: true, force: true }));
   const conSpazi = path.join(cartella, 'Cartella  con  spazi');

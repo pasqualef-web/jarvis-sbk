@@ -170,8 +170,9 @@ test('installa.sh: lo stesso con sh (qui la shell di Git; su Mac non è provato)
   assert.doesNotMatch(testo, /launchctl|LaunchAgents|crontab|curl|wget|brew install(?! node)/, 'niente all\'avvio, niente scaricato, niente installato da solo');
   const { cartella, vecchio } = cartellaScript(t, 'installa.sh');
   const script = path.join(cartella, 'installa.sh').replace(/\\/g, '/');
-  // la shell di Git vuole i suoi programmi (dirname, …) nel PATH: si tiene il suo, si cambia solo dove sta node
-  const suo = path.dirname(sh);
+  // la shell di Git vuole i suoi programmi (dirname, …) nel PATH: si tiene il suo, si cambia solo dove sta node. Sul Mac
+  // sh sta in /bin e dirname in /usr/bin: ci vanno tutte e due
+  const suo = process.platform === 'win32' ? path.dirname(sh) : [...new Set([path.dirname(sh), path.dirname(trovaProgramma('dirname') ?? sh)])].join(path.delimiter);
   const lancia = (PATH, argomenti = []) => spawnSync(sh, [script, ...argomenti], { encoding: 'utf8', windowsHide: true, env: { ...process.env, PATH } });
   const buono = lancia(conNode(suo), ['--nome', 'Ada Nuova']);
   assert.equal(buono.status, 0, buono.stderr);
