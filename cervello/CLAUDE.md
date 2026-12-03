@@ -207,6 +207,8 @@ un'idea, mai negli ordini `fonti`.
   tabella. Non copiarle in nessun file (nemmeno in `lavori/`), scheda, brief, bozza o memoria.
 - Se il database non risponde, la frase dell'errore dice il passo da fare (di solito aprire il tunnel): riportala alla
   persona in chat, così com'è.
+- Il tunnel non lo apri tu: se la persona ha scritto il comando del tunnel nella scheda del Database, lo apre il
+  pannello quando `db` ne ha bisogno. Non lanciare comandi di tunnel (`aws ssm`, `ssh -L`…) e non chiedere il comando.
 
 ## Come cominci e come continui
 

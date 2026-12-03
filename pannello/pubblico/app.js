@@ -60,6 +60,8 @@ const stato = {
     // esplicito dell'accesso completo al disco, aperto o chiuso. «Come mando i messaggi»: il riquadro del passo per
     // Automatico e quello del canale aperto (uno alla volta), il dominio, l'attesa e il tetto scritti e non ancora salvati
     permessi: { cartella: '', passoDisco: false, chiusa: '', riapri: null, passoAutomatico: false, passoCanale: null, dominio: '', attesa: null, tetto: null },
+    // il comando del tunnel del database che si sta scrivendo e non è ancora salvato (null = quello salvato)
+    tunnel: { testo: null },
     // «Su misura»: i testi corretti e non ancora salvati, la proposta che si sta correggendo, la domanda di «Togli tutto»
     sumisura: { testi: {}, correggi: '', togliTutto: false } },
   html: { barra: null, contenuto: null, chat: null, sopra: null },
@@ -1135,6 +1137,23 @@ function azioneDiretta(azione, bersaglio) {
   });
 }
 
+// Il tunnel del database a richiesta: «Salva il comando», «Togli il comando», «Chiudi il tunnel adesso». Il comando si
+// legge dalla casella della scheda (o da quello scritto e non salvato); il server lo controlla prima di salvarlo.
+function azioneTunnel(azione, bersaglio) {
+  const chiave = 'tunnel';
+  if (stato.ui.inCorso[chiave]) return;
+  const cosa = azione.replace('tunnel-', '');
+  const casella = bersaglio.closest('[data-k="tunnel"]')?.querySelector('[data-tunnel-campo]');
+  const comando = casella ? casella.value : (stato.ui.tunnel.testo ?? '');
+  delete stato.ui.esiti[chiave];
+  esegui(chiave, async () => {
+    const risposta = await api('/api/tunnel', cosa === 'salva' ? { azione: 'salva', comando } : { azione: cosa }, 20000);
+    if (risposta && typeof risposta.messaggio === 'string') stato.ui.esiti[chiave] = risposta.messaggio;
+    // salvato o tolto: la casella torna a mostrare quello salvato
+    if (cosa !== 'chiudi') stato.ui.tunnel.testo = null;
+  });
+}
+
 // Il cervello dell'assistente installato: «Accendi il cervello» apre la sua finestra, «Spegni il cervello» la chiude.
 // La frase del server resta sotto il pulsante per qualche secondo; lo stato vero (acceso o no) arriva da /api/tutto.
 function azioneCervello(cosa) {
@@ -1605,6 +1624,10 @@ function alClic(evento) {
     azioneDiretta(azione, bersaglio);
     return;
   }
+  if (azione.startsWith('tunnel-')) {
+    azioneTunnel(azione, bersaglio);
+    return;
+  }
   if (azione === 'cervello-accendi' || azione === 'cervello-spegni') {
     azioneCervello(azione === 'cervello-accendi' ? 'accendi' : 'spegni');
     return;
@@ -1720,6 +1743,12 @@ function allaScrittura(evento) {
   const casella = evento.target;
   if (casella instanceof HTMLInputElement && casella.dataset.direttaCampo) {
     aggiornaProve();
+    return;
+  }
+  // il comando del tunnel che stai scrivendo resta anche se la pagina si ridisegna prima di «Salva»
+  if (casella instanceof HTMLInputElement && casella.dataset.tunnelCampo === 'comando') {
+    stato.ui.tunnel.testo = casella.value;
+    delete stato.ui.errori.tunnel;
     return;
   }
   // «Cosa può fare»: il percorso che stai scrivendo resta anche se la pagina si ridisegna prima di «Aggiungi»
