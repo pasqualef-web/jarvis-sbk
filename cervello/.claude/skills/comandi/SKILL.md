@@ -44,9 +44,14 @@ description: Esegue gli ordini arrivati dal pannello o scritti da Jarvis. Si usa
        Se chiede una bozza: prima guarda la scheda della persona (`persona "<email>"`), per non dimenticare un
        impegno o l'ultima volta che vi siete sentiti, e come vuole che scrivi
        (`node ../jarvis.mjs stile --persona "<Nome Cognome> <email>"`); poi scrivila in chat oppure falla entrare con
-       `fonte messaggi`. Non la crei nelle fonti e non la invii.
-       Se chiede un lavoro che vuol dire scrivere fuori (un repo, un task, un messaggio): rispondi che in questa
-       modalità non lo fai e chiudi l'ordine come `bloccato` dicendo perché.
+       `fonte messaggi`. Nel suo strumento (Gmail, Slack) la crei solo se lei te lo chiede e `permessi` dice acceso
+       «Preparare bozze»; non la invii mai.
+       Se chiede un lavoro che vuol dire scrivere fuori (un file di un suo progetto, un task, una bozza): prima guarda
+       `node ../jarvis.mjs permessi`. Se quello che serve è acceso, fallo dentro quei confini (nelle cartelle di
+       lavoro, con `cd "<cartella>" && <comando>`; una bozza mai inviata; un task suo), verifica il risultato e chiudi
+       l'ordine come fatto dicendo cosa hai cambiato e dove si vede. I comandi delicati passano dal sì (`conferma`).
+       Se è spento, rispondi in una riga che è spento e che si accende dal pannello, nella pagina «Cosa può fare», e
+       chiudi l'ordine come `bloccato`. Inviare, commentare a nome suo, i soldi: mai, `bloccato` dicendo perché.
      - Se per farlo serve una scelta che spetta alla persona: `decidi "…" --dettaglio "…"`, chiudi l'ordine come fatto
        dicendo che aspetti la sua risposta, e riprendi quando arriva.
      - Se SBK o le fonti non sanno, dillo: non inventare.

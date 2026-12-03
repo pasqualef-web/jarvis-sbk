@@ -34,6 +34,7 @@ import { manifestSlack } from '../lib/collega/slack.mjs';
 import { accendiCervello, chiediSpegnimentoCervello, claudeCodeQui } from '../lib/accensione.mjs';
 import { dimenticaArgomento, dimenticaPersona, dimenticaTutto, memoriaPerLaPagina } from '../lib/memoria.mjs';
 import { azioneStile, stilePerLaPagina } from '../lib/stile.mjs';
+import { azionePermessi, permessiPerLaPagina } from '../lib/permessi.mjs';
 import { COMANDO_AGGIUNGI, TASK_MANAGER, applicaTaskManager, connettoreTask, fraseConnettoreMancante, leggiSceltaTask, provaConnettoreTask, salvaSceltaTask } from '../lib/collega/taskmanager.mjs';
 import { RADICE } from '../lib/config.mjs';
 import { trovaProgramma } from '../lib/programmi.mjs';
@@ -314,6 +315,8 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
     // «Come scrivo» (lib/stile.mjs): le regole per le bozze, le proposte, l'interruttore e dove sta il file; null se
     // adesso non si legge
     stile: stilePerLaPagina(config.cartellaDati),
+    // «Cosa può fare» (lib/permessi.mjs): gli interruttori della persona e le cartelle di lavoro; solo con i dati veri
+    permessi: permessiSicuri(config),
     // il task manager attraverso il connettore del Claude Code della persona: solo nell'assistente
     // installato, dove si collega dalla pagina «Collega»; null altrove
     taskManager: config.modo === 'vero' && config.installato === true ? taskManagerPerLaPagina(config, dati, connettore) : null,
@@ -321,6 +324,15 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
     // la finestra aperta il pannello si spegne da solo (0 = mai)
     ...(config.installato === true ? { installato: { spegniDopoOre: oreSenzaPagina(config) } } : {}),
   };
+}
+
+/** «Cosa può fare» per la pagina: un file rovinato non ferma il resto del pannello (la pagina dice che non si legge). */
+function permessiSicuri(config) {
+  try {
+    return permessiPerLaPagina(config);
+  } catch {
+    return null;
+  }
 }
 
 // Il controllo si rifà al massimo una volta ogni 20 secondi: guarda solo se il programma e le credenziali ci sono, non
@@ -898,6 +910,13 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
       dati.creaOrdine({ tipo: 'giro' });
       dopoAzione();
       return rispondi(res, 200, { ok: true });
+    }
+    // «Cosa può fare»: gli interruttori e le cartelle di lavoro. Solo da qui, con il token: il cervello non ci arriva
+    if (percorso === '/api/permessi') {
+      const esito = azionePermessi(config, corpo, orologio());
+      // gli strumenti del task manager negati per nome dipendono da «Aggiornare i miei task»
+      applicaTaskManager(config);
+      return rispondi(res, 200, esito);
     }
     if (percorso === '/api/cervello') return apiCervello(res, corpo);
     if (percorso === '/api/taskmanager') return apiTaskManager(res, corpo);

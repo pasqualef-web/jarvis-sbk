@@ -33,6 +33,8 @@
 //   node jarvis.mjs mattino                    il mattino secondo SBK: la base del riassunto del giorno
 //   node jarvis.mjs chi-sa "<argomento>"         chi era nelle riunioni e nei messaggi su quell'argomento
 //   node jarvis.mjs freno                      le ultime cose che il freno ha fermato
+//   node jarvis.mjs permessi                   cosa il cervello può fare oltre a leggere (pagina «Cosa può fare»): solo
+//                                              lettura, gli interruttori li cambia solo la persona dal pannello
 //
 // Il database, se la persona lo ha collegato dalla pagina «Collega» (sola lettura, su richiesta):
 //   node jarvis.mjs db schema [parola…]        i nomi delle tabelle per schema; con una parola, le tabelle che
@@ -71,6 +73,7 @@ import { comandoStile } from './lib/stile.mjs';
 import { TASK_MANAGER, leggiSceltaTask } from './lib/collega/taskmanager.mjs';
 import { collegataNelFile, credenzialiDi } from './lib/collega/dirette.mjs';
 import { interrogaDatabase, leggiSchemaSalvato, testoRisultato, testoSchema } from './lib/collega/database.mjs';
+import { righePermessi } from './lib/permessi.mjs';
 
 const USO = `Uso: node jarvis.mjs <comando>
   giorno | persona "<nome>" | cerca "<domanda>" | raffreddamento | rispondere | bozza "<nome>"
@@ -86,6 +89,7 @@ Per il cervello:
   stile proponi --regola "<regola>" [--persona "<nome o email>"] --da "<da dove viene>"   una proposta, non una regola
 Per le fonti vere (modalità vero):
   cosa-leggere | fonte task|riunioni|messaggi|scheda|giorno|stato|storico <file.json> | freno
+  permessi                   cosa puoi fare oltre a leggere (lo decide la persona nella pagina «Cosa può fare»)
   riunione <id riunione> [--bozza lavori/brief.json]   chi c'è secondo SBK e, con --bozza, il brief già compilato
                                                        (solo in cervello/lavori/, con un nome come brief.json)
   brief <id riunione> <file.json>
@@ -395,6 +399,10 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
         conDatabase = null;
       }
       if (conDatabase) installato.push('Database collegato (sola lettura): lo leggi solo quando la persona ti chiede un dato che sta lì, con `db schema`, `db schema <parola>` e `db "SELECT …"`. Le righe non le copi in file, schede, brief, bozze o memoria.');
+      // in modalità vero: cosa può fare oltre a leggere, come l'ha scelto la persona (lib/permessi.mjs). Solo se qualcosa
+      // è acceso: con tutto spento `stato` resta com'era, e `permessi` lo dice per intero
+      const p = config.permessi;
+      if (p && (p.file?.acceso || p.bozze?.acceso || p.task?.acceso)) installato.push(...righePermessi(config));
       if (!stato.giro?.fine) return [`Modalità: ${config.modo}`, ...installato, ...profilo, 'Nessun giro fatto finora.', ...perSbk, ...avvisi].join('\n');
       const fine = new Date(stato.giro.fine);
       const sbkDice = config.sbk.tipo === 'nessuno' ? 'non collegato (schede e brief provvisori, dal cervello)' : stato.sbk?.ok === false ? `non risponde (${stato.sbk.errore})` : 'risponde';
@@ -791,6 +799,12 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
       const prove = dirette && typeof dirette === 'object' ? dirette : {};
       const r = await interrogaDatabase({ ...prove, credenziali, cartellaDati: config.cartellaDati, sql: testo, adesso: orologio(), chi: 'cervello' });
       return testoRisultato(r);
+    }
+    case 'permessi': {
+      // solo lettura: gli interruttori li accende e li spegne la persona dal pannello, e da qui non si cambiano
+      if (resto.length) throw uso('`permessi` non prende niente: gli interruttori li cambia solo la persona, dal pannello, nella pagina «Cosa può fare».');
+      if (config.modo !== 'vero') return 'Modalità esempio: «Cosa può fare» vale solo con i dati veri. Qui lavori ai task di esempio come sempre.';
+      return righePermessi(config).join('\n');
     }
     case 'freno': {
       const righe = leggiRighe(path.join(dati.cartella, 'freno.jsonl')).slice(-20);

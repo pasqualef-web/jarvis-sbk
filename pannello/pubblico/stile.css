@@ -5030,6 +5030,40 @@ a.pr-mini:hover {
   overflow-wrap: anywhere;
 }
 
+/* «Cosa può fare»: le cartelle di lavoro si leggono intere, il negato sempre è un elenco semplice. */
+.permessi-cartella .errore {
+  margin: 6px 0 0;
+}
+
+.permessi-percorso {
+  font-family: var(--mono);
+  font-size: 13px;
+}
+
+.permessi-sempre {
+  max-width: 680px;
+  margin: 8px 0 0;
+  padding-left: 20px;
+  color: var(--testo-2);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.permessi-sempre li + li {
+  margin-top: 4px;
+}
+
+.sez-permessi-file .mini-titolo,
+.sez-permessi-dove .discreto {
+  margin-top: 12px;
+}
+
+.sez-permessi-bozze .scrivo-impara,
+.sez-permessi-task .scrivo-impara,
+.sez-permessi-sempre .discreto {
+  margin-bottom: 0;
+}
+
 .scrivo-contenuto {
   max-height: 320px;
   white-space: pre-wrap;

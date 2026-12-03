@@ -25,6 +25,8 @@ import {
 } from './aspetto.js';
 // «Come scrivo» sta in un file suo (scrivo.js), che prende da qui gli attrezzi comuni
 import { cosaContaScrivo, passoScrivo, proposteDaGuardare, vistaScrivo } from './scrivo.js';
+// «Cosa può fare» (permessi.js): gli interruttori della persona, solo con i dati veri
+import { vistaPermessi } from './permessi.js';
 
 export const ACCENTO_BASE = '#22c55e';
 
@@ -43,7 +45,22 @@ export const VISTE = [
 // Le viste che non stanno nella barra: ci si arriva da un collegamento. «fonti» è la pagina del collegamento
 // guidato, aperta dal clic su una fonte del riquadro in basso a sinistra (#fonti/<id>); «dettaglio» è un riquadro
 // della home aperto per intero (#dettaglio/<riquadro>).
-export const NOMI_VISTE = [...VISTE.map((v) => v.id), 'fonti', 'dettaglio', 'memoria'];
+export const NOMI_VISTE = [...VISTE.map((v) => v.id), 'fonti', 'dettaglio', 'memoria', 'permessi'];
+
+// Le viste della barra che ci sono solo con i dati veri, e la vista dopo cui stanno. «Cosa può fare» (permessi.js):
+// cosa l'assistente può fare da solo oltre a leggere.
+export const VISTE_VERO = [{ id: 'permessi', nome: 'Cosa può fare', icona: 'scudo', dopo: 'scrivo' }];
+
+/** Le voci della barra: quelle di sempre, più quelle che ci sono solo con i dati veri. */
+export function vociBarra(dati) {
+  if (modoDi(dati) !== 'vero') return VISTE;
+  const voci = [...VISTE];
+  for (const v of VISTE_VERO) {
+    const dopo = voci.findIndex((x) => x.id === v.dopo);
+    voci.splice(dopo < 0 ? voci.length : dopo + 1, 0, { id: v.id, nome: v.nome, icona: v.icona });
+  }
+  return voci;
+}
 
 // I filtri della vista Task sono per fonte, e ci sono solo se nell'elenco le fonti sono più di una.
 export const FILTRI_TASK = [
@@ -983,7 +1000,7 @@ export function barra(dati, adesso, vista = 'oggi', ui = null) {
   const u = uiPiena(ui);
   const numeri = contatori(dati, adesso);
   const nome = nomeAssistente(dati);
-  const voci = VISTE.map((v) => {
+  const voci = vociBarra(dati).map((v) => {
     const n = numeri[v.id] || 0;
     const attiva = v.id === vista;
     const cosa = n ? cosaConta(v.id, n) : '';
@@ -3654,6 +3671,7 @@ export function vistaPaginaChat(dati) {
 export function vista(nome, dati, adesso, ui = null) {
   switch (nome) {
     case 'scrivo': return vistaScrivo(dati, adesso, ui);
+    case 'permessi': return vistaPermessi(dati, adesso, ui);
     case 'rispondere': return vistaRispondere(dati, adesso, ui);
     case 'task': return vistaTask(dati, adesso, ui);
     case 'persone': return vistaPersone(dati, adesso, ui);
