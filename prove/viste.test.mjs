@@ -1469,8 +1469,8 @@ const SOLO_APPIGLIO = new Set(['riunione', 'bozza', 'bozze', 'sez-giorno', 'sez-
   'q-fonti', 'q-giorno', 'q-raffreddano', 'q-pr', 'q-riga-corpo',
   // in index.html: il posto dove la chat aspetta di essere spostata e quello del benvenuto
   'riserva', 'sopra',
-  // «Come scrivo» nella barra
-  'voce-scrivo',
+  // «Come scrivo» e «Cosa può fare» nella barra
+  'voce-scrivo', 'voce-permessi',
   // la pagina «Fonti» dell'assistente installato: l'elenco del riquadro, con le sue regole
   'fonti-di-collega']);
 
@@ -1556,8 +1556,9 @@ test('index.html e stile.css: niente script o stili in linea, niente indirizzi e
 test('viste.js non tocca il DOM né la rete; app.js manda sempre il token e non usa codice in linea', () => {
   const viste = leggi('../pannello/pubblico/viste.js').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.doesNotMatch(viste, /\b(document|window|fetch|localStorage|innerHTML|navigator)\b/);
-  // viste.js importa solo le regole dell'aspetto, «Come scrivo» e le due strade di Slack, anche loro senza DOM e senza rete
-  assert.deepEqual([...viste.matchAll(/^\s*import\s[\s\S]*?from\s+'([^']+)'/gm)].map((m) => m[1]), ['./aspetto.js', './scrivo.js', './connettori.js']);
+  // viste.js importa solo le regole dell'aspetto, «Come scrivo», le due strade di Slack e «Cosa può fare», anche loro
+  // senza DOM e senza rete
+  assert.deepEqual([...viste.matchAll(/^\s*import\s[\s\S]*?from\s+'([^']+)'/gm)].map((m) => m[1]), ['./aspetto.js', './scrivo.js', './connettori.js', './permessi.js']);
   const connettori = leggi('../pannello/pubblico/connettori.js').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.doesNotMatch(connettori, /\b(document|window|fetch|localStorage|innerHTML|navigator)\b/);
   assert.deepEqual([...connettori.matchAll(/^\s*import\s[\s\S]*?from\s+'([^']+)'/gm)].map((m) => m[1]), ['./viste.js']);
@@ -1567,6 +1568,10 @@ test('viste.js non tocca il DOM né la rete; app.js manda sempre il token e non 
   const scrivo = leggi('../pannello/pubblico/scrivo.js').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.doesNotMatch(scrivo, /\b(document|window|fetch|localStorage|innerHTML|navigator)\b/);
   assert.deepEqual([...scrivo.matchAll(/^\s*import\s[\s\S]*?from\s+'([^']+)'/gm)].map((m) => m[1]), ['./viste.js']);
+  // permessi.js («Cosa può fare») lo stesso
+  const permessi = leggi('../pannello/pubblico/permessi.js').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.doesNotMatch(permessi, /\b(document|window|fetch|localStorage|innerHTML|navigator)\b/);
+  assert.deepEqual([...permessi.matchAll(/^\s*import\s[\s\S]*?from\s+'([^']+)'/gm)].map((m) => m[1]), ['./viste.js']);
 
   // l'unico indirizzo scritto in app.js è il nome dello spazio dei disegni SVG (per l'icona della scheda): non si chiama
   const app = leggi('../pannello/pubblico/app.js').replace(/^\s*\/\/.*$/gm, '').replace(/http:\/\/www\.w3\.org\/2000\/svg/g, '');

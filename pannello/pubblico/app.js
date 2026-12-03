@@ -46,7 +46,9 @@ const stato = {
   // il riquadro aperto per intero, il passo del benvenuto (null = chiuso)
   ui: { ...V.uiVuota(), aperti: new Set(), modifica: false, catalogo: false, colonne: 4, dettaglio: '', benvenuto: null,
     // «Come scrivo»: i testi scritti e non ancora salvati, la proposta che si sta correggendo, la conferma di «Cancella tutto»
-    scrivo: { testi: {}, correggi: '', cancella: false } },
+    scrivo: { testi: {}, correggi: '', cancella: false },
+    // «Cosa può fare»: il percorso della cartella che si sta scrivendo e non è ancora aggiunta
+    permessi: { cartella: '' } },
   html: { barra: null, contenuto: null, chat: null, sopra: null },
   benvenutoGuardato: false, // il benvenuto si apre da solo una volta sola per pagina
   ultimaScelta: 0,          // quando è finita l'ultima scelta di aspetto salvata dalla pagina
@@ -1302,6 +1304,32 @@ function salvaScrivo(chiave, corpo, usati = {}, dopo = null) {
   });
 }
 
+// «Cosa può fare» (permessi.js): gli interruttori e le cartelle di lavoro. Tutto passa da POST /api/permessi; la frase
+// del server resta sotto il pulsante premuto.
+function salvaPermessi(chiave, corpo, dopo = null) {
+  delete stato.ui.esiti[chiave];
+  return esegui(chiave, async () => {
+    const risposta = await api('/api/permessi', corpo);
+    if (risposta && typeof risposta.messaggio === 'string') stato.ui.esiti[chiave] = risposta.messaggio;
+  }, dopo);
+}
+
+function azionePermessi(azione, bersaglio) {
+  const id = bersaglio.dataset?.id || '';
+  if (azione === 'permessi-interruttore') {
+    if (!['file', 'bozze', 'task'].includes(id)) return;
+    salvaPermessi(`permessi:${id}`, { azione: 'interruttore', id, acceso: bersaglio.getAttribute('aria-checked') !== 'true' });
+  } else if (azione === 'permessi-aggiungi') {
+    const casella = perId('permessi-cartella');
+    const cartella = (casella ? casella.value : stato.ui.permessi.cartella).trim();
+    salvaPermessi('permessi:aggiungi', { azione: 'cartella-aggiungi', cartella }, () => {
+      if (stato.ui.permessi.cartella.trim() === cartella) stato.ui.permessi.cartella = '';
+    });
+  } else if (azione === 'permessi-togli') {
+    if (id) salvaPermessi(`permessi:togli:${id}`, { azione: 'cartella-togli', cartella: id });
+  }
+}
+
 function azioneScrivo(azione, bersaglio) {
   const id = bersaglio.dataset.id || '';
   const u = stato.ui.scrivo;
@@ -1429,6 +1457,10 @@ function alClic(evento) {
     azioneScrivo(azione, bersaglio);
     return;
   }
+  if (azione.startsWith('permessi-')) {
+    azionePermessi(azione, bersaglio);
+    return;
+  }
   if (azione === 'diretta-manifest') {
     copiaManifest();
     return;
@@ -1549,6 +1581,12 @@ function allaScrittura(evento) {
     aggiornaProve();
     return;
   }
+  // «Cosa può fare»: il percorso che stai scrivendo resta anche se la pagina si ridisegna prima di «Aggiungi»
+  if (casella instanceof HTMLInputElement && casella.dataset.permessiCampo === 'cartella') {
+    stato.ui.permessi.cartella = casella.value;
+    delete stato.ui.errori['permessi:aggiungi'];
+    return;
+  }
   // «Come scrivo»: quello che scrivi resta tuo anche se la pagina si ridisegna prima di «Salva»
   if ((casella instanceof HTMLInputElement || casella instanceof HTMLTextAreaElement) && casella.dataset.scrivoCampo) {
     stato.ui.scrivo.testi[casella.dataset.scrivoCampo] = casella.value;
@@ -1593,6 +1631,12 @@ function alTasto(evento) {
     evento.preventDefault();
     if (casella.id.startsWith('benv-')) avantiBenvenuto();
     else azioneAspetto('aspetto-nome', { dataset: { id: casella.dataset.campo, casella: casella.id } });
+    return;
+  }
+  // «Cosa può fare»: Invio nel percorso aggiunge la cartella
+  if (casella instanceof HTMLInputElement && casella.dataset.permessiCampo === 'cartella') {
+    evento.preventDefault();
+    azionePermessi('permessi-aggiungi', casella);
     return;
   }
   if (casella === nodi.chatTesto) {

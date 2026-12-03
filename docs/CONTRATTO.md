@@ -213,6 +213,7 @@ un primo intermediario diverso; `strade: []` se nella rete non c'è una strada.
 | `/api/task` | `{ id, azione: 'fatto'\|'riapri' }` | → `{ ok }` |
 | `/api/giro` | `{}` | chiede un giro adesso (ordine `giro`) → `{ ok }` |
 | `/api/fonte` | `{ id, azione: 'verifica'\|'avvia' }` | il collegamento guidato di una fonte di `fonti.elenco` (vedi «Le fonti a cui collegarsi») → `{ ok, messaggio, stato? }`; 404 se l'id non è nell'elenco |
+| `/api/permessi` | `{ azione: 'interruttore', id: 'file'\|'bozze'\|'task', acceso }`, `{ azione: 'cartella-aggiungi', cartella }`, `{ azione: 'cartella-togli', cartella }` | «Cosa può fare», solo in modalità vero (409 nell'altra): scrive `permessi.json` nella cartella dati → `{ ok, messaggio, permessi }`; 400 per una cartella che non va (con il perché), 404 per una cartella che non c'è più, 409 per un doppione o oltre le 20. In `GET /api/tutto` lo stato è in `permessi` (`null` in modalità esempio) |
 | `/api/stile` | `{ azione: 'generali', testo }`, `{ azione: 'persona-aggiungi', chi, testo }`, `{ azione: 'persona-cambia', id, chi, testo }`, `{ azione: 'persona-togli', id }`, `{ azione: 'impara', acceso }`, `{ azione: 'approva', id, testo? }`, `{ azione: 'rifiuta', id }`, `{ azione: 'imparata-togli', id }`, `{ azione: 'cancella' }` | «Come scrivo» → `{ ok, messaggio, stile }`; 400 per un campo che non va, 404 per un id che non c'è più, 409 per un doppione. In `GET /api/tutto` lo stato è in `stile` (con `file` ed `esiste`) |
 
 ### Sicurezza del server
@@ -295,6 +296,8 @@ fonti: {
   orario: { giorni: [1..7], dalle: 'HH:MM', alle: 'HH:MM' },     1 = lunedì; fuori orario non si legge
   connettori: [nomi dei server MCP],        i soli connettori che il cervello può usare, e solo in lettura
   strumentiLettura: [nomi esatti],          strumenti di lettura che dal nome non si riconoscono
+  strumentiBozza: [nomi esatti],            strumenti che creano una bozza e che dal nome non si riconoscono: passano
+                                            solo con «Preparare bozze nei miei strumenti» acceso
   github: { attivo, comando: [..] },
   orca: { cartella, codice: { schema, forma } | null }           come ricavare il codice del task dal nome del worktree
 }
@@ -304,7 +307,7 @@ organizzazione: 'percorso' | null           il profilo dell'organizzazione, risp
 
 Il profilo dell'organizzazione (`lib/config.mjs`, `conOrganizzazione`) ha solo `nome`, `fonti` (`elenco`,
 `connettori`, `strumentiNegati`, `statiTask`) e `protetti` (`cartelle`, `porte`). Qualunque altra voce, e
-`fonti.strumentiLettura`, è un errore di configurazione. Si somma a quella della persona, che vince sugli `id` e sugli
+`fonti.strumentiLettura` o `fonti.strumentiBozza`, è un errore di configurazione. Si somma a quella della persona, che vince sugli `id` e sugli
 stati; connettori, negati e protezioni si sommano. I percorsi del profilo si leggono rispetto alla sua cartella; il
 file di una chiave di una sua fonte sta fuori dalla cartella del progetto. Nella configurazione caricata:
 `organizzazione: null | { nome, file, fonti: [id], connettori: [aggiunti], comandi: [id delle fonti con un comando] }`.
@@ -345,7 +348,12 @@ modo: 'esempio'|'vero',
 sbk: { tipo: 'comando'|'nessuno', finto, ok, errore? },
 pr: [Pr],                                   // vuoto in modalità esempio
 sessioni: [Sessione],
-fonti: { aggiornato, voci: [{ nome, esito, dettaglio? }] } | null
+fonti: { aggiornato, voci: [{ nome, esito, dettaglio? }] } | null,
+permessi: null | {                          // «Cosa può fare» (lib/permessi.mjs); null in modalità esempio
+  file: { acceso, cartelle: [{ cartella, valida: true, vera } | { cartella, valida: false, perche }] },
+  bozze: { acceso }, task: { acceso, taskManager: bool }, cambiato: ISO|null,
+  dove: 'percorso di permessi.json', massimoCartelle: 20
+}
 ```
 
 ### Le fonti a cui collegarsi (`lib/collegamenti.mjs`)
@@ -469,7 +477,7 @@ Gira prima di ogni strumento della sessione (anche nei sottoagenti). Se non ries
 | Modalità | Cosa passa | Tutto il resto |
 |---|---|---|
 | esempio | i comandi di Jarvis; i file fuori dalle zone di Jarvis; i comandi normali (decide Claude Code) | negati i connettori, gli invii, i file e la porta di Jarvis; i comandi delicati restano fermi finché la persona non dice sì dal pannello |
-| vero | gli strumenti di **lettura** dei connettori in `fonti.connettori`; i comandi di Jarvis; la lettura dei file fuori dalle zone protette; la scrittura in `cervello/lavori/` | negato: ogni altro strumento dei connettori, ogni altro comando del terminale, il web, ogni altra scrittura, le cartelle e le porte in `protetti` |
+| vero | gli strumenti di **lettura** dei connettori in `fonti.connettori`; i comandi di Jarvis; la lettura dei file del progetto; la scrittura in `cervello/lavori/`. Con gli interruttori di «Cosa può fare» (`permessi.json`, tutti spenti di serie): file e comandi nelle cartelle di lavoro; le bozze nei connettori scelti e in `fonti.strumentiBozza`; `create_task` e `update_task` (solo sui task letti) nel task manager | negato: ogni altro strumento dei connettori, ogni altro comando del terminale, il web, ogni altra scrittura, le cartelle e le porte in `protetti`; sempre, anche con gli interruttori: invii e commenti, soldi, chiavi e credenziali, i dati di Jarvis e di SBK. Con «Lavorare a file e programmi» i comandi delicati (cancellare, `git push`, scritture in rete o fuori dalle cartelle, comandi sul sistema) aspettano il sì dal pannello, come in esempio |
 
 Uno strumento di un connettore è «di lettura» se sta in `fonti.strumentiLettura`, oppure se il suo nome comincia con
 un verbo di lettura (`search`, `read`, `list`, `get`, `find`, `fetch`, `view`) e non contiene nessuna parola di

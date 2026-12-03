@@ -36,7 +36,8 @@ Deve finire in un paio di minuti. Il lavoro lungo non si fa qui.
 5. **Poi**:
    - modalità esempio: prendi il primo task con `/lavoro`.
    - modalità vero: **non eseguire `/lavoro`** e non leggere le fonti di tua iniziativa. In questa modalità non
-     lavori ai task e non scrivi niente fuori: li mostri. Aspetti gli ordini: appena la prova del freno risulta te ne
+     lavori ai task di tua iniziativa: li mostri. Fuori scrivi solo quello che la persona ti ordina, dentro quello che
+     ha acceso nella pagina «Cosa può fare» (`node ../jarvis.mjs permessi`). Aspetti gli ordini: appena la prova del freno risulta te ne
      arriva uno di tipo `fonti` (la prima lettura), poi uno ogni volta che è ora di rileggere, e uno di tipo `brief`
      prima di ogni riunione.
    - assistente installato: gli ordini `fonti` non arrivano (le fonti le legge il pannello). Esegui una volta `/stile`
