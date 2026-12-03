@@ -11,7 +11,10 @@ import { spawnSync } from 'node:child_process';
 import { zone } from '../lib/freno.mjs';
 import { SANDBOX_EXEC, regolaDelRecinto } from '../lib/recinto.mjs';
 import { esegui } from '../jarvis.mjs';
+import { applica, cerca } from '../lib/configura/cerca.mjs';
+import { FILE_INVII } from '../lib/invii.mjs';
 import { bash, macFinto } from './finti/mac-finto.mjs';
+import { casaInventata, posthogFinto, strumenti } from './finti/casa-configura.mjs';
 
 const sulMac = process.platform === 'darwin' && fs.existsSync(SANDBOX_EXEC);
 const SCELTE = [
@@ -90,6 +93,31 @@ test('dalla riga di comando di Jarvis non si cerca e non si collega niente', asy
   }
   assert.equal(fs.existsSync(path.join(m.dati, 'configura-proposta.json')), false);
   assert.equal(fs.existsSync(path.join(m.dati, 'configura-avanzamento.json')), false);
+});
+
+test('dopo «Sì a tutte»: i connettori trovati non diventano strumenti del cervello, Automatico resta spento, permessi e invii non si toccano', async (t) => {
+  // il Mac finto con dentro la casa inventata di «Configurati da solo» (md, .env, gh, connettori fra cui stripe e linear)
+  const m = macFinto(t);
+  const casa = casaInventata(t, m.casa);
+  const { opzioni } = strumenti({ casa: m.casa, bin: casa.bin });
+  const permessiPrima = fs.readFileSync(path.join(m.dati, 'permessi.json'), 'utf8');
+  const configPrima = fs.readFileSync(m.file, 'utf8');
+  const config = m.carica();
+  await cerca({ config, ...opzioni });
+  const ph = posthogFinto();
+  const { esiti } = await applica({ config, tutte: true, ...opzioni, prove: { fetch: ph.fetch } });
+  assert.equal(esiti['fonte-posthog']?.ok, true, 'qualcosa si è collegato davvero');
+  // la persona non ha toccato niente: permessi, invii e configurazione sono quelli di prima
+  assert.equal(fs.readFileSync(path.join(m.dati, 'permessi.json'), 'utf8'), permessiPrima);
+  assert.equal(fs.existsSync(path.join(m.dati, FILE_INVII)), false, 'invii.json non nasce');
+  assert.equal(fs.readFileSync(m.file, 'utf8'), configPrima, 'la configurazione non cambia');
+  const dopo = m.carica();
+  assert.notEqual(dopo.invii?.automatico, true, 'Automatico resta spento');
+  assert.deepEqual(zone(dopo, { ...m.opzioni, fileConfig: m.file }).invii.strumenti, {});
+  // gli strumenti dei connettori trovati (gestiti e non) restano negati di serie, in lettura e in scrittura
+  for (const nome of ['mcp__stripe__create_refund', 'mcp__stripe__list_customers', 'mcp__linear__list_issues', 'mcp__claude_ai_Slack__slack_send_message', 'mcp__claude_ai_Gmail__send_email', 'mcp__wevion__create_task']) {
+    assert.equal(m.prova(dopo, nome, {}).esito, 'nega', nome);
+  }
 });
 
 test('nel recinto del Mac i .env e ~/.aws non si leggono, la proposta non si scrive', { skip: sulMac ? false : 'solo sul Mac, con sandbox-exec' }, (t) => {
