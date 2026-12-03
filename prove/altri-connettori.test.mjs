@@ -103,7 +103,7 @@ test('guarda, accendi, spegni: solo un connettore di claude.ai collegato all\'ul
   const { dati } = installato(t);
   const esito = await guardaConnettori({ cartellaDati: dati, programma: 'claude', esegui: eseguiFinto(USCITA), adesso: ADESSO });
   assert.equal(esito.ok, true);
-  assert.match(esito.messaggio, /Nel tuo Claude ci sono 9 altri connettori: 2 collegati, 1 da autorizzare\./);
+  assert.match(esito.messaggio, /Nel tuo Claude ci sono 9 altri connettori: 2 si possono accendere, 1 da autorizzare\./);
   assert.ok(!fs.readFileSync(path.join(dati, FILE_A_RICHIESTA), 'utf8').includes('SEGRETO'));
   assert.equal(accendiARichiesta(dati, 'claude_ai_Notion', ADESSO).nome, 'Notion');
   assert.deepEqual(leggiARichiesta(dati).accesi.map((a) => a.server), ['claude_ai_Notion']);
@@ -118,7 +118,7 @@ test('guarda, accendi, spegni: solo un connettore di claude.ai collegato all\'ul
   assert.deepEqual(leggiARichiesta(dati).accesi, []);
   assert.throws(() => spegniARichiesta(dati, 'claude_ai_Notion'), /non è acceso/);
   const uno = await guardaConnettori({ cartellaDati: dati, programma: 'claude', esegui: eseguiFinto('claude.ai Notion: https://mcp.notion.com/mcp - ! Needs authentication\n'), adesso: ADESSO });
-  assert.equal(uno.messaggio, 'Nel tuo Claude c\'è 1 altro connettore: 0 collegati, 1 da autorizzare.');
+  assert.equal(uno.messaggio, 'Nel tuo Claude c\'è 1 altro connettore: 0 si possono accendere, 1 da autorizzare.');
   // Claude Code che non risponde: una frase, niente elenco
   const fermo = await guardaConnettori({ cartellaDati: dati, programma: 'claude', esegui: eseguiFinto('', Object.assign(new Error('x'), { code: 'ENOENT' })) });
   assert.equal(fermo.ok, false);

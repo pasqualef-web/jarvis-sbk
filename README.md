@@ -1090,7 +1090,7 @@ davvero nel tuo Claude (Notion, Google Drive, HubSpot…): nessun nome è scritt
 1. Premi **«Guarda i connettori del mio Claude»**. L'assistente lancia `claude mcp list` (lo stesso controllo di
    «Verifica»: non usa il piano e non vede chiavi) e mostra l'elenco. Slack, Gmail, Google Calendar e il task manager
    non ci sono: hanno la loro scheda.
-2. Accanto a un connettore collegato premi **«Accendi»**. Uno «da autorizzare» dice in una riga dove si fa: su claude.ai,
+2. Accanto a un connettore che «c'è nel tuo Claude» premi **«Accendi»**. Uno «da autorizzare» dice in una riga dove si fa: su claude.ai,
    con lo stesso account, Impostazioni, Connettori, «Collega». Poi premi «Guarda di nuovo».
 3. Per spegnerlo, **«Spegni»**: da quel momento il freno lo nega di nuovo.
 
