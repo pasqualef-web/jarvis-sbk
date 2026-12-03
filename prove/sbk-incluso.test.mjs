@@ -87,7 +87,10 @@ test('acceso di serie: l\'installato con l\'app che lo porta usa SBK vero, nel r
   assert.match(sbk.comando[4], /^DATI=.*\/sbk$/);
   assert.equal(sbk.comando[5], '-D');
   assert.match(sbk.comando[6], /^PYTHON=.*\/sbk-incluso\/python$/);
-  assert.deepEqual(sbk.comando.slice(7), [app.python, path.join(app.codice, 'tools', 'sbk_cli.py')]);
+  // in più si legge solo il codice di SBK (le altre due voci valgono la cartella dati: nessuna cartella in più)
+  const dati = sbk.comando[4].slice('DATI='.length);
+  assert.deepEqual(sbk.comando.slice(7, 13), ['-D', `LEGGI1=${fs.realpathSync.native(app.codice)}`, '-D', `LEGGI2=${dati}`, '-D', `LEGGI3=${dati}`]);
+  assert.deepEqual(sbk.comando.slice(13), [app.python, path.join(app.codice, 'tools', 'sbk_cli.py')]);
   // la preparazione: motore «mac», una volta al giorno dall'inizio dell'orario di lavoro, niente Docker
   assert.deepEqual([sbk.contenitore.motore, sbk.contenitore.python, sbk.contenitore.repo, sbk.contenitore.docker, sbk.contenitore.immagine], ['mac', app.python, app.codice, null, null]);
   assert.equal(sbk.contenitore.ogniGiorno, config.fonti.orario.dalle);

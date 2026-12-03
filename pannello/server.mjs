@@ -4,7 +4,9 @@
 // una fonte («Verifica adesso») e la finestra con il login ufficiale di una fonte («Avvia il collegamento»), dove
 // il login lo fa la persona. In più, solo sul Mac e solo con un indirizzo fisso, `open` sulla pagina «Accesso completo al
 // disco» delle Impostazioni di sistema, quando la persona preme il tasto in «Cosa può fare»: la apre e basta, non cambia
-// niente. Le regole di sicurezza stanno in docs/CONTRATTO.md.
+// niente. E il tunnel del database a richiesta (lib/collega/tunnel.mjs): il comando che la persona ha scritto nella scheda
+// del Database, senza shell, solo quando serve una lettura e la porta non risponde; si chiude dopo 5 minuti senza
+// letture e quando il pannello si spegne. Le regole di sicurezza stanno in docs/CONTRATTO.md.
 
 import fs from 'node:fs';
 import http from 'node:http';
@@ -31,7 +33,8 @@ import { arricchisciScheda, leggiMemoria, voceDellaMemoria } from '../lib/sbk/me
 import { leggiSveglia } from '../lib/sveglia.mjs';
 import { giornoLocale } from '../lib/ore.mjs';
 import { applicaAspetto, baseDi, icoDaPagina, leggiScelte, salvaScelte, scriviIconaDesktop } from '../lib/aspetto.mjs';
-import { capito, creaLettoreDiretto, ioDalleDirette, provaDiretta, scollegaDiretta, statoDirette } from '../lib/collega/dirette.mjs';
+import { capito, collegataNelFile, creaLettoreDiretto, credenzialiDi, ioDalleDirette, provaDiretta, scollegaDiretta, statoDirette } from '../lib/collega/dirette.mjs';
+import { azioneTunnel, creaGestoreTunnel, tunnelPerLaPagina } from '../lib/collega/tunnel.mjs';
 import { prDalRiassunto } from '../lib/collega/github.mjs';
 import { servizio } from '../lib/collega/servizi.mjs';
 import { manifestSlack } from '../lib/collega/slack.mjs';
@@ -43,10 +46,11 @@ import { arriviPerLaPagina, azioneArrivi } from '../lib/arrivi/pagina.mjs';
 import { azioneStile, stilePerLaPagina } from '../lib/stile.mjs';
 import { CONNETTORI, FONTI_CON_CLAUDE, applicaConnettori, chiediLettura, conClaude, conStradeClaude, connettoriPerLaPagina, ioDaiConnettori, leggiConnettori, scollegaConnettore, segnaVerifica, storiaDaiConnettori, verificaConnettore } from '../lib/collega/connettori.mjs';
 import { diCosaSiOccupa } from '../lib/sbk/occupazioni.mjs';
-import { azionePermessi, permessiPerLaPagina } from '../lib/permessi.mjs';
+import { azionePermessi, leggiPermessi, permessiPerLaPagina } from '../lib/permessi.mjs';
+import { annullaInvio, applicaInvii, controlloreSlack, inviiPerLaPagina, inviiPuliti, maturaInvii, ricontrollaSlack, strumentiDiInvio } from '../lib/invii.mjs';
 import { azioneSuMisura, chiudiOrdiniDi, suMisuraPerLaPagina, togliDallaHome } from '../lib/sumisura.mjs';
 import { COMANDO_AGGIUNGI, TASK_MANAGER, applicaTaskManager, connettoreTask, fraseConnettoreMancante, leggiSceltaTask, provaConnettoreTask, salvaSceltaTask } from '../lib/collega/taskmanager.mjs';
-import { RADICE } from '../lib/config.mjs';
+import { RADICE, inviiDaFonti } from '../lib/config.mjs';
 import { trovaProgramma } from '../lib/programmi.mjs';
 import { aRichiestaPerLaPagina, accendiARichiesta, applicaARichiesta, guardaConnettori, riprovaARichiesta, spegniARichiesta } from '../lib/collega/altri.mjs';
 import { applicaGh, ghPerLaPagina, leggiGh, provaGh, smettiGh, usaGh } from '../lib/collega/gh.mjs';
@@ -246,7 +250,7 @@ function reteSicura(config) {
  * @param {() => { prossimo?: string|null, inCorso?: boolean }} [cosa.info] quello che sa chi tiene acceso il giro
  * @param {() => Date} [cosa.orologio]
  */
-export function componiTutto({ config, dati, info = () => ({}), orologio = () => new Date(), claude = claudeCodeVisto, connettore = connettoreVisto, gh = ghVisto, fileConfig = process.env.JARVIS_SBK_CONFIG }) {
+export function componiTutto({ config, dati, info = () => ({}), orologio = () => new Date(), claude = claudeCodeVisto, connettore = connettoreVisto, gh = ghVisto, fileConfig = process.env.JARVIS_SBK_CONFIG, tunnel = null }) {
   // c'è Claude Code su questo computer, ed è collegato all'account che userà il cervello?
   const claudeCode = claude(config);
   const adesso = orologio();
@@ -352,6 +356,11 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
     stile: stilePerLaPagina(config.cartellaDati),
     // «Cosa può fare» (lib/permessi.mjs): gli interruttori della persona e le cartelle di lavoro; solo con i dati veri
     permessi: permessiSicuri(config),
+    // «Inviati da me» (lib/invii.mjs): gli invii automatici in attesa (con «Annulla») e quelli partiti; null in esempio
+    invii: inviiSicuri(config, adesso),
+    // il tunnel del database a richiesta (lib/collega/tunnel.mjs): il comando salvato, se è aperto da qui, l'ultimo
+    // errore (senza segreti). Solo con i dati veri
+    tunnel: config.modo === 'vero' ? tunnelSicuro(config, tunnel) : null,
     // «Su misura» (lib/sumisura.mjs): gli adattamenti approvati dalla persona, le proposte del cervello, le richieste
     // per chi fa il programma e dove sta il file; null se adesso non si legge
     suMisura: suMisuraPerLaPagina(config.cartellaDati, { dati, adesso }),
@@ -382,10 +391,30 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
   };
 }
 
+/** Il tunnel per la pagina: un file rovinato non ferma il resto del pannello. */
+function tunnelSicuro(config, gestore) {
+  try {
+    return tunnelPerLaPagina(config.cartellaDati, gestore);
+  } catch {
+    return null;
+  }
+}
+
 /** «Cosa può fare» per la pagina: un file rovinato non ferma il resto del pannello (la pagina dice che non si legge). */
 function permessiSicuri(config) {
   try {
-    return permessiPerLaPagina(config);
+    // i canali che qui possono esistere si guardano adesso (un connettore collegato dopo l'accensione conta subito)
+    return permessiPerLaPagina(config, { possibili: strumentiDiInvio(config, inviiDaFonti(config)) });
+  } catch {
+    return null;
+  }
+}
+
+/** «Inviati da me» (lib/invii.mjs): in attesa, con i secondi che mancano e «Annulla», e la storia. Solo con i dati veri. */
+function inviiSicuri(config, adesso) {
+  if (config.modo !== 'vero') return null;
+  try {
+    return inviiPerLaPagina(config.cartellaDati, inviiPuliti(leggiPermessi(config.cartellaDati).invii), adesso);
   } catch {
     return null;
   }
@@ -665,7 +694,10 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
   const ATTESA_FINESTRA_MS = 15000;
   // Slack, posta e calendario: chi legge, una lettura per fonte alla volta. `collegamento.dirette` sono le
   // finte delle prove (fetch, server della posta, calendario su 127.0.0.1): le prove non escono mai dal computer.
-  const proveDirette = collegamento.dirette ?? {};
+  // il tunnel del database a richiesta: solo il pannello lo lancia (nelle prove, `collegamento.tunnel` cambia il timer
+  // e i tempi). Prima di ogni lettura del database del pannello (prova, «Rileggi») si chiama `assicura`
+  const tunnel = creaGestoreTunnel({ cartellaDati: config.cartellaDati, ...(collegamento.tunnel ?? {}) });
+  const proveDirette = { ...(collegamento.dirette ?? {}), tunnel: (credenziali) => tunnel.assicura(credenziali) };
   // una fonte collegata «con Claude» la legge il cervello: la lettura diretta la salta, anche se la chiave è salvata
   // e GitHub acceso con `gh` (dal pannello o dalla configurazione) lo legge il giro: il token, se c'è, si salta
   const lettore = creaLettoreDiretto({ config, dati, orologio, prove: proveDirette, salta: (id) => conClaude(config.cartellaDati, id) || (id === 'github' && config.fonti.github.attivo === true) });
@@ -1323,6 +1355,15 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
       dopoAzione();
       return rispondi(res, 200, { ok: true });
     }
+    // il tunnel del database: la pagina salva o toglie il comando e lo chiude; `node jarvis.mjs db` chiede di aprirlo
+    // prima di una lettura (solo il comando salvato, solo se la porta non risponde)
+    if (percorso === '/api/tunnel') {
+      if (config.modo !== 'vero') throw new ErroreJarvis('Il tunnel del database c\'è solo con i tuoi dati veri.', { http: 409 });
+      if (corpo.azione === 'apri' && !collegataNelFile(config.cartellaDati, 'database')) return rispondi(res, 200, { ok: true, aperto: false, lanciato: false });
+      const credenziali = corpo.azione === 'apri' ? credenzialiDi(config.cartellaDati, 'database') : null;
+      const esito = await azioneTunnel({ cartellaDati: config.cartellaDati, corpo, gestore: tunnel, credenziali, adesso: orologio() });
+      return rispondi(res, 200, { ...esito, tunnel: tunnelPerLaPagina(config.cartellaDati, tunnel) });
+    }
     // «Cosa può fare»: gli interruttori e le cartelle di lavoro. Solo da qui, con il token: il cervello non ci arriva
     if (percorso === '/api/permessi') {
       // sul Mac: apre la pagina «Accesso completo al disco» delle Impostazioni di sistema, dove la persona dà
@@ -1337,7 +1378,17 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
       applicaTaskManager(config);
       // applicaTaskManager riparte dai suoi valori di base: i connettori «con Claude» si rimettono sopra
       applicaConnettori(config);
+      // e per ultimi gli strumenti che inviano dei canali accesi (lib/invii.mjs): gli altri li rimettono negati
+      applicaInvii(config, inviiDaFonti(config));
       return rispondi(res, 200, esito);
+    }
+    // «Inviati da me»: «Annulla» su un invio automatico che aspetta. Solo da qui, con il token: il cervello non ci arriva
+    if (percorso === '/api/invii') {
+      if (corpo.azione !== 'annulla' || typeof corpo.id !== 'string') throw new ErroreJarvis('Azione non valida.', { http: 400 });
+      const esito = annullaInvio(config.cartellaDati, corpo.id, orologio());
+      if (esito === 'non-trovato') throw new ErroreJarvis('Questo invio non c\'è più: ricarica la pagina.', { http: 404 });
+      if (esito !== 'annullato') throw new ErroreJarvis(esito === 'inviato' ? 'Troppo tardi: questo invio è già partito.' : 'Questo invio non aspetta più: ricarica la pagina.', { http: 409 });
+      return rispondi(res, 200, { ok: true, messaggio: 'Annullato: non parte. Lo trovi in «Inviati da me», fra quelli annullati.', invii: inviiSicuri(config, orologio()) });
     }
     if (percorso === '/api/cervello') return apiCervello(res, corpo);
     if (percorso === '/api/taskmanager') return apiTaskManager(res, corpo);
@@ -1407,7 +1458,7 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
       if (api) {
         if (!tokenGiusto(req)) return errore(res, 403, 'Manca il permesso: ricarica la pagina.');
         spegnimento?.visto(); // una richiesta con il token giusto: la pagina è aperta
-        if (percorso === '/api/tutto') return rispondi(res, 200, componiTutto({ config, dati, info, orologio, gh: trovaGh, fileConfig: collegamento.fileConfig ?? process.env.JARVIS_SBK_CONFIG, ...(collegamento.claudeCode ? { claude: collegamento.claudeCode } : {}), ...(collegamento.connettoreTask ? { connettore: collegamento.connettoreTask } : {}) }));
+        if (percorso === '/api/tutto') return rispondi(res, 200, componiTutto({ config, dati, info, orologio, gh: trovaGh, tunnel, fileConfig: collegamento.fileConfig ?? process.env.JARVIS_SBK_CONFIG, ...(collegamento.claudeCode ? { claude: collegamento.claudeCode } : {}), ...(collegamento.connettoreTask ? { connettore: collegamento.connettoreTask } : {}) }));
         if (percorso === '/api/persona') return apiPersona(res, indirizzo);
         if (percorso === '/api/immagine') return apiImmagine(res, indirizzo);
         return errore(res, 404, 'Non trovato.');
@@ -1421,7 +1472,8 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
     if (req.headers.origin !== origine() && req.headers.origin !== `http://localhost:${porta}`) return errore(res, 403, 'Richiesta non permessa.');
     if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '')) return errore(res, 415, 'La richiesta deve essere in JSON.');
     if (!tokenGiusto(req)) return errore(res, 403, 'Manca il permesso: ricarica la pagina.');
-    spegnimento?.visto();
+    // il tunnel lo chiede anche `node jarvis.mjs db`, non solo la pagina: quella richiesta non dice che la pagina è aperta
+    if (percorso !== '/api/tunnel') spegnimento?.visto();
     return apiPost(req, res, percorso);
   }
 
@@ -1458,8 +1510,56 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
   // Slack, posta e calendario: le riletture ogni tanto, solo con i dati veri (la prima lettura parte dalla prova)
   if (config.modo === 'vero') lettore.programma();
 
+  // «Come mando i messaggi» (lib/invii.mjs): ogni pochi secondi, solo con il pannello acceso, gli invii automatici con
+  // l'attesa finita (e non annullati) diventano «pronti» e il cervello riceve l'ordine di mandarli. A pannello spento
+  // non parte niente: l'attesa riparte quando si riaccende
+  const accesoDa = orologio();
+  // Slack: prima che un invio diventi pronto, chi è nella conversazione si ricontrolla con la chiave di sola lettura
+  const slackPerInvii = () => {
+    if (collegamento.slackInvii !== undefined) return collegamento.slackInvii;
+    try {
+      return collegataNelFile(config.cartellaDati, 'slack') ? controlloreSlack({ token: credenzialiDi(config.cartellaDati, 'slack').token }) : null;
+    } catch {
+      return null;
+    }
+  };
+  let ricontrollo = null;
+  const passoInvii = async () => {
+    if (ricontrollo) return;
+    try {
+      ricontrollo = ricontrollaSlack({ cartellaDati: config.cartellaDati, slack: slackPerInvii }, orologio());
+      await ricontrollo;
+    } catch {
+      // ci riprova al passo dopo: senza ricontrollo l'invio Slack non diventa pronto
+    } finally {
+      ricontrollo = null;
+    }
+    try {
+      const esito = maturaInvii({
+        cartellaDati: config.cartellaDati,
+        scelte: inviiPuliti(leggiPermessi(config.cartellaDati).invii),
+        acceso: accesoDa,
+        ordina: (voce) => {
+          try {
+            return dati.creaOrdine({ tipo: 'invio', invio: voce.id }).id;
+          } catch {
+            return null;
+          }
+        },
+      }, orologio());
+      if (esito.pronti.length) dopoAzione();
+    } catch {
+      // un file rovinato o occupato: ci riprova al passo dopo
+    }
+  };
+  const timerInvii = config.modo === 'vero' ? setInterval(passoInvii, collegamento.passoInviiMs ?? 5000) : null;
+  timerInvii?.unref?.();
+
   async function chiudi() {
+    if (timerInvii) clearInterval(timerInvii);
     spegnimento.ferma();
+    // il tunnel aperto da qui si chiude sempre con il pannello (con i programmi che ha lanciato)
+    await tunnel.ferma().catch(() => {});
     await lettore.ferma().catch(() => {});
     try {
       if (fs.readFileSync(filePid, 'utf8').trim() === String(process.pid)) fs.rmSync(filePid, { force: true });

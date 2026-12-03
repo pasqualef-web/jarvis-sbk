@@ -9,9 +9,13 @@
 ;;   sistema (salvo i pochi qui sotto, che servono a far partire Python e non scrivono), niente Apple Events, niente
 ;;   apertura di indirizzi o di altre app, niente segnali a processi fuori dal recinto;
 ;; - si scrive solo nella cartella dati di SBK (DATI). La casa e la cartella temporanea dei processi stanno lì dentro;
-;; - si lancia solo il Python dell'app (PYTHON, la sua cartella): niente shell, niente altri programmi.
+;; - si lancia solo il Python dell'app (PYTHON, la sua cartella): niente shell, niente altri programmi;
+;; - si legge solo quello che serve: nelle cartelle delle persone (/Users), nei dischi collegati (/Volumes) e nelle
+;;   cartelle temporanee degli altri programmi solo la cartella dati di SBK, il Python, il codice di SBK e quello di
+;;   Jarvis che lo lancia (LEGGI1..3). Le chiavi della persona (~/.aws, ~/.ssh…) non si leggono nemmeno. Il sistema
+;;   (/System, /usr, /Library, /private/etc) resta leggibile: senza, Python non parte.
 ;;
-;; I due parametri arrivano da Jarvis con `-D` (percorsi veri, senza collegamenti: lib/sbk/mac.mjs).
+;; I parametri arrivano da Jarvis con `-D` (percorsi veri, senza collegamenti: lib/sbk/mac.mjs).
 (version 1)
 (allow default)
 
@@ -40,6 +44,19 @@
   (literal "/dev/null")
   (literal "/dev/zero")
   (literal "/dev/dtracehelper"))
+
+;; ----- si legge solo quello che serve -------------------------------------------------------------------------------
+(deny file-read-data
+  (subpath "/Users")
+  (subpath "/Volumes")
+  (subpath "/private/var/folders")
+  (subpath "/private/tmp"))
+(allow file-read-data
+  (subpath (param "DATI"))
+  (subpath (param "PYTHON"))
+  (subpath (param "LEGGI1"))
+  (subpath (param "LEGGI2"))
+  (subpath (param "LEGGI3")))
 
 ;; ----- si lancia solo il Python dell'app ---------------------------------------------------------------------------
 (deny process-exec)
