@@ -143,7 +143,8 @@ test('i POST vogliono l\'origine giusta, JSON, un oggetto, e non più di 64 KB',
   assert.equal((await chiedi('/api/messaggio', { metodo: 'POST', corpo: '[1,2]' })).codice, 400);
   assert.equal((await chiedi('/api/messaggio', { metodo: 'POST', corpo: '"testo"' })).codice, 400);
 
-  const grande = await chiedi('/api/messaggio', { metodo: 'POST', corpo: { testo: 'x'.repeat(70 * 1024) } });
+  // (il messaggio della chat porta le immagini e ha un limite suo: prove/immagini.test.mjs)
+  const grande = await chiedi('/api/bozza', { metodo: 'POST', corpo: { id: 'x', azione: 'salva', testo: 'x'.repeat(70 * 1024) } });
   assert.equal(grande.codice, 413);
   assert.equal(grande.json.errore, 'La richiesta è troppo grande.');
 

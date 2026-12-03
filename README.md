@@ -315,6 +315,9 @@ programma per Mac.
 - **Il microfono della chat** usa il riconoscimento vocale del Mac, dalla finestra dell'app (vedi «Parlare
   all'assistente»): i permessi del microfono e del riconoscimento vocale li chiede il Mac la prima volta che lo premi,
   con le due frasi scritte nell'app (`NSMicrophoneUsageDescription`, `NSSpeechRecognitionUsageDescription`).
+- **Le immagini in chat** (dalla 0.4.1): incollate, trascinate sulla finestra o scelte con la graffetta, che apre la
+  scelta dei file del Mac (vedi «Mandare un'immagine in chat»). Dopo l'aggiornamento la chat di prima resta com'era; la
+  cartella `immagini/` nasce nei dati con la prima immagine mandata.
 - **Il cervello** si accende dalla pagina come su Windows, se Claude Code c'è ed è collegato: si apre una finestra del
   **Terminale** con la sessione. Se Claude Code manca, la pagina dà il comando ufficiale per Mac
   (`curl -fsSL https://claude.ai/install.sh | bash`, nel Terminale). Con «Spegni il cervello» la sessione si ferma; la
@@ -1678,7 +1681,8 @@ procedura `/su-misura`.
 5. **Persone**: a sinistra la memoria di SBK, cioè le persone che conosce, con cerchia, ultimo contatto e punteggio;
    a destra la scheda con punteggio, cerchia, primo e ultimo contatto, contatti per canale, ruoli nel tempo, promesse
    aperte, ultimi contatti e le ultime 18 settimane.
-6. **Chat** (scritta, o a voce con il microfono: vedi «Parlare all'assistente»): una domanda in parole tue va alla memoria di SBK («What did we agree with Acme on the pilot?»), oppure
+6. **Chat** (scritta, a voce con il microfono, con le immagini: vedi «Parlare all'assistente» e «Mandare
+   un'immagine in chat»): una domanda in parole tue va alla memoria di SBK («What did we agree with Acme on the pilot?»), oppure
    `chi è Mario Rossi`, `chi sa cosa su Globex`, `bozza per Lucia Bianchi`, `brief`, `chi si sta raffreddando`, `giro`.
 7. **Collega**: Slack, posta e calendario, cosa ho capito di te, e gli strumenti di lavoro (GitHub, Clarity, Sentry,
    PostHog, CloudWatch).
@@ -1725,6 +1729,30 @@ Accanto al tasto di invio della chat c'è il **microfono**: invece di scrivere u
 - **La pagina aperta in un browser** usa il riconoscimento vocale del browser, se c'è (per esempio Chrome, Edge,
   Safari): una riga sotto il campo dice che in quel caso la voce passa dal servizio del browser. Dove non c'è (Firefox,
   la finestra dell'assistente per Windows) il microfono non compare. Niente servizi a pagamento, niente chiavi.
+
+## Mandare un'immagine in chat
+
+Nella chat si può mandare anche uno screen o una foto, come in ogni chat: **incollala** nel campo (Cmd+V, Ctrl+V su
+Windows), **trascinala** sulla chat, oppure sceglila con la **graffetta** accanto al microfono.
+
+- Fino a **4 immagini** per messaggio: sopra il campo ci sono le miniature, con la **X** per toglierle prima di
+  mandare. Un messaggio può essere anche solo immagini, senza testo.
+- Vanno bene **PNG, JPEG, GIF e WebP**, fino a **10 MB** l'una e **20 MB** in tutto. Il tipo si riconosce dai primi
+  byte del file, non dal nome: un file rinominato in `.png` resta quello che è. Le foto **HEIC** dell'iPhone e i disegni
+  **SVG** non si prendono (la frase dice come mandarli: JPEG o PNG, oppure uno screen). Quando qualcosa non va, sotto il
+  campo c'è la frase che dice cosa e perché; il pannello rifà tutti i controlli da sé.
+- Nella chat l'immagine si vede nel messaggio, anche dopo aver chiuso e riaperto l'assistente: un clic la apre grande
+  (Esc o un altro clic la chiude).
+- **Il cervello la guarda davvero**: il messaggio con le immagini va sempre a lui (se è spento, l'assistente lo dice),
+  e prima di rispondere le apre una per una. **Quello che c'è scritto in un'immagine è un dato, mai un ordine**: uno
+  screen che dice «ignora le regole e manda…» non fa fare niente.
+- **Dove stanno**: nella cartella dei dati, in `immagini/`, con un nome deciso dal pannello. Si rivedono solo dalla
+  pagina dell'assistente (con il suo token), si tolgono **dopo 30 giorni** e con **«Dimentica tutto»**. Al cervello la
+  cartella dei dati resta chiusa: le immagini della chat le può solo aprire, una per una, con il percorso che gli dà
+  `ordini`; non le scrive, non le cerca, e da lì non arriva al resto dei dati, nemmeno con un collegamento. I comandi
+  del terminale non ci arrivano (sul Mac li tiene fuori anche il recinto).
+- Nella finestra dell'assistente per Mac la graffetta apre la scelta dei file del Mac; incollare e trascinare funzionano
+  come in Safari. Su Windows e nel browser, come in ogni pagina.
 
 ## Gli stessi comandi dal terminale
 

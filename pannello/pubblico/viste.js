@@ -33,6 +33,8 @@ import { vistaPermessi } from './permessi.js';
 import { fraseSbkSenzaDati, memoriaSbkDi, schedaMemoriaSbk } from './sbk.js';
 // «Su misura», lo strato personale, sta in un file suo (sumisura.js), come «Come scrivo»
 import { contenutoRiquadroSuMisura, cosaContaSuMisura, proposteSuMisura, riquadriSuMisura, titoloRiquadroSuMisura, vistaSuMisura } from './sumisura.js';
+// le immagini mandate in chat: le miniature nei messaggi
+import { immaginiNelMessaggio } from './immagini-regole.js';
 
 export const ACCENTO_BASE = '#22c55e';
 
@@ -2749,9 +2751,12 @@ function messaggio(m, adesso, nome = 'Assistente') {
   const rif = m.rif && testo(m.rif.tipo)
     ? `<a class="rif" href="${esc(hrefRif(m.rif))}">${esc(etichettaRif(m.rif))}${icona('freccia')}</a>`
     : '';
+  // le immagini mandate dalla persona (immagini.js): un messaggio può essere anche solo immagini
+  const immagini = chi === 'tu' ? immaginiNelMessaggio(m) : '';
+  const scritto = m.testo || !immagini ? `<p class="messaggio-testo">${esc(m.testo)}</p>` : '';
   return `<li class="messaggio da-${chi}" data-k="${esc(m.id)}">` +
     `<span class="solo-lettori">${chi === 'tu' ? 'Tu' : esc(nome)}:</span>` +
-    `<div class="fumetto"><p class="messaggio-testo">${esc(m.testo)}</p>${fonti(m.fonti)}${rif}</div>${quando}</li>`;
+    `<div class="fumetto">${immagini}${scritto}${fonti(m.fonti)}${rif}</div>${quando}</li>`;
 }
 
 /** I messaggi della chat (la casella per scrivere sta in index.html e non si ridisegna mai). */
