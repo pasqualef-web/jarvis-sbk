@@ -25,6 +25,8 @@ import {
 } from './aspetto.js';
 // «Come scrivo» sta in un file suo (scrivo.js), che prende da qui gli attrezzi comuni
 import { cosaContaScrivo, passoScrivo, proposteDaGuardare, vistaScrivo } from './scrivo.js';
+// Slack con due strade («con Claude» e «con una chiave tua») sta in un file suo (connettori.js)
+import { conDueStrade, notaSlackConClaude, schedaDueStrade } from './connettori.js';
 
 export const ACCENTO_BASE = '#22c55e';
 
@@ -858,7 +860,8 @@ function statoCervello(dati) {
   if (!c.acceso) {
     // Slack, posta e calendario collegati dal pannello li rilegge il pannello stesso, anche a cervello spento
     const CON_ARTICOLO = { slack: 'Slack', posta: 'la posta', calendario: 'il calendario' };
-    const dirette = FONTI_DIRETTE.filter((f) => statoDiretta(dati, f.id).collegata === true).map((f) => CON_ARTICOLO[f.id]);
+    // quelle collegate «con Claude» no: le legge il cervello
+    const dirette = FONTI_DIRETTE.filter((f) => statoDiretta(dati, f.id).collegata === true && statoDiretta(dati, f.id).strada !== 'claude').map((f) => CON_ARTICOLO[f.id]);
     if (dirette.length) return `cervello spento · rileggo io ${inFila(dirette)}`;
     return senzaSbk(dati) ? 'cervello spento · le fonti non si rileggono' : 'cervello spento · la chat interroga la memoria';
   }
@@ -1624,7 +1627,9 @@ function contenutoSlack(dati, adesso, forma) {
     ? elenco(diretta.attese).filter((a) => (testo(a?.nome) || testo(a?.email)) && !bozzeDi.has((testo(a.email) || testo(a.nome)).toLowerCase()))
     : [];
   const minuti = modoDi(dati) === 'vero' ? dati?.aggiornamento?.fontiMinuti : dati?.giro?.ogniMinuti;
-  const nota = `<p class="discreto q-nota-fissa">${finito(minuti) ? `Si aggiorna ogni ${minuti} ${plurale(minuti, 'minuto', 'minuti')}, a ogni lettura delle fonti.` : 'Si aggiorna a ogni lettura delle fonti.'} In tempo reale: in arrivo.</p>`;
+  const nota = diretta.strada === 'claude'
+    ? notaSlackConClaude(dati, adesso)
+    : `<p class="discreto q-nota-fissa">${finito(minuti) ? `Si aggiorna ogni ${minuti} ${plurale(minuti, 'minuto', 'minuti')}, a ogni lettura delle fonti.` : 'Si aggiorna a ogni lettura delle fonti.'} In tempo reale: in arrivo.</p>`;
   const collegato = messaggi.length > 0 || diretta.collegata === true ||
     elenco(fontiDaCollegare(dati)?.voci).some((v) => /slack/i.test(`${v.id} ${v.nome}`) && v.stato === 'collegata');
   const quanti = messaggi.length + attese.length;
@@ -3276,7 +3281,11 @@ function contiLettura(s, adesso) {
 }
 
 /** La scheda di una fonte diretta: a cosa serve, cosa serve, come si fa, le caselle, la prova e la lettura. */
-function schedaDiretta(fonte, dati, adesso, u, { dove = 'pagina' } = {}) {
+function schedaDiretta(fonte, dati, adesso, u, { dove = 'pagina', soloChiave = false } = {}) {
+  // nell'assistente installato Slack ha due strade: «con Claude» (connettori.js) e questa, con la chiave
+  if (!soloChiave && conDueStrade(fonte, dati)) {
+    return schedaDueStrade(fonte, dati, adesso, u, dove, (d) => schedaDiretta(fonte, d, adesso, u, { dove, soloChiave: true }));
+  }
   const s = statoDiretta(dati, fonte.id);
   const chiave = `diretta:${fonte.id}`;
   const vero = modoDi(dati) === 'vero';
