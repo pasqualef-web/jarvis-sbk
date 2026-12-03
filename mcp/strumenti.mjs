@@ -264,8 +264,11 @@ export function origineDi(argomenti, ctx) {
 /** L'origine con l'id che usa la cassetta (`porta-<nome in minuscolo con i trattini>`). */
 async function origineConId(origine) {
   const cassetta = await modulo('cassetta');
-  const id = typeof cassetta?.slug === 'function' ? `porta-${cassetta.slug(origine.nome)}` : origine.id;
-  return { id, nome: origine.nome, via: 'porta', programma: origine.programma };
+  // un nome (o un programma) con la forma di una chiave non si salva da nessuna parte: registro, barra, fonti
+  const nome = (await senzaSegreti(origine.nome)).trim() || 'un programma';
+  const programma = (await senzaSegreti(origine.programma ?? '')).trim();
+  const id = typeof cassetta?.slug === 'function' ? `porta-${cassetta.slug(nome)}` : origine.id;
+  return { id, nome, via: 'porta', programma };
 }
 
 /** Il resoconto di un arrivo nella cassetta, in una frase per l'altra parte. */

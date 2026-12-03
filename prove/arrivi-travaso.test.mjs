@@ -227,6 +227,12 @@ test('la barra del sync mossa dalla porta: i passi veri, il riassunto contato ne
   assert.equal(fermatoDallaPersona(dati, ORIGINE, ora), true);
   assert.equal(leggiAvanzamento(dati, ora).stato, 'fermato');
   assert.equal(fermatoDallaPersona(dati, ORIGINE, ora), true, 'resta fermo finché non si ricomincia');
+  // l'altra parte non lo riapre da sola con `inizio` (né con un passo): per mezz'ora resta fermo
+  assert.throws(() => passo({ passo: 'inizio' }), (e) => e instanceof ErroreJarvis && e.http === 409 && /fermato/.test(e.message));
+  ora = new Date(ora.getTime() + 10 * 60 * 1000);
+  assert.throws(() => passo({ passo: 'inizio' }), (e) => e instanceof ErroreJarvis && e.http === 409);
+  assert.equal(fermatoDallaPersona(dati, ORIGINE, ora), true);
+  ora = new Date(ora.getTime() + 21 * 60 * 1000);
   passo({ passo: 'inizio' });
   assert.equal(fermatoDallaPersona(dati, ORIGINE, ora), false);
 });

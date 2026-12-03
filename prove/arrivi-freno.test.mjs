@@ -43,6 +43,14 @@ test('il cervello non lancia la porta MCP: in nessun modo, con o senza le cartel
       `cd "${path.join(m.kit, 'mcp')}" && node porta.mjs`,
       `cd "${m.sito}" && echo '{"jsonrpc":"2.0","id":1,"method":"initialize"}' | node ${porta}`,
       `cd "${m.sito}" && sh -c "node ../../Library/x/PORTA.MJS"`,
+      // i trucchi del revisore: il nome con un asterisco o fra parentesi quadre, i segni del cervello svuotati o tolti
+      `cd "${m.sito}" && node "${path.join(m.kit, 'mcp')}"/porta.m*`,
+      `cd "${m.sito}" && JARVIS_SBK_SESSIONE= JARVIS_SBK_CONFIG= node "${path.join(m.kit, 'mcp')}/port[a].mjs"`,
+      `cd "${m.sito}" && unset JARVIS_SBK_SESSIONE && node x.mjs`,
+      `cd "${m.sito}" && env -i PATH=/usr/bin node ../m*/p*.mjs`,
+      `cd "${m.sito}" && env - node y.mjs`,
+      'node ../m*/p*.mjs',
+      'cd ../mcp && node p*',
     ];
     for (const c of comandi) {
       const g = m.prova(config, ...bash(c));
@@ -50,6 +58,8 @@ test('il cervello non lancia la porta MCP: in nessun modo, con o senza le cartel
     }
     // con le cartelle di lavoro accese il motivo è quello della porta, chiaro
     if (scelta.file.acceso) assert.match(m.prova(config, ...bash(`cd "${m.sito}" && node "${porta}"`)).motivo, /porta MCP/);
+    // un progetto della persona con una sua cartella `mcp` accanto non è la porta: lì il freno giudica come sempre
+    if (scelta.file.acceso) assert.doesNotMatch(m.prova(config, ...bash(`cd "${m.sito}" && ls ../mcp`)).motivo ?? '', /porta MCP/);
     // un comando di Jarvis che nomina la porta fra virgolette è testo per la persona: passa
     assert.equal(m.prova(config, ...bash('node ../jarvis.mjs chat "la porta.mjs è per il tuo Claude Code"')).esito, 'permetti');
   }
@@ -100,6 +110,12 @@ test('nel recinto del Mac la cassetta non si scrive e la configurazione non si l
   const dentro = (comando) => spawnSync(SANDBOX_EXEC, ['-f', profilo, '/bin/sh', '-c', comando], { encoding: 'utf8' });
   assert.notEqual(dentro(`echo '{"acceso":true}' > "${path.join(arrivi, 'porta.json')}"`).status, 0, 'scrivere nella cassetta');
   assert.notEqual(dentro(`: < "${m.file}"`).status, 0, 'leggere la configurazione (la porta non saprebbe dove sono i dati)');
+  // la porta stessa non si legge: nessun nome scritto con un asterisco la fa partire
+  const porta = path.join(m.kit, 'mcp', 'porta.mjs');
+  fs.mkdirSync(path.dirname(porta), { recursive: true });
+  fs.writeFileSync(porta, '// la porta\n');
+  assert.notEqual(dentro(`: < "${path.join(m.kit, 'mcp')}"/port*`).status, 0, 'leggere la porta dal recinto');
+  assert.equal(spawnSync('/bin/sh', ['-c', `: < "${porta}"`]).status, 0, 'fuori dal recinto la porta c\'è');
   assert.equal(fs.existsSync(path.join(arrivi, 'porta.json')), false);
   // fuori dal recinto gli stessi comandi funzionano: è il recinto a fermarli
   assert.equal(spawnSync('/bin/sh', ['-c', `: < "${m.file}"`]).status, 0);

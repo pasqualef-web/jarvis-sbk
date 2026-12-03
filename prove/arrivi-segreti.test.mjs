@@ -1,5 +1,6 @@
 // Prove dei segreti tolti da quello che arriva da fuori (lib/arrivi/segreti.mjs): i formati noti dei token, i blocchi
-// di chiavi private, le assegnazioni a un nome che dice «segreto», le credenziali negli indirizzi. Il valore tolto non
+// di chiavi private, le assegnazioni a un nome che dice «segreto», le credenziali negli indirizzi, le tabelle, la prosa
+// e le sequenze che sembrano a caso. Il valore tolto non
 // resta da nessuna parte; i segnaposto restano; rifatta su un testo pulito non toglie niente.
 // Solo chiavi FINTE, costruite qui: nessuna chiave vera entra in questo file.
 
@@ -35,7 +36,26 @@ const TOKEN = {
   stripeRistretta: `rk_test_${finto(24)}`,
   webhook: `whsec_${finto(32)}`,
   jwt: `eyJ${finto(20)}.eyJ${finto(30)}.${finto(40)}`,
+  telegram: `7123456789:${finto(35)}`,
+  googleOauth: `GOCSPX-${finto(28)}`,
+  sendgrid: `SG.${finto(22)}.${finto(43)}`,
+  notion: `ntn_${finto(46)}`,
+  notionVecchio: `secret_${finto(43)}`,
 };
+
+/**
+ * Una sequenza finta che sembra a caso, sempre la stessa per lo stesso seme: serve per le chiavi senza un formato
+ * noto (riconosciute perché sembrano a caso). Nessuna chiave vera: la costruisce la prova.
+ */
+function aCaso(n, seme = 7, alfabeto = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789') {
+  let x = seme;
+  let s = '';
+  for (let i = 0; i < n; i += 1) {
+    x = (x * 1103515245 + 12345) % 2147483648;
+    s += alfabeto[Math.floor(x / 65536) % alfabeto.length];
+  }
+  return s;
+}
 
 test('i formati noti dei token si tolgono, uno per uno, e il valore non resta', () => {
   for (const [nome, valore] of Object.entries(TOKEN)) {
@@ -184,6 +204,72 @@ test('rifatta su un testo già pulito non toglie niente (idempotente), e il cont
   assert.ok(!/Fint0Fint0/.test(prima.testo), prima.testo);
   assert.equal(haSegreti(prima.testo), false);
   assert.equal(haSegreti(tutto), true);
+});
+
+test('senza un formato noto: le sequenze che sembrano a caso e la chiave segreta di AWS si tolgono', () => {
+  const casuale = aCaso(40, 11);
+  const aws = `${aCaso(13, 3)}/${aCaso(12, 5)}/${aCaso(13, 9)}`;
+  for (const t of [`random ${casuale} e poi`, `aws secret ${aws}`, `chiave (${aCaso(64, 21)})`, `${aCaso(32, 13)}`]) {
+    const r = togliSegreti(t);
+    assert.equal(r.tolti, 1, t);
+    assert.ok(r.testo.includes(SEGNO), t);
+    assert.equal(togliSegreti(r.testo).tolti, 0, t);
+  }
+  assert.equal(togliSegreti(`aws secret ${aws}`).testo, `aws secret ${SEGNO}`);
+});
+
+test('le tabelle markdown: la colonna con un nome segreto e la riga che comincia con un nome segreto', () => {
+  const pw = `Pw-${finto(10)}!`;
+  const colonna = togliSegreti(`| Servizio | Password |\n|---|---|\n| Radar | ${pw} |\n| Sito | nel portachiavi |\n| Posta | <da chiedere> |`);
+  assert.equal(colonna.tolti, 1);
+  assert.equal(colonna.testo, `| Servizio | Password |\n|---|---|\n| Radar | ${SEGNO} |\n| Sito | nel portachiavi |\n| Posta | <da chiedere> |`);
+  const righe = togliSegreti(`| nome | valore |\n|---|---|\n| DB_PASSWORD | \`${pw}\` |\n| utente | anna |\n| host | db.example |`);
+  assert.equal(righe.tolti, 1);
+  assert.ok(!righe.testo.includes(pw));
+  assert.ok(righe.testo.includes('| utente | anna |') && righe.testo.includes('| host | db.example |'));
+  // una tabella senza nomi segreti resta com'è
+  const normale = '| Nome | Valore |\n|---|---|\n| host | db.example |\n| porta | 5432 |';
+  assert.deepEqual(togliSegreti(normale), { testo: normale, tolti: 0 });
+});
+
+test('la prosa con un valore che ha la forma di una credenziale, e il nome fra backtick a metà riga', () => {
+  const pw = `Pw-${finto(10)}!`;
+  for (const [prima, dopo] of [
+    [`La password del server è ${pw}`, `La password del server è ${SEGNO}`],
+    [`password del db: ${pw} (cambiata)`, `password del db: ${SEGNO} (cambiata)`],
+    [`Il token è ${pw}.`, `Il token è ${SEGNO}.`],
+    [`- \`DB_PASSWORD\`: \`${pw}\` (in produzione)`, `- \`DB_PASSWORD\`: \`${SEGNO}\` (in produzione)`],
+    [`**Password**: ${pw} (per il sito)`, `**Password**: ${SEGNO} (per il sito)`],
+  ]) {
+    const r = togliSegreti(prima);
+    assert.equal(r.tolti, 1, prima);
+    assert.equal(r.testo, dopo, prima);
+    assert.equal(togliSegreti(r.testo).tolti, 0, prima);
+  }
+});
+
+test('restano: sha, uuid, percorsi, date, «la password è quella di sempre», le sequenze che non sembrano a caso', () => {
+  for (const t of [
+    `commit ${aCaso(40, 5, '0123456789abcdef')}`,
+    `SHA-256 ${aCaso(64, 6, '0123456789ABCDEF')}`,
+    'uuid 550e8400-e29b-41d4-a716-446655440000',
+    'src/components/AssistantPanel/IndexView.tsx',
+    'Il ramo wv197-sbk-design-versione-2026-12-03-DefinitivoABC va unito.',
+    `ripetuta ${finto(40)}`,
+    'La password è quella di sempre.',
+    'la password è nel portachiavi',
+    'il pin è 1234',
+    'il token è scaduto il 2026-12-03',
+    'la chiave: ~/.ssh/id_ed25519',
+    'la chiave è config.json',
+    'la password: 1Password',
+    '**Password**: chiedila alla persona',
+    'ID evento 01HQZ8V9K3XJ7M2P4R6T8W0YAB',
+  ]) {
+    const r = togliSegreti(t);
+    assert.equal(r.tolti, 0, t);
+    assert.equal(r.testo, t, t);
+  }
 });
 
 test('quello che non è testo dà un testo vuoto, senza errori', () => {

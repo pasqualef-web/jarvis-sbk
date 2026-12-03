@@ -31,9 +31,12 @@ export const ISTRUZIONI = [
   'Solo su questo computer. Se la porta è spenta, ogni strumento lo dice.',
 ].join(' ');
 
-/** Il segno della sessione del cervello: la porta non parte. */
+/**
+ * Il segno della sessione del cervello: la porta non parte. Basta che la variabile ci sia, anche vuota: svuotarla
+ * (`JARVIS_SBK_SESSIONE= node …`) non toglie il segno.
+ */
 export function lanciataDalCervello(ambiente = process.env) {
-  return Object.keys(ambiente).some((k) => /^JARVIS_SBK_(SESSIONE|CONFIG)$/i.test(k) && ambiente[k] !== undefined && ambiente[k] !== '');
+  return Object.keys(ambiente).some((k) => /^JARVIS_SBK_(SESSIONE|CONFIG)$/i.test(k) && ambiente[k] !== undefined);
 }
 
 function versione() {
