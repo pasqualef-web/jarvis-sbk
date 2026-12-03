@@ -12,7 +12,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
 import { chiediSpegnimentoCervello } from './lib/accensione.mjs';
 import { frenoVerificato, ripulisciSegnoRimasto, statoCervello } from './lib/cervello.mjs';
 import { applicaAspetto } from './lib/aspetto.mjs';
@@ -28,6 +27,7 @@ import { creaAdattatore } from './lib/sbk/adattatore.mjs';
 import { eLaSceltaDiPrima, sbkPerInstallato } from './lib/sbk/incluso.mjs';
 import { controllaSveglia } from './lib/sveglia.mjs';
 import { avviaServer } from './pannello/server.mjs';
+import { eIlProgrammaLanciato } from './lib/percorsi.mjs';
 
 /** I file di stato di Jarvis dentro `dati/`: sono gli unici che `--da-capo` sposta. */
 const STATO = ['chat.jsonl', 'ordini', 'giorno.json', 'bozze.json', 'task.json', 'task-stato.json', 'riunioni.json', 'decisioni.json', 'raffreddamento.json', 'persone.json', 'stato.json', 'aspetto.json', 'stile.json', 'memoria-dimenticati.json', 'immagini'];
@@ -350,7 +350,7 @@ async function principale() {
   await spegni(codice);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+if (eIlProgrammaLanciato(import.meta.url)) {
   principale().catch((errore) => {
     console.error(errore instanceof ErroreJarvis ? errore.message : errore);
     process.exit(errore instanceof ErroreJarvis ? errore.codice : 1);

@@ -10,7 +10,7 @@
 
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import {
   claudeCodeQui, comandoPerEntrare, fraseNonCollegato, loginClaudeCode, segnaProblemaCervello, spegnimentoCervelloChiesto,
   togliProblemaCervello, togliRichiestaSpegnimento,
@@ -21,6 +21,7 @@ import { apriDati } from '../lib/dati.mjs';
 import { ErroreJarvis } from '../lib/errori.mjs';
 import { scriviJson } from '../lib/file.mjs';
 import { trovaProgramma } from '../lib/programmi.mjs';
+import { eIlProgrammaLanciato } from '../lib/percorsi.mjs';
 
 const QUI = path.dirname(fileURLToPath(import.meta.url));
 
@@ -184,7 +185,7 @@ export async function sessione({ config, fileConfig, ambiente = process.env, std
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+if (eIlProgrammaLanciato(import.meta.url)) {
   try {
     const argomenti = process.argv.slice(2);
     if (argomenti.some((a) => a !== '--vero')) throw new ErroreJarvis('Uso: node cervello/sessione.mjs [--vero]', { codice: 2 });

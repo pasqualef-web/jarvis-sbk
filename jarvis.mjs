@@ -54,7 +54,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { pathToFileURL } from 'node:url';
 import { attendi, attesaViva, frenoVerificato, statoCervello } from './lib/cervello.mjs';
 import { caricaConfig } from './lib/config.mjs';
 import { leggiRichiesta } from './lib/conferme.mjs';
@@ -88,6 +87,7 @@ import { righePermessi } from './lib/permessi.mjs';
 import { comandoPortati } from './lib/arrivi/comandi.mjs';
 import { NOMI_CANALI, controlloreSlack, invioPronto, richiediInvio, slackChiaveRotta } from './lib/invii.mjs';
 import { righeOrdineDellaChat } from './lib/immagini.mjs';
+import { eIlProgrammaLanciato } from './lib/percorsi.mjs';
 
 const USO = `Uso: node jarvis.mjs <comando>
   giorno | persona "<nome>" | cerca "<domanda>" | raffreddamento | rispondere | bozza "<nome>"
@@ -971,7 +971,7 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+if (eIlProgrammaLanciato(import.meta.url)) {
   try {
     // `--vero` in qualunque punto sceglie la configurazione della modalità vero (la sessione del cervello non ne
     // ha bisogno: riceve la sua configurazione da chi l'ha accesa)

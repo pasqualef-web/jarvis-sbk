@@ -6,14 +6,13 @@
 // regole: parte dalla cartella della persona, senza freno e senza gancio, perché serve solo a entrare.
 
 import os from 'node:os';
-import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
 import { caricaConfig } from '../lib/config.mjs';
 import { claudeCodeQui } from '../lib/accensione.mjs';
 import { ErroreJarvis } from '../lib/errori.mjs';
 import { trovaProgramma } from '../lib/programmi.mjs';
 import { ambientePulito } from './sessione.mjs';
+import { eIlProgrammaLanciato } from '../lib/percorsi.mjs';
 
 /** Il programma e l'ambiente con cui entrare: quelli del cervello. */
 export function comeEntrare(config, fileConfig, ambiente = process.env) {
@@ -24,7 +23,7 @@ export function comeEntrare(config, fileConfig, ambiente = process.env) {
   return { programma, primi, ambiente: suo };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+if (eIlProgrammaLanciato(import.meta.url)) {
   try {
     const { config, file } = caricaConfig({ file: process.env.JARVIS_SBK_CONFIG });
     const { programma, primi, ambiente } = comeEntrare(config, file);

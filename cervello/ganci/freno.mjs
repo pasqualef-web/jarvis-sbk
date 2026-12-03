@@ -15,7 +15,6 @@
 // Meglio un cervello fermo che un cervello senza freno.
 
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { caricaConfig } from '../../lib/config.mjs';
 import { registraRichiesta, usaApprovazione } from '../../lib/conferme.mjs';
 import { apriDati } from '../../lib/dati.mjs';
@@ -26,6 +25,7 @@ import { comandoDiJarvis, giudica, riassunto, zone } from '../../lib/freno.mjs';
 import { inviiPuliti, usaInvio } from '../../lib/invii.mjs';
 import { nelRecinto, recintoDisponibile } from '../../lib/recinto.mjs';
 import { segnaVita } from '../../lib/sveglia.mjs';
+import { eIlProgrammaLanciato } from '../../lib/percorsi.mjs';
 
 /**
  * Decide su una chiamata e restituisce cosa rispondere a Claude Code.
@@ -138,7 +138,7 @@ async function principale() {
   if (uscita) process.stdout.write(`${JSON.stringify(uscita)}\n`);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+if (eIlProgrammaLanciato(import.meta.url)) {
   principale().catch((errore) => {
     // codice 2: Claude Code blocca lo strumento e mostra questo testo al modello
     process.stderr.write(`Il freno di Jarvis SBK non è riuscito a decidere (${errore?.message ?? errore}): per sicurezza questo strumento non parte.\n`);

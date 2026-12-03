@@ -6,9 +6,8 @@
 //
 // Risponde in una riga: quale account, fatto o perché no. Esce con 0 se è fatto, con 1 se no.
 
-import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { OPZIONE, usaQuestoClaude } from './lib/account-claude.mjs';
+import { eIlProgrammaLanciato } from './lib/percorsi.mjs';
 
 /** La cartella dell'assistente: `--casa <cartella>`, oppure JARVIS_SBK_CASA (la mette l'app per Mac). */
 export function casaDagliArgomenti(argomenti, ambiente = process.env) {
@@ -17,7 +16,7 @@ export function casaDagliArgomenti(argomenti, ambiente = process.env) {
   return typeof ambiente.JARVIS_SBK_CASA === 'string' ? ambiente.JARVIS_SBK_CASA : '';
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+if (eIlProgrammaLanciato(import.meta.url)) {
   const argomenti = process.argv.slice(2).filter((a) => a !== OPZIONE);
   const sconosciuti = argomenti.filter((a, i) => a !== '--casa' && argomenti[i - 1] !== '--casa');
   if (sconosciuti.length) {

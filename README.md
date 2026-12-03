@@ -300,6 +300,14 @@ della persona e le variabili di Installer (`SCRIPT_NAME`, `PACKAGE_PATH`, `INSTA
 `SHARED_INSTALLER_TEMP`, `INSTALLER_*`, `COMMAND_LINE_INSTALL`) non passano né all'app né al pannello. Le prove sono in
 `prove/installatore-ambiente.test.mjs`.
 
+**Una cartella che passa per un collegamento (dalla 0.6.0).** I programmi del kit (`avvia.mjs`, `jarvis.mjs`,
+`usa-questo-claude.mjs`, `cervello/sessione.mjs`, `cervello/entra-in-claude.mjs`, il freno `cervello/ganci/freno.mjs`)
+partono anche quando il percorso con cui li si lancia passa per un collegamento (symlink: sul Mac `/tmp` porta a
+`/private/tmp`, oppure una cartella spostata su un altro disco). Prima il controllo «sono il programma lanciato?»
+confrontava il percorso vero del file con quello scritto, e il programma usciva con 0 senza fare niente: il pannello non
+si accendeva e l'app diceva solo che non rispondeva. Ora si confrontano i due percorsi veri (`eIlProgrammaLanciato`,
+`lib/percorsi.mjs`); le prove sono in `prove/programma-lanciato.test.mjs`.
+
 - **La prima volta il Mac blocca il pacchetto**, perché non ha una firma Apple (la firma e la «notarizzazione» vogliono
   un account sviluppatore a pagamento: non c'è ancora). Il gesto, da fare una volta sola:
   1. doppio clic sul `.dmg`, poi doppio clic su «Installa Assistente AI.pkg»: compare «Non aperto» (o «non può essere
