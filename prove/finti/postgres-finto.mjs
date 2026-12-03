@@ -47,7 +47,7 @@ const PERSONE = {
 
 const SEP = '\x1f';
 const SCHEMA = {
-  colonne: [['table_schema', TIPO.text], ['table_name', TIPO.text], ['colonne', TIPO.text]],
+  colonne: [['table_schema', TIPO.text], ['table_name', TIPO.text], ['colonne', TIPO.text], ['impronta', TIPO.int8]],
   righe: [
     ['public', 'persone', ['id', 'nome', 'eta', 'attivo', 'saldo', 'grande', 'foto', 'nota', 'peso'].join(SEP)],
     ['public', 'tante', 'n'],
@@ -71,8 +71,19 @@ export function tabelleGrandi(quante) {
   return righe;
 }
 
+/** I primi 64 bit dell'md5 di un testo, come intero con il segno in cifre: `('x' || left(md5(testo), 16))::bit(64)::bigint`. */
+function bigintDaMd5(testo) {
+  return BigInt.asIntN(64, BigInt(`0x${md5(Buffer.from(testo, 'utf8')).slice(0, 16)}`)).toString();
+}
+
+/**
+ * L'impronta di una tabella come la calcola PostgreSQL nella lettura dell'elenco: l'md5 di lunghezza dello schema (in
+ * lettere, come length()), «:», schema e nome. Il client non la ricalcola: la usa così come arriva.
+ */
+export const improntaTabella = (schema, tabella) => bigintDaMd5(`${[...schema].length}:${schema}${tabella}`);
+
 /** Cosa fa il server finto con una lettura: righe, un errore, oppure niente finché non la si annulla. */
-function piano(query, { password, molteTabelle, tabelle, conta }) {
+function piano(query, { password, molteTabelle, tabelle, conta, impronta }) {
   const q = query.toLowerCase();
   if (/\bfrom\s+lenta\b/.test(q)) return { lenta: true };
   if (/\bfrom\s+scade\b/.test(q)) return { errore: ['57014', 'canceling statement due to statement timeout'] };
@@ -83,7 +94,12 @@ function piano(query, { password, molteTabelle, tabelle, conta }) {
     if (Number.isInteger(tabelle)) elenco = tabelleGrandi(tabelle);
     // un elenco che una prova cambia fra una pagina e l'altra (una tabella tolta o aggiunta a metà lettura)
     if (typeof tabelle === 'function') elenco = tabelle();
-    if (/\bcount\s*\(/.test(q)) return { colonne: [['tabelle', TIPO.int8]], righe: [[conta === undefined ? String(elenco.length) : conta]] };
+    // il controllo finale: quante sono in tutto e l'impronta delle prime N (`posto <= N`), le impronte in fila con le virgole
+    if (/\bcount\s*\(/.test(q)) {
+      const prime = Number(/\bposto\s*<=\s*(\d+)/.exec(q)?.[1] ?? 0);
+      const vera = bigintDaMd5(elenco.slice(0, prime).map(([s, t]) => improntaTabella(s, t)).join(','));
+      return { colonne: [['tabelle', TIPO.int8], ['impronta', TIPO.int8]], righe: [[conta === undefined ? String(elenco.length) : conta, impronta === undefined ? vera : impronta]] };
+    }
     // dopo una tabella: `(table_schema, table_name) > ('schema', 'tabella')`, confrontati come il tipo name (byte per
     // byte: per i nomi delle prove, l'ordine delle stringhe di JavaScript)
     const dopo = /\(table_schema,\s*table_name\)\s*>\s*\('((?:[^']|'')*)',\s*'((?:[^']|'')*)'\)/i.exec(query);
@@ -94,7 +110,7 @@ function piano(query, { password, molteTabelle, tabelle, conta }) {
     const limite = /\blimit\s+(\d+)/.exec(q);
     const salto = /\boffset\s+(\d+)/.exec(q);
     const da = salto ? Number(salto[1]) : 0;
-    return { colonne: SCHEMA.colonne, righe: elenco.slice(da, limite ? da + Number(limite[1]) : undefined) };
+    return { colonne: SCHEMA.colonne, righe: elenco.slice(da, limite ? da + Number(limite[1]) : undefined).map(([s, t, c]) => [s, t, c, improntaTabella(s, t)]) };
   }
   if (/\bfrom\s+persone\b/.test(q)) return PERSONE;
   if (/\bfrom\s+tante\b/.test(q)) return { colonne: [['n', TIPO.int4]], righe: Array.from({ length: 1000 }, (_, k) => [String(k + 1)]) };
@@ -183,12 +199,13 @@ const md5 = (dati) => crypto.createHash('md5').update(dati).digest('hex');
  * `testiVecchi`: dichiara standard_conforming_strings spenta.
  * `molteTabelle`: lo schema ha 250 tabelle; `tabelle: n`: n tabelle in tre schemi (`tabelleGrandi`); `tabelle: () =>
  * righe`: l'elenco lo dà la prova a ogni lettura (per cambiarlo a metà). L'elenco risponde a pagine (dopo una tabella
- * con LIMIT, oppure OFFSET) e al count(*); `conta`: quello che risponde al count(*) al posto del numero vero.
+ * con LIMIT, oppure OFFSET), ogni tabella con la sua impronta, e al controllo finale (count(*) e l'impronta delle prime
+ * N); `conta` e `impronta`: quello che il controllo risponde al posto del numero e dell'impronta veri.
  * Utenti speciali: «escluso» (28000, come una riga di pg_hba che manca) e
  * «pieno» (53300, troppe connessioni).
  * @returns {Promise<{ porta: number, registro: object[], connetti: Function, chiamate: () => number, massimoInsieme: () => number, aperte: () => number, chiudi: () => Promise<void> }>}
  */
-export async function avviaPostgresFinto({ password = PASSWORD, utente = UTENTE, database = DATABASE, auth: modo = 'scram', ssl = false, firmaSbagliata = false, saltaFirma = false, testiVecchi = false, molteTabelle = false, tabelle = null, conta = undefined, iterazioni = 4096 } = {}) {
+export async function avviaPostgresFinto({ password = PASSWORD, utente = UTENTE, database = DATABASE, auth: modo = 'scram', ssl = false, firmaSbagliata = false, saltaFirma = false, testiVecchi = false, molteTabelle = false, tabelle = null, conta = undefined, impronta = undefined, iterazioni = 4096 } = {}) {
   const registro = [];
   const socket = new Set();
   const lente = new Map();
@@ -393,7 +410,7 @@ export async function avviaPostgresFinto({ password = PASSWORD, utente = UTENTE,
       if (tipo === 'B') {
         segna('B');
         if (inErrore) return undefined;
-        portale = { ...piano(query, { password, molteTabelle, tabelle, conta }), pos: 0 };
+        portale = { ...piano(query, { password, molteTabelle, tabelle, conta, impronta }), pos: 0 };
         return scrivi(msg('2'));
       }
       if (tipo === 'D') {

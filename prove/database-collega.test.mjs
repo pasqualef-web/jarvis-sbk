@@ -20,7 +20,7 @@ import { normalizzaConfig } from '../lib/config.mjs';
 import { apriDati } from '../lib/dati.mjs';
 import { ErroreJarvis } from '../lib/errori.mjs';
 import { giudica, zone } from '../lib/freno.mjs';
-import { FILE_REGISTRO, FILE_SCHEMA, conBloccoDb, credenzialiDatabase, interrogaDatabase, leggiDatabase, nomeSql, registroDb, testoSchema } from '../lib/collega/database.mjs';
+import { FILE_REGISTRO, FILE_SCHEMA, conBloccoDb, credenzialiDatabase, interrogaDatabase, leggiDatabase, leggiSchemaSalvato, nomeSql, registroDb, testoSchema } from '../lib/collega/database.mjs';
 import { creaLettoreDiretto, provaDiretta, scollegaDiretta, statoDirette } from '../lib/collega/dirette.mjs';
 import { avviaServer } from '../pannello/server.mjs';
 import * as V from '../pannello/pubblico/viste.js';
@@ -160,7 +160,7 @@ test('Collega, il database: la prova, l\'elenco delle tabelle (solo i nomi), «R
   assert.equal(d.collegata, true);
   assert.equal(d.chi, `${UTENTE}@${DATABASE}`);
   assert.equal(d.errore, null);
-  assert.deepEqual(d.riassunto, { tabelle: 3, colonne: 13, schemi: 2, troncato: false, mancano: 0 });
+  assert.deepEqual(d.riassunto, { tabelle: 3, colonne: 13, schemi: 2, troncato: false, cambiato: false, mancano: 0 });
 
   // l'elenco delle tabelle: solo i nomi; nella cartella dati nessun dato delle tabelle e nessuna password in chiaro
   const schema = JSON.parse(fs.readFileSync(path.join(config.cartellaDati, FILE_SCHEMA), 'utf8'));
@@ -207,11 +207,11 @@ test('un database grande (640 tabelle in 3 schemi): la pagina le legge tutte e d
     await pausa(25);
   }
   // 6 + 4 tabelle da 3 e 2 colonne, 628 da 3, e le due in fondo all'alfabeto da 4
-  assert.deepEqual(d.riassunto, { tabelle: 640, colonne: 6 * 3 + 4 * 2 + 628 * 3 + 4 + 4, schemi: 3, troncato: false, mancano: 0 });
+  assert.deepEqual(d.riassunto, { tabelle: 640, colonne: 6 * 3 + 4 * 2 + 628 * 3 + 4 + 4, schemi: 3, troncato: false, cambiato: false, mancano: 0 });
   // l'elenco salvato le ha tutte, anche quelle dopo la duecentesima
   const salvato = JSON.parse(fs.readFileSync(path.join(config.cartellaDati, FILE_SCHEMA), 'utf8'));
   assert.equal(salvato.tabelle.length, 640);
-  assert.deepEqual([salvato.totale, salvato.mancano, salvato.troncato], [640, 0, false]);
+  assert.deepEqual([salvato.totale, salvato.mancano, salvato.troncato, salvato.cambiato], [640, 0, false, false]);
   assert.ok(salvato.tabelle.some((x) => x.tabella === 'sessioni_utente'));
   // la prova (1 lettura) e l'elenco (4 pagine e il conteggio): una connessione alla volta
   assert.equal(f.massimoInsieme(), 1);
@@ -259,7 +259,7 @@ test('oltre il tetto delle tabelle: l\'elenco lo dice con quante mancano, la sch
   const f = await finto(t, { tabelle: 640 });
   const { config, prove } = await collegato(t, f);
   const letto = await leggiDatabase({ credenziali: { ...CAMPI }, cartellaDati: config.cartellaDati, adesso: new Date(ADESSO), ...prove, tettoTabelle: 450 });
-  assert.deepEqual([letto.riassunto.tabelle, letto.riassunto.troncato, letto.riassunto.mancano], [450, true, 190]);
+  assert.deepEqual([letto.riassunto.tabelle, letto.riassunto.troncato, letto.riassunto.cambiato, letto.riassunto.mancano], [450, true, false, 190]);
   // l'elenco non si scrive finché il lettore non lo salva
   assert.ok(!fs.existsSync(path.join(config.cartellaDati, FILE_SCHEMA)));
   letto.salva();
@@ -281,6 +281,59 @@ test('oltre il tetto delle tabelle: l\'elenco lo dice con quante mancano, la sch
   assert.match(await esegui(['db', 'schema'], { config, dirette: prove }), /\nQuesto elenco è di una versione di prima e non è completo: chiedi alla persona di premere «Rileggi l'elenco delle tabelle» nella pagina «Collega»\.$/);
   const vecchia = V.vistaCollega({ modo: 'vero', dirette: { database: { collegata: true, chi: 'lettore@negozio', dal: ADESSO, letta: ADESSO, riassunto: { tabelle: 200, colonne: 900, troncato: true } } } }, ADESSO, {}).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
   assert.match(vecchia, /200 tabelle e 900 colonne che posso leggere, ma l&#39;elenco non è completo: premi «Rileggi l&#39;elenco delle tabelle»/);
+});
+
+test('il database cambiato mentre leggevo l\'elenco (l\'impronta non torna): la scheda e db schema lo dicono e chiedono di rileggere, anche se il numero torna; riletto, tutto a posto', async (t) => {
+  // il caso C del controllo del 2/12: dopo la prima pagina si toglie una tabella già letta e se ne aggiunge una prima del
+  // segnalibro. 450 lette e 450 nel database, ma «t005b» non è nell'elenco
+  const ordina = (l) => l.sort((a, b) => (a[0] === b[0] ? (a[1] < b[1] ? -1 : 1) : (a[0] < b[0] ? -1 : 1)));
+  let elenco = Array.from({ length: 450 }, (_, k) => ['public', `t${String(k).padStart(3, '0')}`, 'id']);
+  let letture = 0;
+  const f = await finto(t, {
+    tabelle: () => {
+      letture += 1;
+      if (letture === 2) elenco = ordina(elenco.filter(([, n]) => n !== 't010').concat([['public', 't005b', 'id']]));
+      return elenco;
+    },
+  });
+  const config = configVera(t);
+  fs.mkdirSync(config.cartellaDati, { recursive: true });
+  const prove = { connetti: f.connetti };
+  const letto = await leggiDatabase({ credenziali: { ...CAMPI }, cartellaDati: config.cartellaDati, adesso: new Date(ADESSO), ...prove });
+  assert.deepEqual(letto.riassunto, { tabelle: 450, colonne: 450, schemi: 1, troncato: true, cambiato: true, mancano: 0 });
+  letto.salva();
+  const salvato = JSON.parse(fs.readFileSync(path.join(config.cartellaDati, FILE_SCHEMA), 'utf8'));
+  assert.deepEqual([salvato.tabelle.length, salvato.totale, salvato.mancano, salvato.troncato, salvato.cambiato], [450, 450, 0, true, true]);
+  assert.deepEqual(registroDb(config.cartellaDati).map((r) => [r.cosa, r.esito, r.righe, r.mancano, r.cambiato]), [['elenco delle tabelle', 'ok', 450, 0, true]]);
+  // la scheda: il numero, e che l'elenco può non essere completo
+  const scheda = (riassunto) => V.vistaCollega({ modo: 'vero', dirette: { database: { collegata: true, chi: 'lettore@negozio', dal: ADESSO, letta: ADESSO, riassunto } } }, ADESSO, {}).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+  assert.match(scheda(letto.riassunto), /450 tabelle e 450 colonne che posso leggere, ma il database è cambiato mentre lo leggevo e l&#39;elenco può non essere completo: premi «Rileggi l&#39;elenco delle tabelle»/);
+  // al tetto vero e cambiato: tutte e due le cose
+  assert.match(scheda({ tabelle: 5000, colonne: 9000, schemi: 2, troncato: true, cambiato: true, mancano: 300 }), /5000 tabelle in 2 schemi e 9000 colonne che posso leggere \(ne leggo al massimo 5000: altre 300 non sono nell&#39;elenco\), ma il database è cambiato mentre lo leggevo/);
+  // db schema per il cervello: in cima e in fondo, con il modo di cercare intanto una tabella che non trova
+  const avviso = /Questo elenco può non essere completo: il database è cambiato mentre lo leggevo \(tabelle create o tolte in quel momento\)\. Chiedi alla persona di premere «Rileggi l'elenco delle tabelle» nella pagina «Collega»; intanto, se non trovi quella che cerchi, cercala con db "SELECT table_schema, table_name FROM information_schema\.tables WHERE table_name ILIKE '%parola%'"\./;
+  const nomi = testoSchema({ ...salvato, letto: ADESSO });
+  assert.match(nomi.split('\n')[0], avviso);
+  assert.match(nomi.split('\n').at(-1), avviso);
+  assert.match(nomi, /\n450 tabelle in 1 schema, elenco letto il 2026-03-12\.\n/);
+  assert.match(testoSchema({ ...salvato, letto: ADESSO }, 't005'), /^Questo elenco può non essere completo/);
+  // al tetto vero e cambiato
+  const tante = { letto: ADESSO, troncato: true, cambiato: true, totale: 5300, mancano: 300, tabelle: Array.from({ length: 5000 }, (_, k) => ({ schema: 'public', tabella: `t${k}`, colonne: ['id'] })) };
+  assert.match(testoSchema(tante), /\nQuesto elenco può non essere completo: il database è cambiato mentre lo leggevo \(tabelle create o tolte in quel momento\)\. Oltre alle 5000 lette ce ne sono almeno altre 300\. Chiedi alla persona/);
+  assert.ok(testoSchema(tante).length <= 25000);
+  // l'elenco salvato si rilegge com'è
+  fs.writeFileSync(path.join(config.cartellaDati, FILE_SCHEMA), JSON.stringify(salvato));
+  assert.equal(leggiSchemaSalvato(config.cartellaDati).cambiato, true);
+  // «Rileggi»: a database fermo l'elenco è completo, e la scheda non dice più niente
+  const riletto = await leggiDatabase({ credenziali: { ...CAMPI }, cartellaDati: config.cartellaDati, adesso: new Date(ADESSO), ...prove });
+  assert.deepEqual(riletto.riassunto, { tabelle: 450, colonne: 450, schemi: 1, troncato: false, cambiato: false, mancano: 0 });
+  riletto.salva();
+  assert.equal(leggiSchemaSalvato(config.cartellaDati).cambiato, false);
+  assert.ok(JSON.parse(fs.readFileSync(path.join(config.cartellaDati, FILE_SCHEMA), 'utf8')).tabelle.some((x) => x.tabella === 't005b'));
+  assert.match(scheda(riletto.riassunto), /450 tabelle e 450 colonne che posso leggere Lo leggo/);
+  // un elenco salvato dalla 0.1.9 (senza «cambiato»): vale come non cambiato
+  fs.writeFileSync(path.join(config.cartellaDati, FILE_SCHEMA), JSON.stringify({ letto: ADESSO, troncato: false, totale: 1, mancano: 0, tabelle: [{ schema: 'public', tabella: 'a', colonne: ['id'] }] }));
+  assert.deepEqual([leggiSchemaSalvato(config.cartellaDati).cambiato, leggiSchemaSalvato(config.cartellaDati).troncato], [false, false]);
 });
 
 test('i nomi come vanno scritti: le parole riservate di PostgreSQL fra virgolette (user non è la colonna), i nomi semplici no', () => {

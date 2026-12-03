@@ -852,11 +852,20 @@ solo quando la persona gli chiede un dato che sta lì.
   volta e ognuna con i freni di ogni lettura (sotto), fino a **5000 tabelle**. Ogni pagina comincia dopo l'ultima
   tabella della pagina prima (non con `OFFSET`): se una tabella si toglie o si aggiunge a metà lettura, le altre non
   saltano. Fra una pagina e l'altra c'è una pausa di un quarto di secondo fuori dalla serratura, così una lettura del
-  cervello che aspettava passa. Alla fine il database conta sempre quante tabelle ci sono in tutto: se ne manca
-  qualcuna (oltre le 5000, o perché il database è cambiato a metà lettura), la scheda e `db schema` dicono quante, e
-  se il conteggio non torna la lettura non riesce. Mai un elenco a metà senza dirlo. La scheda dice il numero vero di
-  tabelle, schemi e colonne. «Rileggi l'elenco delle tabelle» lo rilegge (al massimo una volta al minuto). «Scollega»
-  toglie le credenziali e l'elenco.
+  cervello che aspettava passa. Alla fine c'è sempre un **controllo**, in una lettura sola: il database dice quante
+  tabelle ci sono in tutto e l'**impronta** delle prime, tante quante ne ho lette e nello stesso ordine. Ogni pagina
+  porta, accanto ai nomi, l'impronta di ogni tabella calcolata dal database (un numero: arriva intero anche quando nel
+  nome c'è la password, che il programma copre con «…»), e il programma fa la stessa impronta su quelle che ha letto.
+  - Se l'impronta torna, le tabelle lette sono proprio le prime del database: quelle dopo l'ultima letta sono
+    esattamente quante ne mancano (oltre le 5000, o create in fondo mentre leggevo), e la scheda e `db schema` lo dicono.
+  - Se non torna, il database è cambiato mentre lo leggevo (tabelle create o tolte in quei secondi): può mancarne
+    qualcuna anche se il numero torna, per esempio una tolta fra quelle già lette e una aggiunta prima del punto
+    letto. La scheda e `db schema` dicono che l'elenco può non essere completo e chiedono «Rileggi l'elenco delle
+    tabelle» (dalla 0.1.10; la 0.1.9 guardava solo il numero e in questi casi dava l'elenco per completo).
+  - Se il numero o l'impronta non arrivano, la lettura non riesce. Mai un elenco a metà senza dirlo.
+
+  La scheda dice il numero vero di tabelle, schemi e colonne. «Rileggi l'elenco delle tabelle» lo rilegge (al massimo
+  una volta al minuto). «Scollega» toglie le credenziali e l'elenco.
   - Fino alla 0.1.8 l'elenco si fermava alle prime 200 tabelle. Un elenco salvato da quella versione resta com'è finché
     non si rilegge: la scheda e `db schema` dicono che non è completo e chiedono «Rileggi l'elenco delle tabelle».
 - **Il cervello** trova la tabella senza caricarsi tutte le colonne:
@@ -1305,8 +1314,10 @@ Le funzioni di `prepara.py` che lanciano gli stadi gratuiti hanno la loro prova 
 - **Il database con un PostgreSQL vero**: le prove del programma usano solo il finto (vedi «Il database (sola
   lettura)»). Jarvis ha provato la 0.1.8 una volta su un database vero, il 2/12/2026: TLS e accesso riusciti,
   `transaction_read_only` a `on`, `statement_timeout` a 10 secondi, la prova del collegamento in circa un secondo. Lì ha
-  trovato più di 500 tabelle, che la 0.1.8 tagliava a 200: lo corregge la 0.1.9. La lettura a pagine della 0.1.9 non
-  è ancora provata su un database vero.
+  trovato più di 500 tabelle, che la 0.1.8 tagliava a 200: lo corregge la 0.1.9. Jarvis ha provato anche la lettura a
+  pagine della 0.1.9 sul database vero: tutte le tabelle, nessuna mancante. Il controllo con l'impronta della 0.1.10
+  è provato su un PostgreSQL vero ma locale e usa-e-getta (PGlite, in memoria), con il client vero: non ancora sul
+  database vero.
 - **Riquadri della home che nell'assistente installato restano vuoti** (visto leggendo il codice, 0.1.7): «Risposte da
   dare» e la frase «Cosa tocca a te» non contano i messaggi di Slack che aspettano una risposta; «Il giorno» senza il
   task manager non arriva mai; «Avvisi», «Si raffreddano» e «Rete» si riempiono solo con SBK, che nell'installato è

@@ -3233,7 +3233,13 @@ export function sintesiStrumento(id, riassunto) {
     // il numero vero di tabelle (lette tutte, a pagine); dagli schemi in su, se sono più di uno
     const schemi = n(r.schemi) > 1 ? ` in ${n(r.schemi)} schemi` : '';
     const base = `${plurale(n(r.tabelle), '1 tabella', `${n(r.tabelle)} tabelle`)}${schemi} e ${plurale(n(r.colonne), '1 colonna', `${n(r.colonne)} colonne`)} che posso leggere`;
-    // al tetto delle 5000, oppure il database è cambiato mentre lo leggevo (rileggere lo sistema)
+    // il database è cambiato mentre lo leggevo (l'impronta dell'elenco non tornava): può mancarne qualcuna anche se il
+    // numero torna, e rileggere lo sistema
+    if (r.cambiato === true) {
+      const oltre = n(r.mancano) > 0 && n(r.tabelle) >= 5000 ? ` (ne leggo al massimo 5000: altre ${n(r.mancano)} non sono nell'elenco)` : '';
+      return `${base}${oltre}, ma il database è cambiato mentre lo leggevo e l'elenco può non essere completo: premi «Rileggi l'elenco delle tabelle»`;
+    }
+    // al tetto delle 5000, oppure altre tabelle dopo l'ultima letta (create mentre leggevo: rileggere lo sistema)
     if (n(r.mancano) > 0) return `${base}: altre ${n(r.mancano)} non sono nell'elenco ${n(r.tabelle) >= 5000 ? '(ne leggo al massimo 5000)' : '(sono cambiate mentre le leggevo: premi «Rileggi l\'elenco delle tabelle»)'}`;
     // un elenco di una versione di prima, che si fermava a 200 tabelle
     if (r.troncato) return `${base}, ma l'elenco non è completo: premi «Rileggi l'elenco delle tabelle»`;
