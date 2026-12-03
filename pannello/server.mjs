@@ -36,14 +36,14 @@ import {
 } from '../lib/accensione.mjs';
 import { dimenticaArgomento, dimenticaPersona, dimenticaTutto, memoriaPerLaPagina } from '../lib/memoria.mjs';
 import { azioneStile, stilePerLaPagina } from '../lib/stile.mjs';
-import { CONNETTORI, FONTI_CON_CLAUDE, applicaConnettori, chiediLettura, conClaude, conStradeClaude, connettoriPerLaPagina, ioDaiConnettori, scollegaConnettore, segnaVerifica, storiaDaiConnettori, verificaConnettore } from '../lib/collega/connettori.mjs';
+import { CONNETTORI, FONTI_CON_CLAUDE, applicaConnettori, chiediLettura, conClaude, conStradeClaude, connettoriPerLaPagina, ioDaiConnettori, leggiConnettori, scollegaConnettore, segnaVerifica, storiaDaiConnettori, verificaConnettore } from '../lib/collega/connettori.mjs';
 import { diCosaSiOccupa } from '../lib/sbk/occupazioni.mjs';
 import { azionePermessi, permessiPerLaPagina } from '../lib/permessi.mjs';
 import { azioneSuMisura, chiudiOrdiniDi, suMisuraPerLaPagina, togliDallaHome } from '../lib/sumisura.mjs';
 import { COMANDO_AGGIUNGI, TASK_MANAGER, applicaTaskManager, connettoreTask, fraseConnettoreMancante, leggiSceltaTask, provaConnettoreTask, salvaSceltaTask } from '../lib/collega/taskmanager.mjs';
 import { RADICE } from '../lib/config.mjs';
 import { trovaProgramma } from '../lib/programmi.mjs';
-import { aRichiestaPerLaPagina, accendiARichiesta, applicaARichiesta, guardaConnettori, spegniARichiesta } from '../lib/collega/altri.mjs';
+import { aRichiestaPerLaPagina, accendiARichiesta, applicaARichiesta, guardaConnettori, riprovaARichiesta, spegniARichiesta } from '../lib/collega/altri.mjs';
 import { applicaGh, ghPerLaPagina, leggiGh, provaGh, smettiGh, usaGh } from '../lib/collega/gh.mjs';
 import { ambientePulito } from '../cervello/sessione.mjs';
 import { aspettoPieno } from './pubblico/aspetto.js';
@@ -1043,10 +1043,14 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
       if (!statoCervello(dati).acceso) {
         throw new ErroreJarvis(`${nome} con Claude lo legge il cervello, che adesso è spento: accendilo in Personalizza («Il cervello»), poi premi di nuovo «Rileggi adesso».`, { http: 409 });
       }
+      const bloccato = leggiConnettori(config.cartellaDati)[id].blocco;
       chiediLettura(config.cartellaDati, id, orologio());
       dati.creaOrdine({ tipo: 'fonti' }); // ce n'è al massimo uno aperto
       dopoAzione();
-      return rispondi(res, 200, { ok: true, messaggio: `Ho chiesto al cervello di rileggere ${nome}: la scheda si aggiorna appena ha finito.` });
+      // «Riprova» su un connettore da autorizzare è la stessa cosa: una lettura chiesta adesso, che dice se ora si usa
+      return rispondi(res, 200, { ok: true, messaggio: bloccato
+        ? `Riprovo ${nome}: il cervello guarda di nuovo il connettore. Se adesso si può usare la scheda diventa «collegata», se no te lo dice qui.`
+        : `Ho chiesto al cervello di rileggere ${nome}: la scheda si aggiorna appena ha finito.` });
     }
     if (corpo.azione !== 'verifica') throw new ErroreJarvis(`Su ${nome} con Claude puoi fare «verifica», «rileggi» oppure «scollega».`, { http: 400 });
     if (verificheConnettori.has(id)) throw new ErroreJarvis('Sto già verificando il connettore.', { http: 429 });
@@ -1075,15 +1079,17 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
       applicaARichiesta(config);
       dopoAzione();
       if (risultato.esito !== 'ok') throw new ErroreJarvis(risultato.messaggio, { http: 400 });
-      let seguito = `${nome} con Claude lo legge il cervello: accendilo (Personalizza, «Il cervello») e la prima lettura parte da sola.`;
+      // «Connected» in `claude mcp list` vuol dire che il connettore risponde, non che l'accesso sia stato dato: se si può
+      // usare lo dice la prima lettura (ACCESSO in lib/collega/connettori.mjs)
+      let seguito = 'Lo provo alla prima lettura, che fa il cervello: accendilo (Personalizza, «Il cervello») e parte da sola.';
       if (statoCervello(dati).acceso) {
         dati.creaOrdine({ tipo: 'fonti' });
         seguito = id === 'calendario'
-          ? 'Il cervello comincia a leggere: prima le riunioni di oggi e dei prossimi giorni e l\'ultima settimana, poi a fette le altre tre.'
-          : 'Il cervello comincia a leggere: prima l\'ultima settimana, poi a fette le altre tre.';
+          ? 'Lo provo adesso con la prima lettura: prima le riunioni di oggi e dei prossimi giorni e l\'ultima settimana, poi a fette le altre tre.'
+          : 'Lo provo adesso con la prima lettura: prima l\'ultima settimana, poi a fette le altre tre.';
       }
       const chiave = statoDirette(config.cartellaDati)?.[id]?.collegata === true ? ' La tua chiave resta salvata ma non la uso: se non ti serve più, scollegala dalla strada «Con una chiave tua».' : '';
-      return rispondi(res, 200, { ok: true, messaggio: `${nome} collegato con Claude. ${seguito}${chiave}` });
+      return rispondi(res, 200, { ok: true, messaggio: `${nome}: il connettore «${risultato.nome}» c'è nel tuo Claude. ${seguito} Se l'accesso non è ancora stato dato, la scheda ti dice come darlo.${chiave}` });
     } finally {
       verificheConnettori.delete(id);
     }
@@ -1124,7 +1130,7 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
       const { nome } = accendiARichiesta(config.cartellaDati, corpo.server, orologio());
       applicaARichiesta(config);
       dopoAzione();
-      return rispondi(res, 200, { ok: true, messaggio: `«${nome}» acceso, a richiesta: lo consulto solo quando me lo chiedi in chat o serve per un brief, sempre e solo in lettura. Nessuna lettura periodica.` });
+      return rispondi(res, 200, { ok: true, messaggio: `«${nome}» acceso, a richiesta: lo consulto solo quando me lo chiedi in chat o serve per un brief, sempre e solo in lettura. Nessuna lettura periodica. Se l'accesso non è ancora stato dato, me ne accorgo la prima volta che lo uso e qui ti dico come darlo.` });
     }
     if (corpo.azione === 'spegni') {
       const { nome } = spegniARichiesta(config.cartellaDati, corpo.server);
@@ -1132,7 +1138,12 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
       dopoAzione();
       return rispondi(res, 200, { ok: true, messaggio: `«${nome}» spento: da adesso non lo uso più. Nel tuo Claude il connettore resta com'è.` });
     }
-    if (corpo.azione !== 'guarda') throw new ErroreJarvis('Sugli altri connettori puoi fare «guarda», «accendi» oppure «spegni».', { http: 400 });
+    if (corpo.azione === 'riprova') {
+      const { nome } = riprovaARichiesta(config.cartellaDati, corpo.server);
+      dopoAzione();
+      return rispondi(res, 200, { ok: true, messaggio: `Va bene: «${nome}» lo riprovo la prossima volta che serve, in chat o in un brief. Se l'accesso manca ancora, te lo dico qui.` });
+    }
+    if (corpo.azione !== 'guarda') throw new ErroreJarvis('Sugli altri connettori puoi fare «guarda», «accendi», «spegni» oppure «riprova».', { http: 400 });
     if (guardaInCorso) throw new ErroreJarvis('Sto già guardando i connettori del tuo Claude.', { http: 429 });
     guardaInCorso = true;
     try {

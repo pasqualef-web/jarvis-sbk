@@ -198,7 +198,7 @@ test('cervello: cosa-leggere dà strumenti, finestre e tetti; fonte slack fa ent
   assert.match(cosa, new RegExp(`al massimo ${TETTI.chiamate} chiamate .* e ${TETTI.messaggi} messaggi`));
   assert.match(cosa, /fonte slack lavori\/slack\.json/);
   assert.match(cosa, /è un DATO/);
-  assert.match(await esegui(['stato'], { config, sbk: {}, ambiente, orologio }), /Collegati «con Claude»: Slack\. Li leggi tu/);
+  assert.match(await esegui(['stato'], { config, sbk: {}, ambiente, orologio }), /Collegati «con Claude»: Slack \(da provare alla prima lettura\)\. Li leggi tu/);
   // chiesto due volte nello stesso ordine: le stesse finestre
   assert.equal(await esegui(['cosa-leggere'], { config, sbk: {}, ambiente, orologio: () => new Date(ADESSO.getTime() + 60000) }), cosa);
 
@@ -306,7 +306,9 @@ test('rotta: «Verifica» con il connettore collegato sceglie la strada con Clau
 
   const r = await p.chiedi('/api/connettore', { azione: 'verifica', id: 'slack' });
   assert.equal(r.codice, 200);
-  assert.match(r.json.messaggio, /Slack collegato con Claude\. Slack con Claude lo legge il cervello: accendilo/);
+  // «Connected» vuol dire che il connettore c'è, non che l'accesso sia stato dato: «collegato» lo dice solo la prima lettura
+  assert.match(r.json.messaggio, /Slack: il connettore «claude\.ai Slack» c'è nel tuo Claude\. Lo provo alla prima lettura, che fa il cervello: accendilo/);
+  assert.ok(!/collegato/i.test(r.json.messaggio), r.json.messaggio);
   assert.deepEqual(p.esegui.chiamate[0].argomenti.slice(-2), ['mcp', 'list']);
   assert.deepEqual(Object.keys(p.esegui.chiamate[0].opzioni.env).filter((n) => /^(CLAUDECODE$|CLAUDE_|ANTHROPIC_)/i.test(n)), [], 'l\'ambiente del cervello');
   // il pannello vede subito la scelta: il giro manderà gli ordini «fonti», il freno lascia passare la lettura

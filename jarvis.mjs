@@ -30,6 +30,7 @@
 //   node jarvis.mjs cosa-leggere               da quando leggere, quali fonti, dove scrivere i file
 //   node jarvis.mjs fonte task|riunioni|messaggi|scheda|giorno|stato|storico <file.json>
 //   node jarvis.mjs fonte slack|posta|calendario <file.json>   nell'assistente installato: le fonti lette «con Claude»
+//   node jarvis.mjs a-richiesta <server> --strumenti a,b,c [--autorizzare]   gli strumenti visti in un connettore a richiesta
 //                                              (lib/collega/connettori.mjs)
 //   node jarvis.mjs riunione <id riunione> [--bozza lavori/brief.json]   chi c'è secondo SBK, e la bozza del brief
 //                                              (solo cervello/lavori/brief….json; un percorso relativo vale da cervello/)
@@ -77,7 +78,7 @@ import { comandoStile } from './lib/stile.mjs';
 import { comandoSuMisura, rigaPerGliOrdini, testoOrdineSuMisura } from './lib/sumisura.mjs';
 import { TASK_MANAGER, leggiSceltaTask } from './lib/collega/taskmanager.mjs';
 import { fontiDaLeggere, importaConnettore, rigaStato, righeCosaLeggere } from './lib/collega/connettori.mjs';
-import { righeARichiesta } from './lib/collega/altri.mjs';
+import { righeARichiesta, segnaUsoARichiesta } from './lib/collega/altri.mjs';
 import { collegataNelFile, credenzialiDi } from './lib/collega/dirette.mjs';
 import { interrogaDatabase, leggiSchemaSalvato, testoRisultato, testoSchema } from './lib/collega/database.mjs';
 import { righePermessi } from './lib/permessi.mjs';
@@ -100,6 +101,8 @@ Per il cervello:
 Per le fonti vere (modalità vero):
   cosa-leggere | fonte task|riunioni|messaggi|scheda|giorno|stato|storico|slack <file.json> | freno
   permessi                   cosa puoi fare oltre a leggere (lo decide la persona nella pagina «Cosa può fare»)
+  a-richiesta <server> --strumenti a,b,c [--autorizzare]   la prima volta che usi un connettore a richiesta: i nomi
+                             degli strumenti che vedi (con --autorizzare se ha solo quelli per entrare)
   riunione <id riunione> [--bozza lavori/brief.json]   chi c'è secondo SBK e, con --bozza, il brief già compilato
                                                        (solo in cervello/lavori/, con un nome come brief.json)
   brief <id riunione> <file.json>
@@ -862,6 +865,20 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
       const prove = dirette && typeof dirette === 'object' ? dirette : {};
       const r = await interrogaDatabase({ ...prove, credenziali, cartellaDati: config.cartellaDati, sql: testo, adesso: orologio(), chi: 'cervello' });
       return testoRisultato(r);
+    }
+    case 'a-richiesta': {
+      // solo nell'assistente installato: il cervello dice quali strumenti vede in un connettore a richiesta acceso, la
+      // prima volta che lo usa; se nessuno legge, la pagina dice alla persona come dare l'accesso (lib/collega/altri.mjs)
+      if (config.installato !== true || config.modo !== 'vero') throw new ErroreJarvis('I connettori a richiesta ci sono solo nell\'assistente installato.');
+      const [server, ...altro] = resto;
+      if (!server || server.startsWith('--')) throw uso('Manca il connettore: a-richiesta <server> --strumenti nome1,nome2,…');
+      const i = altro.indexOf('--strumenti');
+      const strumenti = i >= 0 && typeof altro[i + 1] === 'string' ? altro[i + 1].split(',') : [];
+      const autorizzare = altro.includes('--autorizzare');
+      const esito = segnaUsoARichiesta(config.cartellaDati, server, { strumenti, autorizzare }, orologio());
+      if (esito.blocco === 'autorizzare') return `«${esito.nome}»: segnato da autorizzare. Non usarlo: di' alla persona in una riga che va autorizzato (in «Collega» trova come) e rispondi con quello che hai.`;
+      if (esito.blocco === 'senza-lettura') return `«${esito.nome}»: nessuno dei suoi ${esito.quanti} strumenti legge soltanto, segnato come non utilizzabile. Non usarlo e dillo alla persona in una riga.`;
+      return `«${esito.nome}»: ${esito.quanti} strumenti visti, ${esito.lettura} leggono. Usa solo quelli.`;
     }
     case 'permessi': {
       // solo lettura: gli interruttori li accende e li spegne la persona dal pannello, e da qui non si cambiano

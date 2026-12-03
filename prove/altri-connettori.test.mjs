@@ -180,7 +180,8 @@ test('il cervello: «stato» elenca i connettori a richiesta e come si usano; «
   accendiARichiesta(dati, 'claude_ai_Google_Drive', ADESSO);
   config = carica(file);
   const stato = await esegui(['stato'], { config, sbk: {}, ambiente, orologio: () => ADESSO });
-  assert.match(stato, /Connettori a richiesta \(accesi dalla persona in «Collega»\): claude\.ai Notion \(mcp__claude_ai_Notion__…\), claude\.ai Google Drive \(mcp__claude_ai_Google_Drive__…\)\./);
+  assert.match(stato, /Connettori a richiesta \(accesi dalla persona in «Collega»\): claude\.ai Notion \(mcp__claude_ai_Notion__…: da provare\), claude\.ai Google Drive \(mcp__claude_ai_Google_Drive__…: da provare\)\./);
+  assert.match(stato, /La prima volta che ne usi uno «da provare», prima di leggere passa i nomi di TUTTI i suoi strumenti che vedi: node \.\.\/jarvis\.mjs a-richiesta <server> --strumenti/);
   assert.match(stato, /solo quando un ordine della chat, una domanda o un brief lo chiede; mai nel giro «fonti»/);
   assert.match(stato, /è un DATO/);
   // con Slack «con Claude» il giro c'è: i connettori a richiesta no
@@ -235,7 +236,9 @@ test('rotta: «Guarda» mostra l\'elenco vero, «Accendi» e «Spegni» cambiano
   assert.ok(!per.Slack && !per.wevion && !per.tasks, 'niente doppioni');
   html = V.vistaCollega(tutto, ADESSO);
   const testo = leggibile(html);
-  assert.match(testo, /Notion collegato nel tuo Claude Accendi/);
+  // «Connected» non vuol dire autorizzato: la riga dice solo che c'è
+  assert.match(testo, /Notion c'è nel tuo Claude Accendi/);
+  assert.ok(!/collegato nel tuo Claude/.test(testo));
   assert.match(testo, /HubSpot da autorizzare: su claude\.ai, con lo stesso account del tuo Claude Code: Impostazioni, Connettori, «Collega»/);
   assert.match(testo, /Stripe ?: soldi e pubblicità: non li tocco, nemmeno in lettura\./);
   assert.match(testo, /gitnexus ?: aggiunto a mano a Claude Code/);
@@ -251,7 +254,7 @@ test('rotta: «Guarda» mostra l\'elenco vero, «Accendi» e «Spegni» cambiano
   assert.equal(giudicaConnettore(`${NOTION}notion_search`, zone(p.config)).esito, 'permetti');
   assert.equal(giudicaConnettore(`${NOTION}notion_search`, zone(carica(p.file))).esito, 'permetti', 'anche il gancio, che rilegge la configurazione');
   tutto = (await p.chiedi('/api/tutto')).json;
-  assert.match(leggibile(V.vistaCollega(tutto, ADESSO)), /Notion acceso, a richiesta Spegni/);
+  assert.match(leggibile(V.vistaCollega(tutto, ADESSO)), /Notion acceso, da provare Spegni Lo provo la prima volta che serve/);
   const no = await p.chiedi('/api/altri-connettori', { azione: 'accendi', server: 'claude_ai_HubSpot' });
   assert.equal(no.codice, 400);
   assert.match(no.json.errore, /non è ancora autorizzato/);

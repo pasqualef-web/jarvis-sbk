@@ -128,6 +128,12 @@ Per tutte e tre:
   solo i nomi. Servono alla persona per controllare che passino solo quelli che leggono.
 - **Se la fonte non risponde** o il connettore non è collegato, nel file scrivi solo
   `{ "errore": "<l'errore esatto, una riga>" }`.
+- **Se il connettore non è autorizzato.** «Connected» non vuol dire che la persona gli abbia dato l'accesso: un
+  connettore senza accesso mostra solo `authenticate` e `complete_authentication`. Non chiamarli (sono negati:
+  l'accesso lo dà la persona) e non cercare un'altra strada. Nel file scrivi
+  `{ "autorizzare": true, "strumenti": [ <tutti i nomi che vedi> ], "errore": "<una riga>" }`, passalo con
+  `fonte <id>` e vai avanti con le altre fonti: la pagina dice alla persona come dare l'accesso. Lo stesso se fra gli
+  strumenti non ce n'è nessuno che legge (senza `autorizzare`).
 - `chiamate`: quante chiamate agli strumenti di quel connettore hai fatto.
 - `finestre`: per ogni finestra letta `{ "finestra": "<nome>", "completa": true }`, oppure, se ti sei fermato,
   `{ "finestra": "<nome>", "completa": false, "fermoA": "<ISO: fin dove sei arrivato, andando indietro dalla fine>" }`.

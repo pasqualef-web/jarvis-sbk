@@ -1,7 +1,7 @@
 // I clic delle due strade (connettori.js): quale strada guardare (solo nella pagina); per la strada «con Claude»
 // «Verifica», «Rileggi adesso» e «Scollega» (POST /api/connettore); per GitHub «Usa il gh di questo computer» e «Non
 // usare più gh» (POST /api/github-gh); per «Gli altri connettori del tuo Claude» «Guarda», «Accendi» e «Spegni»
-// (POST /api/altri-connettori). La frase della risposta resta nella scheda per un po'; un errore lo mostra la scheda.
+// e, per uno da autorizzare, «Riprova» (POST /api/altri-connettori). La frase della risposta resta nella scheda per un po'; un errore lo mostra la scheda.
 
 /** La frase della risposta resta per 15 secondi. */
 function tieniEsito(stato, chiave, risposta, disegna) {
@@ -16,7 +16,7 @@ function tieniEsito(stato, chiave, risposta, disegna) {
 export function azioneConnettore(azione, bersaglio, { stato, api, esegui, disegna }) {
   if (azione.startsWith('altri-')) {
     const cosa = azione.slice('altri-'.length);
-    if (!['guarda', 'accendi', 'spegni'].includes(cosa)) return;
+    if (!['guarda', 'accendi', 'spegni', 'riprova'].includes(cosa)) return;
     const server = bersaglio?.dataset?.server || '';
     if (cosa !== 'guarda' && !server) return;
     const chiave = cosa === 'guarda' ? 'altri:guarda' : `altri:${server}`;

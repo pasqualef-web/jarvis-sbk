@@ -989,13 +989,25 @@ quello che è già stato letto resta.
    Se in azienda usate Claude Team o Enterprise e il connettore non si può aggiungere, deve attivarlo prima chi
    amministra Claude. Se l'amministratore di Slack deve approvare l'app di Claude, Slack te lo dice.
 4. Torna nell'assistente, in **Collega → (la fonte) → Con Claude**, e premi **«Verifica»**.
-5. Se la verifica va bene, la scheda dice «Collegato con il connettore … del tuo Claude» e, con il cervello acceso,
-   comincia subito la prima lettura. Se il cervello è spento, la prima lettura parte da sola appena lo accendi.
+5. Se la verifica va bene, la scheda dice «il connettore c'è nel tuo Claude: lo provo alla prima lettura» (etichetta
+   **da provare**) e, con il cervello acceso, la prima lettura comincia subito. Se il cervello è spento, parte da sola
+   appena lo accendi. La scheda diventa **collegata** solo quando la prima lettura è riuscita.
+6. Se la prima lettura scopre che il connettore c'è ma l'accesso non è stato dato, la scheda diventa **da
+   autorizzare** e ti dice come darlo. Ci sono due modi:
+   - nella finestra del cervello (nel Terminale, quella che finisce con «- cervello») scrivi `/mcp` e premi Invio,
+     scegli il connettore, poi «Authenticate», e dai l'ok nel browser che si apre;
+   - oppure su claude.ai, in Impostazioni → Connettori, premi «Collega» accanto al servizio.
+
+   Poi premi **«Riprova»**: il cervello guarda di nuovo il connettore. Se fra gli strumenti non ce n'è nessuno che
+   legge, la scheda dice **non utilizzabile**: controlla che sia il connettore ufficiale e premi «Riprova».
 
 Cosa fa «Verifica»: lancia `claude mcp list` con lo stesso Claude Code del cervello e guarda solo la riga di quel
 connettore. Non chiama il modello (non consuma il piano), non vede chiavi e non chiede niente da incollare. Ogni caso
-ha la sua frase: collegato; c'è ma va autorizzato (rifai il passo 3); manca (rifai i passi 2 e 3); Claude Code non
-parte o non risponde. Un connettore con un nome strano non si usa. Dopo un minuto senza risposta la verifica si ferma
+ha la sua frase: c'è; c'è ma va autorizzato (rifai il passo 3); manca (rifai i passi 2 e 3); Claude Code non
+parte o non risponde. **«✔ Connected» non vuol dire che l'accesso sia stato dato.** Un connettore di claude.ai senza
+accesso risponde lo stesso, ma nella sessione ha solo due strumenti, `authenticate` e `complete_authentication`, e
+nessuno per leggere: l'abbiamo visto dal vero con Gmail e Google Calendar. Per questo «Verifica» dice solo che il
+connettore c'è, e se si può usare lo dice la prima lettura. Un connettore con un nome strano non si usa. Dopo un minuto senza risposta la verifica si ferma
 comunque. La scelta si salva in `connettori-claude.json` nella cartella dati, che il cervello non può leggere.
 
 **Chi legge e quando.** Con questa strada la fonte non la legge il pannello: la legge il **cervello**, con il
@@ -1003,10 +1015,12 @@ connettore, agli ordini «fonti». Quindi:
 
 - si aggiorna **solo con l'assistente acceso** (il cervello acceso), al massimo ogni 30 minuti e solo negli orari di
   lavoro (`fonti.orario`). «Rileggi adesso» chiede una lettura subito, anche fuori orario;
-- **la prima lettura non aspetta**: una fonte collegata e mai letta fa partire subito un ordine «fonti», quando la
-  verifica riesce a cervello acceso e quando il cervello si accende, anche fuori orario (come «Rileggi adesso»). Una
-  volta per collegamento e per accensione del cervello: se la lettura non riesce, la scheda lo dice e si torna al
-  ritmo di sempre, senza ordini ogni due minuti;
+- **la prima lettura non aspetta**: una fonte collegata e mai letta (anche il task manager) fa partire subito un ordine
+  «fonti», quando la verifica riesce a cervello acceso e quando il cervello si accende, anche fuori orario (come
+  «Rileggi adesso»). Una volta per collegamento e per accensione del cervello: se la lettura non riesce, la scheda lo
+  dice e si torna al ritmo di sempre, senza ordini ogni due minuti;
+- una fonte **da autorizzare** non si rilegge a ritmo: aspetta che tu dia l'accesso e prema «Riprova» (oppure che
+  riaccenda il cervello);
 - la prima volta legge l'ultima settimana, poi la storia fino a 4 settimane indietro, **una settimana per lettura**
   (la barra nella scheda dice a che punto è). Dopo legge solo il nuovo. Il calendario legge ogni volta anche le
   riunioni da 12 ore fa ai prossimi 3 giorni, che vanno in **Oggi** come con la chiave;
@@ -1063,7 +1077,10 @@ per nome. Uno strumento passa solo se dal nome legge soltanto:
    una parola del nome del connettore. Dopo una parola qualunque no: potrebbe essere un verbo che scrive e che non
    conosciamo (`notify_list_members`);
 4. nel dubbio è negato. I soldi e la pubblicità (pagamenti, banche, account e campagne pubblicitarie) sono negati
-   sempre, anche in lettura.
+   sempre, anche in lettura;
+5. gli strumenti che danno l'accesso a un connettore (`authenticate`, `complete_authentication` e simili: auth, oauth,
+   login) sono negati al cervello sempre, con qualunque interruttore e anche se qualcuno li scrivesse fra quelli di
+   lettura. L'accesso lo dai tu.
 
 ### Gli altri connettori del tuo Claude (a richiesta)
 
@@ -1076,6 +1093,13 @@ davvero nel tuo Claude (Notion, Google Drive, HubSpot…): nessun nome è scritt
 2. Accanto a un connettore collegato premi **«Accendi»**. Uno «da autorizzare» dice in una riga dove si fa: su claude.ai,
    con lo stesso account, Impostazioni, Connettori, «Collega». Poi premi «Guarda di nuovo».
 3. Per spegnerlo, **«Spegni»**: da quel momento il freno lo nega di nuovo.
+
+Anche qui «collegato» in `claude mcp list` non vuol dire che l'accesso sia stato dato: la riga dice «c'è nel tuo
+Claude», e acceso diventa **«acceso, da provare»**. La prima volta che lo usa, il cervello dice quali strumenti vede
+(solo i nomi). Se ha solo quelli per entrare, la riga diventa **«da autorizzare»** con il gesto da fare (`/mcp` nella
+finestra del cervello, oppure claude.ai, Impostazioni, Connettori) e **«Riprova»**. Se nessuno strumento legge, diventa
+**«non utilizzabile»**. Altrimenti è **«acceso, a richiesta»**. Uno da autorizzare il cervello non lo usa: se ti serve,
+te lo dice in chat.
 
 Un connettore acceso è una **fonte a richiesta**: il cervello lo consulta solo quando glielo chiedi in chat o serve per
 un brief, sempre e solo in lettura (la regola generale qui sopra), mai bozze né invii con qualunque interruttore.
@@ -1680,6 +1704,9 @@ Le funzioni di `prepara.py` che lanciano gli stadi gratuiti hanno la loro prova 
   strumenti vengono dalla documentazione e non sono stati visti: alla prima lettura vera il cervello scrive quelli che
   vede in `connettori-claude.json` (`visti`), da controllare. Se uno strumento di lettura ha un nome che la regola
   generale non riconosce, viene negato e la lettura lo dice nella scheda: va aggiunto all'elenco di lettura.
+- **«Riprova» dopo aver dato l'accesso da claude.ai**: con `/mcp` nella finestra del cervello la sessione vede subito
+  gli strumenti nuovi. Dato da claude.ai, potrebbe servire riaccendere il cervello perché la sessione già accesa li
+  veda (dedotto, non provato sul vero).
 - **Gli altri connettori «a richiesta» con una sessione vera**: provati con un `claude mcp list` finto e il freno vero.
   Che il cervello li usi solo quando un ordine o un brief li chiede, e non copi niente nei file, lo dicono le sue
   regole: il freno garantisce la sola lettura, non il «quando».

@@ -436,13 +436,32 @@ connettori-claude.json (cartella dati, il cervello non la legge)
   { slack|posta|calendario: { acceso, server, nome, dal, prova: { quando, esito: ok|manca|auth|errore, messaggio },
       nuovoDa, daLeggere: [{ da, a }], chiesto: { quando, nuovo, storia, prossime } | null, richiesta, letta, errore,
       conti: { messaggi, riunioni, persone, nuovi }, giro: { quando, chiamate, messaggi, tetto }, io: { nome, email },
-      ultimi: [..] (solo Slack), visti: { quando, nomi: ['mcp__<server>__<strumento>'] } | null } }
+      ultimi: [..] (solo Slack), visti: { quando, nomi: ['mcp__<server>__<strumento>'] } | null,
+      blocco: null | 'autorizzare' | 'senza-lettura' } }
 
 POST /api/connettore { azione: 'verifica'|'rileggi'|'scollega', id: 'slack'|'posta'|'calendario' } → { ok, messaggio }
-  verifica: `claude mcp list` con il Claude Code e l'ambiente del cervello (mai il modello), un minuto al massimo
+  verifica: `claude mcp list` con il Claude Code e l'ambiente del cervello (mai il modello), un minuto al massimo.
+  «✔ Connected» dice solo che il connettore c'è: la frase non dice «collegato», lo dice la prima lettura riuscita
+  rileggi: è anche il «Riprova» di una fonte con `blocco` (chiede una lettura adesso, anche fuori orario)
 /api/tutto in più: connettori: { slack|posta|calendario: { acceso, connettore, servizio, nome, server, dal, prova,
-  letta, errore, conti, storia: { settimane, lette, finita }, giro, attese, strumenti: { quando, quanti, lettura } | null,
-  minuti, tetti } }; dirette.<id>.strada: 'claude'|'chiave'|null
+  letta, errore, blocco, conti, storia: { settimane, lette, finita }, giro, attese, strumenti: { quando, quanti, lettura } | null,
+  minuti, tetti } }; dirette.<id>.strada: 'claude'|'chiave'|null (con `blocco`)
+```
+
+La scheda (`statoConClaude` in `pannello/pubblico/connettori.js`): «collegata» solo con `letta`; prima «da provare»;
+con `blocco: 'autorizzare'` «da autorizzare» (il gesto: `/mcp` nella finestra del cervello, oppure claude.ai,
+Impostazioni, Connettori, e «Riprova»); con `blocco: 'senza-lettura'` «non utilizzabile». Nella barra delle fonti:
+«in attesa» prima della prima lettura, «errore» con un blocco.
+
+**Il blocco** (`bloccoDaStrumenti`): lo decide `fonte <id>` dal file del cervello, prima di tutto il resto. Il file può
+dire `autorizzare: true`; se no, lo dicono i nomi in `strumenti`: nessuno che legge e almeno uno d'accesso
+(`ACCESSO` = `authenticate`, `complete_authentication`) → 'autorizzare'; nessuno che legge → 'senza-lettura'. Con un
+blocco la lettura non conta (`letta` resta com'era, niente entra nel registro), `cosa-leggere` dice «adesso no» finché
+non c'è una richiesta («Riprova», la verifica, la prima lettura all'accensione), e allora chiede di nuovo gli strumenti.
+Il giro non scrive ordini a ritmo per i soli connettori bloccati (`serverBloccati`). Una lettura riuscita toglie il
+blocco; un collegamento nuovo (altro server, o dopo «Scollega») lo azzera.
+
+```
 ```
 
 Nella configurazione caricata (`applicaConnettori`, dopo `applicaTaskManager`): il server di ogni fonte accesa va in
@@ -455,8 +474,9 @@ cose) e, alla prima lettura, la richiesta dei nomi degli strumenti visti.
 
 **La prima lettura** (`fontiMaiLette`, `lib/giro.mjs`): a ogni giro, con il cervello acceso e il freno
 verificato, una fonte «con Claude» accesa e mai letta (`letta` null) fa `chiediLettura` e un ordine «fonti» subito,
-senza aspettare il ritmo (`ultimoOrdine`) e anche fuori orario. Una volta per collegamento e per accensione del
-cervello: il giro ricorda in `stato.fonti.prime` `{ <id>: '<dal della fonte>|<dal del cervello>' }`.
+senza aspettare il ritmo (`ultimoOrdine`) e anche fuori orario. Lo stesso il task manager collegato senza nessuna
+lettura riuscita dopo il collegamento (`ultimiTaskFonti` prima di `dal`), voce `task`. Una volta per collegamento e per
+accensione del cervello: il giro ricorda in `stato.fonti.prime` `{ <id>: '<dal della fonte>|<dal del cervello>' }`.
 
 ### Gli altri connettori del Claude della persona (`lib/collega/altri.mjs`) e GitHub con `gh` (`lib/collega/gh.mjs`)
 
@@ -464,16 +484,20 @@ Solo nell'assistente installato con i dati veri.
 
 ```
 connettori-a-richiesta.json  { visti: { quando, voci: [{ nome, server, stato: ok|auth|errore }] } | null,
-                               accesi: [{ server, nome, dal }] }
+                               accesi: [{ server, nome, dal, visti: { quando, nomi: [nomi corti] } | null,
+                                          blocco: null | 'autorizzare' | 'senza-lettura' }] }
 github-gh.json               { acceso, comando: [percorso assoluto di gh], chi, dal }
 
-POST /api/altri-connettori { azione: 'guarda' } | { azione: 'accendi'|'spegni', server } → { ok, messaggio }
+POST /api/altri-connettori { azione: 'guarda' } | { azione: 'accendi'|'spegni'|'riprova', server } → { ok, messaggio }
+  riprova: toglie `visti` e `blocco` di un connettore acceso: torna «da provare»
+jarvis.mjs a-richiesta <server> --strumenti a,b,c [--autorizzare]   (il cervello, la prima volta che usa un connettore
+  acceso): i nomi visti e il blocco (segnaUsoARichiesta), con la stessa regola delle fonti «con Claude»
   guarda: `claude mcp list` come la verifica (eseguiMcpList); nell'elenco non ci sono Slack, Gmail, Google Calendar e il
   task manager. Si accende solo un connettore «claude.ai …» collegato all'ultimo controllo, non dei soldi.
 POST /api/github-gh { azione: 'usa'|'smetti' } → { ok, messaggio }
   usa: `gh auth status --hostname github.com` (provaGh); se è entrato, github-gh.json acceso con il percorso di gh
 /api/tutto in più (accanto a `connettori`): altriConnettori: { visti: { quando } | null, voci: [{ nome, corto, server,
-  stato: ok|auth|errore|sparito, tipo: claude|soldi|aMano|strano, acceso }], dove },
+  stato: ok|auth|errore|sparito, tipo: claude|soldi|aMano|strano, acceso, blocco, provato: ISO|null }], dove },
   githubGh: { trovato, acceso, daConfigurazione, chi, dal }
 ```
 
@@ -553,6 +577,10 @@ fonte posta <file>              Gmail «con Claude»: { io?, messaggi: [{ id (Me
 fonte calendario <file>         Google Calendar «con Claude»: { io?, riunioni: [{ id (iCalUID), titolo, inizio, minuti?,
                                 partecipanti }], finestre, chiamate, strumenti?, errore? }; quelle fra 12 ore fa e 3 giorni
                                 vanno anche in «Oggi» (`importaRiunioni`), solo con la finestra «prossime» completa
+                                Tutte e tre accettano anche `autorizzare: true` (il connettore c'è ma ha solo gli strumenti
+                                per entrare): la fonte va in `blocco` e niente entra
+a-richiesta <server> --strumenti a,b,c [--autorizzare]   solo nell'assistente installato: i nomi degli strumenti visti
+                                in un connettore a richiesta acceso, la prima volta che lo usa (lib/collega/altri.mjs)
                                 Queste tre tengono solo i campi scritti, mai un testo, e tolgono il file da lavori/ anche
                                 quando non lo accettano
 mattino                         il mattino secondo SBK, in testo: la base del riassunto del giorno
@@ -578,7 +606,9 @@ Uno strumento di un connettore è «di lettura» se sta in `fonti.strumentiLettu
 nessun punto (`send`, `create`, `update`, `delete`, `draft`, `reply`, `notify`, `replace`, `upsert`, `book`, `export`…,
 anche in italiano), e un verbo di lettura (`search`, `read`, `list`, `get`, `find`, `fetch`, `view`, `lookup`, `show`,
 `describe`) in testa, oppure subito dopo il nome del servizio (uno di `SERVIZI_NOTI` o una parola del nome del
-connettore). Nel dubbio è negato. Soldi e pubblicità (`eSoldi`) negati sempre, anche in lettura. I connettori in
+connettore). Nel dubbio è negato. Soldi e pubblicità (`eSoldi`) negati sempre, anche in lettura. Gli strumenti
+d'accesso (`eAccesso`: authenticate, authentication, auth, oauth, authorize, login…) negati per primi, sempre, con
+qualunque interruttore e anche se elencati in `fonti.strumentiLettura`: l'accesso lo dà la persona. I connettori in
 `fonti.aRichiesta` (sotto) passano con la stessa regola, mai con le bozze.
 
 Quello che il gancio lascia passare lo lascia passare senza chiedere (`allow`), così il giro delle fonti non si ferma

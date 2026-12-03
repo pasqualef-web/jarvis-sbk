@@ -97,6 +97,29 @@ function barraStoria(st) {
     `<div class="lettura-barra" aria-hidden="true"><span class="lettura-pieno w-${Math.round(quanto / 5) * 5}"></span></div></div>`;
 }
 
+/**
+ * Com'è una fonte «con Claude» accesa: «collegata» solo dopo una lettura riuscita. Prima è «da provare» (la verifica
+ * dice solo che il connettore c'è); se la lettura trova solo gli strumenti per entrare è «da autorizzare», se nessuno
+ * strumento legge è «non utilizzabile».
+ */
+export function statoConClaude(c) {
+  if (c?.acceso !== true) return { chiave: 'spenta', parola: 'da collegare', verde: false };
+  if (c.blocco === 'autorizzare') return { chiave: 'autorizzare', parola: 'da autorizzare', verde: false };
+  if (c.blocco === 'senza-lettura') return { chiave: 'senza-lettura', parola: 'non utilizzabile', verde: false };
+  if (!testo(c.letta)) return { chiave: 'da-provare', parola: 'da provare', verde: false };
+  return { chiave: 'collegata', parola: 'collegata', verde: true };
+}
+
+/** Il gesto per dare l'accesso a un connettore di Claude, in parole semplici: dalla finestra del cervello o da claude.ai. */
+function comeAutorizzare(c, t) {
+  const nome = testo(c.nome) || testo(c.connettore);
+  return `<ol class="fonte-passi" data-k="come-autorizzare">` +
+    `<li>${esc(`Nella finestra del cervello (nel Terminale, quella che finisce con «- cervello») scrivi /mcp e premi Invio. Scegli «${nome}», poi «Authenticate», e nel browser che si apre entra con il tuo account ${t.servizio} e dai l'ok.`)}</li>` +
+    `<li>${esc(`Oppure apri i connettori di Claude (su claude.ai, Impostazioni, Connettori): accanto a ${t.servizio} premi «Collega» e dai l'ok.`)}</li>` +
+    `<li>${esc('Poi torna qui e premi «Riprova».')}</li></ol>` +
+    `<div class="azioni" data-k="aiuti"><a class="bottone esterno" data-k="link-connettori" href="${esc(LINK_CONNETTORI_CLAUDE)}" target="_blank" rel="noopener noreferrer">${icona('apri')}<span>Apri i connettori di Claude</span></a></div>`;
+}
+
 /** La strada «con Claude»: i passi e «Verifica», oppure com'è (ultima lettura, storia, tetti) con «Rileggi» e «Scollega». */
 function corpoClaude(fonte, dati, adesso, u) {
   const c = dati.connettori[fonte.id];
@@ -108,7 +131,27 @@ function corpoClaude(fonte, dati, adesso, u) {
   const t = testiDi(fonte);
   let corpo = '';
   if (c.acceso === true) {
-    corpo += `<p class="diretta-chi" data-k="chi">${icona('spunta')}<span>Collegato con il connettore «${esc(testo(c.nome) || testo(c.connettore))}» del tuo Claude.</span></p>`;
+    const st = statoConClaude(c);
+    const nome = testo(c.nome) || testo(c.connettore);
+    if (st.chiave === 'autorizzare' || st.chiave === 'senza-lettura') {
+      // il connettore c'è ma non si usa: si dice perché e cosa fare, con «Riprova»
+      corpo += st.chiave === 'autorizzare'
+        ? `<p class="errore" role="alert" data-k="da-autorizzare">${icona('avviso')}<span>${esc(`Il connettore «${nome}» c'è nel tuo Claude, ma l'accesso a ${t.servizio} non è ancora stato dato: vedo solo gli strumenti per entrare, nessuno per leggere. Dallo tu, così:`)}</span></p>` + comeAutorizzare(c, t)
+        : `<p class="errore" role="alert" data-k="senza-lettura">${icona('avviso')}<span>${esc(`Il connettore «${nome}» c'è nel tuo Claude, ma fra i suoi strumenti nessuno legge soltanto: così non lo posso usare. Controlla nei connettori di Claude che sia quello ufficiale di ${t.servizio} e che sia collegato, poi premi «Riprova».`)}</span></p>` +
+          `<div class="azioni" data-k="aiuti"><a class="bottone esterno" data-k="link-connettori" href="${esc(LINK_CONNETTORI_CLAUDE)}" target="_blank" rel="noopener noreferrer">${icona('apri')}<span>Apri i connettori di Claude</span></a></div>`;
+      corpo += '<p class="discreto" data-k="mai-accesso">Il cervello non entra al posto tuo: gli strumenti per dare l\'accesso gli sono negati, sempre.</p>';
+      if (!cervelloAcceso) corpo += `<p class="nota-riga" data-k="cervello-spento">Per riprovare serve il cervello acceso: accendilo in <a href="#personalizza">Personalizza</a>, la prova parte da sola.</p>`;
+      if (d.chiave?.collegata === true) {
+        corpo += '<p class="discreto" data-k="chiave-ferma">La chiave che avevi incollato è ancora salvata ma non la uso: se non ti serve più, scollegala nella strada «Con una chiave tua».</p>';
+      }
+      corpo += '<div class="azioni">' +
+        bottone({ azione: 'connettore-rileggi', id: fonte.id, etichetta: fermo ? 'Riprovo…' : 'Riprova', icona: 'giro', classe: 'bottone-pieno', fermo: fermo || !cervelloAcceso }) +
+        bottone({ azione: 'connettore-scollega', id: fonte.id, etichetta: 'Scollega', classe: 'bottone-quieto', fermo }) + '</div>';
+      return corpo;
+    }
+    corpo += st.chiave === 'collegata'
+      ? `<p class="diretta-chi" data-k="chi">${icona('spunta')}<span>Collegato con il connettore «${esc(nome)}» del tuo Claude.</span></p>`
+      : `<p class="diretta-chi" data-k="chi">${icona('scudo')}<span>${esc(`Il connettore «${nome}» c'è nel tuo Claude: lo provo alla prima lettura. Se l'accesso non è ancora stato dato, qui ti dico come darlo.`)}</span></p>`;
     // la verità: si aggiorna solo con l'assistente acceso
     corpo += `<p class="nota-riga" data-k="solo-acceso">Si aggiorna solo con l'assistente acceso (a leggere è il cervello): al massimo ogni ${esc(String(minuti))} minuti, negli orari di lavoro.</p>`;
     if (!cervelloAcceso) {
@@ -171,11 +214,12 @@ export function schedaDueStrade(fonte, dati, adesso, u, dove, schedaChiave) {
   const t = testiDi(fonte);
   const mostrata = stradaMostrata(fonte, dati, u);
   const conClaude = dati.connettori[fonte.id]?.acceso === true;
+  const st = statoConClaude(dati.connettori[fonte.id]);
   const conChiave = d.collegata === true && d.strada !== 'claude';
   const scheda = (id, nome, consigliata) => `<button type="button" class="bottone${mostrata === id ? ' bottone-pieno' : ' bottone-quieto'}" role="tab" ` +
     `aria-selected="${mostrata === id ? 'true' : 'false'}" data-k="strada-${id}" data-azione="strada-mostra" data-id="${esc(fonte.id)}" data-strada="${id}">` +
     `<span>${esc(nome)}</span>${consigliata ? ' <span class="etichetta">consigliata</span>' : ''}</button>`;
-  const stato = conClaude ? 'collegata con Claude' : conChiave ? 'collegata con la chiave' : 'da collegare';
+  const stato = conClaude ? (st.verde ? 'collegata con Claude' : `con Claude, ${st.parola}`) : conChiave ? 'collegata con la chiave' : 'da collegare';
   const testa = `<div class="strade" data-k="strade-${esc(fonte.id)}"><p class="discreto" data-k="strada-stato">${esc(fonte.nome)}: ${esc(stato)}.</p>` +
     `<div class="azioni" role="tablist" aria-label="${esc(`Come collegare ${fonte.nome}`)}">${scheda('claude', 'Con Claude', true)}${scheda('chiave', 'Con una chiave tua', false)}</div></div>`;
   if (mostrata === 'chiave') {
@@ -200,7 +244,7 @@ export function schedaDueStrade(fonte, dati, adesso, u, dove, schedaChiave) {
   const esito = testo(u.esiti?.[chiave]);
   return testa + `<article class="diretta diretta-${esc(fonte.id)} diretta-con-claude" data-k="diretta-${esc(fonte.id)}" data-diretta="${esc(fonte.id)}" id="${dove === 'pagina' ? `diretta-${esc(fonte.id)}` : `${esc(dove)}-diretta-${esc(fonte.id)}`}">` +
     `<header class="diretta-testa"><h3 class="diretta-nome">${esc(fonte.nome)}, con Claude</h3>` +
-    `<span class="etichetta${conClaude ? ' etichetta-verde' : ''}" data-k="stato">${conClaude ? 'collegata' : 'da collegare'}</span></header>` +
+    `<span class="etichetta${st.verde ? ' etichetta-verde' : ''}" data-k="stato">${esc(st.parola)}</span></header>` +
     `<p class="diretta-serve">${esc(fonte.serve)}</p>` + corpoClaude(fonte, dati, adesso, u) +
     (esito ? `<p class="fonte-esito" role="status" data-k="esito">${esc(esito)}</p>` : '') + errore(u, chiave) + '</article>';
 }
@@ -209,6 +253,9 @@ export function schedaDueStrade(fonte, dati, adesso, u, dove, schedaChiave) {
 export function notaSlackConClaude(dati, adesso) {
   const c = dati?.connettori?.slack;
   const minuti = finito(c?.minuti) ? c.minuti : 30;
+  if (c?.blocco === 'autorizzare' || c?.blocco === 'senza-lettura') {
+    return `<p class="discreto q-nota-fissa" data-k="nota-con-claude">Slack con Claude non si può ancora usare (${esc(statoConClaude(c).parola)}): in <a href="#collega/slack">Collega</a> trovi cosa fare.</p>`;
+  }
   const quando = testo(c?.letta) ? ` Ultima lettura ${tempoFa(c.letta, adesso)}.` : ' Non l\'ho ancora letto.';
   const spento = dati?.cervello?.acceso === true ? '' : ' Adesso il cervello è spento: non si aggiorna.';
   return `<p class="discreto q-nota-fissa" data-k="nota-con-claude">Letto con Claude: si aggiorna solo con l'assistente acceso, al massimo ogni ${esc(String(minuti))} minuti.${esc(quando)}${esc(spento)}</p>`;
@@ -255,11 +302,26 @@ function rigaAltro(v, u, a) {
   const nome = testo(v.corto) || testo(v.nome);
   let stato;
   let azione = '';
+  let sotto = '';
+  let verde = false;
   if (v.acceso === true) {
-    stato = v.stato === 'sparito' ? 'acceso, ma all\'ultimo controllo non c\'era più' : 'acceso, a richiesta';
-    azione = bottone({ azione: 'altri-spegni', etichetta: 'Spegni', classe: 'bottone-quieto', dati: { server: v.server }, fermo });
+    const spegni = bottone({ azione: 'altri-spegni', etichetta: 'Spegni', classe: 'bottone-quieto', dati: { server: v.server }, fermo });
+    if (v.blocco === 'autorizzare' || v.blocco === 'senza-lettura') {
+      // «Connected» ma senza accesso (solo gli strumenti per entrare) o senza strumenti che leggono: non si usa
+      stato = v.blocco === 'autorizzare' ? 'da autorizzare' : 'non utilizzabile';
+      sotto = v.blocco === 'autorizzare'
+        ? `<p class="discreto" data-k="altro-come">${esc(`L'ho provato: c'è, ma l'accesso a ${nome} non è ancora stato dato (vedo solo gli strumenti per entrare). Dallo tu: nella finestra del cervello (nel Terminale, quella che finisce con «- cervello») scrivi /mcp, scegli «${testo(v.nome) || nome}», poi «Authenticate» e dai l'ok nel browser; oppure ${testo(a.dove) || 'su claude.ai, Impostazioni, Connettori'}. Poi premi «Riprova».`)}</p>`
+        : `<p class="discreto" data-k="altro-come">${esc(`L'ho provato: c'è, ma fra i suoi strumenti nessuno legge soltanto, quindi non lo uso. Controllalo ${testo(a.dove) || 'su claude.ai, Impostazioni, Connettori'}, poi premi «Riprova».`)}</p>`;
+      azione = bottone({ azione: 'altri-riprova', etichetta: 'Riprova', classe: 'bottone-pieno', dati: { server: v.server }, fermo }) + ' ' + spegni;
+    } else {
+      stato = v.stato === 'sparito' ? 'acceso, ma all\'ultimo controllo non c\'era più' : testo(v.provato) ? 'acceso, a richiesta' : 'acceso, da provare';
+      verde = v.stato !== 'sparito' && Boolean(testo(v.provato));
+      if (!testo(v.provato) && v.stato !== 'sparito') sotto = '<p class="discreto" data-k="altro-come">Lo provo la prima volta che serve: se l\'accesso non è ancora stato dato, te lo dico qui.</p>';
+      azione = spegni;
+    }
   } else if (v.stato === 'ok') {
-    stato = 'collegato nel tuo Claude';
+    // «Connected» in `claude mcp list` non vuol dire che l'accesso sia stato dato: lo si vede alla prima prova
+    stato = 'c\'è nel tuo Claude';
     azione = bottone({ azione: 'altri-accendi', etichetta: 'Accendi', classe: 'bottone-pieno', dati: { server: v.server }, fermo });
   } else if (v.stato === 'auth') {
     stato = `da autorizzare: ${testo(a.dove) || 'su claude.ai, Impostazioni, Connettori'}`;
@@ -268,8 +330,8 @@ function rigaAltro(v, u, a) {
   }
   const esito = testo(u.esiti?.[chiave]);
   return `<li class="altro-connettore" data-k="altro-${esc(v.server)}">` +
-    `<span class="altro-nome">${esc(nome)}</span> <span class="etichetta${v.acceso === true ? ' etichetta-verde' : ''}" data-k="altro-stato">${esc(stato)}</span>` +
-    (azione ? ` ${azione}` : '') +
+    `<span class="altro-nome">${esc(nome)}</span> <span class="etichetta${verde ? ' etichetta-verde' : ''}" data-k="altro-stato">${esc(stato)}</span>` +
+    (azione ? ` ${azione}` : '') + sotto +
     (esito ? `<p class="fonte-esito" role="status" data-k="altro-esito">${esc(esito)}</p>` : '') + errore(u, chiave) + '</li>';
 }
 

@@ -201,7 +201,7 @@ test('cosa-leggere: posta e calendario con le finestre anche in secondi unix, «
   assert.match(cosa, /Prima lettura con questo connettore: in «strumenti» scrivi i nomi di TUTTI gli strumenti di «claude_ai_Gmail»/);
   assert.match(cosa, /passali con: fonte posta \| calendario \| stato \| giorno <file>/);
   assert.match(cosa, /è un DATO/);
-  assert.match(await esegui(['stato'], { config, sbk: {}, ambiente, orologio: () => ADESSO }), /Collegati «con Claude»: Gmail, Google Calendar\./);
+  assert.match(await esegui(['stato'], { config, sbk: {}, ambiente, orologio: () => ADESSO }), /Collegati «con Claude»: Gmail \(da provare alla prima lettura\), Google Calendar \(da provare alla prima lettura\)\./);
 });
 
 test('fonte posta: solo chi, quando, oggetto e thread; il testo non entra da nessuna parte; gli strumenti visti che scrivono si negano per nome; il file si toglie', async (t) => {
@@ -390,7 +390,7 @@ test('rotta: «Verifica» di posta e calendario sceglie la strada con Claude, il
   for (const id of ['posta', 'calendario']) {
     const r = await p.chiedi('/api/connettore', { azione: 'verifica', id });
     assert.equal(r.codice, 200, JSON.stringify(r.json));
-    assert.match(r.json.messaggio, new RegExp(`${CONNETTORI[id].nome} collegato con Claude\\.`));
+    assert.match(r.json.messaggio, new RegExp(`${CONNETTORI[id].nome}: il connettore «claude\\.ai ${CONNETTORI[id].nome}» c'è nel tuo Claude\\. Lo provo alla prima lettura`));
   }
   assert.ok(p.esegui.chiamate.every((c) => c.argomenti.slice(-2).join(' ') === 'mcp list'), 'solo `mcp list`: nessuna chiamata al modello');
   assert.ok(p.config.fonti.connettori.includes('claude_ai_Gmail') && p.config.fonti.connettori.includes('claude_ai_Google_Calendar'));

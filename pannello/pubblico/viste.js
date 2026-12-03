@@ -842,6 +842,18 @@ function fontiDiCollega(dati) {
   for (const f of [...FONTI_DIRETTE, ...STRUMENTI]) {
     const s = statoDiretta(dati, f.id);
     if (s.collegata !== true) continue;
+    // «con Claude»: collegata solo dopo una lettura riuscita; prima «in attesa», e un connettore da autorizzare è un errore
+    if (s.strada === 'claude') {
+      const blocco = s.blocco === 'autorizzare' ? 'da autorizzare: in Collega trovi come dare l\'accesso'
+        : s.blocco === 'senza-lettura' ? 'il connettore non ha strumenti di lettura: guarda la scheda' : '';
+      const sbagliata = blocco || testo(s.errore).trim();
+      voci.push({
+        id: f.id, nome: f.nome, stato: sbagliata ? 'errore' : testo(s.letta) ? 'collegata' : 'in-attesa', letta: testo(s.letta) || null,
+        dettaglio: sbagliata || (testo(s.letta) ? '' : dati?.cervello?.acceso === true ? 'la provo alla prima lettura' : 'la legge il cervello, che adesso è spento'),
+        come: '', href: hrefCollega(f.id),
+      });
+      continue;
+    }
     // mentre rilegge vale la lettura in corso, come nella sua scheda (che lì nasconde l'errore di prima)
     const errore = leggeAdesso(s) ? '' : testo(s.errore).trim();
     // il database si legge solo su richiesta: la sua «lettura» è l'elenco delle tabelle, non un dato
