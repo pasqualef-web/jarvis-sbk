@@ -61,6 +61,11 @@ description: Esegue gli ordini arrivati dal pannello o scritti da Jarvis. Si usa
    - `su-misura`: un appuntamento che la persona ha approvato nella pagina «Su misura» (vedi la sezione «Su misura» del
      `CLAUDE.md`). `ordini` ti dice cosa fare: fallo come se te lo avesse chiesto lei in chat, con le regole di sempre.
      Niente riga «Ricevuto»; l'esito va in chat. Se `ordini` dice che non c'è più, non farlo e chiudilo come dice.
+   - `invio`: un invio automatico che avevi chiesto con `invia` (vedi «Gli invii automatici» nel `CLAUDE.md`):
+     l'attesa è finita e la persona non l'ha annullato. Lancia `node ../jarvis.mjs invio <numero dell'invio>`: ti dà
+     lo strumento e gli argomenti esatti. Chiamalo così, una volta sola, senza cambiare niente (né il testo, né il
+     destinatario, né un campo in più). Se `invio` dice che è annullato, già partito o rimasto bozza, non mandarlo.
+     Se il freno lo nega, non riprovare in un altro modo. Poi chiudi l'ordine con l'esito, senza riga «Ricevuto».
    - `decisione`: la risposta (sì o no) a una domanda che avevi fatto tu. `ordini` ti mostra la domanda e la risposta.
      Riprendi il lavoro che aspettava, poi chiudi l'ordine.
      Se era la conferma di un comando fermato dal freno, `ordini` ti mostra il comando e la cartella. Con il sì:

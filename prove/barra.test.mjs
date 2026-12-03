@@ -519,7 +519,7 @@ test('l\'avviatore: la barra si prepara con la porta, il ponte della scorciatoia
   assert.match(avviatore, /pagina\.callAsyncJavaScript\("if \(location\.hash !== dove\) location\.hash = dove;", arguments: \["dove": dove\]/);
 
   const costruisci = leggi('mac', 'costruisci.sh');
-  assert.match(costruisci, /^VERSIONE='0\.4\.4'$/m);
+  assert.match(costruisci, /^VERSIONE='0\.5\.3'$/m);
   assert.match(costruisci, /cp "\$QUI\/Avviatore\.swift" "\$SORGENTI\/main\.swift"/);
   assert.match(costruisci, /-o "\$APP\/Contents\/MacOS\/AssistenteAI" "\$SORGENTI"\/\*\.swift/);
   assert.doesNotMatch(costruisci, /swiftc[^\n]*"\$QUI\/Avviatore\.swift"/);

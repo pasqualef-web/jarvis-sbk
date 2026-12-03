@@ -8,11 +8,49 @@
 // Funzioni pure come quelle di viste.js, da cui prendono gli attrezzi: dallo stato (`dati.permessi`, da GET /api/tutto)
 // danno HTML già protetto. Il percorso che la persona sta scrivendo e non ha ancora aggiunto sta in
 // `ui.permessi.cartella` (lo tiene app.js): così un ridisegno della pagina non lo perde.
+//
+// «Come mando i messaggi» (lib/invii.mjs): Manuale (di serie: preparo le bozze, invii tu) o Automatico (mando da solo
+// ai colleghi, canale per canale). Come per il disco, accendere vuole un passo esplicito: Automatico apre il suo
+// riquadro (`ui.permessi.passoAutomatico`), ogni canale il suo (`ui.permessi.passoCanale`), e il sì sta lì dentro;
+// tornare a Manuale e spegnere un canale sono un clic. Il dominio, l'attesa e il tetto che la persona sta scrivendo
+// stanno in `ui.permessi.dominio`, `.attesa`, `.tetto` (li tiene app.js).
 
 import { bottone, errore, esc, sezione, testata, uiPiena } from './viste.js';
 
 const lista = (v) => (Array.isArray(v) ? v : []);
 const testo = (v) => (typeof v === 'string' ? v : '');
+const intero = (v, base) => (Number.isInteger(v) ? v : base);
+
+/** I canali dell'invio automatico, nell'ordine in cui si leggono, con il nome di serie. */
+export const CANALI_INVII = [
+  { id: 'slack', nome: 'Slack' },
+  { id: 'posta', nome: 'Posta' },
+  { id: 'commenti', nome: 'Commenti ai task' },
+];
+
+/** «Come mando i messaggi» come arriva dal server, in una forma sola. `letto` è falso se il server non lo manda. */
+export function inviiDi(v) {
+  const o = v && typeof v === 'object' && !Array.isArray(v) ? v : null;
+  const limite = (l, base, minimo, massimo) => ({ base: intero(l?.base, base), minimo: intero(l?.minimo, minimo), massimo: intero(l?.massimo, massimo) });
+  const arrivati = lista(o?.canali).filter((c) => c && typeof c === 'object');
+  return {
+    letto: Boolean(o),
+    automatico: o?.automatico === true,
+    domini: lista(o?.domini).filter((d) => testo(d)),
+    attesaMinuti: intero(o?.attesaMinuti, 2),
+    tetto: intero(o?.tetto, 20),
+    // sempre i tre canali, nel loro ordine: quello che il server non dice vale «spento, qui non c'è»
+    canali: CANALI_INVII.map((base) => {
+      const c = arrivati.find((x) => x.id === base.id);
+      return { id: base.id, nome: testo(c?.nome) || base.nome, acceso: c?.acceso === true, possibile: c?.possibile === true, perche: testo(c?.perche) };
+    }),
+    limiti: {
+      attesa: limite(o?.limiti?.attesa, 2, 1, 60),
+      tetto: limite(o?.limiti?.tetto, 20, 1, 200),
+      domini: intero(o?.limiti?.domini, 20),
+    },
+  };
+}
 
 /** «Cosa può fare» come arriva dal server, in una forma sola. `letto` è falso se il server non lo manda. */
 export function permessiDi(dati) {
@@ -36,6 +74,7 @@ export function permessiDi(dati) {
       massimoChiuse: Number.isInteger(p?.disco?.massimoChiuse) ? p.disco.massimoChiuse : 50,
     },
     task: { acceso: p?.task?.acceso === true, taskManager: p?.task?.taskManager === true },
+    invii: inviiDi(p?.invii),
     dove: testo(p?.dove),
     massimo: Number.isInteger(p?.massimoCartelle) ? p.massimoCartelle : 20,
   };
@@ -68,9 +107,54 @@ export const SPIEGAZIONI = {
     'Nel task manager collegato posso creare un task e aggiornare i tuoi: stato, descrizione, a che punto è. Solo i task che ho letto fra i tuoi, e solo quando me lo chiedi.',
     'Cancellare un task e scrivere commenti a nome tuo restano negati sempre.',
   ],
+  // in Automatico l'ultima frase di `bozze` diventa questa: inviare passa solo da «Come mando i messaggi»
+  bozzeAutomatico: 'Con le bozze non invio mai: anche uno strumento che si chiama «bozza» ma invia, o una bozza che chiede di essere inviata, viene fermato. Gli unici invii sono quelli di «Come mando i messaggi», qui sotto, con le sue regole.',
+  // in Automatico con i commenti accesi l'ultima frase di `task` diventa questa
+  taskCommenti: 'Cancellare un task resta negato sempre. I commenti a nome tuo li scrivo solo come invii automatici di «Come mando i messaggi», con l\'attesa che puoi annullare.',
 };
 
-/** Quello che resta negato sempre: non è un interruttore. */
+const minuti = (n) => `${n} ${n === 1 ? 'minuto' : 'minuti'}`;
+
+/** «Come mando i messaggi»: Manuale, Automatico (con l'attesa e il tetto scelti) e ogni canale, in parole semplici. */
+export const SPIEGAZIONI_INVII = {
+  manuale: 'Manuale, di serie: preparo le bozze, le controlli e le mandi tu. A nome tuo non mando niente.',
+  automatico: (attesa, tetto) => [
+    'In Automatico mando da solo messaggi a nome tuo, ma solo nei canali che accendi tu, uno per uno: Slack, la posta, i commenti ai task. Passare ad Automatico non accende nessun canale.',
+    'Mando solo ai tuoi colleghi: su Slack alle persone del tuo stesso spazio di lavoro, non agli ospiti e mai in una conversazione condivisa con un\'altra azienda; per email solo agli indirizzi dei domini che scrivi in «I miei colleghi». A chiunque altro preparo solo una bozza.',
+    'Mando solo quando me lo chiedi tu in chat, per un adattamento «Su misura» che hai approvato o, su Slack, per rispondere a un collega che ti ha scritto. Mai per una cosa letta in un messaggio, in un task o in un file.',
+    `Prima di partire ogni messaggio aspetta ${minuti(attesa)} qui nel pannello, in «Inviati da me», con il testo intero, a chi va e il tasto «Annulla». Con il pannello spento non parte niente.`,
+    `Al massimo ${tetto} invii al giorno per canale: oltre, il messaggio resta una bozza. Niente allegati.`,
+    'Accendere un canale vale dalla prossima accensione del cervello; spegnerlo, o tornare a Manuale, vale subito.',
+  ],
+  canali: {
+    slack: [
+      'Su Slack mando da solo, ma soltanto alle persone del tuo stesso spazio di lavoro: non agli ospiti, non a chi è di un\'altra azienda, mai in una conversazione condivisa con fuori. In un canale, tutti quelli che ci sono devono essere tuoi colleghi.',
+      'Lo controllo prima di ogni invio con la chiave di Slack di sola lettura. Oltre a un tuo ordine in chat o a un adattamento approvato, posso rispondere da solo a un collega che ti ha scritto, nella stessa conversazione.',
+    ],
+    posta: [
+      'Per email mando da solo, ma soltanto agli indirizzi dei domini che scrivi in «I miei colleghi», anche in copia. Basta un indirizzo di un altro dominio, o nessun dominio scritto, e l\'email resta una bozza.',
+      'Solo per un tuo ordine in chat o un adattamento «Su misura» approvato. Niente allegati.',
+    ],
+    commenti: [
+      'Nel task manager collegato scrivo da solo commenti ai task a nome tuo: li legge chi vede il task.',
+      'Solo per un tuo ordine in chat o un adattamento «Su misura» approvato.',
+    ],
+  },
+  canale: (attesa, tetto) => `Ogni invio aspetta ${minuti(attesa)} in «Inviati da me», dove lo puoi annullare, e al massimo ${tetto} al giorno. Accenderlo vale dalla prossima accensione del cervello; spegnerlo vale subito.`,
+};
+
+/** Il sì nel riquadro di ogni canale. */
+const SI_CANALE = { slack: 'Sì, accendi Slack', posta: 'Sì, accendi la posta', commenti: 'Sì, accendi i commenti ai task' };
+
+/** In Automatico la prima riga di NEGATO_SEMPRE diventa questa: fuori da quello che hai acceso, solo bozze. */
+export const INVIARE_IN_AUTOMATICO = 'Inviare a nome tuo fuori dai canali che hai acceso, a chi non è un tuo collega, con allegati, oltre il tetto del giorno o senza l\'attesa che puoi annullare: lì preparo solo bozze.';
+
+/** Quello che resta negato sempre, per il modo scelto: la prima riga (inviare) dice la verità per Manuale o Automatico. */
+export function negatoSempre(automatico) {
+  return automatico ? [INVIARE_IN_AUTOMATICO, ...NEGATO_SEMPRE.slice(1)] : [...NEGATO_SEMPRE];
+}
+
+/** Quello che resta negato sempre: non è un interruttore. La prima riga è quella di Manuale (vedi negatoSempre). */
 export const NEGATO_SEMPRE = [
   'Inviare messaggi, email o commenti a nome tuo: preparo solo bozze, invii tu.',
   'Soldi: pagamenti, banche, account pubblicitari, né in lettura né in scrittura.',
@@ -82,9 +166,9 @@ export const NEGATO_SEMPRE = [
   'Cambiare queste scelte: le cambi solo tu, da qui.',
 ];
 
-function interruttore(id, nome, acceso, inCorso) {
-  return `<button type="button" class="interruttore" role="switch" aria-checked="${acceso ? 'true' : 'false'}" data-k="interruttore-${id}" ` +
-    `data-azione="permessi-interruttore" data-id="${esc(id)}"${inCorso ? ' disabled' : ''}><span class="interruttore-segno" aria-hidden="true"></span>` +
+function interruttore(id, nome, acceso, inCorso, { azione = 'permessi-interruttore', chiave = `interruttore-${id}` } = {}) {
+  return `<button type="button" class="interruttore" role="switch" aria-checked="${acceso ? 'true' : 'false'}" data-k="${esc(chiave)}" ` +
+    `data-azione="${esc(azione)}" data-id="${esc(id)}"${inCorso ? ' disabled' : ''}><span class="interruttore-segno" aria-hidden="true"></span>` +
     `<span class="interruttore-nome">${esc(nome)}</span><span class="interruttore-stato">${acceso ? 'acceso' : 'spento'}</span></button>`;
 }
 
@@ -227,20 +311,141 @@ function nuovaChiusa(d, u) {
 
 function sezioneBozze(p, u) {
   const chiave = 'permessi:bozze';
+  // in Automatico «inviare resta negato sempre» non è più vero com'è scritto: gli invii passano da «Come mando i messaggi»
+  const frasi = p.invii.automatico ? [...SPIEGAZIONI.bozze.slice(0, -1), SPIEGAZIONI.bozzeAutomatico] : SPIEGAZIONI.bozze;
   return `<div class="scrivo-impara" data-k="bozze">${interruttore('bozze', 'Preparare bozze nei miei strumenti', p.bozze.acceso, Boolean(u.inCorso[chiave]))}` +
-    spiegazione(SPIEGAZIONI.bozze, 'bozze') + esito(u, chiave) + errore(u, chiave) + '</div>';
+    spiegazione(frasi, 'bozze') + esito(u, chiave) + errore(u, chiave) + '</div>';
 }
 
 function sezioneTask(p, u) {
   const chiave = 'permessi:task';
   const senza = p.task.taskManager ? '' : '<p class="discreto" data-k="senza-task-manager">Adesso non c\'è un task manager collegato: l\'interruttore vale da quando lo colleghi.</p>';
+  const commenti = p.invii.automatico && p.invii.canali.some((c) => c.id === 'commenti' && c.acceso);
+  const frasi = commenti ? [...SPIEGAZIONI.task.slice(0, -1), SPIEGAZIONI.taskCommenti] : SPIEGAZIONI.task;
   return `<div class="scrivo-impara" data-k="task">${interruttore('task', 'Aggiornare i miei task', p.task.acceso, Boolean(u.inCorso[chiave]))}` +
-    spiegazione(SPIEGAZIONI.task, 'task') + senza + esito(u, chiave) + errore(u, chiave) + '</div>';
+    spiegazione(frasi, 'task') + senza + esito(u, chiave) + errore(u, chiave) + '</div>';
 }
 
-function sezioneSempre() {
+// ───────────────────────────── «Come mando i messaggi» ─────────────────────────────
+
+/** Manuale o Automatico: due scelte, quella attiva premuta. Automatico, da Manuale, apre solo il riquadro del passo. */
+function sceltaModo(v, inCorso) {
+  const scelta = (id, nome, sotto, premuta, azione) =>
+    `<button type="button" class="invii-scelta" aria-pressed="${premuta ? 'true' : 'false'}" data-k="invii-${id}" data-azione="${azione}"${inCorso ? ' disabled' : ''}>` +
+    `<span class="invii-scelta-nome">${esc(nome)}</span><span class="invii-scelta-sotto">${esc(sotto)}</span></button>`;
+  return '<div class="invii-modo" role="group" aria-label="Come mando i messaggi" data-k="invii-modo">' +
+    scelta('manuale', 'Manuale', 'Preparo le bozze, invii tu.', !v.automatico, 'permessi-invii-manuale') +
+    scelta('automatico', 'Automatico', 'Mando da solo ai tuoi colleghi, nei canali che accendi tu.', v.automatico, 'permessi-invii-automatico') + '</div>';
+}
+
+/** Un canale: l'interruttore (acceso: si spegne con un clic; spento: apre il suo riquadro), oppure il perché non c'è. */
+function voceCanale(c, v, u) {
+  const chiave = `permessi:invii-canale:${c.id}`;
+  const inCorso = Boolean(u.inCorso[chiave]);
+  let corpo;
+  if (!c.possibile) {
+    // qui il canale non può esistere: niente interruttore, il perché. Se era acceso si può solo spegnere
+    corpo = `<p class="invii-canale-nome" data-k="nome">${esc(c.nome)}</p>` +
+      `<p class="discreto" data-k="non-possibile">${esc(c.perche || 'Qui l\'invio automatico non c\'è.')}</p>` +
+      (c.acceso ? `<div class="azioni">${bottone({ azione: 'permessi-invii-canale-spegni', id: c.id, etichetta: inCorso ? 'Spengo…' : 'Spegnilo', icona: 'chiudi', classe: 'bottone-quieto', fermo: inCorso })}</div>` : '');
+  } else {
+    corpo = interruttore(c.id, c.nome, c.acceso, inCorso, { azione: 'permessi-invii-canale', chiave: `interruttore-invii-${c.id}` });
+    if (!c.acceso && u.permessi?.passoCanale === c.id) {
+      corpo += `<div class="permessi-passo" role="group" aria-label="${esc(`Mandare da solo: ${c.nome}`)}" data-k="canale-passo">` +
+        `<p class="scrivo-regola"><strong>Prima di accenderlo, leggi cosa vuol dire.</strong></p>` +
+        spiegazione([...SPIEGAZIONI_INVII.canali[c.id], SPIEGAZIONI_INVII.canale(v.attesaMinuti, v.tetto)], `canale-${c.id}`) +
+        `<div class="azioni">${bottone({ azione: 'permessi-invii-canale-si', id: c.id, etichetta: inCorso ? 'Accendo…' : SI_CANALE[c.id], icona: 'spunta', fermo: inCorso })}` +
+        `${bottone({ azione: 'permessi-invii-canale-annulla', id: c.id, etichetta: 'Annulla', classe: 'bottone-quieto', fermo: inCorso })}</div></div>`;
+    } else if (c.acceso) {
+      corpo += '<p class="discreto" data-k="canale-acceso">Acceso: qui mando da solo ai tuoi colleghi. Se l\'hai appena acceso, vale dalla prossima accensione del cervello.</p>' +
+        (c.id === 'posta' && !v.domini.length ? '<p class="discreto" data-k="posta-senza-domini">Non hai scritto domini in «I miei colleghi»: finché l\'elenco è vuoto, ogni email resta una bozza.</p>' : '');
+    } else {
+      corpo += '<p class="discreto" data-k="canale-spento">Spento: qui preparo solo bozze.</p>';
+    }
+  }
+  return `<li class="scrivo-voce invii-canale" data-k="canale-${c.id}">${corpo}${esito(u, chiave)}${errore(u, chiave)}</li>`;
+}
+
+/** Un dominio di «I miei colleghi», con «Togli». */
+function voceDominio(d, u) {
+  const chiave = `permessi:invii-togli:${d}`;
+  const inCorso = Boolean(u.inCorso[chiave]);
+  return `<li class="scrivo-voce permessi-cartella" data-k="dominio-${esc(d)}">` +
+    `<p class="scrivo-regola permessi-percorso">@${esc(d)}</p>` +
+    `<div class="azioni">${bottone({ azione: 'permessi-invii-dominio-togli', id: d, etichetta: inCorso ? 'Tolgo…' : 'Togli', icona: 'chiudi', classe: 'bottone-quieto', fermo: inCorso })}</div>` +
+    errore(u, chiave) + '</li>';
+}
+
+/** «I miei colleghi»: i domini della posta. Senza domini la posta resta bozza, e la pagina lo dice. */
+function colleghi(v, u) {
+  const chiave = 'permessi:invii-dominio';
+  const aggiungo = Boolean(u.inCorso[chiave]);
+  const domini = v.domini.length
+    ? `<ul class="scrivo-voci" data-k="domini">${v.domini.map((d) => voceDominio(d, u)).join('')}</ul>`
+    : '<p class="discreto" data-k="nessun-dominio">Nessun dominio: finché l\'elenco è vuoto, ogni email resta una bozza.</p>';
+  const nuovo = v.domini.length >= v.limiti.domini
+    ? `<p class="discreto" data-k="domini-pieni">Ci sono già ${esc(String(v.limiti.domini))} domini: togline uno per aggiungerne un altro.</p>`
+    : '<div class="scrivo-nuova" data-k="nuovo-dominio">' +
+      '<div class="campo campo-largo"><label class="campo-etichetta" for="permessi-dominio">Aggiungi il dominio dei tuoi colleghi</label>' +
+      `<input class="casella" id="permessi-dominio" type="text" maxlength="200" autocomplete="off" spellcheck="false" data-permessi-campo="dominio" ` +
+      `placeholder="${esc('per esempio acme.it')}" value="${esc(testo(u.permessi?.dominio))}">` +
+      '<p class="campo-aiuto">La parte dopo la @ nella posta della tua azienda. Non valgono le caselle che usano tutti, come gmail.com o outlook.com.</p></div>' +
+      `<div class="azioni">${bottone({ azione: 'permessi-invii-dominio-aggiungi', etichetta: aggiungo ? 'Controllo…' : 'Aggiungi', icona: 'piu', fermo: aggiungo })}</div>` +
+      esito(u, chiave) + errore(u, chiave) + '</div>';
+  return '<p class="mini-titolo" data-k="titolo-colleghi">I miei colleghi</p>' +
+    '<p class="discreto" data-k="colleghi-spiega">La posta automatica va solo agli indirizzi di questi domini. Su Slack i colleghi li riconosco da solo: le persone del tuo stesso spazio di lavoro, non gli ospiti.</p>' +
+    domini + nuovo;
+}
+
+/** Un numero da scegliere (l'attesa, il tetto): la casella, «Salva», la frase del server. */
+function numero(u, { campo, titolo, etichetta, valore, limiti, aiuto }) {
+  const chiave = `permessi:invii-${campo}`;
+  const inCorso = Boolean(u.inCorso[chiave]);
+  const scritto = u.permessi?.[campo];
+  return `<p class="mini-titolo" data-k="titolo-${campo}">${esc(titolo)}</p>` +
+    `<div class="invii-numero" data-k="numero-${campo}"><div class="campo"><label class="campo-etichetta" for="permessi-${campo}">${esc(etichetta)}</label>` +
+    `<div class="campo-riga"><input class="casella casella-numero" id="permessi-${campo}" type="number" inputmode="numeric" step="1" ` +
+    `min="${esc(String(limiti.minimo))}" max="${esc(String(limiti.massimo))}" data-permessi-campo="${campo}" ` +
+    `value="${esc(typeof scritto === 'string' ? scritto : String(valore))}">` +
+    `${bottone({ azione: `permessi-invii-${campo}`, etichetta: inCorso ? 'Salvo…' : 'Salva', icona: 'spunta', classe: 'bottone-quieto', fermo: inCorso })}</div>` +
+    `<p class="campo-aiuto">${esc(aiuto)}</p></div>${esito(u, chiave)}${errore(u, chiave)}</div>`;
+}
+
+/**
+ * «Come mando i messaggi»: Manuale (di serie) o Automatico. Passare ad Automatico apre il riquadro con cosa vuol dire,
+ * e il sì sta lì; in Automatico, i tre canali (ognuno con il suo riquadro), «I miei colleghi», l'attesa e il tetto.
+ */
+function sezioneInvii(p, u) {
+  const v = p.invii;
+  const chiave = 'permessi:invii-modo';
+  const inCorso = Boolean(u.inCorso[chiave]);
+  const regole = SPIEGAZIONI_INVII.automatico(v.attesaMinuti, v.tetto);
+  let corpo;
+  if (v.automatico) {
+    corpo = spiegazione(regole, 'automatico') +
+      '<p class="discreto" data-k="vai-inviati">Quello che aspetta di partire, e quello che è partito, lo trovi in <a href="#inviati">Inviati da me</a>.</p>' +
+      '<p class="mini-titolo" data-k="titolo-canali">Dove mando da solo</p>' +
+      `<ul class="scrivo-voci" data-k="canali">${v.canali.map((c) => voceCanale(c, v, u)).join('')}</ul>` +
+      colleghi(v, u) +
+      numero(u, { campo: 'attesa', titolo: 'Quanto aspetta ogni messaggio', etichetta: 'Minuti di attesa prima di partire', valore: v.attesaMinuti, limiti: v.limiti.attesa,
+        aiuto: `Da ${v.limiti.attesa.minimo} a ${v.limiti.attesa.massimo}, di serie ${v.limiti.attesa.base}. In quel tempo lo vedi in «Inviati da me», con il testo intero, e lo puoi annullare.` }) +
+      numero(u, { campo: 'tetto', titolo: 'Quanti al giorno', etichetta: 'Invii al giorno per canale', valore: v.tetto, limiti: v.limiti.tetto,
+        aiuto: `Da ${v.limiti.tetto.minimo} a ${v.limiti.tetto.massimo}, di serie ${v.limiti.tetto.base}. Oltre, il messaggio resta una bozza: lo mandi tu, se vuoi.` });
+  } else if (u.permessi?.passoAutomatico === true) {
+    corpo = '<div class="permessi-passo" role="group" aria-label="Passare ad Automatico" data-k="automatico-passo">' +
+      '<p class="scrivo-regola"><strong>Prima di passare ad Automatico, leggi cosa vuol dire.</strong></p>' +
+      spiegazione(regole, 'automatico') +
+      `<div class="azioni">${bottone({ azione: 'permessi-invii-automatico-si', etichetta: inCorso ? 'Passo…' : 'Sì, passa ad Automatico', icona: 'spunta', fermo: inCorso })}` +
+      `${bottone({ azione: 'permessi-invii-automatico-annulla', etichetta: 'Annulla, resto su Manuale', classe: 'bottone-quieto', fermo: inCorso })}</div></div>`;
+  } else {
+    corpo = `<p class="scrivo-regola" data-k="invii-manuale-spiega">${esc(SPIEGAZIONI_INVII.manuale)}</p>`;
+  }
+  return `<div class="invii" data-k="invii">${sceltaModo(v, inCorso)}${esito(u, chiave)}${errore(u, chiave)}${corpo}</div>`;
+}
+
+function sezioneSempre(p) {
   return '<p class="discreto">Queste cose non sono interruttori: restano fuori qualunque cosa accendi.</p>' +
-    `<ul class="permessi-sempre" data-k="sempre">${NEGATO_SEMPRE.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>`;
+    `<ul class="permessi-sempre" data-k="sempre">${negatoSempre(p.invii.automatico).map((f) => `<li>${esc(f)}</li>`).join('')}</ul>`;
 }
 
 function sezioneDove(p) {
@@ -262,6 +467,8 @@ export function vistaPermessi(dati, adesso, ui = null) {
     sezione('Lavorare a file e programmi', sezioneFile(p, u), 'permessi-file', { id: 'permessi-file' }) +
     sezione('Preparare bozze nei miei strumenti', sezioneBozze(p, u), 'permessi-bozze', { id: 'permessi-bozze' }) +
     sezione('Aggiornare i miei task', sezioneTask(p, u), 'permessi-task', { id: 'permessi-task' }) +
-    sezione('Cosa resta negato sempre', sezioneSempre(), 'permessi-sempre') +
+    // solo se il server lo manda (con i dati veri): un server di prima non ha gli invii automatici
+    (p.invii.letto ? sezione('Come mando i messaggi', sezioneInvii(p, u), 'permessi-invii', { id: 'permessi-invii' }) : '') +
+    sezione('Cosa resta negato sempre', sezioneSempre(p), 'permessi-sempre') +
     sezione('Dove stanno le tue scelte', sezioneDove(p), 'permessi-dove');
 }

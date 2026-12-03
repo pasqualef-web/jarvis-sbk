@@ -56,11 +56,15 @@ export const VISTE = [
 // Le viste che non stanno nella barra: ci si arriva da un collegamento. «fonti» è la pagina del collegamento
 // guidato, aperta dal clic su una fonte del riquadro in basso a sinistra (#fonti/<id>); «dettaglio» è un riquadro
 // della home aperto per intero (#dettaglio/<riquadro>).
-export const NOMI_VISTE = [...VISTE.map((v) => v.id), 'fonti', 'dettaglio', 'memoria', 'permessi'];
+export const NOMI_VISTE = [...VISTE.map((v) => v.id), 'fonti', 'dettaglio', 'memoria', 'permessi', 'inviati'];
 
 // Le viste della barra che ci sono solo con i dati veri, e la vista dopo cui stanno. «Cosa può fare» (permessi.js):
-// cosa l'assistente può fare da solo oltre a leggere.
-export const VISTE_VERO = [{ id: 'permessi', nome: 'Cosa può fare', icona: 'scudo', dopo: 'scrivo' }];
+// cosa l'assistente può fare da solo oltre a leggere. «Inviati da me» (inviati.js): gli invii automatici, che aspettano
+// con «Annulla» e quelli partiti; la disegna app.js con inviati.js (qui non si importa).
+export const VISTE_VERO = [
+  { id: 'permessi', nome: 'Cosa può fare', icona: 'scudo', dopo: 'scrivo' },
+  { id: 'inviati', nome: 'Inviati da me', icona: 'invia', dopo: 'permessi' },
+];
 
 /** Le voci della barra: quelle di sempre, più quelle che ci sono solo con i dati veri. */
 export function vociBarra(dati) {
@@ -3275,7 +3279,7 @@ export const STRUMENTI = [
     serve: 'Quando mi chiedi in chat un numero o un fatto che sta nel tuo database («quanti iscritti ieri?», «che piano ha questo cliente?»), lo leggo da lì. Solo quando me lo chiedi, mai da solo, e solo in lettura.',
     cosaServe: 'Un database PostgreSQL che raggiungi da questo computer (di solito con un tunnel), il suo nome, un utente e la sua password: meglio un utente che può solo leggere. Ogni lettura è una domanda sola (SELECT o WITH), in una transazione di sola lettura, al massimo 10 secondi e 200 righe: tutto il resto lo rifiuto prima che arrivi al database. Le righe lette non le scrivo in nessun file.',
     passi: [
-      'Se il database lo raggiungi con un tunnel, aprilo prima. L\'indirizzo è quello del tunnel su questo computer (di solito 127.0.0.1) e la porta è quella locale del tunnel.',
+      'Se il database lo raggiungi con un tunnel, aprilo prima, oppure scrivi qui sotto il comando che lo apre e lo apro io quando serve. L\'indirizzo è quello del tunnel su questo computer (di solito 127.0.0.1) e la porta è quella locale del tunnel.',
       'Scrivi il nome del database e l\'utente. Se non li sai, chiedili a chi gestisce il database: meglio un utente di sola lettura, e l\'indirizzo di sola lettura del database se ce n\'è uno.',
       'Scrivi la password: resta su questo computer, cifrata, e va solo al database.',
       'Premi «Prova il collegamento»: entro e leggo l\'elenco delle tabelle e delle colonne che quell\'utente vede (solo i nomi, nessun dato).',
@@ -3421,9 +3425,48 @@ function schedaDiretta(fonte, dati, adesso, u, { dove = 'pagina', soloChiave = f
       '<div class="azioni">' + bottone({ azione: 'diretta-prova', id: fonte.id, etichetta: u.inCorso[chiave] ? 'Provo il collegamento…' : 'Prova il collegamento', icona: 'scudo', classe: 'bottone-pieno', fermo: Boolean(u.inCorso[chiave]) || vuoti }) + '</div>' +
       `<p class="campo-aiuto">Il pulsante si accende quando hai riempito i campi. Provo davvero a entrare, solo in lettura; se va, ${fonte.aRichiesta ? 'leggo l\'elenco delle tabelle e delle colonne (solo i nomi)' : `comincio subito ${STRUMENTI.some((x) => x.id === fonte.id) ? 'la prima lettura' : 'a leggere le ultime 4 settimane'}`}.</p>`;
   }
+  // il database: il tunnel a richiesta, con o senza il database collegato (serve anche alla prima prova)
+  if (fonte.id === 'database') corpo += bloccoTunnel(dati, adesso, u, dove);
   const esito = u.esiti?.[chiave];
   return `<article class="diretta diretta-${fonte.id}" data-k="diretta-${fonte.id}" data-diretta="${fonte.id}" id="diretta-${fonte.id}">${testa}${corpo}` +
     (esito ? `<p class="fonte-esito" role="status" data-k="esito">${esc(esito)}</p>` : '') + errore(u, chiave) + '</article>';
+}
+
+/**
+ * Il tunnel del database a richiesta (lib/collega/tunnel.mjs): il comando che lo apre, scritto dalla persona. Lo lancia
+ * il pannello quando serve una lettura e la porta non risponde, e lo chiude dopo qualche minuto senza letture e quando
+ * si spegne. Quello che la persona sta scrivendo resta in `ui.tunnel.testo` (lo tiene app.js) finché non salva.
+ */
+function bloccoTunnel(dati, adesso, u, dove) {
+  const t = dati?.tunnel && typeof dati.tunnel === 'object' ? dati.tunnel : null;
+  if (!t) return '';
+  const chiave = 'tunnel';
+  const inCorso = Boolean(u.inCorso?.[chiave]);
+  const scritto = typeof u.tunnel?.testo === 'string' ? u.tunnel.testo : testo(t.comando);
+  const minuti = finito(t.inattivitaMinuti) ? t.inattivitaMinuti : 5;
+  const secondi = finito(t.attesaSecondi) ? t.attesaSecondi : 30;
+  const idCampo = `${dove}-tunnel-comando`;
+  let stato = '';
+  if (t.acceso) {
+    stato = `<p class="diretta-chi" data-k="tunnel-aperto">${icona('spunta')}<span>Tunnel aperto da me${testo(t.dal) ? ` ${esc(tempoFa(t.dal, adesso))}` : ''}: lo chiudo dopo ${esc(String(minuti))} minuti senza letture.</span></p>`;
+  } else if (t.errore && testo(t.errore.testo)) {
+    stato = `<p class="errore" role="alert" data-k="tunnel-errore">${icona('avviso')}<span>L'ultima volta il tunnel non si è aperto: ${esc(t.errore.testo)}</span></p>`;
+  } else if (testo(t.comando)) {
+    stato = '<p class="discreto" data-k="tunnel-chiuso">Il tunnel adesso è chiuso: lo apro alla prossima lettura, se la porta non risponde.</p>';
+  }
+  const azioni = [
+    bottone({ azione: 'tunnel-salva', etichetta: inCorso ? 'Salvo…' : 'Salva il comando', icona: 'spunta', fermo: inCorso }),
+    ...(testo(t.comando) ? [bottone({ azione: 'tunnel-togli', etichetta: 'Togli il comando', classe: 'bottone-quieto', fermo: inCorso })] : []),
+    ...(t.acceso ? [bottone({ azione: 'tunnel-chiudi', etichetta: 'Chiudi il tunnel adesso', icona: 'chiudi', classe: 'bottone-quieto', fermo: inCorso })] : []),
+  ];
+  return `<div class="diretta-tunnel" data-k="tunnel"><p class="mini-titolo">Tunnel a richiesta (facoltativo)</p>` +
+    `<p class="discreto">Se il database lo raggiungi con un tunnel, scrivi qui il comando che lo apre, come lo scriveresti nel Terminale (per esempio aws ssm start-session …). Quando mi serve una lettura e la porta non risponde lo lancio io, aspetto al massimo ${esc(String(secondi))} secondi che la porta risponda, e lo chiudo dopo ${esc(String(minuti))} minuti senza letture e sempre quando mi spengo.</p>` +
+    '<p class="nota-riga" data-k="tunnel-niente-password"><strong>Niente password dentro il comando.</strong> Le chiavi il programma le prende dai suoi file (per esempio il profilo di AWS con --profile). Un comando solo, lanciato senza shell: niente ; | & > < $ e niente a capo.</p>' +
+    `<div class="campo campo-largo"><label class="campo-etichetta" for="${idCampo}">Comando del tunnel</label>` +
+    `<input class="casella" id="${idCampo}" type="text" maxlength="1000" autocomplete="off" spellcheck="false" data-tunnel-campo="comando" ` +
+    `placeholder="aws ssm start-session --target … --parameters … --profile …" value="${esc(scritto)}"></div>` +
+    stato + `<div class="azioni">${azioni.join('')}</div>` +
+    (u.esiti?.[chiave] ? `<p class="fonte-esito" role="status" data-k="tunnel-esito">${esc(u.esiti[chiave])}</p>` : '') + errore(u, chiave) + '</div>';
 }
 
 /** Cosa ha capito dalle letture: le persone con cui lavori di più e di cosa ti occupi. Sempre provvisorio. */

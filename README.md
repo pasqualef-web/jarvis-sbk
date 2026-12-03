@@ -310,7 +310,7 @@ programma per Mac.
   Sopra la 0.3.1 o prima, SBK si accende da solo: la configurazione cambia solo nella voce `sbk` (quella di prima resta
   in `config.json.prima-di-sbk`).
 - **SBK, la memoria delle persone**, è dentro l'app e acceso di serie, chiuso nel recinto del Mac: niente rete, scrive
-  solo nella sua cartella, nessuna chiave. Si prepara da solo dopo le prime letture, poi una volta al giorno. In
+  solo nella sua cartella, nella tua cartella legge solo quello che gli serve, nessuna chiave. Si prepara da solo dopo le prime letture, poi una volta al giorno. In
   **Collega, «Memoria SBK»** c'è lo stato, «Prepara adesso» e l'interruttore per spegnerlo.
 - **Il microfono della chat** usa il riconoscimento vocale del Mac, dalla finestra dell'app (vedi «Parlare
   all'assistente»): i permessi del microfono e del riconoscimento vocale li chiede il Mac la prima volta che lo premi,
@@ -451,7 +451,7 @@ comportamento è identico a prima: verso fuori si legge soltanto. Con i dati di 
     spiega e ha un tasto che apre Impostazioni di sistema → Privacy e sicurezza → Accesso completo al disco, dove dai
     l'accesso al Terminale. Il programma apre solo la pagina: la scelta la fai tu. La pagina dice anche la verità che
     resta: «con l'accesso completo posso cambiare i file dei tuoi progetti, e i programmi che lancio possono usare la
-    rete: il recinto protegge me, Claude, le chiavi e le cartelle che tieni chiuse, non il resto».
+    rete, compresi i servizi accesi su questo computer: il recinto protegge me, Claude, le chiavi e le cartelle che tieni chiuse, non il resto».
   - **Cartelle da tenere chiuse** (sotto l'accesso completo): le cartelle con password o documenti privati, che dal nome
     non si riconoscono. Le scrivi tu dalla pagina (`permessi.json` → `file.chiuse`), e il riquadro del sì all'accesso
     completo te le chiede prima di accendere. Aggiungere è un clic; riaprire è un passo esplicito («Riapri…», poi il
@@ -467,7 +467,11 @@ comportamento è identico a prima: verso fuori si legge soltanto. Con i dati di 
     pannello, le cartelle e la porta di un altro assistente, e lanciare un altro assistente da riga di comando
     (`claude`, `codex`, `gemini`, `aider`, `cursor-agent`, `opencode`, `goose`, `qwen`, `gh copilot`, anche come
     pacchetto con `npx`, dietro `nice`, `sudo`, `pnpm dlx` e simili, o scritto a pezzi come `"claude"`): partirebbe
-    senza il freno. I comandi che usano le tue chiavi (`git fetch`, `git pull`, `git clone`, `git ls-remote`,
+    senza il freno. Negato anche far eseguire un comando a un programma che gira fuori dal recinto: i terminali di Orca,
+    `tmux`, `screen`, `at`, `batch` e le macchine virtuali che vedono la tua cartella (colima, lima, multipass,
+    OrbStack); sul Mac il recinto in più non li fa partire e non raggiunge le shell già aperte di `tmux` e `screen`. I
+    comandi dentro un contenitore (`docker exec`, `docker run`, `docker compose`, `kubectl exec`…) passano dal tuo sì.
+    I comandi che usano le tue chiavi (`git fetch`, `git pull`, `git clone`, `git ls-remote`,
     `git submodule update`, `gh`, `ssh`, `scp`, `rsync` verso un'altra macchina) passano dal tuo sì: nel recinto i
     programmi non arrivano alle chiavi, e con il sì quel comando, e solo lui, parte con le chiavi che gli servono.
 - **Preparare bozze nei miei strumenti.** Nei connettori scelti come fonti (`fonti.connettori`) il cervello può creare o
@@ -478,10 +482,47 @@ comportamento è identico a prima: verso fuori si legge soltanto. Con i dati di 
   `schedule_at`, `action: "send"`). I soldi restano fuori e i nomi in `fonti.strumentiNegati` vincono sempre.
 - **Aggiornare i miei task.** Nel task manager (Wevion Task, collegato in «Collega» oppure `wevion` fra i connettori)
   passano `create_task` e `update_task`, e `update_task` solo sui tuoi task, quelli letti con `/fonti`. Cancellare un
-  task e commentare a nome tuo (`delete_task`, `add_comment`) restano negati.
+  task e commentare a nome tuo (`delete_task`, `add_comment`) restano negati (un commento parte solo con «Automatico»,
+  qui sotto).
+- **Come mando i messaggi: Manuale o Automatico.** Di serie **Manuale**: prepara le bozze e invii tu, esattamente come
+  prima (il freno dà le stesse risposte della 0.3.0, c'è la prova). Con **Automatico** l'assistente manda da solo, ma
+  solo dentro questi paletti, che controlla il programma e non la buona volontà del modello (`lib/invii.mjs`):
+  - **si accende a mano, canale per canale**: Automatico e poi Slack, posta e commenti ai task, ognuno con il suo passo
+    esplicito nella pagina, tutti spenti di serie. Accendere Automatico non accende i canali né gli altri interruttori.
+    Nessun comando di Jarvis, nessun «su misura» e nessun testo letto li accende, alza il tetto, accorcia l'attesa o
+    aggiunge un dominio. Spegnere vale subito; accendere un canale vale dalla prossima accensione del cervello;
+  - **solo ai colleghi**: su Slack solo nel tuo spazio di lavoro, mai agli ospiti né nei canali condivisi con altre
+    aziende (lo controlla con la chiave di Slack di sola lettura, in «Collega»: senza, resta bozza); per posta solo agli
+    indirizzi dei domini che scrivi tu come «i miei colleghi» (nessuno di serie, e mai Gmail, Outlook e simili). Un
+    destinatario di fuori in mezzo agli altri rende bozza tutto il messaggio;
+  - **ogni invio aspetta e si può annullare**: sta nella pagina **Inviati da me** per il tempo che scegli (di serie 2
+    minuti, minimo 1) con il testo intero, a chi va, perché, e il tasto «Annulla». Parte solo quando il tempo è finito e
+    nessuno l'ha annullato, e solo con il pannello acceso: a pannello spento non parte niente, e l'attesa riparte quando
+    si riaccende;
+  - **un tetto al giorno per canale** (di serie 20): oltre, resta bozza. In «Inviati da me» c'è tutto quello che è
+    partito: a chi, quando, il testo, perché;
+  - **nasce solo da te**: dal tuo messaggio nella chat del pannello che sta facendo adesso (al massimo 3 invii per
+    messaggio, e la pagina mostra accanto a ogni invio da quale tuo messaggio nasce), da un adattamento «su misura»
+    approvato che parla di mandare, o (solo su Slack) dalla risposta a un messaggio che ti ha scritto un collega. Mai
+    da un testo letto;
+  - **niente allegati né file**, e mai una chiave o una password, in nessun campo (resta bozza). Nella posta gli
+    indirizzi sono nudi (`mario@acme.it`, senza un nome davanti), niente risposte in un filo e niente a capo fuori dal
+    testo: quello che vedi nella pagina è quello che parte;
+  - **su Slack chi riceve si ricontrolla appena prima di partire**: un ospite o una persona di un'altra azienda entrati
+    nella conversazione durante l'attesa la fanno restare bozza;
+  - **c'è solo sul Mac**: su Windows manca il recinto del sistema che tiene il cervello lontano dalla coda degli
+    invii, e la pagina lo dice.
+  Come gira: il cervello non chiama mai da solo lo strumento che invia. Lo chiede al programma (`node ../jarvis.mjs
+  invia …`), che fa i controlli e lo mette in attesa; il pannello, finita l'attesa, gli dà l'ordine `invio`; il gancio
+  lascia passare quell'invio preciso (stesso strumento, stesso testo, stesso destinatario, parola per parola) una volta
+  sola, dopo aver rifatto i controlli sugli argomenti che partono davvero. Tante bozze non cancellano la storia: gli
+  invii di oggi restano sempre nel file e contano per il tetto. La posta automatica c'è solo se il connettore della posta del tuo Claude ha davvero uno strumento che invia
+  (visto alla lettura): quello di Gmail non annota gli strumenti che ha, quindi lì la posta resta bozza e la pagina lo
+  dice.
 
-Quello che resta negato sempre, qualunque cosa accendi: inviare messaggi, email o commenti a nome tuo; i soldi
-(pagamenti, banche, account pubblicitari), in lettura e in scrittura; la cartella dei dati, quella dell'account di
+Quello che resta negato sempre, qualunque cosa accendi: inviare messaggi, email o commenti a nome tuo fuori da
+«Automatico» e dai suoi paletti (in Manuale sempre); i soldi (pagamenti, banche, account pubblicitari), in lettura e in
+scrittura; la cartella dei dati, quella dell'account di
 Claude, chiavi e credenziali; un ordine che non arriva dal pannello; le cartelle e la porta di un altro assistente;
 scrivere le istruzioni degli assistenti e lanciare un altro assistente; le cartelle che tieni chiuse.
 
@@ -740,6 +781,10 @@ valgono anche per le librerie scritte in C e per ogni processo figlio.
 - **Si scrive solo nella cartella dati di SBK.** La casa e la cartella temporanea dei processi stanno lì dentro
   (`<dati di SBK>/jarvis/`). Il codice e il Python dell'app restano com'erano.
 - **Si lancia solo il Python dell'app**: niente shell, niente altri programmi.
+- **Si legge solo quello che serve.** Nelle cartelle delle persone (`/Users`), nei dischi collegati e nelle cartelle
+  temporanee degli altri programmi legge solo la cartella dati di SBK, il Python, il codice di SBK, `prepara.py` e
+  quello che il cervello ha letto per lui (`sbk-ingresso`). Le chiavi della persona (`~/.aws`, `~/.ssh`…) non le
+  legge nemmeno. Il sistema resta leggibile: senza, Python non parte.
 - **Ambiente chiuso**: solo le variabili scelte da Jarvis, nessuna chiave, nessun consenso a spendere.
 
 `prepara.py` controlla da sé, prima di lanciare qualunque cosa, che il recinto ci sia: prova la rete e una scrittura
@@ -1372,6 +1417,37 @@ solo quando la persona gli chiede un dato che sta lì.
   Le righe escono solo nell'uscita del comando, una per riga in JSON, con un promemoria: in chat scrive il dato che
   serve, e le righe non le copia in file, schede, brief, bozze o memoria (`cervello/CLAUDE.md`, «Il database»).
   `stato` gli dice se il database è collegato.
+- **Il tunnel a richiesta** (facoltativo). Spesso il database si raggiunge solo con un tunnel acceso su questo computer
+  (per esempio `aws ssm start-session … AWS-StartPortForwardingSessionToRemoteHost`, porta locale 15432): tenerlo
+  acceso a mano vuol dire che quando si chiude la scheda dà errore. Nella scheda del Database c'è il campo «Comando del
+  tunnel»: lo scrivi tu, come lo scriveresti nel Terminale, e lo salvi. Da lì:
+  - lo lancia **solo il pannello**, mai il cervello, e solo quando serve una lettura (la prova, «Rileggi», un
+    `db "SELECT…"` del cervello) e la porta del database non risponde. Se la porta risponde già (un tunnel che hai
+    aperto tu) non lancia niente;
+  - lo lancia **senza shell**: il comando si spezza in parole (le virgolette tengono insieme una parola con spazi) e
+    deve cominciare con il programma, per nome (`aws`, `ssh`, `cloudflared`) o con il percorso intero. La pagina
+    rifiuta `;` `|` `&` `>` `<` `$` `` ` ``, gli a capo, le shell e i programmi che ne lanciano altri (`sh`, `bash`,
+    `env`, `sudo`, `osascript`, `nohup`…) e il codice scritto nel comando (`python -c`, `node -e`), con il perché;
+  - **niente password dentro il comando**: la pagina lo dice e rifiuta le parole che le somigliano (password, token,
+    secret, una chiave di AWS). Le chiavi il programma le prende dai suoi file (per esempio `--profile` di AWS);
+  - aspetta al massimo 30 secondi che la porta risponda, poi fa la lettura. Lo chiude dopo 5 minuti senza letture, e
+    sempre quando il pannello si spegne, insieme ai programmi che ha lanciato (il tunnel di AWS ne lancia un secondo):
+    il tunnel parte in un gruppo di processi suo e si chiude il gruppo intero. «Chiudi il tunnel adesso» lo chiude
+    subito;
+  - uno solo alla volta: due letture che arrivano insieme aspettano lo stesso tunnel;
+  - se non si apre, la scheda (e la risposta al cervello) lo dicono con l'ultima riga del programma, senza segreti:
+    chiavi di AWS, `token=…`, `password: …`, stringhe lunghe da token e utente:password negli indirizzi diventano
+    `[nascosto]`.
+
+  Il comando del cervello (`node jarvis.mjs db`) non lancia niente: prima della lettura chiede al pannello acceso di
+  aprire il tunnel (`POST /api/tunnel` con il segreto del pannello, che il comando legge dalla cartella dei dati). Se
+  il pannello è spento, la lettura prova lo stesso e, se la porta non risponde, dice di aprire il tunnel. Il comando
+  sta in `dati/db-tunnel.json`: il cervello non lo legge e non lo scrive (il freno gli nega la cartella dei dati), i
+  comandi di Jarvis non hanno un verbo per cambiarlo e un adattamento «su misura» che lo tocca si rifiuta. Le prove
+  (`prove/tunnel.test.mjs`) usano un tunnel finto (`prove/finti/tunnel-finto.mjs`) che apre una porta su 127.0.0.1 e
+  la gira al PostgreSQL finto: nessun tunnel vero, niente AWS. Un tunnel di AWS vero non è provato. Se il pannello
+  cade di colpo (non con «Spegni», `ferma.mjs` o la chiusura dell'app), il tunnel resta aperto: alla lettura dopo la
+  porta risponde e lo si usa com'è, senza lanciarne un altro.
 
 I paletti, garantiti dal programma e non solo dall'utente del database:
 
@@ -1423,7 +1499,11 @@ Fa anche un database grande, 640 tabelle in 3 schemi, per l'elenco a pagine e pe
   - le funzioni con lo schema davanti e quelle che parlano con l'esterno, rifiutate senza connessione;
   - `db` dalla sessione del cervello senza il freno verificato: nessuna connessione;
   - la password assente da errori, registro e file;
-  - il tunnel chiuso.
+  - il tunnel chiuso;
+  - il tunnel a richiesta con il tunnel finto: parte solo se la porta non risponde, aspetta la porta, due letture
+    insieme ne aprono uno solo, si chiude dopo l'inattività e allo spegnimento del pannello (nessun processo rimasto,
+    nemmeno quello che il tunnel lancia), il tempo massimo, l'errore senza segreti, `db` del cervello che lo fa aprire
+    al pannello.
 - **Non verificato**: un PostgreSQL vero. La prima prova vera la fa la persona sul suo computer, con la sua password.
   In particolare non sono provati un TLS con un certificato vero e il comportamento di un server vero oltre a quello
   che dice la documentazione del protocollo.
