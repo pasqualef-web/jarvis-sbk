@@ -23,13 +23,14 @@ import { leggiJson } from './lib/file.mjs';
 import { creaGiro } from './lib/giro.mjs';
 import { giornoLocale } from './lib/ore.mjs';
 import { creaEsecutore } from './lib/ordini.mjs';
+import { pulisciImmagini } from './lib/immagini.mjs';
 import { creaAdattatore } from './lib/sbk/adattatore.mjs';
 import { eLaSceltaDiPrima, sbkPerInstallato } from './lib/sbk/incluso.mjs';
 import { controllaSveglia } from './lib/sveglia.mjs';
 import { avviaServer } from './pannello/server.mjs';
 
 /** I file di stato di Jarvis dentro `dati/`: sono gli unici che `--da-capo` sposta. */
-const STATO = ['chat.jsonl', 'ordini', 'giorno.json', 'bozze.json', 'task.json', 'task-stato.json', 'riunioni.json', 'decisioni.json', 'raffreddamento.json', 'persone.json', 'stato.json', 'aspetto.json', 'stile.json', 'memoria-dimenticati.json'];
+const STATO = ['chat.jsonl', 'ordini', 'giorno.json', 'bozze.json', 'task.json', 'task-stato.json', 'riunioni.json', 'decisioni.json', 'raffreddamento.json', 'persone.json', 'stato.json', 'aspetto.json', 'stile.json', 'memoria-dimenticati.json', 'immagini'];
 
 /** Mette da parte lo stato di prima in `dati/vecchi/<ora>/`: si sposta, non si cancella. */
 function mettiDaParte(cartellaDati) {
@@ -193,6 +194,17 @@ export async function avvia({ config, scrivi = (riga) => console.log(riga), orol
   });
 
   dati.pulisciOrdini(7);
+  // le immagini della chat si tengono 30 giorni (lib/immagini.mjs): all'accensione e poi una volta al giorno
+  const pulisciLeImmagini = () => {
+    try {
+      pulisciImmagini(config.cartellaDati, { adesso: orologio() });
+    } catch {
+      // si riprova domani
+    }
+  };
+  pulisciLeImmagini();
+  const pulizia = setInterval(pulisciLeImmagini, 86400000);
+  pulizia.unref?.();
   // gli ordini scritti da un altro processo (i comandi da terminale) si vedono con un controllo ogni 2 secondi
   const controllo = setInterval(() => {
     try {
@@ -217,6 +229,7 @@ export async function avvia({ config, scrivi = (riga) => console.log(riga), orol
     clearTimeout(timer);
     clearInterval(controllo);
     clearInterval(sveglie);
+    clearInterval(pulizia);
     await coda.catch(() => {});
     await server.chiudi();
   }

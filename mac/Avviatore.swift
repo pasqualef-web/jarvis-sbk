@@ -861,7 +861,7 @@ final class Assistente: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNav
     ricarica()
   }
 
-  // I riquadri della pagina (avvisi, conferme) e la scelta di un'immagine: senza, nella finestra non comparirebbero.
+  // I riquadri della pagina (avvisi, conferme) e la scelta di un file: senza, nella finestra non comparirebbero.
   func webView(_ w: WKWebView, runJavaScriptAlertPanelWithMessage messaggio: String, initiatedByFrame f: WKFrameInfo, completionHandler: @escaping () -> Void) {
     let a = NSAlert()
     a.messageText = finestra.title
@@ -890,15 +890,16 @@ final class Assistente: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNav
     a.beginSheetModal(for: finestra) { r in completionHandler(r == .alertFirstButtonReturn ? campo.stringValue : nil) }
   }
 
-  // Il selettore dei file della pagina («Scegli…»): generico. Una cartella solo se la pagina la chiede (`webkitdirectory`:
-  // la apre WebKit e dà alla pagina i file di dentro); i tipi sono quelli che la pagina sa leggere (immagini e testo):
-  // il controllo vero di cosa è stato scelto lo fa la pagina.
+  // Il selettore dei file della pagina («Scegli…»): uno solo, per tutti i campi. Una cartella solo se la pagina la chiede
+  // (`webkitdirectory`: la apre WebKit e dà alla pagina i file di dentro); i tipi sono quelli che la pagina sa leggere
+  // (le immagini della chat e l'icona: PNG, JPEG, GIF, WebP; i md: testo). Il controllo vero di cosa è stato scelto lo fa
+  // ogni campo (l'icona in Personalizza; le immagini della chat dai primi byte, in immagini.js e di nuovo nel server).
   func webView(_ w: WKWebView, runOpenPanelWith p: WKOpenPanelParameters, initiatedByFrame f: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
     let scelta = NSOpenPanel()
     scelta.allowsMultipleSelection = p.allowsMultipleSelection
     scelta.canChooseDirectories = p.allowsDirectories
     scelta.canChooseFiles = !p.allowsDirectories
-    scelta.allowedContentTypes = [.png, .jpeg, .webP, .plainText] + ["md", "markdown"].compactMap { UTType(filenameExtension: $0) }
+    scelta.allowedContentTypes = [.png, .jpeg, .gif, .webP, .plainText] + ["md", "markdown"].compactMap { UTType(filenameExtension: $0) }
     scelta.beginSheetModal(for: finestra) { r in completionHandler(r == .OK ? scelta.urls : nil) }
   }
 
