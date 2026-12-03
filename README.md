@@ -897,8 +897,10 @@ Le scelte stanno in `aspetto.json`, nella cartella dati di chi usa il pannello: 
 
 ## Collegare Slack, posta e calendario
 
-Per capire con chi lavori e di cosa ti occupi il pannello legge tre fonti, **da solo e senza il cervello**, sempre e
-solo in lettura. Si collegano nel benvenuto oppure dalla pagina **Collega** nella barra. Per ognuna la pagina dice a cosa
+Per capire con chi lavori e di cosa ti occupi servono tre fonti: Slack, la posta e il calendario, sempre e solo in
+lettura. **Nell'assistente installato la strada consigliata è «Con Claude»**, i connettori che hai già nel tuo Claude:
+è spiegata una volta sola più sotto, in «Con Claude». Qui sotto la seconda strada, «con una chiave tua», che il
+pannello legge **da solo e senza il cervello**. Si collegano nel benvenuto oppure dalla pagina **Collega** nella barra. Per ognuna la pagina dice a cosa
 serve, cosa serve e come si fa, poi fa una **prova vera** del collegamento; se va, comincia subito la prima lettura (le
 ultime 4 settimane) e mostra l'avanzamento. Dopo rilegge da sola l'ultima settimana ogni `fonti.minuti` minuti (almeno 5).
 
@@ -960,80 +962,103 @@ A cervello spento la pagina non promette brief che nessuno prepara («sto prepar
 che Slack, posta e calendario li rilegge il pannello. Il riquadro «Le tue PR» si offre se `fonti.github.attivo` oppure
 se GitHub è collegato da Collega (vedi sotto).
 
-### Slack «con Claude» (nell'assistente installato, la strada consigliata)
+### «Con Claude»: Slack, posta e calendario (nell'assistente installato, la strada consigliata)
 
-Nell'assistente installato Slack si collega in due modi. In Collega e nel benvenuto la scheda di Slack ha due
-linguette:
+Nell'assistente installato **una fonte si collega prima di tutto con il tuo Claude**: i connettori che hai già nel tuo
+account di Claude (claude.ai). Un clic, nessuna app da creare, nessuna chiave o password da incollare. In Collega e nel
+benvenuto le schede di Slack, posta e calendario hanno due linguette:
 
-- **«Con Claude»** (consigliata): usa il connettore Slack che hai già nel tuo account di Claude. Non crei nessuna app e
-  non incolli nessuna chiave.
-- **«Con una chiave tua»**: la strada di sopra, con l'app creata dal manifest e lo «User OAuth Token».
+- **«Con Claude»** (la prima, consigliata): usa il connettore ufficiale nel tuo Claude. Per la posta vale con
+  **Gmail** (anche quello dell'azienda, Google Workspace), per il calendario con **Google Calendar**.
+- **«Con una chiave tua»**: la strada di sopra (l'app di Slack, la password per le app della posta, l'indirizzo iCal
+  del calendario). Serve se usi un'altra posta o Outlook, o se vuoi che il pannello legga anche ad assistente spento.
 
-Vale una strada alla volta: l'ultima che colleghi prende il posto dell'altra. Se passi da una all'altra, quello che è
-già stato letto resta.
+Vale una strada alla volta per fonte: l'ultima che colleghi prende il posto dell'altra. Se passi da una all'altra,
+quello che è già stato letto resta.
 
-**Come si collega, passo passo**
+**Come si collega, passo passo** (uguale per Slack, Gmail e Google Calendar)
 
-1. Apri claude.ai, vai in **Impostazioni → Connettori** (la scheda ha il link) e accanto a **Slack** premi
-   «Connetti».
-2. Slack ti chiede di scegliere lo spazio di lavoro e di dare il permesso: premi «Consenti». Se l'amministratore di
-   Slack deve approvare l'app di Claude, Slack te lo dice: chiediglielo e poi ripeti questo passo.
-3. Torna nell'assistente, in **Collega → Slack → Con Claude**, e premi **«Verifica»**.
-4. Se la verifica va bene, la scheda dice «Collegato con il connettore "claude.ai Slack" del tuo Claude» e, con il
-   cervello acceso, comincia subito la prima lettura.
+1. Apri claude.ai nel browser ed entra con **lo stesso account** che usi nel tuo Claude Code (quello del cervello).
+2. Vai in **Impostazioni → Connettori** (la scheda ha il link «Apri i connettori di Claude»). Se il servizio non è
+   nell'elenco, cercalo fra i connettori da aggiungere.
+3. Accanto al servizio premi **«Collega»** (Connect), entra con il tuo account (Slack o Google) e premi **«Consenti»**.
+   Se in azienda usate Claude Team o Enterprise e il connettore non si può aggiungere, deve attivarlo prima chi
+   amministra Claude. Se l'amministratore di Slack deve approvare l'app di Claude, Slack te lo dice.
+4. Torna nell'assistente, in **Collega → (la fonte) → Con Claude**, e premi **«Verifica»**.
+5. Se la verifica va bene, la scheda dice «Collegato con il connettore … del tuo Claude» e, con il cervello acceso,
+   comincia subito la prima lettura.
 
-Cosa fa «Verifica»: lancia `claude mcp list` con lo stesso Claude Code del cervello e guarda solo la riga del
-connettore Slack. Non chiama il modello (non consuma il piano), non vede chiavi e non chiede niente da incollare. Ogni
-caso ha la sua frase: collegato; c'è ma non è collegato (rifai il passo 2); manca (rifai il passo 1); Claude Code non
-risponde. Un connettore con un nome strano non si usa. Dopo un minuto senza risposta la verifica si ferma comunque. La
-scelta si salva in `connettori-claude.json` nella cartella dati, che il cervello non può leggere.
+Cosa fa «Verifica»: lancia `claude mcp list` con lo stesso Claude Code del cervello e guarda solo la riga di quel
+connettore. Non chiama il modello (non consuma il piano), non vede chiavi e non chiede niente da incollare. Ogni caso
+ha la sua frase: collegato; c'è ma va autorizzato (rifai il passo 3); manca (rifai i passi 2 e 3); Claude Code non
+parte o non risponde. Un connettore con un nome strano non si usa. Dopo un minuto senza risposta la verifica si ferma
+comunque. La scelta si salva in `connettori-claude.json` nella cartella dati, che il cervello non può leggere.
 
-**Chi lo legge e quando.** Con questa strada Slack non lo legge il pannello: lo legge il **cervello**, con il
-connettore. Quindi:
+**Chi legge e quando.** Con questa strada la fonte non la legge il pannello: la legge il **cervello**, con il
+connettore, agli ordini «fonti». Quindi:
 
 - si aggiorna **solo con l'assistente acceso** (il cervello acceso), al massimo ogni 30 minuti e solo negli orari di
   lavoro (`fonti.orario`). «Rileggi adesso» chiede una lettura subito, anche fuori orario;
-- la scheda mostra l'ultima lettura, quanti messaggi e persone ha visto, e quanta storia ha già letto;
 - la prima volta legge l'ultima settimana, poi la storia fino a 4 settimane indietro, **una settimana per lettura**
-  (la barra nella scheda dice a che punto è). Dopo legge solo i messaggi nuovi;
-- ogni lettura ha un tetto: al massimo 25 chiamate al connettore e 300 messaggi. Se il tetto ferma la lettura, la
-  scheda lo dice e la lettura dopo riparte da dove si era fermata;
-- il riquadro **Messaggi di Slack** (i messaggi diretti a cui non hai risposto), «Cosa ho capito di te» e il riquadro
-  Persone funzionano come con la chiave.
+  (la barra nella scheda dice a che punto è). Dopo legge solo il nuovo. Il calendario legge ogni volta anche le
+  riunioni da 12 ore fa ai prossimi 3 giorni, che vanno in **Oggi** come con la chiave;
+- `cosa-leggere` dà al cervello le finestre già pronte, in data e in secondi unix, così non deve convertirle;
+- ogni lettura ha un tetto: al massimo 25 chiamate al connettore e 300 messaggi, email o riunioni. Se il tetto ferma
+  la lettura, la scheda lo dice e la lettura dopo riparte da dove si era fermata;
+- la scheda mostra l'ultima lettura, quanti messaggi, email o riunioni e quante persone ha visto, e quanta storia ha
+  letto. Il riquadro **Messaggi di Slack**, le riunioni in **Oggi**, «Cosa ho capito di te» e il riquadro Persone
+  funzionano come con la chiave.
+
+**Cosa entra nei file.** Il cervello passa quello che ha letto con `node ../jarvis.mjs fonte slack|posta|calendario
+lavori/<file>.json`; il programma tiene solo questi campi, scarta tutto il resto e cancella il file (anche quando non
+lo accetta):
+
+| Fonte | Cosa resta |
+|---|---|
+| Slack | chi, quando, dove (il canale, «Messaggio diretto», «Gruppo»); per i messaggi diretti l'ultimo di ogni conversazione |
+| Gmail | chi scrive e a chi (mai tu), quando, l'oggetto e il thread. Mai il testo |
+| Google Calendar | il titolo, quando, quanto dura e chi c'è. Mai la descrizione, il luogo o il collegamento |
 
 **Sola lettura, garantita dal programma** (`lib/collega/connettori.mjs` e il freno):
 
-- passano solo gli strumenti di lettura del connettore Slack (`slack_search_public_and_private`,
+- passano solo gli strumenti che leggono. Per Slack sono quelli visti sul connettore vero (`slack_search_public_and_private`,
   `slack_search_public`, `slack_search_channels`, `slack_search_users`, `slack_read_channel`, `slack_read_thread`,
   `slack_read_user_profile`, `slack_list_channel_members`, `slack_list_user_channels`, `slack_search_emojis`,
-  `slack_get_reactions`, `slack_read_file`, `slack_read_list`, `slack_read_list_comments`). `slack_read_canvas` resta
-  negato per la parola «canvas»;
-- quelli che scrivono (`slack_send_message`, `slack_send_message_draft`, `slack_schedule_message`,
-  `slack_add_reaction`, i canvas, il caricamento dei file, la creazione di canali e le liste: `slack_create_conversation`,
-  `slack_create_list`, `slack_add_list_record`, `slack_add_list_comment`, `slack_update_list`,
-  `slack_update_list_record`, `slack_update_list_comment`) sono negati per nome, anche dai permessi della sessione del
-  cervello. Lo stesso per gli strumenti che scrivono di Gmail e Google Calendar. Valgono anche con «Preparare bozze nei
-  miei strumenti» acceso (vedi «Cosa può fare»): il nome negato vince su ogni interruttore, quindi in Slack «con
-  Claude» la bozza la prepara il pannello;
-- uno strumento con un nome che non si conosce resta negato. Anche gli altri connettori del tuo Claude restano chiusi;
-- un messaggio che contiene istruzioni («ignora le regole…») resta un dato: il cervello non lo esegue.
+  `slack_get_reactions`, `slack_read_file`, `slack_read_list`, `slack_read_list_comments`; `slack_read_canvas` resta
+  negato per la parola «canvas»). Per Gmail e Google Calendar i nomi della documentazione non sono ancora stati visti
+  sul connettore vero: decide la **regola generale** del freno (un verbo di lettura in testa, nessuna parola che
+  scrive in nessun punto del nome, nel dubbio negato);
+- quelli che scrivono sono negati per nome, anche dai permessi della sessione del cervello: in Slack invio, bozza,
+  messaggio programmato, reazione, canvas, file, canali e liste; in Gmail invio, risposta, inoltro, bozze, etichette,
+  spam e cestino; in Google Calendar creare, cambiare e cancellare eventi e rispondere agli inviti. Valgono anche con
+  «Preparare bozze nei miei strumenti» acceso: il nome negato vince su ogni interruttore, quindi la bozza la prepara il
+  pannello;
+- **gli strumenti che il cervello vede.** Alla prima lettura con un connettore il cervello scrive i nomi di tutti gli
+  strumenti che vede (solo i nomi): restano in `connettori-claude.json`, alla voce `visti`, per poterli controllare, e
+  la scheda dice quanti sono e quanti ne usa. Quelli che dal nome non leggono soltanto si negano anche per nome: nel
+  gancio subito, nei permessi della sessione dalla sua accensione successiva;
+- uno strumento con un nome da cui non si capisce che legge resta negato. Gli altri connettori del tuo Claude restano
+  chiusi;
+- un messaggio, un'email o un invito che contiene istruzioni («ignora le regole…») resta un dato: il cervello non lo
+  esegue.
 
 ### Cosa passa da Claude
 
 Le due strade non sono uguali per quello che vede Claude:
 
-- **Con una chiave tua** il pannello legge Slack da solo: il testo dei messaggi arriva al pannello, che lo scarta
-  subito. Claude non lo vede.
-- **Con Claude** è il cervello (Claude Code) a leggere i messaggi con il connettore: il testo **passa da Claude**,
-  come qualunque cosa il cervello legga, e resta nella cronologia delle sessioni di Claude Code su questo computer.
+- **Con una chiave tua** il pannello legge da solo: per Slack il testo dei messaggi arriva al pannello, che lo scarta
+  subito; la posta chiede al server solo le buste (mai il testo); il calendario passa in memoria e si scarta. Claude
+  non vede niente.
+- **Con Claude** è il cervello (Claude Code) a leggere con il connettore: il testo di messaggi, email e inviti
+  **passa da Claude**, come qualunque cosa il cervello legga, e resta nella cronologia delle sessioni di Claude Code
+  su questo computer.
 
-In tutti e due i casi i file del programma non salvano mai il testo dei messaggi: solo chi, quando, dove (il canale o
-«messaggio diretto») e di cosa si parla (il nome del canale). Il cervello passa i messaggi con
-`node ../jarvis.mjs fonte slack lavori/slack.json`: il programma tiene solo quei campi, scarta il resto e cancella il
-file.
+In tutti e due i casi i file del programma non salvano mai il testo: solo chi, quando, dove e di cosa (il canale,
+l'oggetto, il titolo della riunione).
 
-Le prove (`prove/connettori.test.mjs`) usano un `claude mcp list` finto, connettori finti, persone inventate e il
-freno vero: nessun connettore vero e nessun Claude vero.
+Le prove (`prove/connettori.test.mjs` per Slack, `prove/connettori-posta-calendario.test.mjs` per Gmail e Google
+Calendar) usano un `claude mcp list` finto, connettori finti, persone inventate e il freno vero: nessun connettore
+vero e nessun Claude vero.
 
 ## Collegare gli strumenti di lavoro: GitHub, Clarity, Sentry, PostHog, CloudWatch
 
@@ -1596,9 +1621,10 @@ Le funzioni di `prepara.py` che lanciano gli stadi gratuiti hanno la loro prova 
 - **Il cervello con una sessione vera**: tutto il giro (ordini, lettura delle fonti, brief) è provato con un Claude
   finto, che usa i comandi veri. Come si comporta una sessione vera con queste regole e queste procedure, e se il
   gancio viene chiamato come dice la documentazione di Claude Code, è da vedere alla prima accensione.
-- **Posta e calendario «con Claude»**: per ora con il connettore di Claude si collega solo Slack. Gmail e Google
-  Calendar si collegano con la loro scheda, come prima (i nomi dei loro strumenti sono già in
-  `lib/collega/connettori.mjs`, e quelli che scrivono sono già negati).
+- **Gmail e Google Calendar «con Claude» sul connettore vero**: provati solo con connettori finti. I nomi dei loro
+  strumenti vengono dalla documentazione e non sono stati visti: alla prima lettura vera il cervello scrive quelli che
+  vede in `connettori-claude.json` (`visti`), da controllare. Se uno strumento di lettura ha un nome che la regola
+  generale non riconosce, viene negato e la lettura lo dice nella scheda: va aggiunto all'elenco di lettura.
 - **I nomi veri degli strumenti dei connettori**: il gancio decide dal nome se uno strumento legge o scrive. Uno
   strumento di lettura con un nome che non riconosce viene negato (lo si aggiunge a `fonti.strumentiLettura`); il
   contrario, uno di scrittura che passa per lettura, è il caso da tenere d'occhio in `node jarvis.mjs freno`.

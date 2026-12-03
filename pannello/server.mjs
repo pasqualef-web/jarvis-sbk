@@ -516,7 +516,7 @@ function memoriaSicura(config) {
 
 function direttePerLaPagina(config) {
   try {
-    // Slack (e poi posta e calendario) collegati «con Claude» stanno sopra quelli con la chiave: lib/collega/connettori.mjs
+    // Slack, posta e calendario collegati «con Claude» stanno sopra quelli con la chiave: lib/collega/connettori.mjs
     return conStradeClaude(statoDirette(config.cartellaDati), config);
   } catch {
     return null;
@@ -955,7 +955,7 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
   }
 
   /**
-   * Slack (e poi posta e calendario) «con Claude», nell'assistente installato: «verifica» controlla il connettore
+   * Slack, posta e calendario «con Claude», nell'assistente installato: «verifica» controlla il connettore
    * ufficiale nel Claude della persona con `claude mcp list` (senza usare il piano e senza vedere chiavi) e, se è
    * collegato, sceglie questa strada; «rileggi» chiede al cervello una lettura adesso; «scollega» spegne la strada
    * (quello già letto resta, la chiave se c'è torna a leggere). Le letture le fa sempre il cervello, solo con gli
@@ -965,10 +965,10 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
   const verificheConnettori = new Set();
   async function apiConnettore(res, corpo) {
     if (config.modo !== 'vero' || config.installato !== true) {
-      throw new ErroreJarvis('Da qui Slack si collega «con Claude» solo nell\'assistente installato.', { http: 409 });
+      throw new ErroreJarvis('Da qui Slack, la posta e il calendario si collegano «con Claude» solo nell\'assistente installato.', { http: 409 });
     }
     const id = typeof corpo.id === 'string' && FONTI_CON_CLAUDE.includes(corpo.id) ? corpo.id : null;
-    if (!id) throw new ErroreJarvis('Fonte sconosciuta: «con Claude» per ora si collega Slack.', { http: 400 });
+    if (!id) throw new ErroreJarvis('Fonte sconosciuta: «con Claude» si collegano Slack, la posta (Gmail) e il calendario (Google Calendar).', { http: 400 });
     const nome = CONNETTORI[id].nome;
     if (corpo.azione === 'scollega') {
       scollegaConnettore(config.cartellaDati, id);
@@ -1016,7 +1016,9 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
       let seguito = `${nome} con Claude lo legge il cervello: accendilo (Personalizza, «Il cervello») e la prima lettura parte da sola.`;
       if (statoCervello(dati).acceso) {
         dati.creaOrdine({ tipo: 'fonti' });
-        seguito = `Il cervello comincia a leggere: prima l'ultima settimana, poi a fette le altre tre.`;
+        seguito = id === 'calendario'
+          ? 'Il cervello comincia a leggere: prima le riunioni di oggi e dei prossimi giorni e l\'ultima settimana, poi a fette le altre tre.'
+          : 'Il cervello comincia a leggere: prima l\'ultima settimana, poi a fette le altre tre.';
       }
       const chiave = statoDirette(config.cartellaDati)?.[id]?.collegata === true ? ' La tua chiave resta salvata ma non la uso: se non ti serve più, scollegala dalla strada «Con una chiave tua».' : '';
       return rispondi(res, 200, { ok: true, messaggio: `${nome} collegato con Claude. ${seguito}${chiave}` });

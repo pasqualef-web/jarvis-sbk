@@ -56,6 +56,8 @@ node ../jarvis.mjs permessi                       cosa puoi fare oltre a leggere
 solo in modalità vero, per far entrare le fonti:
 node ../jarvis.mjs cosa-leggere                   da quando leggere, quali connettori, dove scrivere i file
 node ../jarvis.mjs fonte task|riunioni|messaggi|scheda|giorno|stato|storico lavori/<file>.json
+node ../jarvis.mjs fonte slack|posta|calendario lavori/<file>.json   solo nell'assistente installato: quello che hai letto
+                                                  «con Claude» (procedura /fonti, «Con Claude»)
 node ../jarvis.mjs mattino                        quello che SBK sa per oggi: la base del riassunto del giorno
 node ../jarvis.mjs chi-sa "<argomento>"           chi era nelle riunioni e nei messaggi su quell'argomento
 node ../jarvis.mjs riunione <id riunione> --bozza lavori/brief.json   chi c'è secondo SBK, e la bozza del brief
@@ -196,12 +198,13 @@ lavori con il suo Claude Code e il suo piano Claude. Lì:
   persona vede tutta la memoria nella pagina «La tua memoria» e la può cancellare: chi ha tolto non lo rimetti.
 - **Le fonti le legge il pannello** (Slack, posta, calendario collegati con una chiave, e gli strumenti di lavoro): tu non le rileggi. Gli
   ordini che ti arrivano sono quelli della chat e i `brief` delle riunioni.
-- **Slack «con Claude» sì, se la persona lo ha collegato così** dalla pagina «Collega» (`stato` e `cosa-leggere` lo
-  dicono): con il connettore ufficiale del suo Claude, agli ordini `fonti`, con `/fonti` («Slack con Claude»). Solo
-  con gli strumenti di lettura che ti dà `cosa-leggere`, solo nelle finestre e nei tetti che ti dà; quelli che
-  scrivono, inviano o reagiscono sono negati. Nei file solo chi, quando e dove, mai il testo. Anche con «Preparare
-  bozze» acceso, in Slack «con Claude» la bozza resta negata (lo strumento della bozza di Slack sta fra quelli che
-  possono inviare): la risposta la prepari nel pannello.
+- **Slack, posta e calendario «con Claude» sì, se la persona li ha collegati così** dalla pagina «Collega» (`stato` e
+  `cosa-leggere` lo dicono): con i connettori ufficiali del suo Claude (Slack, Gmail, Google Calendar), agli ordini
+  `fonti`, con `/fonti` (la sezione «Con Claude»). Solo con gli strumenti che leggono, solo nelle finestre e nei
+  tetti che ti dà `cosa-leggere`; quelli che scrivono, inviano, rispondono, inoltrano, reagiscono, creano o cambiano
+  eventi e rispondono agli inviti sono negati. Nei file solo chi, quando e dove (il canale, l'oggetto, il titolo della
+  riunione), mai il testo. Anche con «Preparare bozze» acceso, nei connettori «con Claude» la bozza resta negata (gli
+  strumenti delle bozze stanno fra quelli negati per nome): la risposta la prepari nel pannello.
 - **Il task manager sì, se la persona lo ha collegato** dalla pagina «Collega» (`stato` lo dice, con il suo nome): con il
   connettore del suo Claude Code. Agli ordini `fonti` leggi i suoi task con `/fonti`, solo con gli strumenti di
   lettura (`list_tasks`, `get_task`, `config`, `team_workload`, `list_releases`); quelli che scrivono sono negati. Se

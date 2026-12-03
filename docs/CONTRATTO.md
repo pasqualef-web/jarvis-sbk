@@ -412,6 +412,35 @@ La pagina manda solo l'id e l'azione. Il comando lo dà la configurazione, che n
 lettere, numeri e `_ . : / \ = @ + , -` (niente spazi, virgolette o simboli della shell), e `pagina` solo `https`.
 Le prove non aprono mai una finestra vera: il server prende `collegamento.apriTerminale` al posto di quella vera.
 
+### Le fonti «con Claude» (`lib/collega/connettori.mjs`, solo nell'assistente installato)
+
+Slack, posta (Gmail) e calendario (Google Calendar) si collegano prima di tutto con i connettori ufficiali del Claude
+della persona; la strada «con una chiave tua» (`lib/collega/dirette.mjs`, `collegate.json`) resta la seconda. Una
+strada alla volta per fonte: l'ultima collegata vince, il registro per SBK resta. Cosa vede la persona e i passi per
+collegare stanno nel README, «Con Claude».
+
+```
+connettori-claude.json (cartella dati, il cervello non la legge)
+  { slack|posta|calendario: { acceso, server, nome, dal, prova: { quando, esito: ok|manca|auth|errore, messaggio },
+      nuovoDa, daLeggere: [{ da, a }], chiesto: { quando, nuovo, storia, prossime } | null, richiesta, letta, errore,
+      conti: { messaggi, riunioni, persone, nuovi }, giro: { quando, chiamate, messaggi, tetto }, io: { nome, email },
+      ultimi: [..] (solo Slack), visti: { quando, nomi: ['mcp__<server>__<strumento>'] } | null } }
+
+POST /api/connettore { azione: 'verifica'|'rileggi'|'scollega', id: 'slack'|'posta'|'calendario' } → { ok, messaggio }
+  verifica: `claude mcp list` con il Claude Code e l'ambiente del cervello (mai il modello), un minuto al massimo
+/api/tutto in più: connettori: { slack|posta|calendario: { acceso, connettore, servizio, nome, server, dal, prova,
+  letta, errore, conti, storia: { settimane, lette, finita }, giro, attese, strumenti: { quando, quanti, lettura } | null,
+  minuti, tetti } }; dirette.<id>.strada: 'claude'|'chiave'|null
+```
+
+Nella configurazione caricata (`applicaConnettori`, dopo `applicaTaskManager`): il server di ogni fonte accesa va in
+`fonti.connettori`, i suoi strumenti di lettura in `fonti.strumentiLettura`, `minutiConnettori` = 30; appena una
+fonte è accesa vanno in `fonti.strumentiNegati` tutti gli strumenti che scrivono dei tre connettori ufficiali, più
+quelli in `visti` che dal nome non leggono soltanto (`soloLetturaDalNome` in `lib/freno.mjs`). Il cervello li legge
+agli ordini «fonti»: `cosa-leggere` dà per ogni fonte gli strumenti, le finestre (`nuovo`, una fetta di `storia`, per
+il calendario `prossime` = da 12 ore fa ai prossimi 3 giorni) in ISO e in secondi unix, i tetti (25 chiamate, 300
+cose) e, alla prima lettura, la richiesta dei nomi degli strumenti visti.
+
 ### SBK vero in modalità vero (`sbk.contratto: 'cli'`)
 
 Con SBK vero collegato il giro gli chiede solo «task di SBK» e «raffreddamento» (se SBK dice che non lo può
@@ -471,6 +500,15 @@ fonte scheda <file>             { nome, azienda?, email?, ruolo?, ultimoContatto
 fonte giorno <file>             { sintesi, sezioni: [{ chiave, titolo, voci: [{ titolo, testo, azione? }] }] }
 fonte stato <file>              { "fonti": [{ nome, esito, dettaglio? }] }
 fonte storico <file>            { riunioni?, messaggi?, persone? }: vedi «Lo storico per SBK» (solo per SBK, mai testi)
+fonte slack <file>              solo nell'assistente installato, Slack «con Claude»: { io?, messaggi: [{ id: 'canale:ora',
+                                verso, quando, persone, titolo }], conversazioni?: [..], finestre, chiamate, strumenti?, errore? }
+fonte posta <file>              Gmail «con Claude»: { io?, messaggi: [{ id (Message-ID o id di Gmail), thread?, verso, quando,
+                                persone, oggetto }], finestre, chiamate, strumenti?, errore? }
+fonte calendario <file>         Google Calendar «con Claude»: { io?, riunioni: [{ id (iCalUID), titolo, inizio, minuti?,
+                                partecipanti }], finestre, chiamate, strumenti?, errore? }; quelle fra 12 ore fa e 3 giorni
+                                vanno anche in «Oggi» (`importaRiunioni`), solo con la finestra «prossime» completa
+                                Queste tre tengono solo i campi scritti, mai un testo, e tolgono il file da lavori/ anche
+                                quando non lo accettano
 mattino                         il mattino secondo SBK, in testo: la base del riassunto del giorno
 chi-sa "<argomento>"            chi era nelle riunioni e nei messaggi su quell'argomento (dal registro per SBK, più i dati di adesso)
 riunione <id> [--bozza <file>]  chi c'è secondo SBK, in testo; con --bozza scrive il brief già compilato, solo come
