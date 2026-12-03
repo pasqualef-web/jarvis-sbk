@@ -14,6 +14,8 @@ import { esegui } from '../jarvis.mjs';
 import { applica, cerca } from '../lib/configura/cerca.mjs';
 import { FILE_INVII } from '../lib/invii.mjs';
 import { PERMESSI_SLACK } from '../lib/collega/slack.mjs';
+import { statoDirette } from '../lib/collega/dirette.mjs';
+import { conClaude } from '../lib/collega/connettori.mjs';
 import { bash, macFinto } from './finti/mac-finto.mjs';
 import { casaInventata, posthogFinto, strumenti } from './finti/casa-configura.mjs';
 
@@ -100,8 +102,8 @@ test('dopo «Sì a tutte»: i connettori trovati non diventano strumenti del cer
   // il Mac finto con dentro la casa inventata di «Configurati da solo» (md, .env, gh, connettori fra cui stripe e linear)
   const m = macFinto(t);
   const casa = casaInventata(t, m.casa);
-  // in più una chiave di Slack in un progetto: collegata da qui, Slack c'è con la chiave (che serve ad Automatico per
-  // controllare chi riceve), ma gli invii restano della persona
+  // in più una chiave di Slack in un progetto: da qui non si collega mai (la collega la persona da «Collega», dove vede
+  // di chi è): la proposta la elenca soltanto, e gli invii restano della persona
   fs.mkdirSync(path.join(m.casa, 'Progetti', 'chat', '.git'), { recursive: true });
   fs.writeFileSync(path.join(m.casa, 'Progetti', 'chat', '.git', 'HEAD'), 'ref: refs/heads/main\n');
   fs.writeFileSync(path.join(m.casa, 'Progetti', 'chat', '.env'), 'SLACK_USER_TOKEN=xoxp-0000-finta-per-le-prove-di-configura\n');
@@ -109,16 +111,23 @@ test('dopo «Sì a tutte»: i connettori trovati non diventano strumenti del cer
   const permessiPrima = fs.readFileSync(path.join(m.dati, 'permessi.json'), 'utf8');
   const configPrima = fs.readFileSync(m.file, 'utf8');
   const config = m.carica();
-  await cerca({ config, ...opzioni });
+  const p = await cerca({ config, ...opzioni });
+  const slackTrovato = p.voci.find((v) => v.id === 'fonte-slack');
+  assert.equal(slackTrovato?.aMano, true, 'la chiave di Slack è nella proposta, solo da vedere');
+  const conClaudePrima = conClaude(m.dati, 'slack');
   const ph = posthogFinto();
+  const chiamateSlack = [];
   const slackFinto = async (url, opzioni2) => {
     if (!String(url).startsWith('https://slack.com/api/')) return ph.fetch(url, opzioni2);
-    assert.match(String(url), /\/auth\.test/, 'di Slack solo la prova della chiave');
+    chiamateSlack.push(String(url));
     return new Response(JSON.stringify({ ok: true, team: 'Squadra inventata', user: 'anna', user_id: 'U0FINTO' }), { headers: { 'content-type': 'application/json', 'x-oauth-scopes': PERMESSI_SLACK.join(',') } });
   };
   const { esiti } = await applica({ config, tutte: true, ...opzioni, prove: { fetch: slackFinto } });
   assert.equal(esiti['fonte-posthog']?.ok, true, 'qualcosa si è collegato davvero');
-  assert.equal(esiti['fonte-slack']?.ok, true, `Slack con la chiave: ${esiti['fonte-slack']?.messaggio}`);
+  assert.equal(esiti['fonte-slack'], undefined, '«Sì a tutte» non prende Slack con la chiave');
+  assert.deepEqual(chiamateSlack, [], 'nessuna chiamata a Slack');
+  assert.equal(statoDirette(m.dati).slack?.collegata ?? false, false);
+  assert.equal(conClaude(m.dati, 'slack'), conClaudePrima, 'il connettore «con Claude» resta com\'era');
   // la persona non ha toccato niente: permessi, invii e configurazione sono quelli di prima
   assert.equal(fs.readFileSync(path.join(m.dati, 'permessi.json'), 'utf8'), permessiPrima);
   assert.equal(fs.existsSync(path.join(m.dati, FILE_INVII)), false, 'invii.json non nasce');

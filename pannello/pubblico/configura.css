@@ -119,6 +119,25 @@
   min-width: 0;
 }
 
+/* la spunta «Guarda anche i connettori del mio Claude», prima del tasto */
+.configura-spunta {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin: 10px 0;
+}
+
+.configura-spunta input[type="checkbox"] {
+  margin-top: 3px;
+}
+
+.configura-spunta > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
 .configura-esito {
   font-size: 13px;
 }
