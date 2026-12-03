@@ -15,6 +15,7 @@ import { deveAggiornare, leggiPreparazione, messaggioPreparazione, preparaRicord
 import { chiSeiPerSbk, scriviConfigSbk } from '../lib/sbk/chisei.mjs';
 import { azioneMemoriaSbk, statoMemoriaSbk } from '../lib/sbk/collega-sbk.mjs';
 import { preparaSbk } from '../lib/sbk/contenitore.mjs';
+import { giudica, zone } from '../lib/freno.mjs';
 import { applicaSbkIncluso, eLaSceltaDiPrima, leggiSceltaSbk, sbkNellApp, scriviSceltaSbk } from '../lib/sbk/incluso.mjs';
 import { RECINTO, SANDBOX, ambienteMac, ambienteRecinto, argomentiMac, cartelleDiLavoro } from '../lib/sbk/mac.mjs';
 import { fraseSbkSenzaDati, schedaMemoriaSbk } from '../pannello/pubblico/sbk.js';
@@ -366,4 +367,25 @@ test('la costruzione: almeno la 0.3.2, SBK a un commit fissato, ogni pacchetto c
     assert.ok(!nomi.map((n) => n.toLowerCase()).includes(vietato), vietato);
   }
   for (const serve of ['pandas', 'pyarrow', 'numpy', 'rapidfuzz', 'jellyfish', 'python-dotenv', 'networkx', 'scipy']) assert.ok(nomi.includes(serve), serve);
+});
+
+test('il freno del cervello con SBK incluso: la cartella dati di SBK resta chiusa, acceso o spento; le parti che escono restano negate anche dal Python dell\'app', (t) => {
+  const cartella = cartellaTemporanea(t);
+  const app = appFinta(cartella);
+  const { config } = installato(cartella, { nellApp: app });
+  const datiSbk = config.sbk.cartellaDati;
+  const cervello = path.join(cartella, 'Assistente AI', 'programma', 'kit', 'cervello');
+  const prova = (z, strumento, ingresso) => giudica({ strumento, ingresso, cartella: cervello }, z).esito;
+  const sbkCli = path.join(app.codice, 'tools', 'sbk_cli.py');
+  for (const acceso of [true, false]) {
+    scriviSceltaSbk(config.cartellaDati, { acceso });
+    applicaSbkIncluso(config, { nellApp: app });
+    assert.equal(config.sbk.cartellaDati, datiSbk, 'la cartella dati di SBK resta la stessa');
+    const z = zone(config, { casa: path.join(cartella, 'casa-finta') });
+    assert.equal(prova(z, 'Read', { file_path: path.join(datiSbk, 'sbk.config.json') }), 'nega', `leggere nella cartella di SBK (acceso: ${acceso})`);
+    assert.equal(prova(z, 'Write', { file_path: path.join(datiSbk, 'enriched', 'x.parquet'), content: 'x' }), 'nega', `scrivere nella cartella di SBK (acceso: ${acceso})`);
+    assert.equal(prova(z, 'Bash', { command: `"${app.python}" "${sbkCli}" pipeline` }), 'nega', 'la pipeline di SBK, dal Python dell\'app');
+    assert.equal(prova(z, 'Bash', { command: `"${app.python}" "${sbkCli}" monitor` }), 'nega', 'il monitor di SBK, dal Python dell\'app');
+    assert.equal(prova(z, 'Bash', { command: `"${app.python}" "${sbkCli}" decay` }), 'nega', 'il raffreddamento vero, dal Python dell\'app');
+  }
 });
