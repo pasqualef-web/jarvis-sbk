@@ -27,13 +27,13 @@ export async function leggiInterruttore(cartellaDati) {
   try {
     if (typeof cassetta?.leggiPorta === 'function') {
       const p = cassetta.leggiPorta(cartellaDati);
-      return { acceso: p?.acceso === true, fonti: p?.acceso === true && p?.fonti === true };
+      return { acceso: p?.acceso === true, fonti: p?.acceso === true && p?.fonti === true, segno: typeof p?.segno === 'string' ? p.segno : null };
     }
   } catch {
     return { acceso: false, fonti: false };
   }
   const p = leggiJson(path.join(cartellaDati, 'arrivi', 'porta.json'), null);
-  return { acceso: p?.acceso === true, fonti: p?.acceso === true && p?.fonti === true };
+  return { acceso: p?.acceso === true, fonti: p?.acceso === true && p?.fonti === true, segno: null };
 }
 
 /** Toglie da un testo quello che ha la forma di una chiave (per i messaggi d'errore che tornano dall'altra parte). */

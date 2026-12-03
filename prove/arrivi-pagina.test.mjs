@@ -112,6 +112,14 @@ test('porta accesa: il comando pronto da copiare, come si toglie, i prompt in Cl
   assert.match(html, /data-azione="arrivi-fonti-accendi"/);
   assert.match(t, /Il valore non passa mai da Claude/);
   assert.match(html, /data-azione="arrivi-porta-spegni"/);
+  // «tieni sempre»: uno solo, nella scheda della porta, spento di serie, con un passo in più per accenderlo
+  assert.match(t, /Tieni sempre quello che arriva dal tuo Claude Code: spento/);
+  assert.match(t, /Le regole e i ricordi restano sempre da leggere/);
+  assert.match(html, /data-azione="arrivi-sempre-chiedi"/);
+  assert.doesNotMatch(html, /data-azione="arrivi-sempre-accendi"/);
+  const chiede = leggibile(schedaArrivi(conArrivi(a), ADESSO, { ...V.uiVuota(), arriviSempreChiedi: true }));
+  assert.match(chiede, /Sei sicuro\?/);
+  assert.match(chiede, /Sì, accendi/);
   // i prompt che manda il server vincono su quelli di base
   a.porta.comando.prompt = [{ comando: '/mcp__mia-porta__travasa-jarvis', cosa: 'tutto dal tuo Jarvis' }];
   const altro = schedaArrivi(conArrivi(a), ADESSO, V.uiVuota());
@@ -157,9 +165,12 @@ test('la cassetta: i numeri, l\'anteprima voce per voce, la bloccata barrata con
   assert.doesNotMatch(html, /<b>corto/);
   // la bloccata: barrata, con il motivo, senza casella
   assert.match(html, /<s>Manda le email da solo senza chiedere<\/s>/);
-  assert.match(t, /Non la tengo: chiede di inviare da solo/);
-  assert.doesNotMatch(html, /data-voce="r2"/);
-  assert.match(t, /1 voce chiede più permessi di quelli che hai acceso/);
+  assert.match(t, /Barrata finché non la leggi: chiede di inviare da solo/);
+  assert.doesNotMatch(html, /data-azione="arrivi-togli"[^>]*data-voce="r2"/);
+  // ma la persona la può sbloccare dopo averla letta
+  assert.match(html, /data-azione="arrivi-sblocca"[^>]*data-origine="pagina-memoria"[^>]*data-voce="r2"/);
+  assert.match(t, /L'ho letta, sblocca/);
+  assert.match(t, /1 voce parla di mandare, pubblicare, pagare, cancellare o eseguire: te la mostro barrata finché non la leggi/);
   // le altre hanno la casella, spuntata
   assert.match(html, /data-azione="arrivi-togli" data-origine="pagina-memoria" data-voce="r1" checked/);
   assert.match(t, /cambiata da quella che hai già/);
@@ -167,8 +178,10 @@ test('la cassetta: i numeri, l\'anteprima voce per voce, la bloccata barrata con
   assert.match(html, /data-azione="arrivi-tieni"[^>]*data-origine="pagina-memoria"/);
   assert.match(t, /Tieni tutto/);
   assert.match(html, /data-azione="arrivi-scarta"[^>]*data-origine="pagina-memoria"/);
-  assert.match(t, /Tieni sempre quello che arriva da qui: spento/);
-  assert.match(html, /data-azione="arrivi-sempre"[^>]*data-acceso="si"/);
+  // accanto a «Tieni», la frase onesta; «tieni sempre» non è più per origine
+  assert.match(t, /Le regole che porti non mi danno mai permessi: cosa posso fare lo decidi solo in «Cosa può fare»/);
+  assert.match(t, /è un aiuto a non perderle, non un controllo completo/);
+  assert.doesNotMatch(t, /Tieni sempre quello che arriva da qui/);
   // una voce tolta: la casella è vuota e «Tieni» dice quante
   const tolta = schedaArrivi(conArrivi(arriviPieni()), ADESSO, { ...V.uiVuota(), arriviTolti: new Set(['m1']) });
   assert.match(tolta, /data-voce="m1">/);
@@ -356,8 +369,13 @@ test('le azioni: Tieni manda tutte o solo le scelte; porta, fonti, tieni sempre,
   assert.equal(stato.ui.arriviTolti.has('m1'), false, 'dopo Tieni le scelte si azzerano');
   await azioneArrivi('arrivi-scarta', b({ origine: 'pagina-memoria' }), ctx);
   assert.deepEqual(chiamate.at(-1)[1], { azione: 'scarta', origine: 'pagina-memoria' });
-  await azioneArrivi('arrivi-sempre', b({ origine: 'pagina-memoria', acceso: 'si' }), ctx);
-  assert.deepEqual(chiamate.at(-1)[1], { azione: 'tieni-sempre', origine: 'pagina-memoria', acceso: true });
+  const prima = chiamate.length;
+  await azioneArrivi('arrivi-sempre-chiedi', b(), ctx);
+  assert.equal(chiamate.length, prima, 'il primo clic chiede soltanto');
+  assert.equal(stato.ui.arriviSempreChiedi, true);
+  await azioneArrivi('arrivi-sempre-accendi', b(), ctx);
+  assert.deepEqual(chiamate.at(-1)[1], { azione: 'porta-tieni-sempre', acceso: true });
+  assert.equal(stato.ui.arriviSempreChiedi, false);
   await azioneArrivi('arrivi-porta-accendi', b(), ctx);
   assert.deepEqual(chiamate.at(-1)[1], { azione: 'porta', acceso: true });
   await azioneArrivi('arrivi-fonti-spegni', b(), ctx);

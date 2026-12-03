@@ -39,13 +39,27 @@ export function lanciataDalCervello(ambiente = process.env) {
   return Object.keys(ambiente).some((k) => /^JARVIS_SBK_(SESSIONE|CONFIG)$/i.test(k) && ambiente[k] !== undefined);
 }
 
+/** La versione: nell'installato quella dell'app (`programma/versione.txt`, accanto al kit), altrimenti package.json. */
 function versione() {
+  try {
+    const v = fs.readFileSync(path.join(QUI, '..', '..', 'versione.txt'), 'utf8').trim().split(/\s+/)[0];
+    if (/^\d+\.\d+\.\d+$/.test(v)) return v;
+  } catch {
+    // non è l'installato
+  }
   try {
     const p = JSON.parse(fs.readFileSync(path.join(QUI, '..', 'package.json'), 'utf8'));
     return typeof p.version === 'string' ? p.version : '0';
   } catch {
     return '0';
   }
+}
+
+/** Il segno dagli argomenti: `--origine <24 cifre esadecimali>`, quello che la pagina mette nel comando. */
+export function segnoDagliArgomenti(argomenti) {
+  const i = argomenti.indexOf('--origine');
+  const segno = i >= 0 ? argomenti[i + 1] : null;
+  return typeof segno === 'string' && /^[0-9a-f]{24}$/.test(segno) ? segno : null;
 }
 
 /** Il file di configurazione dagli argomenti: `--config <file>` (un percorso assoluto). */
@@ -60,18 +74,20 @@ export function fileDagliArgomenti(argomenti) {
  * Il server della porta, senza trasporto (lo usano anche le prove).
  * @param {{ file: string, adesso?: () => Date, chiamateAlMinuto?: number }} cosa
  */
-export function creaPorta({ file, adesso = () => new Date(), chiamateAlMinuto }) {
-  // la configurazione si rilegge al massimo ogni 5 secondi: SBK acceso o spento, il nome dell'assistente
+export function creaPorta({ file, segno = null, adesso = () => new Date(), chiamateAlMinuto }) {
+  // la configurazione si rilegge al massimo ogni 5 secondi: SBK acceso o spento
   let tenuta = null;
   const config = () => {
     const ora = Date.now();
     if (!tenuta || ora - tenuta.quando > 5000) tenuta = { quando: ora, config: caricaConfig({ file }).config };
     return tenuta.config;
   };
-  const primo = config();
-  const strumenti = creaStrumenti({ config, adesso, ...(chiamateAlMinuto ? { chiamateAlMinuto } : {}) });
+  config();
+  const strumenti = creaStrumenti({ config, fileConfig: file, segno, adesso, ...(chiamateAlMinuto ? { chiamateAlMinuto } : {}) });
   return creaServer({
-    info: { name: NOME, title: primo.nome || 'Assistente AI', version: versione() },
+    // un titolo fisso: a porta spenta la presentazione non dice niente della persona, nemmeno il nome che ha dato
+    // all'assistente
+    info: { name: NOME, title: 'Assistente AI', version: versione() },
     istruzioni: ISTRUZIONI,
     strumenti: () => strumenti.elenco(),
     chiama: (nome, argomenti, ctx) => strumenti.chiama(nome, argomenti, ctx),
@@ -95,7 +111,7 @@ async function main() {
   }
   let server;
   try {
-    server = creaPorta({ file });
+    server = creaPorta({ file, segno: segnoDagliArgomenti(process.argv.slice(2)) });
   } catch (e) {
     // la frase della configurazione (ErroreJarvis) non ha segreti: dice solo cosa non va nel file
     process.stderr.write(`La porta MCP non parte: ${String(e?.message ?? 'configurazione non leggibile').slice(0, 300)}\n`);

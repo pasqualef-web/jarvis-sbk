@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { normalizzaConfig } from '../lib/config.mjs';
-import { giudica, zone } from '../lib/freno.mjs';
+import { comandoDiJarvis, giudica, zone } from '../lib/freno.mjs';
 import { SANDBOX_EXEC, regolaDelRecinto } from '../lib/recinto.mjs';
 import { caricaConfig } from '../lib/config.mjs';
 import { importaFile, tieni } from '../lib/arrivi/cassetta.mjs';
@@ -168,4 +168,69 @@ test('dalla riga di comando non si fa arrivare niente: nessun comando scrive nel
   assert.equal(fs.existsSync(path.join(config.cartellaDati, 'arrivi')), false);
   assert.match(await esegui(['portati'], { config }), /non ha ancora portato/);
   assert.match(await esegui(['documenti', 'x'], { config }), /Nessun documento/);
+});
+
+// ----- M6 della seconda revisione: i moduli della cassetta e di «Configurati da solo» ----------------------------
+
+test('il cervello non lancia né importa i moduli della cassetta (lib/arrivi, lib/configura): i comandi di Jarvis sì', (t) => {
+  for (const scelta of [{ file: { acceso: true, cartelle: [], discoCompleto: true } }, { file: { acceso: false, cartelle: [] } }]) {
+    const m = macFinto(t, scelta);
+    const config = m.carica();
+    const arrivi = path.join(m.kit, 'lib', 'arrivi');
+    const comandi = [
+      // le forme del referto, da una cartella di lavoro
+      `cd "${m.sito}" && node "${path.join(arrivi, 'travaso.mjs')}"`,
+      `cd "${m.sito}" && node --import "${path.join(arrivi, 'cassetta.mjs')}" -e "1"`,
+      `cd "${m.sito}" && node --input-type=module -e "import('${path.join(arrivi, 'travaso.mjs')}')"`,
+      `cd "${m.sito}" && cat "${path.join(m.kit, 'lib', 'configura', 'cerca.mjs')}"`,
+      // dalla cartella del cervello, con i percorsi relativi, gli asterischi e le virgolette spezzate
+      'node ../lib/arrivi/travaso.mjs',
+      'node -e "import(\'../lib/arrivi/cassetta.mjs\')"',
+      'node ../lib/arr*/trav*.mjs',
+      'cat ../lib/arrivi/*',
+      `node "../lib/arr"'ivi/travaso.mjs'`,
+      'node ../lib/configura/cerca.mjs',
+      // il segno del cervello scritto spezzato
+      `cd "${m.sito}" && unset JARVIS''_SBK_SESSIONE && node x.mjs`,
+      `cd "${m.sito}" && unset "JARVIS"_SBK_SESSIONE; node x.mjs`,
+    ];
+    for (const c of comandi) {
+      assert.equal(m.prova(config, ...bash(c)).esito, 'nega', `${c} (cartelle di lavoro ${scelta.file.acceso ? 'accese' : 'spente'})`);
+    }
+    // un progetto della persona con una sua cartella «arrivi» non è la cassetta: lì il freno giudica come sempre
+    if (scelta.file.acceso) {
+      for (const c of [`cd "${m.sito}" && cat arrivi/ordini.csv`, `cd "${m.sito}" && node arrivi/importa.mjs`, `cd "${m.sito}" && ls arrivi/*`]) {
+        assert.equal(m.prova(config, ...bash(c)).esito, 'permetti', c);
+      }
+    }
+    // quello che la persona ha tenuto, il cervello lo legge con i comandi di Jarvis
+    for (const c of ['node ../jarvis.mjs portati', 'node ../jarvis.mjs documenti "arrivi"', 'node ../jarvis.mjs chat "ho guardato lib/arrivi per te"']) {
+      assert.equal(m.prova(config, ...bash(c)).esito, 'permetti', c);
+    }
+  }
+  // un comando di Jarvis non parte nel recinto (il gancio lo lascia com'è): `portati` legge la cassetta da fuori
+  assert.equal(comandoDiJarvis('node ../jarvis.mjs portati'), true);
+  assert.equal(comandoDiJarvis('node ../lib/arrivi/travaso.mjs'), false);
+});
+
+test('nel recinto del Mac lib/arrivi e lib/configura non si leggono; fuori sì', { skip: sulMac ? false : 'solo sul Mac, con sandbox-exec' }, (t) => {
+  const m = macFinto(t);
+  const config = m.carica();
+  // il kit di chi sviluppa, fuori da Library: lì il recinto chiude solo quello che deve
+  const radice = path.join(m.casa, 'sviluppo', 'kit');
+  const z = { ...zone(config, { ...m.opzioni, fileConfig: m.file }), radice };
+  for (const f of ['lib/arrivi/travaso.mjs', 'lib/arrivi/cassetta.mjs', 'lib/configura/cerca.mjs', 'lib/dati.mjs']) {
+    fs.mkdirSync(path.dirname(path.join(radice, f)), { recursive: true });
+    fs.writeFileSync(path.join(radice, f), '// inventato\n');
+  }
+  const profilo = path.join(m.base, 'recinto-moduli.sb');
+  fs.writeFileSync(profilo, regolaDelRecinto(z));
+  const dentro = (comando) => spawnSync(SANDBOX_EXEC, ['-f', profilo, '/bin/sh', '-c', comando], { encoding: 'utf8' });
+  for (const f of ['lib/arrivi/travaso.mjs', 'lib/arrivi/cassetta.mjs', 'lib/configura/cerca.mjs']) {
+    assert.notEqual(dentro(`: < "${path.join(radice, f)}"`).status, 0, `leggere ${f} dal recinto`);
+    assert.equal(spawnSync('/bin/sh', ['-c', `: < "${path.join(radice, f)}"`]).status, 0, `fuori dal recinto ${f} c'è`);
+  }
+  assert.notEqual(dentro(`: < "${path.join(radice, 'lib')}"/arr*/trav*`).status, 0, 'nemmeno con un asterisco');
+  // il resto del kit si legge ancora (il recinto non chiude tutto)
+  assert.equal(dentro(`: < "${path.join(radice, 'lib', 'dati.mjs')}"`).status, 0);
 });

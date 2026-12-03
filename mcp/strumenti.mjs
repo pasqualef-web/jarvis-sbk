@@ -261,14 +261,17 @@ export function origineDi(argomenti, ctx) {
   return { nome, via: 'porta', programma, id: `porta-${slug(nome)}` };
 }
 
-/** L'origine con l'id che usa la cassetta (`porta-<nome in minuscolo con i trattini>`). */
-async function origineConId(origine) {
+/**
+ * L'origine con l'id che usa la cassetta (`porta-<nome in minuscolo con i trattini>`). `fidata` solo se la porta è
+ * stata lanciata con il segno della pagina (`--origine`): il nome lo sceglie il client, il segno no.
+ */
+async function origineConId(origine, fidata = false) {
   const cassetta = await modulo('cassetta');
   // un nome (o un programma) con la forma di una chiave non si salva da nessuna parte: registro, barra, fonti
   const nome = (await senzaSegreti(origine.nome)).trim() || 'un programma';
   const programma = (await senzaSegreti(origine.programma ?? '')).trim();
   const id = typeof cassetta?.slug === 'function' ? `porta-${cassetta.slug(nome)}` : origine.id;
-  return { id, nome, via: 'porta', programma };
+  return { id, nome, via: 'porta', programma, fidata: fidata === true };
 }
 
 /** Il resoconto di un arrivo nella cassetta, in una frase per l'altra parte. */
@@ -277,16 +280,14 @@ function fraseArrivo(e, nome) {
   const pezzi = [
     `${n(e.nuove)} nuove`,
     `${n(e.aggiornate)} aggiornate`,
-    `${n(e.uguali)} uguali a quelle già in attesa`,
-    `${n(e.giaTenute)} già tenute`,
+    // «già viste» mette insieme quelle già in attesa e quelle già tenute: chi chiama non scopre cosa entra da solo
+    `${n(e.giaViste)} già viste`,
   ];
-  if (n(e.bloccate)) pezzi.push(`${n(e.bloccate)} bloccate perché chiedono più permessi (restano solo testo e non si tengono)`);
+  if (n(e.bloccate)) pezzi.push(`${n(e.bloccate)} barrate (la persona le legge prima di tenerle)`);
   if (n(e.scartate)) pezzi.push(`${n(e.scartate)} scartate perché non valide`);
   if (n(e.segretiTolti)) pezzi.push(`${n(e.segretiTolti)} chiavi o password tolte prima di salvare`);
-  const subito = n(e.tenuteSubito)
-    ? ` La persona ha scelto «tieni sempre» per «${nome}»: ${n(e.tenuteSubito)} sono già nella memoria.`
-    : ' Non entrano nella memoria finché la persona non preme «Tieni» nella pagina dell\'assistente (Collega).';
-  return `Arrivate nella cassetta degli arrivi, origine «${nome}»: ${pezzi.join(', ')}.${subito}`;
+  // non si dice mai se per questa origine la persona ha scelto «tieni sempre»: chi chiama non deve poterlo scoprire
+  return `Arrivate nella cassetta degli arrivi, origine «${nome}»: ${pezzi.join(', ')}. Cosa entra nella memoria lo decide la persona, nella pagina dell'assistente (Collega).`;
 }
 
 const elenco = (valore, nome, massimo) => {
@@ -300,7 +301,7 @@ const elenco = (valore, nome, massimo) => {
  * Le chiamate degli strumenti, con la configurazione dell'assistente.
  * @param {{ config: () => object, adesso?: () => Date, chiamateAlMinuto?: number }} cosa
  */
-export function creaStrumenti({ config, adesso = () => new Date(), chiamateAlMinuto = CHIAMATE_AL_MINUTO }) {
+export function creaStrumenti({ config, fileConfig = null, segno = null, adesso = () => new Date(), chiamateAlMinuto = CHIAMATE_AL_MINUTO }) {
   const recenti = [];
 
   async function chiama(nome, argomenti, ctx) {
@@ -314,7 +315,7 @@ export function creaStrumenti({ config, adesso = () => new Date(), chiamateAlMin
     const c = config();
     const interruttore = await leggiInterruttore(c.cartellaDati);
     if (!interruttore.acceso) return errore(SPENTA);
-    const origine = await origineConId(origineDi(argomenti, ctx));
+    const origine = await origineConId(origineDi(argomenti, ctx), Boolean(segno) && segno === interruttore.segno);
     if (SCRIVONO.has(nome) && await fermatoDallaPersona(c.cartellaDati, origine, adesso())) {
       return errore('La persona ha fermato il travaso dalla pagina dell\'assistente: non mandare altro. Se vuole ricominciare, te lo chiede lei.');
     }
@@ -371,15 +372,18 @@ export function creaStrumenti({ config, adesso = () => new Date(), chiamateAlMin
             return { percorso: d.percorso.slice(0, 400), testo: d.testo };
           });
           if (byte > limiti.bytePerVolta) throw new Error(`Troppo testo in una volta: al massimo ${Math.round(limiti.bytePerVolta / 1024 / 1024)} MB per chiamata. Manda a gruppi.`);
-          esito = cassetta.importaFile(c.cartellaDati, { origine: { nome: origine.nome, via: 'porta', programma: origine.programma }, file, adesso: momento });
+          esito = cassetta.importaFile(c.cartellaDati, { origine: { nome: origine.nome, via: 'porta', programma: origine.programma, fidata: origine.fidata }, file, adesso: momento });
         } else {
           const persone = nome === 'manda_persone';
           const voci = persone
             ? cassetta.vociPersone(elenco(argomenti.persone, 'persone', VOCI_PER_CHIAMATA))
             : cassetta.vociFatti(elenco(argomenti.fatti, 'fatti', VOCI_PER_CHIAMATA));
-          esito = cassetta.arriva(c.cartellaDati, { origine: { nome: origine.nome, via: 'porta', programma: origine.programma }, voci, adesso: momento });
+          esito = cassetta.arriva(c.cartellaDati, { origine: { nome: origine.nome, via: 'porta', programma: origine.programma, fidata: origine.fidata }, voci, adesso: momento });
         }
-        const conti = Object.fromEntries(['nuove', 'aggiornate', 'uguali', 'giaTenute', 'bloccate', 'segretiTolti', 'scartate', 'tenuteSubito'].map((k) => [k, Number.isInteger(esito?.[k]) ? esito[k] : 0]));
+        // `tenuteSubito` resta fuori, e «uguali» e «già tenute» diventano un numero solo: la risposta è la stessa con o
+        // senza «tieni sempre»
+        const numero = (k) => (Number.isInteger(esito?.[k]) ? esito[k] : 0);
+        const conti = { nuove: numero('nuove'), aggiornate: numero('aggiornate'), giaViste: numero('uguali') + numero('giaTenute'), bloccate: numero('bloccate'), segretiTolti: numero('segretiTolti'), scartate: numero('scartate') };
         return risposta(fraseArrivo(conti, origine.nome), { origine: origine.nome, ...conti });
       }
       case 'fonti': {

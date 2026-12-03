@@ -133,6 +133,7 @@ function bloccoPorta(a, adesso, u) {
       `<div class="azioni">${fonti
         ? bottone({ azione: 'arrivi-fonti-spegni', etichetta: 'Spegni', classe: 'bottone-quieto', fermo })
         : bottone({ azione: 'arrivi-fonti-accendi', etichetta: 'Accendi', fermo })}</div></div>` +
+      tieniSempreDellaPorta(p, adesso, u, fermo) +
       `<div class="azioni">${bottone({ azione: 'arrivi-porta-spegni', etichetta: fermo ? 'Spengo…' : 'Spegni la porta', icona: 'spegni', classe: 'bottone-quieto', fermo })}</div>`;
   }
   corpo += '<p class="campo-aiuto" data-k="porta-onesto">Solo sullo stesso computer: il tuo Claude deve stare su questo Mac. Lo scambio fra due computer non c\'è. ' +
@@ -185,7 +186,9 @@ function rigaVoce(v, origine, tolti, fermo) {
   const sotto = [testo(v?.sotto), v?.aggiornata === true ? 'cambiata da quella che hai già' : ''].filter(Boolean).join(' · ');
   if (testo(v?.bloccata)) {
     return `<li class="arrivi-voce arrivi-bloccata" data-k="v-${esc(testo(v.id))}"><span class="arrivi-tipo">${esc(tipo)}</span>` +
-      `<span class="arrivi-testo"><s>${esc(titolo)}</s><span class="discreto">${esc(`Non la tengo: ${v.bloccata}`)}</span></span></li>`;
+      `<span class="arrivi-testo"><s>${esc(titolo)}</s><span class="discreto">${esc(`Barrata finché non la leggi: ${v.bloccata}`)}</span></span>` +
+      // la persona la può sbloccare dopo averla letta: poi la tiene o la scarta come le altre
+      bottone({ azione: 'arrivi-sblocca', etichetta: 'L\'ho letta, sblocca', classe: 'bottone-quieto', dati: { origine, voce: testo(v.id) }, fermo }) + '</li>';
   }
   const id = testo(v?.id);
   const tenuta = !tolti.has(id);
@@ -193,6 +196,27 @@ function rigaVoce(v, origine, tolti, fermo) {
     `<input type="checkbox" data-azione="arrivi-togli" data-origine="${esc(origine)}" data-voce="${esc(id)}"${tenuta ? ' checked' : ''}${fermo ? ' disabled' : ''}>` +
     `<span class="arrivi-tipo">${esc(tipo)}</span><span class="arrivi-testo"><span class="memoria-titolo">${esc(titolo)}</span>` +
     (sotto ? `<span class="discreto">${esc(sotto)}</span>` : '') + '</span></label></li>';
+}
+
+/** La frase onesta sulle regole portate: accanto a «Tieni» e a «tieni sempre». */
+export const AIUTO_REGOLE = 'Le regole che porti non mi danno mai permessi: cosa posso fare lo decidi solo in «Cosa può fare». Quelle che parlano di mandare, pubblicare, pagare, cancellare o eseguire te le mostro barrate finché non le leggi: è un aiuto a non perderle, non un controllo completo.';
+
+/** «Tieni sempre»: uno solo per tutta la porta, spento di serie, acceso con un passo in più. */
+function tieniSempreDellaPorta(p, adesso, u, fermo) {
+  const acceso = p?.tieniSempre === true;
+  const chiede = u?.arriviSempreChiedi === true && !acceso;
+  let azioni;
+  if (acceso) azioni = bottone({ azione: 'arrivi-sempre-spegni', etichetta: 'Spegni', classe: 'bottone-quieto', fermo });
+  else if (chiede) {
+    azioni = bottone({ azione: 'arrivi-sempre-accendi', etichetta: 'Sì, accendi', classe: 'bottone-pieno', fermo }) +
+      bottone({ azione: 'arrivi-sempre-annulla', etichetta: 'Annulla', classe: 'bottone-quieto' });
+  } else azioni = bottone({ azione: 'arrivi-sempre-chiedi', etichetta: 'Accendi', classe: 'bottone-quieto', fermo });
+  return '<div class="arrivi-sempre" data-k="porta-sempre">' +
+    `<p class="diretta-chi">${acceso ? icona('spunta') : ''}<span><strong>Tieni sempre quello che arriva dal tuo Claude Code:</strong> ${acceso ? `acceso${testo(p.tieniSempreDal) ? ` ${esc(tempoFa(p.tieniSempreDal, adesso))}` : ''}` : 'spento'}.</span></p>` +
+    '<p class="campo-aiuto">Acceso, tutto quello che arriva dal tuo Claude Code (con il comando copiato da qui) entra nella mia memoria senza passare da te: persone, fatti e documenti. Le regole e i ricordi restano sempre da leggere, e aspettano il tuo «Tieni». Chi chiama la porta senza quel comando aspetta comunque.</p>' +
+    `<p class="campo-aiuto" data-k="aiuto-regole-sempre">${esc(AIUTO_REGOLE)}</p>` +
+    (chiede ? '<p class="nota-riga" data-k="porta-sempre-chiedi">Sei sicuro? Da adesso non vedi più prima persone, fatti e documenti che arrivano dal tuo Claude Code: li trovi in «La tua memoria» e nel registro.</p>' : '') +
+    `<div class="azioni">${azioni}</div></div>`;
 }
 
 function origineInArrivo(o, adesso, u) {
@@ -212,7 +236,7 @@ function origineInArrivo(o, adesso, u) {
     (testo(o?.ultima) ? `<span class="discreto">${esc(`arrivato ${tempoFa(o.ultima, adesso)}`)}</span>` : '') + '</header>' +
     `<p class="diretta-chi" data-k="trovato">${esc(trovato ? `Ho trovato ${trovato}.` : 'Non c\'è niente da tenere.')}</p>`;
   if (bloccate) {
-    corpo += `<p class="nota-riga" data-k="bloccate">${esc(`${plurale(bloccate, '1 voce chiede', `${bloccate} voci chiedono`)} più permessi di quelli che hai acceso: ${plurale(bloccate, 'resta', 'restano')} fuori, barrat${plurale(bloccate, 'a', 'e')}. Gli interruttori li accendi solo tu, in «Cosa può fare».`)}</p>`;
+    corpo += `<p class="nota-riga" data-k="bloccate">${esc(`${plurale(bloccate, '1 voce parla', `${bloccate} voci parlano`)} di mandare, pubblicare, pagare, cancellare o eseguire: te ${plurale(bloccate, 'la', 'le')} mostro barrat${plurale(bloccate, 'a', 'e')} finché non ${plurale(bloccate, 'la', 'le')} leggi. Gli interruttori li accendi solo tu, in «Cosa può fare».`)}</p>`;
   }
   if (voci.length) {
     corpo += `<ul class="arrivi-voci" data-k="voci">${voci.map((v) => rigaVoce(v, id, tolti, fermo)).join('')}</ul>`;
@@ -221,11 +245,8 @@ function origineInArrivo(o, adesso, u) {
   const tieni = toltiQui ? `Tieni le ${daTenere} scelte` : 'Tieni tutto';
   corpo += '<div class="azioni" data-k="azioni-origine">' +
     bottone({ azione: 'arrivi-tieni', etichetta: tieni, icona: 'spunta', classe: 'bottone-pieno', dati: { origine: id }, fermo: fermo || (scelte.length > 0 && daTenere === 0) || (!scelte.length && !altre) }) +
-    bottone({ azione: 'arrivi-scarta', etichetta: 'Scarta tutto', classe: 'bottone-quieto', dati: { origine: id }, fermo }) + '</div>';
-  const sempre = o?.tieniSempre === true;
-  corpo += '<div class="arrivi-sempre" data-k="sempre">' +
-    `<p class="campo-aiuto"><strong>Tieni sempre quello che arriva da qui:</strong> ${sempre ? 'acceso. Quello che arriva da questa origine lo tengo da solo, e lo vedi nel registro.' : 'spento. Ogni volta lo guardi tu prima.'}</p>` +
-    `<div class="azioni">${bottone({ azione: 'arrivi-sempre', etichetta: sempre ? 'Spegni' : 'Accendi', classe: 'bottone-quieto', dati: { origine: id, acceso: sempre ? 'no' : 'si' }, fermo })}</div></div>`;
+    bottone({ azione: 'arrivi-scarta', etichetta: 'Scarta tutto', classe: 'bottone-quieto', dati: { origine: id }, fermo }) + '</div>' +
+    `<p class="campo-aiuto" data-k="aiuto-regole">${esc(AIUTO_REGOLE)}</p>`;
   return `<article class="arrivi-origine" data-k="arrivi-o-${esc(id)}">${corpo}</article>`;
 }
 

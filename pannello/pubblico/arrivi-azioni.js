@@ -173,9 +173,19 @@ export function azioneArrivi(azione, bersaglio, ctx) {
     case 'scarta':
       if (!origine) return undefined;
       return manda({ azione: 'scarta', origine });
-    case 'sempre':
-      if (!origine) return undefined;
-      return manda({ azione: 'tieni-sempre', origine, acceso: bersaglio?.dataset?.acceso === 'si' });
+    case 'sblocca':
+      if (!origine || !bersaglio?.dataset?.voce) return undefined;
+      return manda({ azione: 'sblocca', origine, id: bersaglio.dataset.voce });
+    case 'sempre-chiedi':
+    case 'sempre-annulla':
+      stato.ui.arriviSempreChiedi = cosa === 'sempre-chiedi';
+      disegna();
+      return undefined;
+    case 'sempre-accendi':
+    case 'sempre-spegni':
+      return manda({ azione: 'porta-tieni-sempre', acceso: cosa === 'sempre-accendi' }).then((ok) => {
+        if (ok) stato.ui.arriviSempreChiedi = false;
+      });
     case 'chiedi-dimentica':
     case 'annulla':
       stato.ui.arriviDimentica = cosa === 'chiedi-dimentica' ? origine : '';
