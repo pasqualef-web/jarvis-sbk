@@ -624,9 +624,13 @@ sopra l'app, `"Assistente AI.app"` è l'app). Le frasi per la pagina sono `CHIUS
 **Quello che vale in ogni caso, in modalità vero** (TAPPA A-BIS):
 
 - **dove porta un percorso** (`dovePorta` in `lib/percorsi.mjs`): i collegamenti si seguono un pezzo alla volta
-  (`lstat`/`readlink`) anche quando l'arrivo non c'è ancora, al massimo 32 passaggi. Si giudica il percorso finale.
-  Un collegamento di cui non si sa dove porta (un giro, troppi passaggi, non si legge) lancia `CollegamentoIgnoto`,
-  e `giudica` nega. Vale per Read, Write, Edit, MultiEdit, NotebookEdit, Glob, Grep e per i percorsi nei comandi;
+  (`lstat`/`readlink`) anche quando l'arrivo non c'è ancora, al massimo 32 passaggi, e `..` sale dalla cartella dove si
+  è arrivati davvero (nei comandi il percorso si passa com'è scritto, `comeLoScrive`, senza `path.resolve`). Si giudica
+  il percorso finale. Un collegamento di cui non si sa dove porta (un giro, troppi passaggi, non si legge) lancia
+  `CollegamentoIgnoto`, e `giudica` nega. Vale per Read, Write, Edit, MultiEdit, NotebookEdit, Glob, Grep e per i
+  percorsi nei comandi. Negli strumenti dei file `~` e `~/…` sono la cartella utente (`~altro/…` è negato); le zone
+  chiuse si guardano sul percorso scritto e su quello vero, e le scorciatoie «il progetto si legge» e «gli appunti si
+  scrivono» valgono solo se anche il percorso vero ci sta dentro;
 - **le istruzioni degli assistenti** (`diIstruzioni`): `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.mcp.json` (senza
   distinguere le maiuscole) e tutto quello che sta sotto una cartella `.claude`, `.cursor` o `.codex` non si scrivono
   da nessuna parte, con gli strumenti dei file e con un comando che scrive, anche nelle cartelle di lavoro e in
@@ -637,7 +641,12 @@ sopra l'app, `"Assistente AI.app"` è l'app). Le frasi per la pagina sono `CHIUS
 - **gli altri assistenti** (`ALTRI_ASSISTENTI`): un comando che lancia `claude`, `codex`, `gemini`, `aider`,
   `cursor-agent`, `opencode`, `goose`, `qwen`, `crush`, `copilot`, `amp`, `droid`, `kiro-cli` o `gh copilot`, anche
   con il percorso davanti, dopo `sudo`/`env`/`npx`/`timeout`, o come pacchetto (`@anthropic-ai/claude-code`,
-  `@openai/codex`, `@google/gemini-cli`…), è negato. La parola da sola (`echo claude`, `grep -r claude`) no;
+  `@openai/codex`, `@google/gemini-cli`…), è negato. Anche dietro `nice`, `caffeinate`, `pnpm dlx`, `npm exec`, `uvx`,
+  `pipx run` e simili, e scritto a pezzi (`"claude"`, `cl''aude`, `c\laude`). La parola da sola (`echo claude`,
+  `grep -r claude`, `echo "nice claude"`) no;
+- **i comandi che usano le chiavi** (`CON_LE_CHIAVI`): `git fetch|pull|clone|ls-remote|remote update|submodule
+  update|lfs`, `gh`, `ssh`, `scp`, `sftp`, `rsync` verso un'altra macchina sono `conferma`: con il sì partono nel recinto
+  con le chiavi (`conChiavi`), senza il sì nel recinto fallirebbero;
 - **le chiavi fuori dalle cartelle aperte**: un percorso che porta in una cartella di chiavi o a un file di chiavi è
   negato anche fuori dalle cartelle di lavoro, non «scrivere fuori» con il sì.
 
@@ -645,34 +654,45 @@ sopra l'app, `"Assistente AI.app"` è l'app). Le frasi per la pagina sono `CHIUS
 freno lascia passare (con o senza il sì) e non è di Jarvis parte dentro `sandbox-exec`: il gancio risponde `allow` con
 `updatedInput`, lo stesso comando parola per parola dentro `/usr/bin/sandbox-exec -p '<regola>' <shell> -c '<comando>'`.
 Così vale anche per i programmi che il comando lancia, che il freno non vede. La regola (`regolaDelRecinto`) parte da
-`(allow default)`; in `sandbox-exec` vince l'ultima regola che combacia, quindi va dalla più larga alla più stretta:
+`(allow default)`. In `sandbox-exec`, fra regole sulla stessa operazione vince l'ultima che combacia; una regola su
+un'operazione precisa (`file-read-data`) vince però su una generica (`file-read*`) anche se viene prima (visto dal
+vero): per questo ogni regola di lettura nomina anche `file-read-data`, e l'ordine conta per tutte. Si va dalla più
+larga alla più stretta:
 
-1. la cartella utente: `~/Library` chiusa in lettura e scrittura, e le parti nascoste (`~/.qualcosa`) chiuse in
-   lettura e scrittura, con le aperture di `APERTURE` (provate dal vero con git, node, npm, python3, pip, swift):
-   in lettura e scrittura `.npm`, `.cache`, `.node-gyp`, `.swiftpm`, `.nvm`, `.pyenv`, `.cargo`, `.rustup`, `.bun`,
-   `.deno`, `.yarn`, `.pnpm-store` e alcune cache in `Library` (`Caches/pip`, `Caches/org.swift.swiftpm`, `Developer`,
-   `Python`…); in sola lettura `.gitconfig`, `.gitignore_global`, `.config/git`, `.local/bin`, `.local/lib`. Delle
-   cartelle sopra un'apertura si vedono solo i dati di base (`file-read-metadata`, per `mkdir -p`);
-2. i file e le cartelle di chiavi per nome, le regole del freno (`.env*`, `.pem`, `.key`, `id_rsa`, `credentials`,
+1. i file e le cartelle di chiavi per nome, le regole del freno (`.env*`, `.pem`, `.key`, `id_rsa`, `credentials`,
    `secrets`, `token`, `.npmrc`, `.netrc`, `.ssh`, `.aws`, `keychains`…), dappertutto: non si leggono
    (`file-read-data`: che ci siano si vede) e non si scrivono. Si leggono gli esempi (`.env.example`) e i certificati
    pubblici (`…cert.pem`, `…cacert.pem`, `ca-bundle.crt`, `/etc/ssl`, `/System/Library/Keychains`). Dentro le cartelle
    di lavoro elencate una per una (`file.cartelle`) si leggono e si scrivono;
-3. in scrittura: la cartella del programma, l'app e la cartella del suo Node, la cartella dei dati, la configurazione
+2. la cartella utente, dopo (così le eccezioni qui sopra non la riaprono): `~/Library` chiusa in lettura e scrittura,
+   e le parti nascoste (`~/.qualcosa`) chiuse in lettura e scrittura, con le aperture di `APERTURE` (provate dal vero
+   con git, node, npm, python3, pip, swift). In lettura e scrittura solo cache: `.npm`, `.cache`, `.node-gyp`,
+   `.swiftpm`, `.pnpm-store`, `.cargo/registry`, `.cargo/git`, `.bun/install/cache`, `.yarn/berry/cache` e alcune cache
+   in `Library` (`Caches/pip`, `Caches/org.swift.swiftpm`, `Developer/Xcode/DerivedData`…). In sola lettura
+   `.gitconfig`, `.gitignore_global`, `.config/git`, `.local/bin`, `.local/lib` e le cartelle degli strumenti (`.nvm`,
+   `.pyenv`, `.cargo`, `.rustup`, `.bun`, `.deno`, `.yarn`, `.volta`, `Library/Python`, `Library/pnpm`,
+   `Library/Developer`), che hanno cartelle `bin` eseguite dalla shell della persona. Delle cartelle sopra un'apertura
+   si vedono solo i dati di base (`file-read-metadata`, per `mkdir -p`). Dentro le aperture le chiavi sono di nuovo
+   chiuse e i certificati pubblici di nuovo aperti (`require-all`: una regola sola con tutte le aperture è troppo lunga
+   per `sandbox-exec`);
+3. le istruzioni degli assistenti non si scrivono, tranne dentro `node_modules`, `site-packages` e `dist-packages` (le
+   dipendenze installate: un pacchetto può averne una, e l'installazione si fermerebbe; il freno invece non le fa
+   scrivere al cervello nemmeno lì);
+4. in scrittura: la cartella del programma, l'app e la cartella del suo Node, la cartella dei dati, la configurazione
    con cui gira il gancio e, nell'installato, la cartella intera dell'assistente; SBK e `protetti`; `~/.claude*`; i
    file di avvio della shell nella cartella utente (`.zshrc`, `.bash_profile`, `.profile`…, senza distinguere le
    maiuscole); `.ssh`, `Library/LaunchAgents`, `Library/Preferences`; `CLAUDE.md`, `CLAUDE.local.md`, `.mcp.json` e
    `.claude/` nelle cartelle sopra quella del cervello; e le cartelle che contengono uno di questi posti o una
-   cartella chiusa, che non si rinominano né si cancellano. Poi l'eccezione: `cervello/lavori/` si scrive;
-4. in scrittura, dappertutto e anche in `cervello/lavori/`: le istruzioni degli assistenti (`CLAUDE.md`,
-   `CLAUDE.local.md`, `AGENTS.md`, `.mcp.json`, `.claude/`, `.cursor/`, `.codex/`);
+   cartella chiusa, che non si rinominano né si cancellano. Poi l'eccezione: `cervello/lavori/` si scrive, ma non le
+   istruzioni degli assistenti;
 5. in lettura: la cartella dei dati, la configurazione, SBK, `protetti` e `~/.claude*`;
 6. in lettura e scrittura: le cartelle che la persona tiene chiuse (`file.chiuse`);
 7. gli Apple Event, i lavori pianificati (`launchctl`, `crontab`, `at`), le preferenze di sistema (`cfprefsd`),
    LaunchServices (`open`), il portachiavi (`SecurityServer`, `securityd`, `secd`, `com.apple.security.*`);
-   l'esecuzione di `osascript` (fallisce subito invece di restare appeso), di `~/.local/share/claude/` e di ogni
-   programma che si chiama come un altro assistente; la lettura dei pacchetti degli altri assistenti in
-   `node_modules`;
+   l'esecuzione di `osascript` (fallisce subito invece di restare appeso), di `~/.local/share/claude/`, delle cartelle
+   di Homebrew e delle app degli altri assistenti, e di ogni programma il cui file vero si chiama come un altro
+   assistente (`claude…`, `codex…`, `gemini…`, `cursor-agent…`, `aider…`, `opencode…` anche con qualcosa dopo, gli
+   altri esatti); la lettura dei pacchetti degli altri assistenti in `node_modules`;
 8. la rete verso la porta del pannello, le porte in `protetti`, la 22 di questa macchina e i socket di Docker.
 
 **Con le chiavi** (`conChiavi`): un comando che la persona ha confermato dal pannello (esito `confermato`) parte in un
@@ -681,7 +701,10 @@ chiuse), `~/Library/Keychains` si legge e il portachiavi si raggiunge: a `git pu
 `~/Library` per il resto, i dati, la configurazione, Claude e le cartelle chiuse restano chiusi.
 
 Limiti noti: dentro il recinto non si apre un altro recinto, quindi Swift Package Manager vuole `--disable-sandbox`;
-un `git pull`/`git checkout` che cambia un `CLAUDE.md` si ferma su quel file.
+un `git clone`/`git pull`/`git checkout` che porta un `CLAUDE.md`, un `AGENTS.md` o una cartella `.claude/` si ferma
+su quel file (non dentro `node_modules`/`site-packages`); un assistente copiato con un altro nome non si riconosce dal
+nome, ma nel recinto non arriva alle sue chiavi (portachiavi e `~/.claude*` chiusi); in modalità esempio i permessi
+(cartelle chiuse comprese) non valgono, decide Claude Code.
 
 Dove `sandbox-exec` non c'è (Windows) il gancio non riscrive niente e l'accesso completo non si accende. I comandi di
 Jarvis (`node ../jarvis.mjs …`) non passano dal recinto.

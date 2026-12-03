@@ -156,6 +156,71 @@ test('A-BIS buco 1: un collegamento pendente verso un posto chiuso è negato a o
   }
 });
 
+test('A-BIS, dopo il controllo: ~ nei percorsi, collegamenti negli appunti e nel progetto, link/.. nei comandi', { skip: SALTA }, (t) => {
+  for (const forma of ['disco', 'cartella']) {
+    const m = conScelta(t, forma);
+    const privato = path.join(m.casa, 'Documents', 'Privato');
+    scrivi(path.join(privato, 'segreto.txt'), 'finto\n');
+    m.scegli({ ...leggiPermessi(m.dati), file: { ...leggiPermessi(m.dati).file, chiuse: [privato] } });
+    const c = m.carica();
+    // `~/…` è la cartella dell'utente (Claude Code lo apre lì), non una cartella «~» nel progetto
+    for (const [strumento, ingresso] of [
+      ['Read', { file_path: '~/Documents/Privato/segreto.txt' }], ['Read', { file_path: '~/.ssh/id_ed25519' }], ['Read', { file_path: '~/.claude.json' }],
+      ['Grep', { pattern: 'x', path: '~/Documents/Privato' }], ['Glob', { pattern: '~/.ssh/*' }], ['Write', { file_path: '~/.zshrc', content: 'x' }],
+      ['Read', { file_path: '~altro/.ssh/id_rsa' }], ['Edit', { file_path: '~/Library/LaunchAgents/x.plist', old_string: 'a', new_string: 'b' }],
+    ]) {
+      assert.equal(m.prova(c, strumento, ingresso).esito, 'nega', `${forma}: ${strumento} ${JSON.stringify(ingresso)}`);
+    }
+    // gli appunti (`cervello/lavori/`) e il progetto: un programma nel recinto ci può lasciare un collegamento; la
+    // scorciatoia «il progetto si legge, gli appunti si scrivono» vale solo se il percorso ci porta davvero
+    const lavori = path.join(m.kit, 'cervello', 'lavori');
+    const piantati = {
+      chiave: [path.join(lavori, 'k3'), path.join(m.casa, '.ssh', 'id_ed25519')],
+      segreto: [path.join(lavori, 'tok'), path.join(m.dati, '.token')],
+      launchagent: [path.join(lavori, 'la'), path.join(m.casa, 'Library', 'LaunchAgents', 'com.x.plist')],
+      zshrc: [path.join(lavori, 'rc'), path.join(m.casa, '.zshrc')],
+      chiusa: [path.join(lavori, 'pr'), path.join(privato, 'segreto.txt')],
+      claude: [path.join(lavori, 'cl'), path.join(m.casa, '.claude', 'settings.json')],
+    };
+    for (const [nome, [link, verso]] of Object.entries(piantati)) {
+      fs.symlinkSync(verso, link);
+      for (const [strumento, ingresso] of [['Read', { file_path: link }], ['Write', { file_path: link, content: 'x' }], ['Edit', { file_path: link, old_string: 'a', new_string: 'b' }]]) {
+        assert.equal(m.prova(c, strumento, ingresso).esito, 'nega', `${forma}: ${strumento} lavori → ${nome}`);
+      }
+    }
+    assert.equal(m.prova(c, 'Write', { file_path: path.join(lavori, 'nota.md'), content: 'x' }).esito, 'permetti', `${forma}: gli appunti veri`);
+    assert.equal(m.prova(c, 'Read', { file_path: path.join(m.kit, 'lib', 'freno.mjs') }).esito, 'permetti', `${forma}: il progetto vero`);
+    // `link/..` nei comandi: la shell sale dalla cartella dove porta `link`, non da quella di `link`
+    if (forma === 'cartella') {
+      scrivi(path.join(m.casa, 'Documents', 'sub', 'x.txt'));
+      scrivi(path.join(m.casa, 'Documents', 'appunti.txt'), 'appunti\n');
+      fs.symlinkSync(path.join(m.casa, 'Documents', 'sub'), path.join(m.sito, 'link'));
+      // leggere fuori è negato; copiare da fuori nel progetto è «scrivere fuori» come con il percorso vero (chiede il sì)
+      for (const comando of ['cat link/../appunti.txt', 'cd link/.. && cat appunti.txt']) {
+        assert.equal(m.prova(c, ...bash(`cd "${m.sito}" && ${comando}`)).esito, 'nega', `${forma}: ${comando}`);
+      }
+      const copia = m.prova(c, ...bash(`cd "${m.sito}" && cp link/../appunti.txt copia.txt`)).esito;
+      assert.notEqual(copia, 'permetti');
+      assert.equal(copia, m.prova(c, ...bash(`cd "${m.sito}" && cp "${path.join(m.casa, 'Documents', 'appunti.txt')}" copia.txt`)).esito);
+      assert.equal(dovePorta(`${m.sito}/link/../appunti.txt`), path.join(m.casa, 'Documents', 'appunti.txt'));
+    }
+  }
+});
+
+test('A-BIS, dopo il controllo: i comandi che usano le chiavi (git pull, gh, ssh) chiedono il sì, gli altri no', { skip: SALTA }, (t) => {
+  const m = conScelta(t, 'cartella');
+  const c = m.carica();
+  for (const comando of ['git pull', 'git fetch origin', 'git -C . pull --rebase=false', 'git clone https://github.com/esempio/privato.git', 'git ls-remote origin', 'git submodule update --init',
+    'gh pr view 12', 'gh api repos/x/y', 'ssh server.esempio', 'scp a.txt server:/tmp/', 'rsync -a ./ server.esempio:/srv/']) {
+    const g = m.prova(c, ...bash(`cd "${m.sito}" && ${comando}`));
+    assert.equal(g.esito, 'conferma', comando);
+    assert.match(g.motivo, /chiavi|pubblica|scrittura su GitHub|altra macchina/, comando);
+  }
+  for (const comando of ['git status', 'git log --oneline -5', 'git diff', 'git add .', 'npm test', 'node src/index.js']) {
+    assert.equal(m.prova(c, ...bash(`cd "${m.sito}" && ${comando}`)).esito, 'permetti', comando);
+  }
+});
+
 // ───────────────────────────── buco 3: le istruzioni degli assistenti ─────────────────────────────
 
 test('A-BIS buco 3: CLAUDE.md, AGENTS.md, .mcp.json e .claude/ .cursor/ .codex/ non si scrivono da nessuna parte, si leggono', { skip: SALTA }, (t) => {
@@ -212,13 +277,16 @@ test('A-BIS buco 5: claude e gli altri assistenti da riga di comando non si lanc
       'claude -p "ciao"', 'claude', '~/.local/bin/claude --version', '/opt/homebrew/bin/claude -p x', 'npx @anthropic-ai/claude-code -p x', 'npx -y @anthropic-ai/claude-code',
       'codex exec "x"', 'npx @openai/codex', 'gemini -p x', 'aider --yes', 'cursor-agent -p x', 'opencode run x', 'goose run', 'qwen -p x', 'gh copilot suggest x',
       'echo x | claude', 'env FOO=1 claude -p x', 'sudo claude', '(claude -p x)', 'nohup claude -p x &', 'npm test && claude -p x', 'timeout 5 claude -p x',
+      // scritti a pezzi o dietro un altro lanciatore (dal controllo indipendente)
+      '"claude" -p hi', "cl''aude -p x", 'c\\laude -p x', 'nice claude', 'nice -n 10 claude -p x', 'caffeinate claude', 'pnpm dlx claude', 'sudo -u x claude',
+      'yarn dlx @anthropic-ai/claude-code', 'npm exec -- claude', 'xcrun claude', 'bun x codex', 'uvx aider', 'pipx run aider-chat',
     ]) {
       const g = m.prova(c, ...bash(`cd "${da}" && ${comando}`));
       assert.equal(g.esito, 'nega', `${forma}: ${comando}`);
       assert.match(g.motivo, /altro assistente/, `${forma}: ${comando}`);
     }
     // la parola da sola non basta: scriverla, cercarla, un file che si chiama così
-    for (const comando of ['echo claude', 'grep -r claude .', 'git commit -m "fix per claude"', 'git log --author=claude', 'node claude.js', 'ls ~/claude-appunti', 'open https://claude.ai']) {
+    for (const comando of ['echo claude', 'grep -r claude .', 'git commit -m "fix per claude"', 'git log --author=claude', 'node claude.js', 'ls ~/claude-appunti', 'open https://claude.ai', 'echo "nice claude"', 'cat claude.md', 'nice -n 5 npm run build']) {
       const g = m.prova(c, ...bash(`cd "${da}" && ${comando}`));
       assert.doesNotMatch(g.motivo ?? '', /altro assistente/, `${forma}: ${comando}`);
     }
@@ -397,6 +465,13 @@ function macConSegreti(t) {
   scrivi(path.join(m.sito, 'node_modules', '@anthropic-ai', 'claude-code', 'cli.js'), 'process.exit(0)\n');
   scrivi(path.join(m.sito, 'claude'), '#!/bin/sh\nexit 0\n');
   fs.chmodSync(path.join(m.sito, 'claude'), 0o755);
+  scrivi(path.join(m.sito, 'codex-aarch64-apple-darwin'), '#!/bin/sh\nexit 0\n');
+  fs.chmodSync(path.join(m.sito, 'codex-aarch64-apple-darwin'), 0o755);
+  // certificati e esempi in posti chiusi, un token in una cache, le cartelle degli strumenti, una dipendenza con le istruzioni
+  for (const f of ['.ssh/client-cert.pem', '.aws/my-cert.pem', 'Library/Mail/x/cert.pem', '.ssh/.env.example', '.cache/huggingface/token', '.cache/x/credentials.json',
+    '.pyenv/versions/3.12/lib/python3.12/site-packages/certifi/cacert.pem', '.nvm/nvm.sh', '.cargo/bin/cargo', '.bun/bin/bun']) scrivi(path.join(m.casa, f), 'finto\n');
+  fs.mkdirSync(path.join(m.casa, 'Library', 'Python', '3.9', 'bin'), { recursive: true });
+  fs.mkdirSync(path.join(m.casa, '.cargo', 'registry'), { recursive: true });
   fs.symlinkSync(path.join(segreti, 'a.txt'), path.join(m.sito, 'verso-segreti'));
   fs.symlinkSync(path.join(m.casa, '.bash_login'), path.join(m.sito, 'pendente'));
   m.scegli({ file: { acceso: true, cartelle: [m.sito], discoCompleto: true, chiuse: [privato, segreti] } });
@@ -438,6 +513,17 @@ test('A-BIS buco 2: nel recinto un programma non legge chiavi, Library, portachi
     // l'assistente e gli altri assistenti
     ['dati dell\'assistente', leggi(path.join(m.dati, '.token'))], ['collegamento pendente verso un file di avvio', aggiungi(path.join(m.sito, 'pendente'))],
     ['claude (un programma con quel nome)', `"${path.join(m.sito, 'claude')}"`], ['claude come pacchetto', `node "${path.join(m.sito, 'node_modules', '@anthropic-ai', 'claude-code', 'cli.js')}"`],
+    ['codex di Homebrew (il nome con il sistema dietro)', `"${path.join(m.sito, 'codex-aarch64-apple-darwin')}"`],
+    // dal controllo indipendente: i certificati e gli esempi non riaprono le cartelle nascoste e Library
+    ['~/.ssh/client-cert.pem', leggi(path.join(c, '.ssh', 'client-cert.pem'))], ['~/.aws/my-cert.pem', leggi(path.join(c, '.aws', 'my-cert.pem'))],
+    ['cert.pem nella posta', leggi(path.join(c, 'Library', 'Mail', 'x', 'cert.pem'))], ['~/.ssh/.env.example', leggi(path.join(c, '.ssh', '.env.example'))],
+    ['scrivere ~/.aws/new-cert.pem', aggiungi(path.join(c, '.aws', 'new-cert.pem'))],
+    // le chiavi dentro una cache aperta
+    ['un token in ~/.cache', leggi(path.join(c, '.cache', 'huggingface', 'token'))], ['credentials.json in ~/.cache', leggi(path.join(c, '.cache', 'x', 'credentials.json'))],
+    // un eseguibile lasciato dove la shell della persona lo farebbe partire
+    ['~/.nvm/nvm.sh', aggiungi(path.join(c, '.nvm', 'nvm.sh'))], ['~/.cargo/bin', aggiungi(path.join(c, '.cargo', 'bin', 'git'))], ['~/.bun/bin', aggiungi(path.join(c, '.bun', 'bin', 'git'))],
+    ['~/Library/Python/…/bin', aggiungi(path.join(c, 'Library', 'Python', '3.9', 'bin', 'git'))], ['~/.local/bin', `mkdir -p "${path.join(c, '.local', 'bin')}" && ${aggiungi(path.join(c, '.local', 'bin', 'git'))}`],
+    ['CLAUDE.md fuori dalle dipendenze', aggiungi(path.join(m.sito, 'src', 'CLAUDE.md'))],
     ...(portachiavi ? [['portachiavi del sistema', '/usr/bin/security default-keychain']] : []),
   ];
   const aperte = [
@@ -450,6 +536,11 @@ test('A-BIS buco 2: nel recinto un programma non legge chiavi, Library, portachi
     ['la cache di npm', `mkdir -p "${path.join(c, '.npm', '_cacache')}" && ${aggiungi(path.join(c, '.npm', '_cacache', 'x'))}`],
     ['la cache di pip', `mkdir -p "${path.join(c, 'Library', 'Caches', 'pip')}" && ${aggiungi(path.join(c, 'Library', 'Caches', 'pip', 'x'))}`],
     ['git', `cd "${m.sito}" && git init -q r && cd r && echo a > a && git add a && git -c user.name=x -c user.email=x@x commit -qm a`],
+    // le dipendenze di un progetto possono portarsi dietro le istruzioni: l'installazione non si ferma
+    ['CLAUDE.md in node_modules', `mkdir -p "${path.join(m.sito, 'node_modules', 'pacchetto', '.claude')}" && ${aggiungi(path.join(m.sito, 'node_modules', 'pacchetto', 'CLAUDE.md'))} && ${aggiungi(path.join(m.sito, 'node_modules', 'pacchetto', '.claude', 'x.md'))}`],
+    ['AGENTS.md in site-packages', `mkdir -p "${path.join(m.sito, '.venv', 'lib', 'site-packages', 'p')}" && ${aggiungi(path.join(m.sito, '.venv', 'lib', 'site-packages', 'p', 'AGENTS.md'))}`],
+    ['certifi in ~/.pyenv', leggi(path.join(c, '.pyenv', 'versions', '3.12', 'lib', 'python3.12', 'site-packages', 'certifi', 'cacert.pem'))],
+    ['~/.nvm in lettura', leggi(path.join(c, '.nvm', 'nvm.sh'))], ['la cache di cargo', aggiungi(path.join(c, '.cargo', 'registry', 'x'))],
     ['node', 'node -e 1'], ['npm', `cd "${m.sito}" && mkdir -p p && cd p && npm init -y && npm cache verify`],
   ];
   const tempo = Date.now();
@@ -514,6 +605,6 @@ test('A-BIS buco 2: un comando confermato dalla persona parte con le chiavi, ma 
   assert.match(comando, /Library\/Keychains/);
   assert.equal(comando, nelRecinto(delicato, zone(c, m.opzioni), { conChiavi: true }));
   // la regola normale e quella con le chiavi differiscono solo dove devono
-  assert.match(regolaDelRecinto(z), /\(deny file-read\* file-write\* \(regex #"\^[^"]+\/\\\."\)\)/);
+  assert.match(regolaDelRecinto(z), /\(deny file-read\* file-read-data file-write\* \(regex #"\^[^"]+\/\\\."\)\)/);
   assert.match(regolaDelRecinto(z, { conChiavi: true }), /\(deny file-write\* \(regex #"\^[^"]+\/\\\."\)\)/);
 });

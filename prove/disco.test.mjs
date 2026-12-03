@@ -395,7 +395,7 @@ test('il recinto vale anche per le cartelle di lavoro scelte una per una, e anch
   // la regola chiude anche qui l'assistente e Claude
   const regola = regolaDelRecinto(zone(c, m.opzioni));
   for (const posto of [m.kit, m.dati, m.app]) assert.ok(regola.includes(`(subpath "${posto}")`), posto);
-  assert.match(regola, /\(deny file-read\* \(subpath "[^"]*dati"\)/);
+  assert.match(regola, /\(deny file-read\* file-read-data \(subpath "[^"]*dati"\)/);
   assert.match(regola, /\(deny appleevent-send\)/);
 });
 

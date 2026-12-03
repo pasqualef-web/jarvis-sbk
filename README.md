@@ -416,7 +416,10 @@ comportamento è identico a prima: verso fuori si legge soltanto. Con i dati di 
   - Dentro una cartella di lavoro leggere e scrivere i file passa senza domande. Un percorso vale per dove porta
     davvero: `..` e i collegamenti che escono dalla cartella non passano. I collegamenti si seguono un pezzo alla volta
     anche quando portano a un file che non c'è ancora (`lib/percorsi.mjs`), e uno di cui non si sa dove porta (un
-    giro, più di 32 passaggi) è negato. Chiavi e credenziali non si leggono e non si
+    giro, più di 32 passaggi) è negato. Nei comandi `..` sale da dove porta davvero un collegamento, come fa la shell
+    (`link/../x`). `~/…` negli strumenti dei file è la cartella utente, come la apre Claude Code. Anche i suoi appunti e
+    il progetto valgono solo se il percorso ci porta davvero: un collegamento lasciato lì da un programma verso le chiavi
+    o i dati è negato. Chiavi e credenziali non si leggono e non si
     scrivono mai: `.env` (gli esempi come `.env.example` sì), `.ssh`, `.aws`, `id_rsa`, `.pem`, i file di accesso dei
     programmi. `.git/` non si scrive a mano. Le istruzioni degli assistenti (`CLAUDE.md`, `CLAUDE.local.md`,
     `AGENTS.md`, `.mcp.json` e tutto quello che sta in una cartella `.claude/`, `.cursor/` o `.codex/`) non si scrivono
@@ -448,7 +451,10 @@ comportamento è identico a prima: verso fuori si legge soltanto. Con i dati di 
     chiavi, i soldi, gli invii e i commenti a nome tuo (anche `gh pr comment`), i file dei dati di Jarvis, il
     pannello, le cartelle e la porta di un altro assistente, e lanciare un altro assistente da riga di comando
     (`claude`, `codex`, `gemini`, `aider`, `cursor-agent`, `opencode`, `goose`, `qwen`, `gh copilot`, anche come
-    pacchetto con `npx`): partirebbe senza il freno.
+    pacchetto con `npx`, dietro `nice`, `sudo`, `pnpm dlx` e simili, o scritto a pezzi come `"claude"`): partirebbe
+    senza il freno. I comandi che usano le tue chiavi (`git fetch`, `git pull`, `git clone`, `git ls-remote`,
+    `git submodule update`, `gh`, `ssh`, `scp`, `rsync` verso un'altra macchina) passano dal tuo sì: nel recinto i
+    programmi non arrivano alle chiavi, e con il sì quel comando, e solo lui, parte con le chiavi che gli servono.
 - **Preparare bozze nei miei strumenti.** Nei connettori scelti come fonti (`fonti.connettori`) il cervello può creare o
   aggiornare una bozza: gli strumenti con «draft» nel nome e solo parole da bozza (`create_draft`,
   `gmail_create_draft`, `update_draft`), più quelli scritti per nome in `fonti.strumentiBozza`. Inviare resta negato:
@@ -485,8 +491,11 @@ comando, ma il programma:
   `.claude/`, `.cursor/`, `.codex/`);
 - non legge le chiavi: la cartella utente è chiusa di serie nelle parti nascoste (`~/.qualcosa`) e in `~/Library`
   (portachiavi, posta, messaggi, profili dei browser, gestori di password, `Containers`, `Group Containers`), con un
-  elenco corto di aperture per gli strumenti (`APERTURE` in `lib/recinto.mjs`: le cache di npm, pip e Swift,
-  `~/.gitconfig` e `~/.config/git` in sola lettura). L'elenco è stato provato dal vero con git, node, npm (anche
+  elenco corto di aperture per gli strumenti (`APERTURE` in `lib/recinto.mjs`): si scrivono solo le cache (npm, pip,
+  Swift, cargo, bun, yarn…), mentre `~/.gitconfig`, `~/.config/git` e le cartelle degli strumenti (`.nvm`, `.pyenv`,
+  `.cargo`, `.rustup`, `.bun`, `.deno`, `~/Library/Python`, `~/Library/Developer`) si leggono soltanto, così un
+  programma non ci lascia un eseguibile che la tua shell farebbe partire fuori dal recinto. Anche dentro le aperture
+  le chiavi restano chiuse (un `token` in `~/.cache`). L'elenco è stato provato dal vero con git, node, npm (anche
   `npm install` e la cache), python3, pip (anche un ambiente nuovo e uno scaricamento) e swift (`swift build`);
 - non arriva al portachiavi del Mac (niente `security`, niente `gh auth token`);
 - non legge i file di chiavi per nome (`.env`, chiavi private, file di accesso: le regole del freno) in nessun posto,
@@ -501,10 +510,14 @@ tu dal pannello (per esempio `git push`) parte in un recinto uguale ma con le ch
 aperti, perché gli servono; le scritture restano chiuse uguali, e così i dati, Claude e le cartelle chiuse. Quello che
 resta: dentro le cartelle aperte un programma fa quello che faresti tu, rete compresa (per questo vanno aperte solo
 cartelle di cui ti fidi), e un file che il cervello ha cambiato lì dentro, se poi lo lanci tu fuori dal recinto, gira
-con tutti i tuoi permessi. Due cose da sapere: Swift Package Manager dentro il recinto vuole `--disable-sandbox`
-(`swift build --disable-sandbox`), perché macOS non mette un recinto dentro un altro; e un `git pull` o un `git
-checkout` che cambia un `CLAUDE.md` si ferma su quel file. Su Windows il recinto non c'è: vale il limite di prima, e
-per questo l'accesso completo al disco lì non si accende.
+con tutti i tuoi permessi. Tre cose da sapere: Swift Package Manager dentro il recinto vuole `--disable-sandbox`
+(`swift build --disable-sandbox`), perché macOS non mette un recinto dentro un altro; un `git clone`, `git pull` o
+`git checkout` che porta un `CLAUDE.md`, un `AGENTS.md` o una cartella `.claude/` si ferma su quel file (le dipendenze
+installate in `node_modules` e `site-packages` invece no: un pacchetto può averne uno, e l'installazione andrebbe
+avanti a metà); un assistente copiato con un altro nome il recinto non lo riconosce, ma lì dentro non arriva alle sue
+chiavi (portachiavi e `~/.claude*` chiusi). Su Windows il recinto non c'è: vale il limite di prima, e per questo
+l'accesso completo al disco lì non si accende. In modalità esempio «Cosa può fare» non vale (nemmeno le cartelle
+chiuse): lì decide Claude Code, che di serie chiede conferma.
 
 Le prove sono in `prove/permessi.test.mjs`: ogni interruttore acceso e spento, e i casi storti (il cervello che prova ad
 accendersi un interruttore da solo, `..` e collegamenti che escono, un invio travestito da bozza, un messaggio letto
