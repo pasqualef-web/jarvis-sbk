@@ -25,6 +25,8 @@ import {
 } from './aspetto.js';
 // «Come scrivo» sta in un file suo (scrivo.js), che prende da qui gli attrezzi comuni
 import { cosaContaScrivo, passoScrivo, proposteDaGuardare, vistaScrivo } from './scrivo.js';
+// «Su misura», lo strato personale, sta in un file suo (sumisura.js), come «Come scrivo»
+import { cosaContaSuMisura, proposteSuMisura, vistaSuMisura } from './sumisura.js';
 
 export const ACCENTO_BASE = '#22c55e';
 
@@ -37,6 +39,7 @@ export const VISTE = [
   { id: 'chat', nome: 'Chat', icona: 'chat' },
   { id: 'collega', nome: 'Collega', icona: 'spina' },
   { id: 'scrivo', nome: 'Come scrivo', icona: 'penna' },
+  { id: 'sumisura', nome: 'Su misura', icona: 'scintilla' },
   { id: 'personalizza', nome: 'Personalizza', icona: 'personalizza' },
 ];
 
@@ -433,6 +436,7 @@ export function hrefRif(rif) {
     case 'bozza': return '#rispondere/' + id;
     case 'task': return '#task/' + id;
     case 'riunione': return '#oggi/' + id;
+    case 'sumisura': return '#sumisura';
     default: return '#oggi';
   }
 }
@@ -452,6 +456,7 @@ export function etichettaRif(rif) {
     case 'bozza': return 'Vai alla bozza';
     case 'task': return 'Vai al task';
     case 'riunione': return 'Vai al brief';
+    case 'sumisura': return 'Guarda in «Su misura»';
     default: return 'Vai al giorno';
   }
 }
@@ -737,6 +742,8 @@ export function contatori(dati, adesso) {
     chat: 0,
     // le proposte del cervello in «Come scrivo»: aspettano un sì, una correzione o un no
     scrivo: proposteDaGuardare(dati),
+    // le proposte su misura del cervello: valgono solo con il sì della persona
+    sumisura: proposteSuMisura(dati),
   };
 }
 
@@ -747,6 +754,7 @@ function cosaConta(vista, n) {
     case 'rispondere': return `${n} ${plurale(n, 'bozza pronta', 'bozze pronte')}`;
     case 'task': return `${n} ${plurale(n, 'task aspetta te', 'task aspettano te')}`;
     case 'scrivo': return cosaContaScrivo(n);
+    case 'sumisura': return cosaContaSuMisura(n);
     default: return `${n} ${plurale(n, 'elemento', 'elementi')}`;
   }
 }
@@ -3654,6 +3662,7 @@ export function vistaPaginaChat(dati) {
 export function vista(nome, dati, adesso, ui = null) {
   switch (nome) {
     case 'scrivo': return vistaScrivo(dati, adesso, ui);
+    case 'sumisura': return vistaSuMisura(dati, adesso, ui);
     case 'rispondere': return vistaRispondere(dati, adesso, ui);
     case 'task': return vistaTask(dati, adesso, ui);
     case 'persone': return vistaPersone(dati, adesso, ui);

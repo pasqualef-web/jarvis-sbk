@@ -288,7 +288,7 @@ test('con i dati veri e il cervello spento la pagina non promette il brief; il r
 });
 
 test('Collega sta nella barra, fra Chat e Personalizza, e si apre dall\'indirizzo', () => {
-  assert.deepEqual(V.VISTE.map((v) => v.id), ['oggi', 'rispondere', 'task', 'persone', 'rete', 'chat', 'collega', 'scrivo', 'personalizza']);
+  assert.deepEqual(V.VISTE.map((v) => v.id), ['oggi', 'rispondere', 'task', 'persone', 'rete', 'chat', 'collega', 'scrivo', 'sumisura', 'personalizza']);
   assert.ok(V.NOMI_VISTE.includes('collega'));
   assert.equal(V.vista('collega', vero(), ADESSO, {}), V.vistaCollega(vero(), ADESSO, {}));
   assert.match(V.barra(vero(), ADESSO, 'collega'), /<li class="voce-collega"><a class="voce" href="#collega" aria-current="page">/);

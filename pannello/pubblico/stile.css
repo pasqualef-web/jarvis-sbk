@@ -5584,6 +5584,77 @@ a.pr-mini:hover {
   }
 }
 
+/* ───────────── Su misura ───────────── */
+
+/* Le schede sono quelle di «Come scrivo»; in più il tipo, i dettagli in due colonne e il testo delle richieste. */
+.sm-tipo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+
+.sm-dettagli {
+  display: grid;
+  gap: 4px;
+  margin: 10px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.sm-dettagli > div {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 2px 14px;
+}
+
+.sm-dettagli dt {
+  color: var(--testo-3);
+  font-size: 12.5px;
+}
+
+.sm-dettagli dd {
+  margin: 0;
+  color: var(--testo-2);
+  overflow-wrap: anywhere;
+}
+
+.sm-frasi {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sm-rassicura {
+  margin-top: 8px;
+}
+
+.sm-gruppo + .sm-gruppo {
+  margin-top: 16px;
+}
+
+.sm-richiesta-testo {
+  max-height: 260px;
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  overflow: auto;
+  border-radius: var(--raggio-medio);
+  background: var(--sup-2);
+  color: var(--testo);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .sm-dettagli > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* ───────────── meno movimento ───────────── */
 
 @media (prefers-reduced-motion: reduce) {

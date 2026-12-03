@@ -6,6 +6,8 @@
 
 import * as V from './viste.js';
 import * as A from './aspetto.js';
+// «Su misura»: i clic della sua pagina stanno in un file suo
+import { azioneSuMisura } from './sumisura-azioni.js';
 
 const OGNI_VISIBILE = 3000;
 const OGNI_NASCOSTA = 15000;
@@ -44,7 +46,9 @@ const stato = {
   // il riquadro aperto per intero, il passo del benvenuto (null = chiuso)
   ui: { ...V.uiVuota(), aperti: new Set(), modifica: false, catalogo: false, colonne: 4, dettaglio: '', benvenuto: null,
     // «Come scrivo»: i testi scritti e non ancora salvati, la proposta che si sta correggendo, la conferma di «Cancella tutto»
-    scrivo: { testi: {}, correggi: '', cancella: false } },
+    scrivo: { testi: {}, correggi: '', cancella: false },
+    // «Su misura»: i testi corretti e non ancora salvati, la proposta che si sta correggendo, la domanda di «Togli tutto»
+    sumisura: { testi: {}, correggi: '', togliTutto: false } },
   html: { barra: null, contenuto: null, chat: null, sopra: null },
   benvenutoGuardato: false, // il benvenuto si apre da solo una volta sola per pagina
   ultimaScelta: 0,          // quando è finita l'ultima scelta di aspetto salvata dalla pagina
@@ -1427,6 +1431,10 @@ function alClic(evento) {
     azioneScrivo(azione, bersaglio);
     return;
   }
+  if (azione.startsWith('sumisura-')) {
+    azioneSuMisura(azione, bersaglio, { stato, api, esegui, disegna, perId });
+    return;
+  }
   if (azione === 'diretta-manifest') {
     copiaManifest();
     return;
@@ -1546,6 +1554,11 @@ function allaScrittura(evento) {
   // «Come scrivo»: quello che scrivi resta tuo anche se la pagina si ridisegna prima di «Salva»
   if ((casella instanceof HTMLInputElement || casella instanceof HTMLTextAreaElement) && casella.dataset.scrivoCampo) {
     stato.ui.scrivo.testi[casella.dataset.scrivoCampo] = casella.value;
+    return;
+  }
+  // «Su misura»: lo stesso per le correzioni di una proposta
+  if (casella instanceof HTMLTextAreaElement && casella.dataset.sumisuraCampo) {
+    stato.ui.sumisura.testi[casella.dataset.sumisuraCampo] = casella.value;
     return;
   }
   if (casella instanceof HTMLTextAreaElement && casella.dataset.bozza !== undefined) {

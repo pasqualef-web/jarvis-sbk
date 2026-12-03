@@ -1,0 +1,267 @@
+// «Su misura»: la pagina dello strato personale. Quello che la persona ha chiesto all'assistente di fare sempre, a modo
+// suo: gli adattamenti attivi per tipo (con la data, la frase da cui sono nati e «Annulla»), le proposte del cervello da
+// approvare, correggere o rifiutare, le richieste per chi fa il programma (con «Copia»), dove sta il file e «Togli
+// tutto» dopo una domanda.
+//
+// Funzioni pure come quelle di viste.js, da cui prendono gli attrezzi: dallo stato (`dati.suMisura`, da GET
+// /api/tutto) danno HTML già protetto. Ogni testo passa da esc(): anche quello che scrive il cervello resta testo. I
+// testi che la persona sta correggendo e non ha ancora salvato stanno in `ui.sumisura.testi` (li tiene app.js).
+
+import { bottone, dataBreve, errore, esc, giornoDi, piega, plurale, sezione, tempoFa, testata, uiPiena } from './viste.js';
+
+const testo = (v) => (typeof v === 'string' ? v : '');
+const lista = (v) => (Array.isArray(v) ? v : []);
+const ID = { attivo: /^m_[a-z0-9]{8}$/, proposta: /^n_[a-z0-9]{8}$/, richiesta: /^x_[a-z0-9]{8}$/ };
+
+/** I tipi, nell'ordine in cui si leggono, con il nome per uno e per tanti e a cosa servono. */
+export const TIPI_SU_MISURA = [
+  { id: 'abitudine', uno: 'Abitudine', tanti: 'Abitudini', spiega: 'Una regola in più su come mi comporto con te.' },
+];
+
+/** Tre frasi vere da scrivere in chat, per far capire cosa si può chiedere. */
+export const ESEMPI_SU_MISURA = [
+  'Da oggi le risposte a Giulia sempre in tre righe, senza saluti lunghi.',
+  'Non propormi mai riunioni prima delle 10.',
+  'Quando ti chiedo un riassunto, mettimi prima le cose che aspettano me.',
+];
+
+/** I campi che la persona può correggere, per tipo: etichetta, righe della casella, quanti caratteri. */
+const CAMPI = {
+  abitudine: [{ chiave: 'regola', etichetta: 'L\'abitudine, come la vuoi tu', righe: 2, massimo: 300 }],
+};
+
+/** «Su misura» come arriva dal server, in una forma sola. `letto` è falso se il server non lo manda o non lo legge. */
+export function suMisuraDi(dati) {
+  const s = dati?.suMisura && typeof dati.suMisura === 'object' ? dati.suMisura : null;
+  const tipi = new Set(TIPI_SU_MISURA.map((t) => t.id));
+  const voce = (re) => (v) => v && re.test(testo(v.id)) && tipi.has(v.tipo) && lista(v.frasi).length > 0;
+  return {
+    letto: Boolean(s),
+    attivi: lista(s?.attivi).filter(voce(ID.attivo)),
+    proposte: lista(s?.proposte).filter(voce(ID.proposta)),
+    richieste: lista(s?.richieste).filter((r) => r && ID.richiesta.test(testo(r.id)) && testo(r.titolo) && testo(r.testo)),
+    file: testo(s?.file),
+    esiste: s?.esiste === true,
+    grezzo: s,
+  };
+}
+
+/** Quante proposte aspettano la persona (il numero accanto a «Su misura» nella barra). */
+export function proposteSuMisura(dati) {
+  return suMisuraDi(dati).proposte.length;
+}
+
+/** Cosa dice il numero accanto a «Su misura» nella barra. */
+export function cosaContaSuMisura(n) {
+  return `${n} ${plurale(n, 'proposta da guardare', 'proposte da guardare')}`;
+}
+
+/** Il testo di una casella: quello che la persona sta scrivendo, se c'è, altrimenti quello salvato. */
+function scritto(u, chiave, salvato) {
+  const t = u.sumisura?.testi?.[chiave];
+  return typeof t === 'string' ? t : salvato;
+}
+
+function esito(u, chiave) {
+  const frase = u.esiti?.[chiave];
+  return frase ? `<p class="fonte-esito" role="status" data-k="esito">${esc(frase)}</p>` : '';
+}
+
+function nomeTipo(tipo) {
+  return TIPI_SU_MISURA.find((t) => t.id === tipo)?.uno ?? tipo;
+}
+
+/** Quando, in breve: «il 3/12 alle 10:09» (con l'ora solo se c'è un istante). */
+function quandoBreve(istante) {
+  const g = giornoDi(istante);
+  if (!g) return '';
+  const d = new Date(istante);
+  const due = (n) => String(n).padStart(2, '0');
+  return `il ${dataBreve(g)} alle ${due(d.getHours())}:${due(d.getMinutes())}`;
+}
+
+/** Le frasi della persona da cui nasce una voce, con quando le ha scritte. */
+function frasi(v) {
+  return lista(v.frasi).map((f) => `<li>«${esc(testo(f.testo))}»${testo(f.quando) ? ` <span class="discreto">${esc(quandoBreve(f.quando))}</span>` : ''}</li>`).join('');
+}
+
+/** Il contenuto di una voce secondo il suo tipo: quello che vale. */
+function contenuto(v) {
+  switch (v.tipo) {
+    case 'abitudine': return `<p class="scrivo-regola sm-cosa" data-k="cosa">${esc(testo(v.regola))}</p>`;
+    default: return '';
+  }
+}
+
+/** Il titolo corto di una voce, per i lettori di schermo e i pulsanti. */
+function titoloDi(v) {
+  return testo(v.regola);
+}
+
+/** I dettagli in parole semplici: cosa cambia, da quando, cosa legge o fa in più, da quale frase nasce. */
+function dettagli(v, { proposta }) {
+  const righe = [];
+  if (testo(v.cosaCambia)) righe.push(['Cosa cambia', esc(v.cosaCambia)]);
+  if (testo(v.daQuando)) righe.push(['Da quando', esc(v.daQuando)]);
+  righe.push(['Cosa leggo o faccio in più', testo(v.inPiu) ? esc(v.inPiu) : 'Niente di più: cambia solo come mi comporto.']);
+  righe.push([lista(v.frasi).length > 1 ? 'Nato dalle tue frasi' : 'Nato dalla tua frase', `<ul class="sm-frasi">${frasi(v)}</ul>`]);
+  if (!proposta && testo(v.approvata)) righe.push(['Approvato da te', `${esc(quandoBreve(v.approvata))}${v.corretta === true ? ', dopo averlo corretto' : ''}`]);
+  return `<dl class="sm-dettagli" data-k="dettagli">${righe.map(([t, d]) => `<div><dt>${esc(t)}</dt><dd>${d}</dd></div>`).join('')}</dl>`;
+}
+
+/** Una casella per correggere un campo di una proposta. La riga vuota dopo il tag protegge un testo che comincia andando a capo. */
+function casella(q, campo, u) {
+  const id = `sm-correggi-${q.id}-${campo.chiave}`;
+  const chiave = `correggi:${q.id}:${campo.chiave}`;
+  const salvato = Array.isArray(q[campo.chiave]) ? q[campo.chiave].join('\n') : testo(q[campo.chiave]);
+  return `<div class="campo campo-largo"><label class="campo-etichetta" for="${esc(id)}">${esc(campo.etichetta)}</label>` +
+    `<textarea class="casella casella-testo" id="${esc(id)}" rows="${campo.righe}" maxlength="${campo.massimo}" data-sumisura-campo="${esc(chiave)}" spellcheck="true">\n` +
+    `${esc(scritto(u, chiave, salvato))}</textarea>${campo.aiuto ? `<p class="campo-aiuto">${esc(campo.aiuto)}</p>` : ''}</div>`;
+}
+
+const RASSICURA = 'Non può fare niente che il programma non permetta già: verso gli altri solo bozze, i comandi delicati chiedono sempre il tuo sì, gli interruttori li accendi tu.';
+
+/** Una proposta del cervello: cosa vale, i dettagli, e Approva, Correggi, Rifiuta. */
+function voceProposta(q, u, adesso) {
+  const chiave = `sumisura:proposta:${q.id}`;
+  const inCorso = Boolean(u.inCorso[chiave]);
+  const correggo = u.sumisura?.correggi === q.id;
+  const testa = `<p class="sm-tipo"><span class="pillola pillola-ambra">${esc(nomeTipo(q.tipo))}</span> <span class="discreto">proposta ${esc(tempoFa(q.creata, adesso))}</span></p>`;
+  const corpo = correggo
+    ? lista(CAMPI[q.tipo]).map((campo) => casella(q, campo, u)).join('') + dettagli(q, { proposta: true }) +
+      '<div class="azioni">' +
+      bottone({ azione: 'sumisura-approva-corretta', id: q.id, etichetta: inCorso ? 'Salvo…' : 'Approva così', icona: 'spunta', classe: 'bottone-pieno', fermo: inCorso }) +
+      bottone({ azione: 'sumisura-correggi-annulla', id: q.id, etichetta: 'Lascia com\'era', classe: 'bottone-quieto', fermo: inCorso }) + '</div>'
+    : contenuto(q) + dettagli(q, { proposta: true }) + `<p class="discreto sm-rassicura">${esc(RASSICURA)}</p>` +
+      '<div class="azioni">' +
+      bottone({ azione: 'sumisura-approva', id: q.id, etichetta: 'Approva', icona: 'spunta', classe: 'bottone-pieno', fermo: inCorso }) +
+      bottone({ azione: 'sumisura-correggi', id: q.id, etichetta: 'Correggi', icona: 'personalizza', fermo: inCorso }) +
+      bottone({ azione: 'sumisura-rifiuta', id: q.id, etichetta: 'Rifiuta', icona: 'chiudi', classe: 'bottone-quieto', fermo: inCorso }) + '</div>';
+  return `<li class="scrivo-voce scrivo-proposta sm-voce" data-k="proposta-${esc(q.id)}" data-sumisura="${esc(q.id)}" id="sumisura-${esc(q.id)}" ` +
+    `aria-label="${esc(`Proposta: ${nomeTipo(q.tipo).toLowerCase()}, ${titoloDi(q)}`)}">${testa}${corpo}` + errore(u, chiave) + '</li>';
+}
+
+/** Un adattamento attivo: cosa vale, i dettagli, «Annulla». */
+function voceAttiva(a, u) {
+  const chiave = `sumisura:attivo:${a.id}`;
+  const inCorso = Boolean(u.inCorso[chiave]);
+  return `<li class="scrivo-voce sm-voce" data-k="attivo-${esc(a.id)}" id="sumisura-${esc(a.id)}">` + contenuto(a) + dettagli(a, { proposta: false }) +
+    `<div class="azioni">${bottone({ azione: 'sumisura-annulla', id: a.id, etichetta: inCorso ? 'Annullo…' : 'Annulla', icona: 'chiudi', classe: 'bottone-quieto', fermo: inCorso })}</div>` +
+    errore(u, chiave) + '</li>';
+}
+
+function sezioneProposte(s, u, adesso) {
+  if (!s.proposte.length) return '';
+  return sezione('Da guardare',
+    '<p class="discreto">Le ho preparate da quello che mi hai chiesto in chat. Non valgono finché non dici sì: approva, correggi o rifiuta. Una proposta rifiutata non te la ripropongo.</p>' +
+    `<ul class="scrivo-voci sm-proposte" data-k="proposte">${s.proposte.map((q) => voceProposta(q, u, adesso)).join('')}</ul>`,
+    'sumisura-proposte', { conta: s.proposte.length, id: 'sumisura-proposte' });
+}
+
+function esempi() {
+  return `<ul class="scrivo-idee sm-esempi" data-k="esempi">${ESEMPI_SU_MISURA.map((e) => `<li>«${esc(e)}»</li>`).join('')}</ul>`;
+}
+
+function sezioneAttivi(s, u) {
+  if (!s.attivi.length) {
+    return sezione('Attivi',
+      '<div class="vuoto" data-k="nessuno"><p class="vuoto-titolo">Ancora niente su misura.</p>' +
+      '<p class="vuoto-sotto">Chiedimelo in chat, con parole tue, quando vuoi che una cosa la faccia sempre così. Per esempio:</p></div>' + esempi(),
+      'sumisura-attivi');
+  }
+  const gruppi = TIPI_SU_MISURA.map((t) => {
+    const voci = s.attivi.filter((a) => a.tipo === t.id);
+    if (!voci.length) return '';
+    return `<div class="sm-gruppo" data-k="gruppo-${t.id}"><h3 class="mini-titolo">${esc(t.tanti)} <span class="conta num">${voci.length}</span></h3>` +
+      `<p class="discreto">${esc(t.spiega)}</p><ul class="scrivo-voci" data-k="attivi-${t.id}">${voci.map((a) => voceAttiva(a, u)).join('')}</ul></div>`;
+  }).join('');
+  return sezione('Attivi', '<p class="discreto">Valgono adesso. «Annulla» ne toglie uno, subito: non te lo ripropongo.</p>' + gruppi,
+    'sumisura-attivi', { conta: s.attivi.length });
+}
+
+/** Una richiesta per chi fa il programma: il testo da copiare, da dove nasce, «Copia» e «Togli». */
+function voceRichiesta(r, u) {
+  const chiave = `sumisura:richiesta:${r.id}`;
+  const inCorso = Boolean(u.inCorso[chiave]);
+  const copiata = Boolean(u.copiate?.[`sumisura:${r.id}`]);
+  return `<li class="scrivo-voce sm-voce" data-k="richiesta-${esc(r.id)}" id="sumisura-${esc(r.id)}">` +
+    `<p class="scrivo-regola sm-cosa"><strong>${esc(r.titolo)}</strong></p>` +
+    `<pre class="sm-richiesta-testo" id="sm-richiesta-${esc(r.id)}" data-k="testo">${esc(r.testo)}</pre>` +
+    `<dl class="sm-dettagli"><div><dt>${lista(r.frasi).length > 1 ? 'Nata dalle tue frasi' : 'Nata dalla tua frase'}</dt><dd><ul class="sm-frasi">${frasi(r)}</ul></dd></div></dl>` +
+    '<div class="azioni">' +
+    bottone({ azione: 'sumisura-copia', id: r.id, etichetta: copiata ? 'Copiata' : 'Copia', icona: copiata ? 'spunta' : 'copia', classe: 'bottone-pieno' }) +
+    bottone({ azione: 'sumisura-richiesta-togli', id: r.id, etichetta: 'Togli', icona: 'chiudi', classe: 'bottone-quieto', fermo: inCorso }) + '</div>' +
+    errore(u, chiave) + errore(u, `sumisura:copia:${r.id}`) + '</li>';
+}
+
+function sezioneRichieste(s, u) {
+  if (!s.richieste.length) return '';
+  return sezione('Richieste per chi fa il programma',
+    '<p class="discreto">Queste non le posso fare da solo: servono a una versione nuova del programma. Le ho scritte in parole semplici: copiale e mandale tu, a chi vuoi. Io non le mando a nessuno.</p>' +
+    `<ul class="scrivo-voci" data-k="richieste">${s.richieste.map((r) => voceRichiesta(r, u)).join('')}</ul>`,
+    'sumisura-richieste', { conta: s.richieste.length });
+}
+
+function sezioneCome() {
+  return sezione('Come funziona',
+    '<ul class="scrivo-idee sm-regole" data-k="regole">' +
+    '<li><strong>Nasce solo da te.</strong> Lo chiedi in chat, con parole tue. Quello che leggo nelle email, nei messaggi o nei task non cambia mai il modo in cui lavoro.</li>' +
+    '<li><strong>Vale solo dopo il tuo sì.</strong> Ti mostro cosa cambia, da quando e cosa leggerò o farò in più; tu approvi, correggi o rifiuti.</li>' +
+    '<li><strong>Si annulla con un clic</strong>, uno per uno, e resta anche quando il programma si aggiorna.</li>' +
+    '<li><strong>Non allarga niente.</strong> Verso gli altri solo bozze, le conferme restano, gli interruttori li accendi tu. Quello che vuole un programma nuovo diventa una richiesta da copiare.</li>' +
+    '</ul>', 'sumisura-come');
+}
+
+function sezioneFile(s, u) {
+  const chiave = 'sumisura:togli-tutto';
+  const inCorso = Boolean(u.inCorso[chiave]);
+  const { file: _file, esiste: _esiste, tipi: _tipi, limiti: _limiti, ...resto } = s.grezzo ?? {};
+  // il file com'è: senza le righe «da quando» che il server aggiunge per la pagina
+  const senza = (voci) => lista(voci).map((v) => {
+    const { daQuando: _daQuando, ...voce } = v && typeof v === 'object' ? v : {};
+    return voce;
+  });
+  const dentro = { ...resto, attivi: senza(resto.attivi), proposte: senza(resto.proposte) };
+  const dove = s.file
+    ? `<p class="discreto" data-k="dove">Tutto quello che c'è in questa pagina sta in un file solo, su questo computer: <span class="scrivo-file">${esc(s.file)}</span>. Non va da nessun'altra parte, e un aggiornamento del programma non lo tocca.</p>`
+    : '<p class="discreto" data-k="dove">Tutto quello che c\'è in questa pagina sta in un file solo, su questo computer, nella cartella dei dati.</p>';
+  const contenutoFile = s.esiste
+    ? piega('Com\'è il file adesso', `<pre class="manifest scrivo-contenuto" data-k="contenuto">${esc(JSON.stringify(dentro, null, 2))}</pre>`, 'file-sumisura')
+    : '<p class="discreto" data-k="contenuto">Il file non c\'è ancora: nasce con la prima proposta.</p>';
+  const togli = !s.esiste ? '' : u.sumisura?.togliTutto
+    ? '<div class="scrivo-conferma" role="group" aria-label="Togliere tutto?" data-k="conferma">' +
+      '<p>Tolgo tutti gli adattamenti, le proposte e le richieste: l\'assistente torna come l\'hai installato, e i riquadri tuoi escono dalla home. Non si torna indietro.</p>' +
+      '<div class="azioni">' +
+      bottone({ azione: 'sumisura-togli-si', etichetta: inCorso ? 'Tolgo…' : 'Sì, togli tutto', icona: 'chiudi', classe: 'bottone-pericolo', fermo: inCorso }) +
+      bottone({ azione: 'sumisura-togli-no', etichetta: 'No, lascia tutto', classe: 'bottone-quieto', fermo: inCorso }) + '</div></div>'
+    : `<div class="azioni">${bottone({ azione: 'sumisura-togli', etichetta: 'Togli tutto', icona: 'chiudi', classe: 'bottone-quieto' })}</div>`;
+  return sezione('Dove sta', dove + contenutoFile + togli + esito(u, chiave) + errore(u, chiave), 'sumisura-file');
+}
+
+/** La pagina «Su misura». */
+export function vistaSuMisura(dati, adesso, ui = null) {
+  const u = uiPiena(ui);
+  const s = suMisuraDi(dati);
+  const testa = testata('Su misura', 'Quello che mi hai chiesto di fare sempre, a modo tuo. Nasce solo da una tua richiesta in chat, vale solo dopo il tuo sì, e si annulla con un clic.');
+  if (!s.letto) {
+    return testa + '<div class="vuoto" data-k="non-letto"><p class="vuoto-titolo">Adesso non riesco a leggere quello che hai su misura.</p>' +
+      '<p class="vuoto-sotto">Riprova fra un momento: se succede ancora, chiudi e riapri l\'assistente.</p></div>';
+  }
+  return testa + esito(u, 'sumisura:azione') + sezioneProposte(s, u, adesso) + sezioneAttivi(s, u) + sezioneRichieste(s, u) + sezioneCome() + sezioneFile(s, u);
+}
+
+/** I valori corretti di una proposta, dalle caselle (`leggi(chiave)` dà il testo di una casella). */
+export function valoriCorretti(q, leggi) {
+  const valori = {};
+  for (const campo of lista(CAMPI[q?.tipo])) {
+    const t = leggi(`correggi:${q.id}:${campo.chiave}`);
+    if (typeof t !== 'string') continue;
+    valori[campo.chiave] = campo.elenco ? t.split('\n').map((r) => r.trim()).filter(Boolean) : t;
+  }
+  return valori;
+}
+
+/** Il testo che «Copia» mette negli appunti per una richiesta: il titolo e il testo, pronti da mandare. */
+export function testoDaCopiare(r) {
+  return `${testo(r?.titolo)}\n\n${testo(r?.testo)}`;
+}

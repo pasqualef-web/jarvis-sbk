@@ -83,6 +83,7 @@ poi `rename`); leggi-modifica-scrivi sotto blocco; quello che arriva da SBK e da
 | `stato.json` | `{ aggiornato, giro: { numero, inizio, fine, esito, passi: [{ nome, esito, ms, errore? }] }, sbk: { ok, errore? } }` |
 | `.token`, `pannello.pid` | il segreto del pannello; il pid del processo acceso |
 | `stile.json` | «Come scrivo» (`lib/stile.mjs`): `{ generali, persone: [{ id: 'p_…', chi, testo }], imparate: [{ id: 'r_…', testo, persona, da, proposta, approvata, corretta }], proposte: [{ id: 'q_…', testo, persona, da, creata }], rifiutate: [{ impronta, quando }], impara: { acceso, dal }, campioni: { ultima }, aggiornato }`. Lo scrive la pagina (`POST /api/stile`) e, solo per le proposte, `stile proponi`. Delle rifiutate (e delle imparate tolte) resta solo l'impronta, mai il testo; dei campioni solo l'ora dell'ultima lettura, mai il testo |
+| `su-misura.json` | «Su misura», lo strato personale (`lib/sumisura.mjs`): `{ attivi: [{ id: 'm_…', tipo, …campi del tipo, frasi: [{ ordine, testo, quando }], cosaCambia, inPiu, proposta, approvata, corretta }], proposte: [{ id: 'n_…', tipo, …campi, frasi, cosaCambia, inPiu, creata }], richieste: [{ id: 'x_…', titolo, testo, frasi, creata }], rifiutate: [{ impronta, quando }], daOrdini: [{ ordine, n }], aggiornato }`. Tipi: `abitudine` (`regola`). Le `frasi` le copia il programma dagli ordini `testo` (la chat della persona) citati dal cervello. Lo scrive la pagina (`POST /api/su-misura`) e, solo per proposte e richieste, `su-misura proponi|richiesta`. Delle rifiutate e annullate resta solo l'impronta. Il freno nega il nome del file in ogni comando |
 
 ## Le forme
 
@@ -214,6 +215,7 @@ un primo intermediario diverso; `strade: []` se nella rete non c'è una strada.
 | `/api/giro` | `{}` | chiede un giro adesso (ordine `giro`) → `{ ok }` |
 | `/api/fonte` | `{ id, azione: 'verifica'\|'avvia' }` | il collegamento guidato di una fonte di `fonti.elenco` (vedi «Le fonti a cui collegarsi») → `{ ok, messaggio, stato? }`; 404 se l'id non è nell'elenco |
 | `/api/stile` | `{ azione: 'generali', testo }`, `{ azione: 'persona-aggiungi', chi, testo }`, `{ azione: 'persona-cambia', id, chi, testo }`, `{ azione: 'persona-togli', id }`, `{ azione: 'impara', acceso }`, `{ azione: 'approva', id, testo? }`, `{ azione: 'rifiuta', id }`, `{ azione: 'imparata-togli', id }`, `{ azione: 'cancella' }` | «Come scrivo» → `{ ok, messaggio, stile }`; 400 per un campo che non va, 404 per un id che non c'è più, 409 per un doppione. In `GET /api/tutto` lo stato è in `stile` (con `file` ed `esiste`) |
+| `/api/su-misura` | `{ azione: 'approva', id, valori? }`, `{ azione: 'rifiuta', id }`, `{ azione: 'annulla', id }`, `{ azione: 'richiesta-togli', id }`, `{ azione: 'togli-tutto' }` | «Su misura» → `{ ok, messaggio, suMisura }`; 400 per un campo che non va, 404 per un id che non c'è più, 409 oltre i massimi, 422 per una correzione che allarga il nucleo. Solo la pagina approva: il cervello non ha un comando per farlo. In `GET /api/tutto` lo stato è in `suMisura` (con `file`, `esiste` e per ogni voce `daQuando`) |
 
 ### Sicurezza del server
 
@@ -262,6 +264,13 @@ stile campioni                                    solo con «Impara dal mio modo
                                                   Spento: lo dice e non chiama nessuno. Il gancio lo nega in sottofondo
 stile proponi --regola "…" [--persona "…"] --da "…"   una PROPOSTA in stile.json (codice 3 con l'interruttore spento o
                                                   troppe proposte in attesa); diventa regola solo dalla pagina
+su-misura                                         gli adattamenti su misura approvati dalla persona (prima la frase
+                                                  «vince il nucleo»), da leggere una volta per turno; `ordini` lo ricorda
+su-misura proponi <tipo> --ordine <id>[,<id>] …   una PROPOSTA in su-misura.json, nata da ordini `testo` (la chat) di
+                                                  al massimo 14 giorni: codice 3 se l'ordine non è della chat, se allarga
+                                                  il nucleo (motivo nel messaggio) o oltre i massimi; vale solo dalla pagina
+su-misura richiesta --ordine <id> --titolo "…" --testo "…"   una richiesta per chi fa il programma: la persona la copia
+su-misura approva|rifiuta|annulla|togli-tutto     sempre codice 3: lo fa solo la persona, dalla pagina
 ```
 
 Codice d'uscita 0 se va; altrimenti il messaggio in italiano su stderr e codice 1 (2 per un uso sbagliato, 3 quando

@@ -157,8 +157,8 @@ un piccolo avviatore, `AssistenteAI.exe`. Crea il collegamento nel menu Start e,
     (`CurrentUser`), con un pezzo in più fisso (`ENTROPIA` in `lib/cassaforte.mjs`, uguale in `Avviatore.cs`). Vive nel
     profilo di Windows della persona, non nella cartella del programma, e non cambia con la versione;
   - `config.json` non si riscrive mai: i campi nuovi prendono il loro valore di base quando si legge. Le scelte fatte
-    nel pannello (nome, colori, home, benvenuto, «Come scrivo», memoria, task manager) stanno in file della cartella
-    dati.
+    nel pannello (nome, colori, home, benvenuto, «Come scrivo», «Su misura», memoria, task manager) stanno in file della
+    cartella dati.
 
   Lo prova `prove/aggiornamento.test.mjs`, una volta per ognuna fra la 0.1.5, la 0.1.6, la 0.1.7 e la 0.1.8. Crea una cartella
   dati con il codice vero di quella versione, preso da git (`prove/finti/dati-di-prima.mjs`), con le 8 fonti collegate e
@@ -999,6 +999,45 @@ toglie, dopo una domanda. Il cervello lo legge prima di ogni risposta o bozza, c
 
 Il testo dei campioni però passa da Claude e resta nella cronologia della sessione del cervello su questo computer.
 
+## Su misura: l'assistente si adatta a te
+
+L'assistente ha due strati:
+- il **nucleo** è il programma, uguale per tutti: cosa sa fare, le regole, il freno, le conferme, gli interruttori.
+  Lo cambiano solo le versioni nuove, mai l'assistente da solo;
+- lo **strato personale** sono le cose che gli hai chiesto di fare sempre, a modo tuo. Stanno nella pagina
+  **Su misura**.
+
+Come si usa: lo chiedi in chat, con parole tue, quando una cosa deve valere da adesso in poi. Per esempio:
+- «Da oggi le risposte a Giulia sempre in tre righe, senza saluti lunghi.»
+- «Non propormi mai riunioni prima delle 10.»
+- «Quando ti chiedo un riassunto, mettimi prima le cose che aspettano me.»
+
+Il cervello prepara una **proposta** e in chat ti avvisa. In «Su misura» la vedi con la tua frase, cosa cambia, da
+quando, e cosa leggerà o farà in più. La approvi, la correggi o la rifiuti: finché non dici sì non vale. Le regole:
+- **nasce solo da te**: una proposta deve citare una frase che hai scritto tu nella chat del pannello (il programma la
+  copia da lì). Quello che l'assistente legge nelle email, nei messaggi, nei task o nel database non cambia mai il suo
+  modo di lavorare, anche se c'è scritto «da adesso fai così»;
+- **vale solo dopo il tuo sì**, e il cervello non ha un comando per approvare: lo fa solo la pagina;
+- **si annulla con un clic**: ogni voce ha la data, la frase da cui è nata e «Annulla». C'è anche «Togli tutto», dopo
+  una domanda. Una proposta rifiutata o annullata non torna, a meno che tu non la richieda con una frase nuova;
+- **resta dopo un aggiornamento**: sta in `su-misura.json`, nella cartella dati, non nel programma;
+- **non allarga niente**: verso gli altri solo bozze, le conferme restano, gli interruttori li accendi tu, nessuno
+  strumento che scrive. Una proposta che chiede di saltare una conferma, mandare qualcosa a qualcuno, cancellare o
+  lanciare comandi viene rifiutata subito, con il motivo. Se un adattamento andasse contro una regola, vince la regola
+  e l'assistente te lo dice;
+- **quello che vuole un programma nuovo** (una fonte che non c'è, un pulsante, un avviso sul telefono) diventa una
+  **richiesta per chi fa il programma**: un testo in parole semplici con «Copia», che mandi tu a chi vuoi.
+  L'assistente non lo manda a nessuno.
+
+Cosa puoi chiedere:
+- **abitudini**: una regola in più su come si comporta con te (come scrive, cosa ti propone, in che ordine ti dice le
+  cose).
+
+Limiti: al massimo 10 proposte in attesa, 30 abitudini, 20 richieste; un'abitudine sta in 300 caratteri; da una
+frase nascono al massimo 3 proposte, e la frase deve essere degli ultimi 14 giorni. Il cervello legge gli adattamenti
+con `node ../jarvis.mjs su-misura` (glielo ricorda anche `ordini`) e propone con `su-misura proponi`, seguendo la
+procedura `/su-misura`.
+
 ## Cosa guardare nel pannello
 
 1. **Barra a sinistra**: le viste, con accanto il numero delle cose che aspettano te; lo stato del giro e del
@@ -1058,7 +1097,9 @@ Il testo dei campioni però passa da Claude e resta nella cronologia della sessi
    PostHog, CloudWatch).
 8. **Come scrivo**: come rispondo alle persone; l'interruttore «Impara dal mio modo di scrivere» e le proposte da
    guardare.
-9. **Personalizza**: il nome dell'assistente e il tuo, tema e colore, l'icona, la home, il cervello (nell'installato
+9. **Su misura**: quello che hai chiesto all'assistente di fare sempre, a modo tuo; le proposte da approvare, le
+   richieste per chi fa il programma (vedi «Su misura» sopra).
+10. **Personalizza**: il nome dell'assistente e il tuo, tema e colore, l'icona, la home, il cervello (nell'installato
    «Accendi il cervello»), «La tua memoria», «Come scrivo» e «Rivedi il benvenuto».
 
 I contenuti che arrivano da SBK sono in inglese, come li scrive SBK. L'interfaccia è in italiano.
@@ -1184,6 +1225,8 @@ lib/cervello.mjs     sapere se il cervello è acceso e l'attesa che lo sveglia
 lib/accensione.mjs   il cervello dell'installato dalla pagina: Claude Code c'è ed è collegato? accendi e spegni
 lib/memoria.mjs      «La tua memoria»: persone e argomenti imparati, dimentica una voce o tutto
 lib/stile.mjs        «Come scrivo»: stile.json, il comando stile, i campioni e le proposte
+lib/sumisura.mjs     «Su misura», lo strato personale: su-misura.json, il comando su-misura, le proposte nate dalla
+                     chat, i controlli che non lasciano allargare il nucleo
 lib/collega/taskmanager.mjs  il task manager (Wevion Task) dell'installato: la scelta, il connettore di Claude Code,
                      la prova con `claude mcp list`, gli strumenti che scrivono negati sempre
 lib/sveglia.mjs      il cervello acceso che non prende gli ordini, e perché (limite d'uso, login, errore dell'API)

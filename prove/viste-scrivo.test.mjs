@@ -136,7 +136,7 @@ test('Come scrivo: spento e vuoto; la correzione di una proposta; la domanda pri
 });
 
 test('Come scrivo nella barra, fra Collega e Personalizza, con il numero delle proposte da guardare; si apre dall\'indirizzo', () => {
-  assert.deepEqual(V.VISTE.map((v) => v.id), ['oggi', 'rispondere', 'task', 'persone', 'rete', 'chat', 'collega', 'scrivo', 'personalizza']);
+  assert.deepEqual(V.VISTE.map((v) => v.id), ['oggi', 'rispondere', 'task', 'persone', 'rete', 'chat', 'collega', 'scrivo', 'sumisura', 'personalizza']);
   assert.ok(V.NOMI_VISTE.includes('scrivo'));
   const d = conStile();
   assert.equal(V.vista('scrivo', d, ADESSO, {}), vistaScrivo(d, ADESSO, {}));
