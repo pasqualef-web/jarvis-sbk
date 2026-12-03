@@ -293,8 +293,12 @@ programma per Mac.
   l'assistente** della sua cartella (`dati/.token`). Se sulla porta c'è un altro programma lo dice e non apre niente.
   Il pannello parte staccato dall'app (una sessione sua), senza finestre di terminale.
 - **Chiudere la finestra** (il pallino rosso) chiude l'app, e **«Esci»** (Cmd+Q) fa lo stesso: il pannello resta acceso
-  per rileggere le fonti, come su Windows. Si spegne da **Personalizza, «Spegni»**, oppure da solo dopo **3 ore** senza
-  la finestra aperta. Si riapre da **Launchpad**, dal **Dock** o con **Spotlight** (Cmd+Spazio, «Assistente AI»): la
+  per rileggere le fonti, come su Windows. Con la **barra rapida accesa** (dalla 0.5.2, di serie) chiudere la finestra
+  lascia l'app nel **Dock**, così la scorciatoia funziona ancora (la prima volta l'app lo dice in una riga: «Resto
+  acceso per la barra rapida… Per chiudermi del tutto: Cmd+Q»): un clic sull'icona del Dock riapre la finestra, e
+  «Esci» (Cmd+Q, o clic destro sull'icona del Dock) chiude tutto. Se intanto il pannello si è spento (fermato da fuori
+  o caduto), riaprire l'app dal Dock o da Launchpad lo riaccende e ricarica la pagina e la barra. Il pannello si spegne da **Personalizza, «Spegni»**
+  (che chiude anche l'app), oppure da solo dopo **3 ore** senza la finestra aperta. Si riapre da **Launchpad**, dal **Dock** o con **Spotlight** (Cmd+Spazio, «Assistente AI»): la
   pagina lo dice con queste parole, non con «menu Start».
 - **Configurazione e dati** stanno in **`~/Library/Application Support/Assistente AI`**, fuori dall'app: la
   configurazione (scritta al primo avvio da `avvia.mjs --installato`: dati veri, vuoti, con SBK incluso e acceso,
@@ -315,6 +319,10 @@ programma per Mac.
 - **Il microfono della chat** usa il riconoscimento vocale del Mac, dalla finestra dell'app (vedi «Parlare
   all'assistente»): i permessi del microfono e del riconoscimento vocale li chiede il Mac la prima volta che lo premi,
   con le due frasi scritte nell'app (`NSMicrophoneUsageDescription`, `NSSpeechRecognitionUsageDescription`).
+- **La barra rapida** (dalla 0.5.2): una scorciatoia, di serie **Cmd+Maiusc+2**, apre da qualunque programma una
+  barra piccola per scrivere o dettare all'assistente (vedi «La barra rapida»). Non chiede permessi di Accessibilità né
+  di Monitoraggio dell'input. Si cambia o si spegne in **Personalizza, «La barra rapida»**. Aggiornando da una versione
+  di prima nasce accesa, con quella di serie.
 - **Le immagini in chat** (dalla 0.4.1): incollate, trascinate sulla finestra o scelte con la graffetta, che apre la
   scelta dei file del Mac (vedi «Mandare un'immagine in chat»). Dopo l'aggiornamento la chat di prima resta com'era; la
   cartella `immagini/` nasce nei dati con la prima immagine mandata.
@@ -1875,7 +1883,7 @@ La cornice non si chiude da dentro: `<<<` e `>>>` nei testi portati diventano al
 9. **Su misura**: quello che hai chiesto all'assistente di fare sempre, a modo tuo; le proposte da approvare, le
    richieste per chi fa il programma (vedi «Su misura» sopra).
 10. **Personalizza**: il nome dell'assistente e il tuo, tema e colore, l'icona, la home, il cervello (nell'installato
-   «Accendi il cervello»), «La tua memoria», «Come scrivo» e «Rivedi il benvenuto».
+   «Accendi il cervello»), «La tua memoria», «Come scrivo», «La barra rapida» (solo sul Mac) e «Rivedi il benvenuto».
 
 I contenuti che arrivano da SBK sono in inglese, come li scrive SBK. L'interfaccia è in italiano.
 
@@ -1937,6 +1945,38 @@ Windows), **trascinala** sulla chat, oppure sceglila con la **graffetta** accant
   del terminale non ci arrivano (sul Mac li tiene fuori anche il recinto).
 - Nella finestra dell'assistente per Mac la graffetta apre la scelta dei file del Mac; incollare e trascinare funzionano
   come in Safari. Su Windows e nel browser, come in ogni pagina.
+
+## La barra rapida (Mac): l'assistente da qualunque programma
+
+Nell'assistente installato sul Mac una **scorciatoia**, di serie **Cmd+Maiusc+2** (⇧⌘2), apre al centro dello schermo
+una **barra piccola**, come Spotlight, mentre lavori in un altro programma. Scrivi (o detti con il microfono) e premi
+**Invio**: la domanda va all'assistente e la risposta compare sotto, nella barra.
+
+- **La stessa chat** della finestra grande: quello che scrivi dalla barra è nella chat, e viceversa. Dopo l'invio la
+  barra resta aperta, dice «Sto pensando…» e mostra la risposta (se è lunga, scorre). **«Apri nell'assistente»** porta
+  alla chat grande.
+- **Si chiude** con **Esc**, con un clic fuori o con la stessa scorciatoia; non porta davanti la finestra grande, e il
+  programma su cui stavi lavorando resta quello attivo. Riaperta entro mezz'ora, mostra l'ultimo scambio.
+- **Il microfono** è lo stesso della chat (vedi «Parlare all'assistente»): un clic, oppure ⌥M tenuto premuto.
+- **Con il cervello spento** la barra lo dice, con il tasto per accenderlo.
+- **Cambiarla o spegnerla**: **Personalizza, «La barra rapida»**. «Cambia la scorciatoia», poi premi la combinazione
+  nuova (Esc annulla): serve **Cmd o Ctrl**, e non si prendono quelle del Mac o di tutti i programmi (Cmd+C, Cmd+Spazio,
+  Cmd+Maiusc+3…) né quelle già usate nelle Impostazioni di Sistema › Tastiera › Abbreviazioni. Si può anche **Cmd+2**:
+  la pagina avvisa che nei browser non porterà più alla seconda scheda. Se il Mac non la dà, resta quella di prima.
+  «Spegni la barra» lascia libera la combinazione per gli altri programmi.
+- **Come funziona.** La scorciatoia la registra l'app con `RegisterEventHotKey` (Carbon): il Mac avvisa l'app solo
+  quando premi proprio quella combinazione, quindi l'app **non legge gli altri tasti** e **non chiede i permessi** di
+  Accessibilità o di Monitoraggio dell'input. La barra è una finestrella che non attiva l'app (`NSPanel` con
+  `.nonactivatingPanel`), sopra le altre finestre e sopra le app a tutto schermo, sullo schermo dove c'è il puntatore
+  (`mac/Barra.swift`). Dentro c'è un'altra vista dello stesso pannello: la pagina `/barra`
+  (`pannello/pubblico/barra.html`, `barra.js`, `barra.css`), con lo stesso token e la stessa CSP. I ponti con l'app
+  («barra», «voce») rispondono solo a quella pagina, sulla porta dell'assistente; il ponte «scorciatoia» solo alla
+  pagina grande. La scelta sta in `dati/barra.json` (`lib/barra.mjs`, `POST /api/barra` con il token): l'app la legge
+  all'avvio, la pagina la cambia dopo che l'app ha preso la combinazione.
+- **Con la finestra chiusa** l'app resta nel Dock (vedi «L'installabile per Mac»): la barra funziona finché l'app è
+  aperta. Con l'app chiusa (Cmd+Q) la scorciatoia non fa niente.
+- **Su Windows** la barra non c'è e in Personalizza la voce non compare. Nella pagina aperta in un browser la voce
+  dice solo qual è la scorciatoia.
 
 ## Gli stessi comandi dal terminale
 
@@ -2129,6 +2169,16 @@ negato, tasto assente. Sul Mac la prova compila anche il ponte nativo da solo (c
 di Apple) e ne prova le regole: a chi risponde e quali richieste accetta. Il microfono vero non lo usa nessuna prova:
 quello si prova a mano, sull'app installata.
 
+La barra rapida ha due prove. `prove/barra.test.mjs`: le regole della scorciatoia (le stesse in `barra-regole.js` e in
+`mac/Barra.swift`), la scelta in `barra.json`, la pagina `/barra` con il suo token, «La barra rapida» in Personalizza
+con un ponte del Mac finto (si preme, il Mac dice di no, il pannello non salva, Esc) e il sorgente Swift (niente
+permessi di Accessibilità, niente tasti letti). `prove/barra-mac.test.mjs`, solo sul Mac con il compilatore Swift:
+compila `mac/Barra.swift` con il ponte della voce e un'imbracatura (`prove/finti/barra-mac.swift`) e prova la barra
+vera **senza mai mostrare niente**: la scorciatoia nel sistema solo con ⌃⌥⇧⌘F19 e ⌃⌥⇧⌘F18, tolte subito (la pressione
+è un evento mandato all'app stessa, nessun tasto al sistema); la pagina `/barra` in un WebKit vero, con un messaggio
+mandato con Invio al cervello finto e la sua risposta che torna nella barra, fotografata dalla vista
+(`BARRA_FOTO=<file.png>` la copia lì); i ponti, solo per la barra; Personalizza che cambia e spegne la scorciatoia.
+
 E una prova dal vivo con Docker e SBK vero, su persone inventate (`prove/ingresso-sbk.test.mjs`, l'ultima), che di
 base si salta. Serve Docker acceso e l'immagine `jarvis-sbk:0.2`:
 
@@ -2172,6 +2222,11 @@ Le funzioni di `prepara.py` che lanciano gli stadi gratuiti hanno la loro prova 
   - **il microfono dopo un aggiornamento**: l'app ha solo la firma «ad hoc», che cambia a ogni versione, quindi il Mac
     potrebbe chiedere di nuovo i permessi del microfono e del riconoscimento vocale (da verificare al prossimo
     aggiornamento).
+- **La barra rapida, da provare a mano sull'app installata** (le prove non mostrano finestre e non premono tasti
+  veri): la scorciatoia premuta davvero da un altro programma, la barra sopra un'app a tutto schermo, il programma di
+  prima che resta attivo dopo la chiusura, la dettatura vera dalla barra, Taglia/Copia/Incolla nel campo mentre davanti
+  c'è un altro programma. Se un altro programma ha già preso la stessa combinazione, il Mac non lo dice (provato: la
+  registrazione riesce lo stesso): se premendola la barra non si apre, si sceglie un'altra combinazione.
 - **La voce su Windows**: nella finestra dell'assistente per Windows il microfono non compare, perché lì il
   riconoscimento del browser non c'è. Servirebbe un ponte come quello del Mac, con il riconoscimento vocale di Windows.
 - **Il resto del kit per chiunque** (fetta 6). Ci sono l'installazione con i controlli e la configurazione di partenza,

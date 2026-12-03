@@ -1559,13 +1559,19 @@ test('viste.js non tocca il DOM né la rete; app.js manda sempre il token e non 
   // viste.js importa solo le regole dell'aspetto, «Come scrivo», le due strade di Slack, «Cosa può fare», «Memoria SBK»,
   // «Il tuo SBK, il tuo Jarvis, i tuoi md» e «Su misura», anche loro senza DOM e senza rete, la barra del sync e le
   // regole delle immagini della chat
-  assert.deepEqual([...viste.matchAll(/^\s*import\s[\s\S]*?from\s+'([^']+)'/gm)].map((m) => m[1]), ['./aspetto.js', './scrivo.js', './connettori.js', './permessi.js', './sbk.js', './arrivi.js', './sumisura.js', './configura.js', './immagini-regole.js']);
+  assert.deepEqual([...viste.matchAll(/^\s*import\s[\s\S]*?from\s+'([^']+)'/gm)].map((m) => m[1]), ['./aspetto.js', './scrivo.js', './connettori.js', './permessi.js', './sbk.js', './arrivi.js', './sumisura.js', './configura.js', './immagini-regole.js', './barra-sezione.js']);
   const arrivi = leggi('../pannello/pubblico/arrivi.js').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.doesNotMatch(arrivi, /\b(document|window|fetch|localStorage|innerHTML|navigator)\b/);
   // configura.js («Configurati da solo» e la barra del sync) disegna e basta: la rete gliela dà app.js
   const configura = leggi('../pannello/pubblico/configura.js').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.doesNotMatch(configura, /\b(document|window|fetch|localStorage|innerHTML|navigator)\b/);
   assert.deepEqual([...configura.matchAll(/^\s*import\s[\s\S]*?from\s+'([^']+)'/gm)].map((m) => m[1]), ['./viste.js']);
+  // la voce della barra rapida disegna e basta (i clic e i tasti in barra-impostazioni.js); le sue regole senza import
+  const barraSezione = leggi('../pannello/pubblico/barra-sezione.js').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.doesNotMatch(barraSezione, /\b(document|window|fetch|localStorage|innerHTML|navigator)\b/);
+  assert.deepEqual([...barraSezione.matchAll(/^\s*import\s[\s\S]*?from\s+'([^']+)'/gm)].map((m) => m[1]), ['./barra-regole.js', './viste.js']);
+  const barraRegole = leggi('../pannello/pubblico/barra-regole.js').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.doesNotMatch(barraRegole, /\b(document|window|fetch|localStorage|innerHTML|navigator)\b|^\s*import\s/m);
   // le regole delle immagini della chat: niente DOM, niente rete, niente import
   const regoleImmagini = leggi('../pannello/pubblico/immagini-regole.js').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.doesNotMatch(regoleImmagini, /\b(document|window|fetch|localStorage|innerHTML|navigator)\b|^\s*import\s/m);

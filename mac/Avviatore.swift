@@ -10,6 +10,9 @@
 // porta non apre niente. Un secondo doppio clic porta davanti la finestra già aperta: mai un doppione.
 // Il microfono della chat passa da qui: il ponte della voce (più sotto) trascrive con il riconoscimento vocale del Mac
 // e risponde solo alla pagina dell'assistente.
+// La barra rapida (mac/Barra.swift): una scorciatoia da qualunque programma (di serie Cmd+Maiusc+2) apre una
+// finestrella tipo Spotlight sulla stessa chat. Con la barra accesa, chiudere la finestra non chiude l'app: resta nel
+// Dock e la scorciatoia funziona ancora (Cmd+Q, «Spegni» e l'installabile la chiudono del tutto).
 //
 // Opzioni (per l'installabile e per le prove, non per chi lo usa):
 //   --ferma            chiude la finestra e spegne il pannello: lo usa l'installabile prima di cambiare i file
@@ -474,6 +477,10 @@ final class PonteVoce: NSObject, WKScriptMessageHandlerWithReply {
   private var compito: SFSpeechRecognitionTask?
   private var motore: AVAudioEngine?
   private var limite: Timer?
+  /** Vero mentre il Mac chiede alla persona i permessi del microfono o della dettatura (la prima volta). */
+  private(set) var chiedePermessi = false
+  /** Chiamata quando la persona ha risposto alla domanda dei permessi (la barra rapida torna davanti). */
+  var dopoLaDomanda: (() -> Void)?
 
   init(permessa: @escaping (WKScriptMessage) -> Bool, rimanda: @escaping ([String: Any]) -> Void) {
     self.permessa = permessa
@@ -538,11 +545,21 @@ final class PonteVoce: NSObject, WKScriptMessageHandlerWithReply {
    * sola, con le frasi dell'Info.plist); se ha detto di no, non si chiede più e la pagina spiega dove si ridanno.
    */
   private func chiediPermessi(_ fatto: @escaping (String?) -> Void) {
-    let qui: (String?) -> Void = { e in DispatchQueue.main.async { fatto(e) } }
+    let qui: (String?) -> Void = { e in
+      DispatchQueue.main.async {
+        if self.chiedePermessi {
+          self.chiedePermessi = false
+          self.dopoLaDomanda?()
+        }
+        fatto(e)
+      }
+    }
     let riconoscimento = {
       switch SFSpeechRecognizer.authorizationStatus() {
       case .authorized: qui(nil)
-      case .notDetermined: SFSpeechRecognizer.requestAuthorization { s in qui(s == .authorized ? nil : "permesso-riconoscimento") }
+      case .notDetermined:
+        self.chiedePermessi = true
+        SFSpeechRecognizer.requestAuthorization { s in qui(s == .authorized ? nil : "permesso-riconoscimento") }
       default: qui("permesso-riconoscimento")
       }
     }
@@ -550,6 +567,7 @@ final class PonteVoce: NSObject, WKScriptMessageHandlerWithReply {
     case .authorized:
       riconoscimento()
     case .notDetermined:
+      chiedePermessi = true
       AVCaptureDevice.requestAccess(for: .audio) { si in
         if si { DispatchQueue.main.async { riconoscimento() } } else { qui("permesso-microfono") }
       }
@@ -689,6 +707,10 @@ final class Assistente: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNav
   var osservatori: [NSKeyValueObservation] = []
   var oraIcona: Date?
   var controlloIcona: Timer?
+  /** La barra rapida (mac/Barra.swift): la scorciatoia e la sua finestrella. */
+  var barra: BarraRapida!
+  /** Si sta riaccendendo il pannello (riaccendiSeSpento): una volta sola alla volta. */
+  var riaccendendo = false
 
   init(casa: String) {
     self.casa = casa
@@ -696,13 +718,14 @@ final class Assistente: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNav
 
   func applicationDidFinishLaunching(_ notifica: Notification) {
     costruisciMenu()
+    barra = BarraRapida(casa: casa, apri: { [weak self] dove in self?.apriNellaPagina(dove) })
     apriFinestra()
     caricaIcona()
     // la pagina riscrive il file dell'icona quando ne scegli un'altra: il Dock la riprende
     controlloIcona = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in self?.caricaIcona() }
     let centro = DistributedNotificationCenter.default()
     centro.addObserver(forName: nomeSegnale(casa, "mostra"), object: nil, queue: .main) { [weak self] _ in self?.portaDavanti() }
-    centro.addObserver(forName: nomeSegnale(casa, "chiudi"), object: nil, queue: .main) { [weak self] _ in self?.finestra.close() }
+    centro.addObserver(forName: nomeSegnale(casa, "chiudi"), object: nil, queue: .main) { [weak self] _ in self?.chiudiTutto() }
     NSApp.activate(ignoringOtherApps: true)
     let casa = self.casa
     DispatchQueue.global(qos: .userInitiated).async {
@@ -711,7 +734,8 @@ final class Assistente: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNav
     }
   }
 
-  func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
+  // con la barra accesa l'app resta nel Dock anche a finestra chiusa, così la scorciatoia funziona ancora
+  func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { !(barra?.accesa ?? false) }
 
   func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool {
     portaDavanti()
@@ -738,6 +762,7 @@ final class Assistente: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNav
     indirizzo = origine + "/"
     portaPagina = porta
     pagina.load(URLRequest(url: URL(string: indirizzo)!))
+    barra.prepara(porta: porta)
   }
 
   // La misura di base è grande quanto basta perché la home abbia quattro colonne, entro il 92% dello schermo. La
@@ -763,6 +788,8 @@ final class Assistente: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNav
     voce = PonteVoce(permessa: { [weak self] m in self?.richiestaVocePermessa(m) ?? false },
                      rimanda: { [weak self] e in self?.rimandaVoce(e) })
     conf.userContentController.addScriptMessageHandler(voce, contentWorld: .page, name: "voce")
+    // la scorciatoia della barra rapida, da Personalizza: lo stesso controllo del ponte della voce
+    barra.collegaImpostazioni(conf.userContentController, permessa: { [weak self] m in self?.richiestaVocePermessa(m) ?? false })
     pagina = WKWebView(frame: .zero, configuration: conf)
     pagina.navigationDelegate = self
     pagina.uiDelegate = self
@@ -777,7 +804,7 @@ final class Assistente: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNav
     // Dopo «Spegni» la pagina va su «#chiudi-finestra»: la finestra si chiude da qui, solo per la pagina dell'assistente.
     osservatori.append(pagina.observe(\.url, options: [.new]) { [weak self] vista, _ in
       guard let self, let dove = vista.url?.absoluteString else { return }
-      if self.nostro(dove), dove.hasSuffix("#chiudi-finestra") { DispatchQueue.main.async { self.finestra.close() } }
+      if self.nostro(dove), dove.hasSuffix("#chiudi-finestra") { DispatchQueue.main.async { self.chiudiTutto() } }
     })
     pagina.loadHTMLString(paginaNostra("Accendo l'assistente…", "Un momento: la prima volta può metterci qualche secondo."), baseURL: nil)
     finestra.makeKeyAndOrderFront(nil)
@@ -787,6 +814,42 @@ final class Assistente: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNav
     if finestra.isMiniaturized { finestra.deminiaturize(nil) }
     finestra.makeKeyAndOrderFront(nil)
     NSApp.activate(ignoringOtherApps: true)
+    riaccendiSeSpento()
+  }
+
+  /**
+   * Riaperta dal Dock o da Launchpad con il pannello spento (fermato da fuori o caduto) e l'app rimasta accesa per la
+   * barra rapida: si riaccende come all'avvio, poi si ricaricano la pagina e la barra. Se sulla porta risponde un altro
+   * programma non si carica niente, come all'avvio.
+   */
+  func riaccendiSeSpento() {
+    guard portaPagina > 0, !riaccendendo else { return }
+    riaccendendo = true
+    let casa = self.casa
+    DispatchQueue.global(qos: .userInitiated).async {
+      let spento = chiRisponde(porta(casa), casa) == .nessuno
+      let (chi, aperta) = spento ? accendi(casa) : (Chi.assistente, porta(casa))
+      DispatchQueue.main.async {
+        self.riaccendendo = false
+        guard spento, chi == .assistente, aperta == self.portaPagina else { return }
+        self.ricarica()
+        self.barra.carica()
+      }
+    }
+  }
+
+  /** Dopo «Spegni», o quando l'installabile chiede di chiudere: la finestra e l'app, anche con la barra accesa. */
+  func chiudiTutto() {
+    finestra.close()
+    NSApp.terminate(nil)
+  }
+
+  /** «Apri nell'assistente» dalla barra rapida: la finestra davanti, sulla vista chiesta (se c'è la pagina dell'assistente). */
+  func apriNellaPagina(_ dove: String) {
+    if nostro(pagina.url?.absoluteString ?? "") {
+      pagina.callAsyncJavaScript("if (location.hash !== dove) location.hash = dove;", arguments: ["dove": dove], in: nil, in: .page, completionHandler: nil)
+    }
+    portaDavanti()
   }
 
   func caricaIcona() {
@@ -819,6 +882,21 @@ final class Assistente: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNav
   func webView(_ w: WKWebView, didStartProvisionalNavigation n: WKNavigation!) { voce.annulla() }
   func windowWillClose(_ notifica: Notification) { voce.annulla() }
 
+  // La prima volta che la finestra si chiude e l'app resta accesa per la barra rapida, lo dice in una riga (Cmd+Q la
+  // chiude). Cmd+Q, «Spegni» e l'installabile non passano da qui.
+  func windowShouldClose(_ w: NSWindow) -> Bool {
+    guard let avviso = barra?.avvisoDaDare else { return true }
+    let a = NSAlert()
+    a.messageText = avviso.titolo
+    a.informativeText = avviso.testo
+    a.addButton(withTitle: "Ho capito")
+    a.beginSheetModal(for: w) { [weak self] _ in
+      self?.barra.avvisoDato()
+      w.close()
+    }
+    return false
+  }
+
   /** I collegamenti verso fuori nel browser di sempre: solo https. */
   func apriFuori(_ url: URL?) {
     guard let url, url.scheme?.lowercased() == "https" else { return }
@@ -843,7 +921,7 @@ final class Assistente: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNav
 
   // La pagina chiede di chiudere la finestra (window.close(), dopo «Spegni»): solo per la pagina dell'assistente.
   func webViewDidClose(_ w: WKWebView) {
-    if nostro(w.url?.absoluteString ?? "") { finestra.close() }
+    if nostro(w.url?.absoluteString ?? "") { chiudiTutto() }
   }
 
   // Il pannello non risponde (spento mentre la finestra era aperta): una pagina nostra al posto di quella d'errore.

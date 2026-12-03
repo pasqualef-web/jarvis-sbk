@@ -39,6 +39,8 @@ import { contenutoRiquadroSuMisura, cosaContaSuMisura, proposteSuMisura, riquadr
 import { barraSync, configuraDi, passoConfigura, rigaFineConfigura, schedaConfigura, vistaConfigura } from './configura.js';
 // le immagini mandate in chat: le miniature nei messaggi
 import { immaginiNelMessaggio } from './immagini-regole.js';
+// «La barra rapida» in Personalizza, solo sul Mac (barra-sezione.js; i clic in barra-impostazioni.js)
+import { sezioneBarraRapida } from './barra-sezione.js';
 
 export const ACCENTO_BASE = '#22c55e';
 
@@ -3030,6 +3032,7 @@ export function vistaPersonalizza(dati, adesso, ui = null) {
       ? sezione('La tua memoria', '<p class="discreto">Quello che ho imparato su persone e argomenti. Resta su questo computer: lo vedi e lo cancelli.</p>' +
         `<div class="azioni"><a class="bottone" data-k="vai-memoria" href="#memoria">${icona('persone')}<span>Apri la tua memoria</span></a></div>`, 'memoria')
       : '') +
+    sezioneBarraRapida(dati, u) +
     sezione('Il benvenuto', '<p class="discreto">Le stesse domande del primo avvio, una alla volta.</p>' +
       `<div class="azioni"><button type="button" class="bottone" data-k="riapri" data-azione="benvenuto-apri">${icona('scintilla')}<span>Rivedi il benvenuto</span></button></div>`, 'benvenuto') +
     (installato

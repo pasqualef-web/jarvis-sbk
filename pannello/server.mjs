@@ -59,6 +59,8 @@ import { aspettoPieno } from './pubblico/aspetto.js';
 // «Configurati da solo» e la barra del sync (lib/configura/): lo stato per la pagina e le azioni della persona
 import { azioneConfigura, configuraPerLaPagina } from '../lib/configura/pannello.mjs';
 import { MASSIMO_CORPO_MESSAGGIO, leggiImmagine, mandaMessaggio, togliTutteLeImmagini } from '../lib/immagini.mjs';
+// la barra rapida dell'app per Mac (lib/barra.mjs): la sua scelta e la sua pagina (/barra)
+import { azioneBarra, barraPerLaPagina } from '../lib/barra.mjs';
 
 const PUBBLICO = path.join(path.dirname(fileURLToPath(import.meta.url)), 'pubblico');
 const MASSIMO_CORPO = 64 * 1024;
@@ -388,6 +390,8 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
     // «Configurati da solo» (lib/configura/pannello.mjs): l'avanzamento dell'ultimo sync, del pannello o della porta MCP;
     // null con i dati di esempio
     configura: configuraPerLaPagina(config, adesso),
+    // la barra rapida (lib/barra.mjs): solo sul Mac, dove l'app la registra; altrove la voce non c'è
+    ...(SU_MAC ? { barra: barraPerLaPagina(config) } : {}),
   };
 }
 
@@ -758,10 +762,11 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
     });
   }
 
-  function pagina(res) {
+  // la pagina del pannello (index.html) e quella della barra rapida (barra.html): lo stesso token, la stessa CSP
+  function pagina(res, nome = 'index.html') {
     let html;
     try {
-      html = fs.readFileSync(path.join(PUBBLICO, 'index.html'), 'utf8');
+      html = fs.readFileSync(path.join(PUBBLICO, nome), 'utf8');
     } catch {
       return errore(res, 500, 'La pagina del pannello non c\'è.');
     }
@@ -1400,6 +1405,8 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
     if (percorso === '/api/github-gh') return apiGithubGh(res, corpo);
     // «Configurati da solo» (lib/configura/pannello.mjs): solo dalla pagina, con il token
     if (percorso === '/api/configura') return rispondi(res, 200, await azioneConfigura({ config, corpo, adesso: orologio(), strumenti: strumentiConfigura(), dopo: dopoAzione }));
+    // la barra rapida dell'app per Mac: accesa, spenta, la scorciatoia (lib/barra.mjs)
+    if (percorso === '/api/barra') return rispondi(res, 200, azioneBarra(config, corpo));
     // «Memoria SBK» in Collega: prepara adesso, accendi, spegni, chi sei. La preparazione gira in sottofondo
     if (percorso === '/api/memoria-sbk') {
       const { promessa, ...esito } = azioneMemoriaSbk({ config, dati, corpo, adesso: orologio() });
@@ -1467,6 +1474,7 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
         return errore(res, 404, 'Non trovato.');
       }
       if (percorso === '/' || percorso === '/index.html') return pagina(res);
+      if (percorso === '/barra') return pagina(res, 'barra.html');
       return statico(res, percorso.slice(1));
     }
 

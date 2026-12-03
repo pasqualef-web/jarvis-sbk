@@ -1,0 +1,140 @@
+/* La barra rapida (barra.html): la finestrella tipo Spotlight che la scorciatoia apre sopra ogni programma. Stessi colori
+   e stesso tema del pannello (le variabili di stile.css, il tema scelto dalla persona su <html data-tema>), niente
+   cornici: la finestrella del Mac ha già gli angoli tondi e l'ombra. Il campo in alto, la risposta sotto (scorre se è
+   lunga), una riga sul cervello quando conta, in fondo i tasti e «Apri nell'assistente». */
+
+html:has(body.barra-rapida) {
+  height: auto;
+  overflow: hidden;
+  background: var(--sup-1);
+}
+
+body.barra-rapida {
+  height: auto;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--sup-1);
+  background-image: none;
+}
+
+/* In modalità «vero» la riga colorata in cima resta, più sottile: anche la barra dice che lavora sui dati veri. */
+body.barra-rapida[data-modo="vero"]::before {
+  height: 2px;
+}
+
+.br {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px 10px;
+}
+
+.br-scrivi {
+  padding: 0;
+}
+
+.br-casella {
+  align-items: center;
+  padding: 6px 6px 6px 16px;
+  border-radius: 14px;
+  background: var(--campo);
+}
+
+.br-testo {
+  min-height: 30px;
+  max-height: 120px;
+  padding: 4px 0;
+  color: var(--testo);
+  font-size: 17px;
+  line-height: 1.45;
+  overflow-y: auto;
+}
+
+.br-testo::placeholder {
+  color: var(--testo-3);
+}
+
+/* La riga d'aiuto del microfono resta nella chat grande: qui basta il suo titolo, e la riga dei tasti in fondo. */
+.barra-rapida .chat-voce-aiuto {
+  display: none;
+}
+
+.br-errore {
+  margin: 0;
+}
+
+/* La risposta: i messaggi dello scambio, dal tuo in giù. Scorre dentro, così la finestrella non esce dallo schermo. */
+.br-risposte {
+  max-height: 440px;
+  padding: 2px 4px 4px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.br-messaggi .messaggio {
+  max-width: 94%;
+}
+
+.br-messaggi .messaggio-testo {
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.br-sistema {
+  color: var(--testo-3);
+  text-align: center;
+}
+
+.br-sistema .messaggio-testo {
+  font-size: 12px;
+}
+
+.br-cervello {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 12px;
+  border-radius: var(--raggio-medio);
+  background: color-mix(in srgb, var(--ambra) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ambra) 28%, transparent);
+  color: var(--testo-2);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.br-cervello span {
+  flex: 1 1 260px;
+}
+
+.br-cervello .bottone {
+  min-height: 30px;
+  padding: 4px 12px;
+  font-size: 12.5px;
+}
+
+.br-piede {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 4px;
+  color: var(--testo-3);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.br-apri {
+  flex: none;
+  color: var(--accento);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.br-apri:hover,
+.br-apri:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

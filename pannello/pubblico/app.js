@@ -20,6 +20,8 @@ import { azioneInviati, inviiInAttesa, vistaInviati } from './inviati.js';
 import { collegaVoce } from './voce.js';
 // le immagini nella chat (graffetta, incolla, trascina, miniature): tutto in un file suo
 import { collegaImmagini } from './immagini.js';
+// la barra rapida del Mac: la sua voce in Personalizza, che parla con l'app (barra-impostazioni.js)
+import { azioneBarra, collegaBarraRapida } from './barra-impostazioni.js';
 
 const OGNI_VISIBILE = 3000;
 const OGNI_NASCOSTA = 15000;
@@ -1704,6 +1706,11 @@ function alClic(evento) {
     azioneConfigura(azione, bersaglio, { stato, api, esegui, disegna, avanti: avantiBenvenuto });
     return;
   }
+  // «La barra rapida» in Personalizza (barra-impostazioni.js)
+  if (azione.startsWith('barra-')) {
+    azioneBarra(azione, bersaglio, { stato, api, esegui, disegna });
+    return;
+  }
   // «Memoria SBK» in Collega e nel benvenuto (sbk.js)
   if (azione.startsWith('sbk-')) {
     azioneSbk(azione, bersaglio, { stato, api, esegui, disegna });
@@ -1940,6 +1947,8 @@ nodi.chatInvia.addEventListener('click', inviaMessaggio);
 collegaVoce({ campo: nodi.chatTesto, invia: nodi.chatInvia, manda: inviaMessaggio });
 // la graffetta accanto al microfono, Cmd+V e il trascinamento: le immagini partono con «Invia»
 const immagini = collegaImmagini({ campo: nodi.chatTesto, invia: nodi.chatInvia, messaggi: nodi.chat, token, segnala: mostraErroreChat });
+// la scorciatoia della barra rapida, chiesta all'app del Mac (solo nella sua finestra)
+collegaBarraRapida({ stato, disegna });
 if (typeof ResizeObserver === 'function') new ResizeObserver(guardaLarghezza).observe(nodi.contenuto);
 
 window.addEventListener('hashchange', () => cambiaVista());

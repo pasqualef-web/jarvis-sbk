@@ -84,6 +84,7 @@ poi `rename`); leggi-modifica-scrivi sotto blocco; quello che arriva da SBK e da
 | `persone.json` | `{ aggiornato, persone: { <nome in minuscolo>: Persona } }` (le schede già chieste a SBK) |
 | `stato.json` | `{ aggiornato, giro: { numero, inizio, fine, esito, passi: [{ nome, esito, ms, errore? }] }, sbk: { ok, errore? } }` |
 | `.token`, `pannello.pid` | il segreto del pannello; il pid del processo acceso |
+| `barra.json` | la barra rapida dell'app per Mac (`lib/barra.mjs`): `{ acceso, tasto, modificatori }` (`tasto` è il codice del tasto della pagina, `KeyK`, `Digit2`, `F19`…; `modificatori` fra `ctrl`, `opt`, `maiusc`, `cmd`). Senza il file, o storto, vale quella di serie accesa, `{ acceso: true, tasto: 'Digit2', modificatori: ['maiusc', 'cmd'] }`. Lo scrive solo la pagina (`POST /api/barra`); l'app del Mac lo legge all'avvio |
 | `stile.json` | «Come scrivo» (`lib/stile.mjs`): `{ generali, persone: [{ id: 'p_…', chi, testo }], imparate: [{ id: 'r_…', testo, persona, da, proposta, approvata, corretta }], proposte: [{ id: 'q_…', testo, persona, da, creata }], rifiutate: [{ impronta, quando }], impara: { acceso, dal }, campioni: { ultima }, aggiornato }`. Lo scrive la pagina (`POST /api/stile`) e, solo per le proposte, `stile proponi`. Delle rifiutate (e delle imparate tolte) resta solo l'impronta, mai il testo; dei campioni solo l'ora dell'ultima lettura, mai il testo |
 | `su-misura.json` | «Su misura», lo strato personale (`lib/sumisura.mjs`): `{ attivi: [{ id: 'm_…', tipo, …campi del tipo, frasi: [{ ordine, testo, quando }], cosaCambia, inPiu, proposta, approvata, corretta }], proposte: [{ id: 'n_…', tipo, …campi, frasi, cosaCambia, inPiu, creata }], richieste: [{ id: 'x_…', titolo, testo, frasi, creata }], rifiutate: [{ impronta, quando }], daOrdini: [{ ordine, n }], giri: [{ id, previsto, quando, ordine, saltato }], aggiornato }`. Tipi: `abitudine` (`regola`), `appuntamento` (`cosa`, `ora` «HH:MM» locale, `giorni` [1 lunedì … 7 domenica] oppure `il` «AAAA-MM-GG»), `ricetta` (`nome`, `passi` [1-10]). `giri`: l'ultima volta di ogni appuntamento, scritta dal giro. Le `frasi` le copia il programma dagli ordini `testo` (la chat della persona) citati dal cervello. Lo scrive la pagina (`POST /api/su-misura`) e, solo per proposte e richieste, `su-misura proponi|richiesta`. Delle rifiutate e annullate resta solo l'impronta. Il freno nega il nome del file in ogni comando |
 
@@ -185,6 +186,8 @@ Errori: codice HTTP e `{ "errore": "<frase in italiano>" }`.
   },
   chat: [Messaggio],                                 // gli ultimi 200, dal più vecchio
   ordini: { aperti: numero },
+  barra?: { acceso, scorciatoia: { tasto, modificatori }, etichetta, aParole,   // solo sul Mac: la barra rapida
+            diSerie: { tasto, modificatori, etichetta }, installato },        // (lib/barra.mjs), es. '⇧⌘2', 'Maiusc+Cmd+2'
   cervello: { acceso: bool, dal: ISO|null, inCoda: numero, freno: bool,   // inCoda: ordini affidati al cervello, nuovi o presi
               fermo: null | { dal, minuti, ordini, motivo: 'limite'|'login'|'errore'|'senza-attesa'|'a-meta',
                               torna: ISO|null, testo, breve } }       // il cervello acceso che non prende gli ordini
@@ -218,6 +221,7 @@ un primo intermediario diverso; `strade: []` se nella rete non c'è una strada.
 | Percorso | Corpo | Effetto |
 |---|---|---|
 | `/api/messaggio` | `{ testo, immagini?: [{ nome?, dati }] }` (testo fino a 2000 caratteri, almeno 1 se non ci sono immagini; `dati` in base64; fino a 4 immagini PNG, JPEG, GIF o WebP riconosciute dai primi byte, 10 MB l'una e 20 MB insieme; `nome` serve solo alle frasi d'errore, il file lo chiama il pannello) | riga `tu` in chat e ordine `testo` → `{ ok, ordine }`; 415 per un file che non è un'immagine presa, 413 oltre i limiti, 400 oltre le 4. Il corpo può arrivare a circa 40 MB (le altre richieste 64 KB) |
+| `/api/barra` | `{ azione: 'scorciatoia', tasto, modificatori }`, `{ azione: 'accendi' }`, `{ azione: 'spegni' }` | La barra rapida dell'app per Mac: scrive `barra.json` → `{ ok, messaggio, avviso?, barra }` (la forma di `GET /api/tutto`). Una scorciatoia senza Cmd o Ctrl, con un tasto fuori elenco o riservata (del Mac o di tutti i programmi) dà 400 con il perché e resta quella di prima; `avviso` quando toglie qualcosa agli altri programmi (Cmd+2). 409 fuori dal Mac. La pagina la manda dopo che l'app l'ha registrata nel sistema |
 | `/api/decisione` | `{ id, risposta: 'si'\|'no' }` | chiude la decisione e crea l'ordine `decisione` → `{ ok }`; 409 se già chiusa. Per una decisione `conferma` segna anche il sì o il no in `conferme.json` |
 | `/api/bozza` | `{ id, azione: 'salva'\|'inviata'\|'scarta'\|'ripristina', testo? }` | `salva` vuole `testo` (1-8000); `inviata` vuol dire «l'ho mandata io»: Jarvis non invia mai → `{ ok }` |
 | `/api/task` | `{ id, azione: 'fatto'\|'riapri' }` | → `{ ok }` |
@@ -242,6 +246,11 @@ linea**, né attributi `style="…"` né gestori `onclick="…"`.
 
 - `index.html`, `stile.css`, `app.js` (collega il DOM, chiede i dati, manda le azioni), `viste.js` (funzioni pure che
   dallo stato danno HTML già protetto: si provano in Node senza browser).
+- `GET /barra` (`barra.html`, `barra.js`, `barra.css`): la barra rapida dell'app per Mac, un'altra vista dello stesso
+  pannello con lo stesso token e la stessa CSP. Chiede `/api/tutto` solo mentre è aperta (ogni 1,2 secondi mentre
+  aspetta una risposta, se no ogni 5) e manda con `/api/messaggio`. Le regole della scorciatoia sono in
+  `barra-regole.js` (le stesse in `mac/Barra.swift`), la voce di Personalizza in `barra-sezione.js` (il disegno) e
+  `barra-impostazioni.js` (i clic, con il ponte «scorciatoia» dell'app).
 - Chiede `/api/tutto` ogni 3 secondi se è visibile, ogni 15 se è nascosta, e subito dopo ogni azione. Ridisegna solo
   se i dati sono cambiati (senza contare `adesso`) e non tocca le caselle in cui la persona sta scrivendo.
 
