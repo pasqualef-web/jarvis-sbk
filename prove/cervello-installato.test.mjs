@@ -248,6 +248,10 @@ test('le rotte del cervello: si accende solo nell\'installato, con Claude Code p
   assert.deepEqual([r.codice, r.json.errore], [409, 'Il cervello è già acceso.']);
   r = await p.chiedi('/api/cervello', { azione: 'spegni' });
   assert.equal(r.codice, 200);
+  // su Windows la console si chiude da sola; sul Mac la finestra del Terminale di solito resta, ferma
+  assert.equal(r.json.messaggio, process.platform === 'darwin'
+    ? 'Spengo il cervello: fra un momento si ferma, poi chiudi pure la sua finestra del Terminale.'
+    : 'Spengo il cervello: la sua finestra si chiude fra un momento.');
   assert.ok(fs.existsSync(path.join(p.config.cartellaDati, FILE_SPEGNI_CERVELLO)));
   p.dati.togliCervello(process.pid);
   r = await p.chiedi('/api/cervello', { azione: 'spegni' });

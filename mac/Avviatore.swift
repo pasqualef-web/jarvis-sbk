@@ -209,13 +209,25 @@ func pausa(_ secondi: Double) {
   Thread.sleep(forTimeInterval: secondi)
 }
 
+/**
+ * Aspetta finché `ancora` è vero, al massimo `volte` pause da `ogni` secondi. (Non `for … where`: in Swift quel `where`
+ * salta il giro ma non ferma il ciclo, e l'attesa durava sempre fino in fondo.)
+ */
+func aspetta(_ volte: Int, ogni: Double, finché ancora: () -> Bool) {
+  var giri = 0
+  while giri < volte && ancora() {
+    pausa(ogni)
+    giri += 1
+  }
+}
+
 /** Spegne il pannello con `ferma.mjs` (che fa lo stesso controllo della sfida) e aspetta che sulla porta non ci sia più. */
 func spegniPannello(_ casa: String, kit: String) {
   guard fm.fileExists(atPath: unisci(casa, "config.json")) else { return }
   if let pid = lanciaNode([unisci(kit, "ferma.mjs")], casa: casa, kit: kit) {
-    for _ in 0..<200 where !finito(pid) { pausa(0.1) }
+    aspetta(200, ogni: 0.1) { !finito(pid) }
   }
-  for _ in 0..<40 where chiRisponde(porta(casa), casa) == .assistente { pausa(0.25) }
+  aspetta(40, ogni: 0.25) { chiRisponde(porta(casa), casa) == .assistente }
 }
 
 // ───────────────────────────── il kit fuori dall'app ─────────────────────────────
@@ -345,14 +357,14 @@ func finestraAperta(_ casa: String) -> Bool {
 func chiudiFinestra(_ casa: String) {
   if !finestraAperta(casa) { return }
   DistributedNotificationCenter.default().postNotificationName(nomeSegnale(casa, "chiudi"), object: nil, userInfo: nil, deliverImmediately: true)
-  for _ in 0..<40 where finestraAperta(casa) { pausa(0.25) }
+  aspetta(40, ogni: 0.25) { finestraAperta(casa) }
   guard finestraAperta(casa),
         let testo = leggi(fileSerratura(casa))?.trimmingCharacters(in: .whitespacesAndNewlines), let pid = pid_t(testo), pid > 1 else { return }
   var percorso = [CChar](repeating: 0, count: 4096)
   guard proc_pidpath(pid, &percorso, UInt32(percorso.count)) > 0,
         URL(fileURLWithPath: String(cString: percorso)).lastPathComponent == URL(fileURLWithPath: Bundle.main.executablePath ?? "").lastPathComponent else { return }
   kill(pid, SIGTERM)
-  for _ in 0..<40 where finestraAperta(casa) { pausa(0.25) }
+  aspetta(40, ogni: 0.25) { finestraAperta(casa) }
 }
 
 // ───────────────────────────── la finestra ─────────────────────────────

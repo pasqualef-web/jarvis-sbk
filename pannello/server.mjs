@@ -764,7 +764,9 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
     if (corpo.azione === 'spegni') {
       const acceso = statoCervello(dati).acceso;
       if (acceso) chiediSpegnimentoCervello(config.cartellaDati, orologio());
-      return rispondi(res, 200, { ok: true, messaggio: acceso ? 'Spengo il cervello: la sua finestra si chiude fra un momento.' : 'Il cervello era già spento.' });
+      // sul Mac, con le impostazioni di base del Terminale, la finestra resta aperta con «[Processo completato]»
+      const finestra = SU_MAC ? 'fra un momento si ferma, poi chiudi pure la sua finestra del Terminale' : 'la sua finestra si chiude fra un momento';
+      return rispondi(res, 200, { ok: true, messaggio: acceso ? `Spengo il cervello: ${finestra}.` : 'Il cervello era già spento.' });
     }
     if (corpo.azione !== 'accendi') throw new ErroreJarvis('Sul cervello puoi fare «accendi» oppure «spegni».', { http: 400 });
     if (statoCervello(dati).acceso) throw new ErroreJarvis('Il cervello è già acceso.', { http: 409 });
