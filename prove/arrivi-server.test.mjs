@@ -96,7 +96,7 @@ test('da /api/arrivi: importa i md, tieni, la porta; /api/tutto mostra tutto e m
   ] });
   assert.equal(imp.codice, 200, imp.testo);
   assert.match(imp.json.messaggio, /Ho trovato 3 regole e 1 ricordo/);
-  assert.match(imp.json.messaggio, /1 regola chiede più permessi/);
+  assert.match(imp.json.messaggio, /1 voce barrata da leggere prima di tenerla/);
   assert.match(imp.json.messaggio, /1 chiave o password tolta/);
   assert.match(imp.json.messaggio, /1 file lasciato fuori/);
   tutto = (await chiedi('/api/tutto')).json;

@@ -201,7 +201,7 @@ test('invio di persone e fatti: arrivano nella cassetta con l\'origine, rimandat
   assert.doesNotMatch(testoDi(r1), /tieni sempre/i);
   const r2 = await c.strumento('manda_persone', { sistema: 'il mio SBK', persone });
   assert.equal(r2.structuredContent.nuove, 0);
-  assert.equal(r2.structuredContent.uguali, 2);
+  assert.equal(r2.structuredContent.giaViste, 2);
   const f = await c.strumento('manda_fatti', { sistema: 'il mio SBK', fatti: [{ persona: 'mario.rossi@acme.example', testo: 'Preferisce le chiamate al mattino' }] });
   assert.equal(f.structuredContent.nuove, 1);
   const cassetta = JSON.parse(fs.readFileSync(path.join(a.dati, 'arrivi', 'cassetta.json'), 'utf8'));
@@ -238,7 +238,7 @@ test('documenti: CLAUDE.md diventa regole, la memoria di Claude Code ricordi, ME
   assert.ok(Object.values(di).some((v) => v.tipo === 'regola' && /jarvis\.mjs/.test(v.testo)));
   const di2 = await c.strumento('manda_documenti', { sistema: 'il mio Jarvis', documenti });
   assert.equal(di2.structuredContent.nuove, 0);
-  assert.equal(di2.structuredContent.uguali, 4);
+  assert.equal(di2.structuredContent.giaViste, 4);
 });
 
 test('testo ostile: un fatto e un documento che danno ordini restano dati nella cassetta; una regola che allarga i permessi è bloccata', async (t) => {

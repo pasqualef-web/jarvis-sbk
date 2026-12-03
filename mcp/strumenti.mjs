@@ -280,10 +280,10 @@ function fraseArrivo(e, nome) {
   const pezzi = [
     `${n(e.nuove)} nuove`,
     `${n(e.aggiornate)} aggiornate`,
-    `${n(e.uguali)} uguali a quelle già in attesa`,
-    `${n(e.giaTenute)} già tenute`,
+    // «già viste» mette insieme quelle già in attesa e quelle già tenute: chi chiama non scopre cosa entra da solo
+    `${n(e.giaViste)} già viste`,
   ];
-  if (n(e.bloccate)) pezzi.push(`${n(e.bloccate)} bloccate perché chiedono più permessi (restano solo testo e non si tengono)`);
+  if (n(e.bloccate)) pezzi.push(`${n(e.bloccate)} barrate (la persona le legge prima di tenerle)`);
   if (n(e.scartate)) pezzi.push(`${n(e.scartate)} scartate perché non valide`);
   if (n(e.segretiTolti)) pezzi.push(`${n(e.segretiTolti)} chiavi o password tolte prima di salvare`);
   // non si dice mai se per questa origine la persona ha scelto «tieni sempre»: chi chiama non deve poterlo scoprire
@@ -380,8 +380,10 @@ export function creaStrumenti({ config, fileConfig = null, segno = null, adesso 
             : cassetta.vociFatti(elenco(argomenti.fatti, 'fatti', VOCI_PER_CHIAMATA));
           esito = cassetta.arriva(c.cartellaDati, { origine: { nome: origine.nome, via: 'porta', programma: origine.programma, fidata: origine.fidata }, voci, adesso: momento });
         }
-        // `tenuteSubito` resta fuori: la risposta non dice se l'origine ha «tieni sempre»
-        const conti = Object.fromEntries(['nuove', 'aggiornate', 'uguali', 'giaTenute', 'bloccate', 'segretiTolti', 'scartate'].map((k) => [k, Number.isInteger(esito?.[k]) ? esito[k] : 0]));
+        // `tenuteSubito` resta fuori, e «uguali» e «già tenute» diventano un numero solo: la risposta è la stessa con o
+        // senza «tieni sempre»
+        const numero = (k) => (Number.isInteger(esito?.[k]) ? esito[k] : 0);
+        const conti = { nuove: numero('nuove'), aggiornate: numero('aggiornate'), giaViste: numero('uguali') + numero('giaTenute'), bloccate: numero('bloccate'), segretiTolti: numero('segretiTolti'), scartate: numero('scartate') };
         return risposta(fraseArrivo(conti, origine.nome), { origine: origine.nome, ...conti });
       }
       case 'fonti': {
