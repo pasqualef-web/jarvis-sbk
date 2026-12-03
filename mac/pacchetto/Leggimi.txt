@@ -32,4 +32,4 @@ Stanno in Libreria > Application Support > @NOME@, fuori dall'app.
 Installare una versione nuova sopra la vecchia non li tocca: non devi
 ricollegare niente.
 
-Richiede macOS 13 o più recente. Questa copia è per i Mac con @PROCESSORE@.
+Richiede macOS @MACOS@ o più recente. Questa copia è per i Mac con @PROCESSORE@.

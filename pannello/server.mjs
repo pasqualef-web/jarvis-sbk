@@ -31,7 +31,9 @@ import { capito, creaLettoreDiretto, ioDalleDirette, provaDiretta, scollegaDiret
 import { prDalRiassunto } from '../lib/collega/github.mjs';
 import { servizio } from '../lib/collega/servizi.mjs';
 import { manifestSlack } from '../lib/collega/slack.mjs';
-import { accendiCervello, chiediSpegnimentoCervello, claudeCodeQui } from '../lib/accensione.mjs';
+import {
+  accendiCervello, chiediSpegnimentoCervello, claudeCodePronto, claudeCodeQui, comandoPerEntrare, fraseNonCollegato, problemaCervello,
+} from '../lib/accensione.mjs';
 import { dimenticaArgomento, dimenticaPersona, dimenticaTutto, memoriaPerLaPagina } from '../lib/memoria.mjs';
 import { azioneStile, stilePerLaPagina } from '../lib/stile.mjs';
 import { CONNETTORI, FONTI_CON_CLAUDE, applicaConnettori, chiediLettura, conClaude, conStradeClaude, connettoriPerLaPagina, ioDaiConnettori, scollegaConnettore, segnaVerifica, verificaConnettore } from '../lib/collega/connettori.mjs';
@@ -218,6 +220,8 @@ function reteSicura(config) {
  * @param {() => Date} [cosa.orologio]
  */
 export function componiTutto({ config, dati, info = () => ({}), orologio = () => new Date(), claude = claudeCodeVisto, connettore = connettoreVisto }) {
+  // c'è Claude Code su questo computer, ed è collegato all'account che userà il cervello?
+  const claudeCode = claude(config);
   const adesso = orologio();
   const oggi = giornoLocale(adesso);
   const domani = giornoLocale(new Date(adesso.getTime() + 86400000));
@@ -290,7 +294,7 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
     chat: dati.chat(200),
     ordini: { aperti: dati.ordiniAperti().length },
     // `fermo`: il cervello acceso che non prende gli ordini (lib/sveglia.mjs), con il motivo se si sa; altrimenti null
-    cervello: { ...statoCervello(dati), inCoda: dati.ordiniPerCervello({ tutti: true }).length, freno: frenoVerificato(dati), fermo: leggiSveglia(dati, statoCervello(dati), adesso) },
+    cervello: { ...statoCervello(dati), inCoda: dati.ordiniPerCervello({ tutti: true }).length, freno: frenoVerificato(dati), fermo: leggiSveglia(dati, statoCervello(dati), adesso), ...problemaPerLaPagina(config, dati, claudeCode) },
     // solo in modalità vero hanno qualcosa dentro
     pr: prDaGithub ? prDalRiassunto(dirette.github.riassunto) : dati.leggiPr(),
     sessioni: dati.leggiSessioni(),
@@ -313,7 +317,7 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
     capito: config.modo === 'vero' ? capitoSicuro(config) : null,
     // c'è Claude Code su questo computer, ed è collegato a un account? Il cervello lo usa: il benvenuto dice cosa
     // aggiunge e come averlo; nell'assistente installato si accende dalla pagina
-    claudeCode: claude(),
+    claudeCode,
     // «La tua memoria»: quello che ha imparato su persone e argomenti (solo con i dati veri)
     tuaMemoria: config.modo === 'vero' ? memoriaSicura(config) : null,
     // «Come scrivo» (lib/stile.mjs): le regole per le bozze, le proposte, l'interruttore e dove sta il file; null se
@@ -334,21 +338,60 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
   };
 }
 
-// Il controllo si rifà al massimo una volta ogni 20 secondi: guarda solo se il programma e le credenziali ci sono, non
-// lancia niente (lib/accensione.mjs).
-let claudeVisto = { quando: 0, valore: { trovato: false, collegato: false } };
-function claudeCodeVisto() {
+// Claude Code per la pagina: c'è, ed è collegato all'account che userà il cervello? Lo si chiede a Claude Code
+// (`claude auth status` con l'ambiente del cervello, lib/accensione.mjs: non usa il piano) al massimo una volta ogni 20
+// secondi, in sottofondo: la pagina ha subito l'ultima risposta. La prima volta, finché Claude Code non ha risposto,
+// valgono i file (com'era prima). I pulsanti che ne hanno bisogno lo richiedono adesso (`claudeCodeAdesso`).
+let claudeVisto = { quando: 0, valore: null, inCorso: null };
+function perLaPagina(c, config) {
+  return {
+    trovato: c.trovato === true,
+    collegato: c.collegato === true,
+    ...(c.trovato === true && c.collegato !== true ? { motivo: c.motivo === 'scaduto' ? 'scaduto' : 'mai', comando: comandoPerEntrare(config?.cervello?.ambiente ?? {}) } : {}),
+  };
+}
+function claudeCodeVisto(config) {
   const ora = Date.now();
-  if (ora - claudeVisto.quando < 20000) return claudeVisto.valore;
-  let valore = { trovato: false, collegato: false };
-  try {
-    const qui = claudeCodeQui();
-    valore = { trovato: qui.trovato, collegato: qui.collegato };
-  } catch {
-    // resta «non trovato»
+  if (!claudeVisto.valore) {
+    let valore = { trovato: false, collegato: false };
+    try {
+      const ambiente = ambienteDelCervelloPer(config);
+      valore = perLaPagina(claudeCodeQui({ ambiente, casa: casaDi(ambiente) }), config);
+    } catch {
+      // resta «non trovato»
+    }
+    claudeVisto.valore = valore;
   }
-  claudeVisto = { quando: ora, valore };
-  return valore;
+  if (ora - claudeVisto.quando >= 20000 && !claudeVisto.inCorso) {
+    claudeVisto.quando = ora;
+    claudeVisto.inCorso = claudeCodeAdesso(config).catch(() => null).finally(() => { claudeVisto.inCorso = null; });
+  }
+  return claudeVisto.valore;
+}
+
+/** Claude Code adesso, per i pulsanti: programma, collegato e perché no. Aggiorna anche quello che vede la pagina. */
+async function claudeCodeAdesso(config) {
+  const ambiente = ambienteDelCervelloPer(config);
+  const c = await claudeCodePronto({ comando: config?.cervello?.comando ?? ['claude'], ambiente, casa: casaDi(ambiente), cartella: path.join(RADICE, 'cervello') });
+  claudeVisto.valore = perLaPagina(c, config);
+  claudeVisto.quando = Date.now();
+  return c;
+}
+
+/**
+ * Perché il cervello non è partito l'ultima volta (lo scrive cervello/sessione.mjs: oggi, Claude Code non collegato).
+ * Si mostra solo a cervello spento, e un login che nel frattempo è tornato a posto non si mostra più.
+ */
+function problemaPerLaPagina(config, dati, claudeCode) {
+  try {
+    if (statoCervello(dati).acceso) return {};
+    const p = problemaCervello(config.cartellaDati);
+    if (!p) return {};
+    if (p.motivo.startsWith('login') && claudeCode?.collegato === true) return {};
+    return { problema: p };
+  } catch {
+    return {};
+  }
 }
 
 // Il connettore del task manager nel Claude Code della persona: si riguarda al massimo ogni 20 secondi (il file di
@@ -794,9 +837,10 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
     }
     if (corpo.azione !== 'accendi') throw new ErroreJarvis('Sul cervello puoi fare «accendi» oppure «spegni».', { http: 400 });
     if (statoCervello(dati).acceso) throw new ErroreJarvis('Il cervello è già acceso.', { http: 409 });
-    const claude = (collegamento.claudeCode ?? claudeCodeVisto)();
+    // chiesto adesso, con l'ambiente del cervello (la cartella dell'account di «cervello.ambiente» compresa)
+    const claude = await (collegamento.claudeCode ?? claudeCodeAdesso)(config);
     if (!claude.trovato) throw new ErroreJarvis('Claude Code non c\'è su questo computer: installalo, entra con il tuo account e poi riprova.', { http: 409 });
-    if (!claude.collegato) throw new ErroreJarvis(`Claude Code c'è ma non sei ancora entrato con il tuo account: apri ${TERMINALE}, scrivi claude, entra, poi riprova.`, { http: 409 });
+    if (!claude.collegato) throw new ErroreJarvis(fraseNonCollegato(claude, { terminale: TERMINALE, comando: comandoPerEntrare(config.cervello.ambiente) }), { http: 409 });
     await accendiCervello({ config, fileConfig: collegamento.fileConfig ?? process.env.JARVIS_SBK_CONFIG, apriTerminale });
     return rispondi(res, 200, { ok: true, messaggio: 'Accendo il cervello: si apre la sua finestra. Per spegnerlo, «Spegni il cervello» qui oppure chiudi quella finestra.' });
   }
@@ -834,12 +878,12 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
     if (provaTaskInCorso) throw new ErroreJarvis('Sto già provando il collegamento.', { http: 429 });
     provaTaskInCorso = true;
     try {
-      const claude = (collegamento.claudeCode ?? claudeCodeVisto)();
+      const claude = await (collegamento.claudeCode ?? claudeCodeAdesso)(config);
       if (!claude.trovato) {
         throw new ErroreJarvis('Il task manager lo leggo con il tuo Claude Code, che su questo computer non c\'è: installalo (Personalizza, «Il cervello»), entra con il tuo account e riprova.', { http: 409 });
       }
       if (!claude.collegato) {
-        throw new ErroreJarvis(`Claude Code c'è ma non sei ancora entrato con il tuo account: apri ${TERMINALE}, scrivi claude, entra, poi riprova.`, { http: 409 });
+        throw new ErroreJarvis(fraseNonCollegato(claude, { terminale: TERMINALE, comando: comandoPerEntrare(config.cervello.ambiente) }), { http: 409 });
       }
       const cartella = path.join(RADICE, 'cervello');
       dimenticaConnettore();
@@ -918,16 +962,16 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
     if (verificheConnettori.has(id)) throw new ErroreJarvis('Sto già verificando il connettore.', { http: 429 });
     verificheConnettori.add(id);
     try {
-      const claude = (collegamento.claudeCode ?? claudeCodeVisto)();
+      const claude = await (collegamento.claudeCode ?? claudeCodeAdesso)(config);
       if (!claude.trovato) {
         throw new ErroreJarvis(`${nome} con Claude lo leggo con il tuo Claude Code, che su questo computer non c'è: installalo (Personalizza, «Il cervello»), entra con il tuo account e riprova.`, { http: 409 });
       }
       if (!claude.collegato) {
-        throw new ErroreJarvis('Claude Code c\'è ma non sei ancora entrato con il tuo account: apri il terminale, scrivi claude, entra, poi riprova.', { http: 409 });
+        throw new ErroreJarvis(fraseNonCollegato(claude, { terminale: TERMINALE, comando: comandoPerEntrare(config.cervello.ambiente) }), { http: 409 });
       }
       // lo stesso Claude Code e lo stesso ambiente che userà il cervello (come per il task manager)
       const [comando, ...primi] = config.cervello.comando;
-      let programma = collegamento.claudeCode?.()?.programma ?? null;
+      let programma = claude.programma ?? null;
       if (!programma) {
         try {
           programma = trovaProgramma(comando) ?? (comando === 'claude' ? claudeCodeQui().programma : null);

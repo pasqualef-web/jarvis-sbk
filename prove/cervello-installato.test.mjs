@@ -13,7 +13,10 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { sessione } from '../cervello/sessione.mjs';
-import { accendiCervello, ambienteDelCervello, chiediSpegnimentoCervello, claudeCodeQui, FILE_SPEGNI_CERVELLO } from '../lib/accensione.mjs';
+import {
+  accendiCervello, ambienteDelCervello, capisciLogin, chiediSpegnimentoCervello, claudeCodePronto, claudeCodeQui, comandoPerEntrare,
+  FILE_PROBLEMA_CERVELLO, FILE_SPEGNI_CERVELLO, loginClaudeCode, segnaProblemaCervello,
+} from '../lib/accensione.mjs';
 import { statoCervello } from '../lib/cervello.mjs';
 import { normalizzaConfig, RADICE } from '../lib/config.mjs';
 import { apriDati } from '../lib/dati.mjs';
@@ -342,4 +345,138 @@ test('«stato» dice al cervello che è nell\'assistente installato (le fonti le
   const installato = configVera(t, { installato: true });
   assert.match(await esegui(['stato'], { config: installato }), /^Modalità: vero\nAssistente installato: le fonti le legge il pannello, tu prendi gli ordini della chat e prepari brief e bozze\./);
   assert.doesNotMatch(await esegui(['stato'], { config: configVera(t) }), /Assistente installato/);
+});
+
+// ───────── Claude Code collegato: lo dice Claude Code (sul Mac il login sta nel Portachiavi, non nei file) ─────────
+
+test('il login di Claude Code: la risposta di «claude auth status», capita (entrato, mai entrato, scaduto, risposta strana)', () => {
+  const adesso = new Date('2026-12-03T12:00:00Z');
+  assert.deepEqual(capisciLogin('{"loggedIn": true, "loginExpiresAt": "2026-12-30T11:42:59.166Z"}', adesso), { collegato: true, motivo: 'ok' });
+  assert.deepEqual(capisciLogin('{"loggedIn": true, "loginExpiresAt": null}', adesso), { collegato: true, motivo: 'ok' });
+  assert.deepEqual(capisciLogin('{"loggedIn": false, "authMethod": "none"}', adesso), { collegato: false, motivo: 'mai' });
+  // l'account resta scritto anche a login scaduto: conta la scadenza
+  assert.deepEqual(capisciLogin('{"loggedIn": true, "loginExpiresAt": "2026-11-16T00:00:00Z"}', adesso), { collegato: false, motivo: 'scaduto' });
+  // una riga prima del JSON non conta; una versione vecchia che non lo conosce non dice niente
+  assert.deepEqual(capisciLogin('Avviso qualsiasi\n{"loggedIn": true}\n', adesso), { collegato: true, motivo: 'ok' });
+  for (const strana of ['', 'error: unknown command \'auth\'', '{"altro": 1}', '{rotto', null]) {
+    assert.deepEqual(capisciLogin(strana, adesso), { collegato: null, motivo: 'sconosciuto' }, String(strana));
+  }
+});
+
+test('il login di Claude Code si chiede con il programma e l\'ambiente del cervello (la cartella dell\'account compresa)', async () => {
+  const visti = [];
+  const esegui = (programma, argomenti, opzioni, fatto) => {
+    visti.push({ programma, argomenti, env: opzioni.env, cwd: opzioni.cwd });
+    setImmediate(() => fatto(Object.assign(new Error('uscito con 1'), { code: 1 }), '{"loggedIn": false}'));
+    return { pid: 0 };
+  };
+  const login = await loginClaudeCode({ programma: '/bin/claude', primi: ['--uno'], ambiente: { CLAUDE_CONFIG_DIR: '/account/due' }, cartella: '/kit/cervello', esegui });
+  assert.deepEqual(login, { collegato: false, motivo: 'mai' }, 'senza login esce con 1, ma la risposta conta');
+  assert.deepEqual(visti, [{ programma: '/bin/claude', argomenti: ['--uno', 'auth', 'status', '--json'], env: { CLAUDE_CONFIG_DIR: '/account/due' }, cwd: '/kit/cervello' }]);
+  // un programma che non risponde: dopo il tempo massimo «non so», senza restare appesi
+  const muto = await loginClaudeCode({ programma: '/bin/claude', esegui: () => ({ pid: 0 }), tempoMs: 50 });
+  assert.deepEqual(muto, { collegato: null, motivo: 'sconosciuto' });
+  // il comando per entrare con l'account del cervello
+  assert.equal(comandoPerEntrare({}), 'claude');
+  assert.equal(comandoPerEntrare({ CLAUDE_CONFIG_DIR: '/Users/anna/.claude-lavoro' }, 'darwin'), "CLAUDE_CONFIG_DIR='/Users/anna/.claude-lavoro' claude");
+  assert.equal(comandoPerEntrare({ CLAUDE_CONFIG_DIR: "C:\\Users\\Anna D'Amico\\.claude" }, 'win32'), "$env:CLAUDE_CONFIG_DIR = 'C:\\Users\\Anna D''Amico\\.claude'; claude");
+});
+
+test('Claude Code pronto per il cervello: vale quello che dice Claude Code, anche contro i file; i file solo se non risponde', async (t) => {
+  const casa = cartellaTemporanea(t);
+  const comando = ['node', CLAUDE_FINTO];
+  // sul Mac: l'account resta in ~/.claude.json anche a login scaduto, e le credenziali stanno nel Portachiavi
+  fs.writeFileSync(path.join(casa, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: 'anna@studio.example' } }));
+  const con = (login) => ({ ...process.env, FINTO_CLAUDE_LOGIN: login });
+  assert.deepEqual(await claudeCodePronto({ comando, ambiente: con('no'), casa }), { trovato: true, programma: claudeCodeProgramma('node'), collegato: false, motivo: 'mai', daClaude: true });
+  assert.deepEqual(pick(await claudeCodePronto({ comando, ambiente: con('scaduto'), casa })), [false, 'scaduto', true]);
+  assert.deepEqual(pick(await claudeCodePronto({ comando, ambiente: con('si'), casa })), [true, 'ok', true]);
+  // Claude Code che non sa rispondere (una versione vecchia): valgono i file, nella cartella dell'account se c'è
+  const strano = path.join(casa, 'claude-strano.mjs');
+  fs.writeFileSync(strano, 'process.stdout.write("error: unknown command auth\\n"); process.exit(1);\n');
+  assert.deepEqual(pick(await claudeCodePronto({ comando: ['node', strano], ambiente: { ...process.env }, casa })), [true, 'ok', false]);
+  const account = path.join(casa, 'account-due');
+  fs.mkdirSync(account);
+  assert.deepEqual(pick(await claudeCodePronto({ comando: ['node', strano], ambiente: { ...process.env, CLAUDE_CONFIG_DIR: account }, casa })), [false, 'mai', false]);
+  fs.writeFileSync(path.join(account, '.credentials.json'), '{}');
+  assert.deepEqual(pick(await claudeCodePronto({ comando: ['node', strano], ambiente: { ...process.env, CLAUDE_CONFIG_DIR: account }, casa })), [true, 'ok', false]);
+  // il programma non c'è: non si lancia niente
+  assert.deepEqual(await claudeCodePronto({ comando: ['programma-che-non-esiste-xyz'], ambiente: { PATH: '' }, casa }), { trovato: false, programma: null, collegato: false, motivo: 'mai', daClaude: false });
+  // anche i file, da soli, guardano la cartella dell'account
+  assert.equal(claudeCodeQui({ ambiente: { PATH: '', CLAUDE_CONFIG_DIR: account }, casa, sistema: 'darwin' }).collegato, false, 'claude non è nel PATH: non trovato');
+});
+
+function pick(c) {
+  return [c.collegato, c.motivo, c.daClaude];
+}
+function claudeCodeProgramma(nome) {
+  return (process.env.PATH ?? '').split(path.delimiter).map((d) => path.join(d, process.platform === 'win32' ? `${nome}.exe` : nome)).find((f) => fs.existsSync(f));
+}
+
+test('la sessione del cervello con Claude Code non collegato non parte: il motivo e il gesto vanno nella pagina e nel terminale', async (t) => {
+  const cartella = cartellaTemporanea(t);
+  const grezzo = {
+    modo: 'vero', installato: true, persona: 'Anna Verdi', pannello: { porta: 0 }, cartellaDati: path.join(cartella, 'dati'),
+    giro: { minuti: 5, minutiPrimaRiunione: 30, giorniSilenzio: 7 }, sbk: { tipo: 'nessuno' }, taskManager: { tipo: 'nessuno' },
+    protetti: { cartelle: [], porte: [] },
+    cervello: { comando: ['node', CLAUDE_FINTO], argomenti: [], ambiente: { CLAUDE_CONFIG_DIR: '/Users/anna/.claude-lavoro' } },
+  };
+  const file = path.join(cartella, 'config.json');
+  fs.writeFileSync(file, JSON.stringify(grezzo));
+  const config = normalizzaConfig(grezzo, cartella);
+  const dati = apriDati(config.cartellaDati);
+  const registro = path.join(cartella, 'registro.jsonl');
+  const problema = path.join(config.cartellaDati, FILE_PROBLEMA_CERVELLO);
+
+  // mai entrato: nessuna sessione, nessun segno «acceso», il motivo con il comando per l'account del cervello
+  const ambiente = { ...process.env, FINTO_CLAUDE_REGISTRO: registro, FINTO_CLAUDE_MS: '200', FINTO_CLAUDE_LOGIN: 'no' };
+  await assert.rejects(() => sessione({ config, fileConfig: file, ambiente, stdio: 'ignore' }), (e) => e instanceof ErroreJarvis && e.codice === 4 &&
+    /^Il cervello non è partito\. Claude Code c'è ma non sei ancora entrato con il tuo account: apri .*, scrivi .*claude-lavoro.* claude, entra, poi premi di nuovo «Accendi il cervello»\.$/.test(e.message));
+  assert.equal(statoCervello(dati).acceso, false);
+  assert.equal(fs.existsSync(registro), false, 'Claude Code non è partito');
+  assert.equal(JSON.parse(fs.readFileSync(problema, 'utf8')).motivo, 'login');
+  // login scaduto: lo dice
+  await assert.rejects(() => sessione({ config, fileConfig: file, ambiente: { ...ambiente, FINTO_CLAUDE_LOGIN: 'scaduto' }, stdio: 'ignore' }),
+    (e) => e.codice === 4 && /Il login di Claude Code è scaduto/.test(e.message));
+  assert.equal(JSON.parse(fs.readFileSync(problema, 'utf8')).motivo, 'login-scaduto');
+  // entrato: parte come sempre, e il problema di prima sparisce
+  assert.equal(await sessione({ config, fileConfig: file, ambiente: { ...ambiente, FINTO_CLAUDE_LOGIN: 'si' }, stdio: 'ignore' }), 0);
+  assert.equal(fs.existsSync(problema), false);
+  assert.equal(fs.readFileSync(registro, 'utf8').trim().split('\n').length, 1, 'una sessione sola');
+});
+
+test('la pagina: il cancello chiede il login adesso, il motivo se è scaduto, e il problema della sessione si vede subito', async (t) => {
+  const p = await pannello(t, { claude: { trovato: true, collegato: false, motivo: 'scaduto' } });
+  let r = await p.chiedi('/api/cervello', { azione: 'accendi' });
+  assert.deepEqual([r.codice, /Il login di Claude Code è scaduto: apri .*, scrivi claude, entra di nuovo con il tuo account/.test(r.json.errore)], [409, true], r.json.errore);
+  assert.equal(p.aperte.length, 0);
+  // la sessione ha scritto perché non è partita: la pagina lo riceve (a cervello spento)
+  fs.mkdirSync(p.config.cartellaDati, { recursive: true });
+  segnaProblemaCervello(p.config.cartellaDati, { motivo: 'login', testo: 'Il cervello non è partito. Claude Code c\'è ma non sei ancora entrato con il tuo account.' }, ADESSO);
+  let tutto = (await p.chiedi('/api/tutto')).json;
+  assert.equal(tutto.cervello.problema.testo, 'Il cervello non è partito. Claude Code c\'è ma non sei ancora entrato con il tuo account.');
+  const html = leggibile(V.vistaPersonalizza({ ...tutto, installato: { spegniDopoOre: 3 } }, ADESSO, {}));
+  assert.match(html, /Il cervello non è partito\. Claude Code c'è ma non sei ancora entrato/);
+  // entrato nel frattempo: un problema di login non si mostra più; un nuovo «Accendi» lo toglie
+  p.stato.claude = { trovato: true, collegato: true };
+  tutto = (await p.chiedi('/api/tutto')).json;
+  assert.equal(tutto.cervello.problema, undefined);
+  r = await p.chiedi('/api/cervello', { azione: 'accendi' });
+  assert.equal(r.codice, 200);
+  assert.equal(fs.existsSync(path.join(p.config.cartellaDati, FILE_PROBLEMA_CERVELLO)), false);
+});
+
+test('le viste: login scaduto, il comando con la cartella dell\'account, e il problema sopra il «si apre la sua finestra»', () => {
+  const base = { modo: 'vero', sbk: { tipo: 'nessuno' }, installato: { spegniDopoOre: 3 }, aspetto: { benvenuto: { fatto: true } } };
+  const passo = (d, ui = {}) => V.benvenuto(d, ADESSO, { ...ui, benvenuto: { passo: 'cervello' } });
+  const scaduto = passo({ ...base, claudeCode: { trovato: true, collegato: false, motivo: 'scaduto', comando: "CLAUDE_CONFIG_DIR='/Users/anna/.claude-lavoro' claude" } });
+  assert.match(leggibile(scaduto), /Il login del tuo account Claude è scaduto: .* entra di nuovo con il tuo account Claude/);
+  assert.match(scaduto, /<pre class="manifest comando-claude" data-k="comando-benv">CLAUDE_CONFIG_DIR=&#39;\/Users\/anna\/\.claude-lavoro&#39; claude<\/pre>/);
+  const conProblema = passo({ ...base, claudeCode: { trovato: true, collegato: true }, cervello: { acceso: false, problema: { motivo: 'login', testo: 'Il cervello non è partito. <b>x</b>' } } },
+    { esiti: { cervello: 'Accendo il cervello: si apre la sua finestra.' } });
+  assert.match(conProblema, /data-k="problema-cervello"/);
+  assert.match(conProblema, /Il cervello non è partito\. &lt;b&gt;x&lt;\/b&gt;/);
+  assert.doesNotMatch(conProblema, /si apre la sua finestra\./, 'la frase del clic non vale più');
+  // acceso: il problema di prima non c'è
+  assert.doesNotMatch(passo({ ...base, claudeCode: { trovato: true, collegato: true }, cervello: { acceso: true, problema: { testo: 'vecchio' } } }), /problema-cervello/);
 });

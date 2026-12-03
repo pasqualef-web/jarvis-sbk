@@ -11,7 +11,10 @@
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { claudeCodeQui, spegnimentoCervelloChiesto, togliRichiestaSpegnimento } from '../lib/accensione.mjs';
+import {
+  claudeCodeQui, comandoPerEntrare, fraseNonCollegato, loginClaudeCode, segnaProblemaCervello, spegnimentoCervelloChiesto,
+  togliProblemaCervello, togliRichiestaSpegnimento,
+} from '../lib/accensione.mjs';
 import { chiudiAttesaSenzaCervello, ripulisciSegnoRimasto, statoCervello } from '../lib/cervello.mjs';
 import { caricaConfig } from '../lib/config.mjs';
 import { apriDati } from '../lib/dati.mjs';
@@ -109,6 +112,20 @@ export async function sessione({ config, fileConfig, ambiente = process.env, std
     );
   }
 
+  // Claude Code non collegato (mai entrati, o login scaduto): partirebbe la sua schermata di login e la pagina vedrebbe
+  // il cervello «acceso» senza che prenda ordini. Lo si chiede prima a Claude Code (`claude auth status`, con lo stesso
+  // ambiente della sessione: non usa il piano); se dice di no, il motivo va nella cartella dati (la pagina lo mostra
+  // subito) e nel terminale, e la sessione non parte. Se non risponde in modo chiaro si parte come prima.
+  const suoAmbiente = ambientePulito(ambiente, fileConfig, config.cervello.ambiente);
+  const login = await loginClaudeCode({ programma, primi, ambiente: suoAmbiente, cartella: QUI });
+  if (login.collegato === false) {
+    const terminale = process.platform === 'darwin' ? 'il Terminale' : process.platform === 'win32' ? 'PowerShell' : 'il terminale';
+    const testo = `Il cervello non è partito. ${fraseNonCollegato(login, { terminale, comando: comandoPerEntrare(config.cervello.ambiente), dopo: config.installato === true ? 'poi premi di nuovo «Accendi il cervello»' : 'poi riaccendilo' })}`;
+    segnaProblemaCervello(config.cartellaDati, { motivo: login.motivo === 'scaduto' ? 'login-scaduto' : 'login', testo });
+    throw new ErroreJarvis(testo, { codice: 4 });
+  }
+  togliProblemaCervello(config.cartellaDati);
+
   // una richiesta di spegnimento rimasta da prima spegnerebbe subito questa sessione
   togliRichiestaSpegnimento(config.cartellaDati);
   const fileImpostazioni = path.join(config.cartellaDati, 'cervello-impostazioni.json');
@@ -130,7 +147,7 @@ export async function sessione({ config, fileConfig, ambiente = process.env, std
     return await new Promise((resolve, reject) => {
       const figlio = spawn(programma, [...primi, ...argomentiSessione(config, fileImpostazioni)], {
         cwd: QUI,
-        env: { ...ambientePulito(ambiente, fileConfig, config.cervello.ambiente), ...(suaSessione ? { JARVIS_SBK_SESSIONE: suaSessione } : {}) },
+        env: { ...suoAmbiente, ...(suaSessione ? { JARVIS_SBK_SESSIONE: suaSessione } : {}) },
         stdio,
         windowsHide: false,
       });

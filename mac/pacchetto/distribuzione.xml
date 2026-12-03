@@ -9,7 +9,7 @@
   <options customize="never" require-scripts="false" rootVolumeOnly="true" hostArchitectures="@ARCHITETTURA@"/>
   <volume-check>
     <allowed-os-versions>
-      <os-version min="13.0"/>
+      <os-version min="@MACOS@"/>
     </allowed-os-versions>
   </volume-check>
   <choices-outline>

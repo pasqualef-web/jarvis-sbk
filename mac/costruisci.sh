@@ -23,13 +23,17 @@
 # l'assistente è già installato, senza toccarlo.
 set -eu
 
-VERSIONE='0.1.9'
+VERSIONE='0.2.0'
 # Node: versione e impronte degli archivi ufficiali per Mac, fissate qui (sono quelle che nodejs.org pubblica per
 # quella versione, in SHASUMS256.txt; per cambiare versione si cambiano tutte, dopo averle controllate)
 NODE_VERSIONE='v26.14.0'
 NODE_IMPRONTA_ARM64='1c65aaa7d4f1a86e3448f09c536ea45f6e23e2ef472390eee080e9a8deb9a1fe'
 NODE_IMPRONTA_X64='beb83702da2b17cef03a9b714ece776ccdc4cc424c21d6403e4f5d12d9a74ce8'
 NODE_SQUADRA='HX7739G8FX'
+# il macOS più vecchio su cui l'assistente parte: quello che chiede il Node fissato qui sopra (la v26 vuole il 13.5).
+# Vale per il pacchetto (che rifiuta di installarsi sotto), per l'app e per il Leggimi; lo script controlla che il Node
+# preso non chieda di più
+MACOS_MINIMO='13.5'
 
 PROVA=0
 INTEL=0
@@ -60,7 +64,7 @@ else
   ARCH='arm64'; ARCH_APPLE='arm64'; NODE_IMPRONTA="$NODE_IMPRONTA_ARM64"; PROCESSORE='Apple Silicon (M1, M2, M3, M4 e successivi)'
 fi
 
-for programma in git curl tar shasum codesign pkgbuild productbuild hdiutil lipo xcrun; do
+for programma in git curl tar shasum codesign pkgbuild productbuild hdiutil lipo otool xcrun; do
   command -v "$programma" >/dev/null 2>&1 || ferma "Non trovo $programma: servono gli Strumenti da riga di comando di Apple (xcode-select --install)."
 done
 xcrun --sdk macosx --find swiftc >/dev/null 2>&1 || ferma 'Non trovo il compilatore Swift: installa gli Strumenti da riga di comando di Apple (xcode-select --install).'
@@ -73,9 +77,15 @@ if [ -n "$SPORCO" ]; then
 fi
 COMMIT=$(git -C "$RADICE" rev-parse --short HEAD)
 
-# la cartella build è solo di questo script: si rifà da capo ogni volta
+# la cartella build è solo di questo script: si rifà da capo ogni volta. Spotlight non la deve indicizzare: l'app che
+# si prepara qui dentro (anche quella di prova) non deve comparire cercando «Assistente AI», dove si aprirebbe al posto
+# di quella installata. Due modi insieme: il file .metadata_never_index nella cartella e la cartella dell'app che finisce
+# per .noindex (quella che Spotlight salta sempre)
 rm -rf "$BUILD"
-APP="$BUILD/radice/$NOME.app"
+mkdir -p "$BUILD"
+: > "$BUILD/.metadata_never_index"
+RADICE_APP="$BUILD/radice.noindex"
+APP="$RADICE_APP/$NOME.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Helpers" "$APP/Contents/Resources/kit" "$CACHE"
 
 # 1. Node dal sito ufficiale, nella versione fissata, controllato con l'impronta fissata e con la firma
@@ -99,7 +109,12 @@ rm -rf "$BUILD/$DENTRO"
 # firmato con un certificato Developer ID di Apple dato alla squadra della Node.js Foundation, e intatto
 codesign --verify --strict -R="anchor apple generic and certificate leaf[subject.OU] = \"$NODE_SQUADRA\"" "$NODE" 2>/dev/null \
   || ferma "node non è firmato dalla Node.js Foundation: non lo uso."
-echo "Node: $ARCHIVIO (impronta e firma controllate)"
+# il macOS più vecchio che chiede node non deve essere più nuovo di quello dichiarato dal pacchetto
+MINIMO_NODE=$(otool -l "$NODE" | awk '/LC_BUILD_VERSION/ { c = 1 } c && $1 == "minos" { print $2; exit }')
+[ -n "$MINIMO_NODE" ] || ferma "non so da quale macOS parte node"
+awk -v a="$MINIMO_NODE" -v b="$MACOS_MINIMO" 'BEGIN { split(a, x, "."); split(b, y, "."); for (i = 1; i <= 3; i++) { if (x[i] + 0 > y[i] + 0) exit 1; if (x[i] + 0 < y[i] + 0) exit 0 } exit 0 }' \
+  || ferma "node chiede almeno macOS $MINIMO_NODE, ma il pacchetto dice $MACOS_MINIMO: alza MACOS_MINIMO in questo script."
+echo "Node: $ARCHIVIO (impronta e firma controllate, da macOS $MINIMO_NODE)"
 
 # il Node appena preso disegna le icone e legge l'elenco del kit, se gira su questo Mac (un Mac con Apple Silicon che
 # costruisce per Intel senza Rosetta non lo fa girare): se no, quello del sistema
@@ -123,11 +138,11 @@ MODULO="$QUI/icona.mjs" FILE_ICNS="$APP/Contents/Resources/AppIcon.icns" "$ESEGU
   const { icns } = await import(pathToFileURL(process.env.MODULO).href);
   (await import("node:fs")).writeFileSync(process.env.FILE_ICNS, icns());'
 
-# 4. l'avviatore, per l'architettura scelta e da macOS 13 in su
+# 4. l'avviatore, per l'architettura scelta e dallo stesso macOS di Node in su
 if [ "$PROVA" = 1 ]; then
-  xcrun --sdk macosx swiftc -O -target "$ARCH_APPLE-apple-macos13.0" -D PROVA -o "$APP/Contents/MacOS/AssistenteAI" "$QUI/Avviatore.swift"
+  xcrun --sdk macosx swiftc -O -target "$ARCH_APPLE-apple-macos$MACOS_MINIMO" -D PROVA -o "$APP/Contents/MacOS/AssistenteAI" "$QUI/Avviatore.swift"
 else
-  xcrun --sdk macosx swiftc -O -target "$ARCH_APPLE-apple-macos13.0" -o "$APP/Contents/MacOS/AssistenteAI" "$QUI/Avviatore.swift"
+  xcrun --sdk macosx swiftc -O -target "$ARCH_APPLE-apple-macos$MACOS_MINIMO" -o "$APP/Contents/MacOS/AssistenteAI" "$QUI/Avviatore.swift"
 fi
 
 # 5. l'Info.plist: nome, identificativo, versione e commit (l'avviatore li legge per sapere se il kit copiato è il suo)
@@ -146,7 +161,7 @@ cat > "$APP/Contents/Info.plist" <<FINE
   <key>CFBundleShortVersionString</key><string>$VERSIONE</string>
   <key>CFBundleVersion</key><string>$VERSIONE</string>
   <key>AssistenteCommit</key><string>$COMMIT</string>
-  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <key>LSMinimumSystemVersion</key><string>$MACOS_MINIMO</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSSupportsAutomaticTermination</key><false/>
@@ -174,7 +189,7 @@ RISORSE="$BUILD/risorse"
 mkdir -p "$SCRIPT" "$RISORSE"
 riempi() {
   sed -e "s|@NOME@|$NOME|g" -e "s|@ID@|$ID|g" -e "s|@VERSIONE@|$VERSIONE|g" -e "s|@ARCHITETTURA@|$ARCH_APPLE|g" \
-    -e "s|@PROCESSORE@|$PROCESSORE|g" "$1" > "$2"
+    -e "s|@PROCESSORE@|$PROCESSORE|g" -e "s|@MACOS@|$MACOS_MINIMO|g" "$1" > "$2"
 }
 riempi "$QUI/pacchetto/preinstall" "$SCRIPT/preinstall"
 riempi "$QUI/pacchetto/postinstall" "$SCRIPT/postinstall"
@@ -199,7 +214,7 @@ cat > "$BUILD/componenti.plist" <<FINE
 </array>
 </plist>
 FINE
-pkgbuild --quiet --root "$BUILD/radice" --component-plist "$BUILD/componenti.plist" --scripts "$SCRIPT" \
+pkgbuild --quiet --root "$RADICE_APP" --component-plist "$BUILD/componenti.plist" --scripts "$SCRIPT" \
   --identifier "$ID" --version "$VERSIONE" --install-location /Applications "$BUILD/programma.pkg"
 productbuild --quiet --distribution "$BUILD/distribuzione.xml" --resources "$RISORSE" --package-path "$BUILD" "$BUILD/$USCITA.pkg"
 rm -f "$BUILD/programma.pkg"

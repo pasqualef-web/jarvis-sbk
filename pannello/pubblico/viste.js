@@ -3480,7 +3480,11 @@ function bloccoCervello(dati, ui, dove) {
   const installato = installatoDi(dati);
   const acceso = dati?.cervello?.acceso === true;
   const esito = testo(u.esiti?.cervello);
-  const coda = (esito ? `<p class="fonte-esito" role="status" data-k="esito-cervello">${esc(esito)}</p>` : '') + errore(u, 'cervello');
+  // perché non è partito l'ultima volta (lo scrive la sessione del cervello, per esempio Claude Code non collegato):
+  // sopra il «si apre la sua finestra» rimasto dal clic, che non vale più
+  const problema = !acceso ? testo(dati?.cervello?.problema?.testo) : '';
+  const coda = (problema ? `<p class="errore" role="alert" data-k="problema-cervello">${icona('avviso')}<span>${esc(problema)}</span></p>` : '') +
+    (esito && !problema ? `<p class="fonte-esito" role="status" data-k="esito-cervello">${esc(esito)}</p>` : '') + errore(u, 'cervello');
   if (acceso) {
     return `<p class="diretta-chi" data-k="claude">${icona('spunta')}<span>Il cervello è acceso${testo(dati.cervello.dal) ? ` dalle ${esc(ora(dati.cervello.dal))}` : ''}: prende gli ordini della chat.</span></p>` +
       (installato
@@ -3498,9 +3502,10 @@ function bloccoCervello(dati, ui, dove) {
       '<p class="benvenuto-sotto">Qui il cervello si accende dal terminale, con «node avvia.mjs --cervello».</p>' + coda;
   }
   if (claude.collegato !== true) {
+    const scaduto = claude.motivo === 'scaduto';
     return `<p class="diretta-chi" data-k="claude">${icona('spunta')}<span>Claude Code c'è su questo computer.</span></p>` +
-      `<p class="nota-riga" data-k="claude-entra">Non sei ancora entrato con il tuo account: apri ${suMac(dati) ? 'il Terminale' : 'PowerShell'}, scrivi il comando qui sotto, premi Invio ed entra con il tuo account Claude. Poi torna qui.</p>` +
-      `<pre class="manifest comando-claude" data-k="comando-${dove}">claude</pre>` + coda;
+      `<p class="nota-riga" data-k="claude-entra">${scaduto ? 'Il login del tuo account Claude è scaduto' : 'Non sei ancora entrato con il tuo account'}: apri ${suMac(dati) ? 'il Terminale' : 'PowerShell'}, scrivi il comando qui sotto, premi Invio ed entra ${scaduto ? 'di nuovo ' : ''}con il tuo account Claude. Poi torna qui.</p>` +
+      `<pre class="manifest comando-claude" data-k="comando-${dove}">${esc(testo(claude.comando) || 'claude')}</pre>` + coda;
   }
   return `<p class="diretta-chi" data-k="claude">${icona('spunta')}<span>Claude Code c'è su questo computer, ed è collegato al tuo account.</span></p>` +
     '<ul class="cervello-cosa" data-k="cervello-cosa">' +

@@ -14,6 +14,16 @@ import { execFileSync, spawnSync } from 'node:child_process';
 
 const ambiente = process.env;
 
+// `claude auth status --json`: il login, come lo dice Claude Code (prima del registro: chi lancia la sessione lo chiede
+// sempre, e le prove contano solo le sessioni). FINTO_CLAUDE_LOGIN: «no» (mai entrati), «scaduto», altrimenti entrato.
+if (process.argv[2] === 'auth' && process.argv[3] === 'status') {
+  const login = ambiente.FINTO_CLAUDE_LOGIN ?? 'si';
+  const dentro = login !== 'no';
+  const scade = login === 'scaduto' ? '2020-01-01T00:00:00.000Z' : dentro ? '2999-01-01T00:00:00.000Z' : null;
+  process.stdout.write(`${JSON.stringify({ loggedIn: dentro, authMethod: dentro ? 'claude.ai' : 'none', loginExpiresAt: scade }, null, 2)}\n`);
+  process.exit(dentro ? 0 : 1);
+}
+
 if (ambiente.FINTO_CLAUDE_REGISTRO) {
   const riga = {
     argomenti: process.argv.slice(2),

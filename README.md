@@ -180,9 +180,16 @@ un piccolo avviatore, `AssistenteAI.exe`. Crea il collegamento nel menu Start e,
 - **Senza cervello**: Slack, posta, calendario e gli strumenti di lavoro li legge il pannello, da solo.
 - **Il cervello con il Claude Code di chi lo usa**:
   - Nel benvenuto e in Personalizza c'è **«Accendi il cervello»**, solo se Claude Code c'è (nel PATH o in
-    `~/.local/bin`) ed è collegato a un account. L'assistente lo capisce guardando i file delle credenziali, senza
-    lanciare niente. Se manca, la pagina dice come averlo; se c'è ma non è collegato, come entrare (`claude` in
-    PowerShell).
+    `~/.local/bin`) ed è collegato a un account. Se è collegato lo chiede a Claude Code stesso, con `claude auth
+    status` (risponde subito e non usa il piano), lanciato con lo stesso ambiente del cervello: se la configurazione
+    gli dà un altro account (`cervello.ambiente.CLAUDE_CONFIG_DIR`), guarda quello. Serve sul Mac, dove il login sta
+    nel Portachiavi e nessun file dice se è scaduto. Solo se Claude Code non risponde in modo chiaro (una versione
+    vecchia) guarda i file delle credenziali, come prima. Se manca, la pagina dice come averlo; se c'è ma non è
+    collegato, o il login è scaduto, come entrare (`claude` in PowerShell o nel Terminale, con davanti la cartella
+    dell'account se la configurazione ne dà una).
+  - Anche la sessione del cervello lo chiede, prima di partire: se Claude Code non è collegato non parte, scrive il
+    motivo e il gesto da fare nella sua finestra e nella cartella dati (`cervello-problema.json`), e la pagina lo mostra
+    subito, al posto di un cervello «acceso» che non prende ordini.
   - La pagina dice cosa fa: prende gli ordini della chat, prepara brief e bozze, costruisce la memoria delle persone.
     Verso gli altri solo bozze. Dice anche che **usa il piano Claude** di chi lo usa e come si spegne.
   - L'accensione apre una **finestra sua** con `node cervello/sessione.mjs`: lo stesso lanciatore del kit da terminale,
@@ -255,7 +262,7 @@ Per chi non vuole il terminale, sul Mac: **`Assistente-AI-<versione>.dmg`**. Den
 AI.pkg»** e un «Leggimi». Il pacchetto installa l'assistente **solo per chi lo apre**, senza password di
 amministratore, in **`~/Applications/Assistente AI.app`** (la cartella Applicazioni della tua cartella Inizio). Alla fine
 apre l'assistente da solo. Dentro l'app ci sono Node (non serve averlo), il kit e un piccolo avviatore con la sua
-finestra (`mac/Avviatore.swift`). Va dal macOS 13 in su. Il `.dmg` di base è per i Mac con Apple Silicon (M1, M2, M3, M4…);
+finestra (`mac/Avviatore.swift`). Va dal macOS 13.5 in su (lo chiede il Node che c'è dentro: il pacchetto rifiuta di installarsi sotto). Il `.dmg` di base è per i Mac con Apple Silicon (M1, M2, M3, M4…);
 per i Mac Intel se ne costruisce un altro (vedi sotto).
 
 **Perché un pacchetto dentro il `.dmg`, e non l'app da trascinare in Applicazioni.** Un doppio clic installa e apre,
@@ -339,7 +346,9 @@ degli Strumenti di Apple; l'icona è la stessa di Windows (`windows/icona.mjs`),
 prova (`mac/build-prova/Assistente-AI-Prova-<versione>.dmg`): stesso codice, con nome («Assistente AI Prova»), cartella
 dei dati, porta (4986) e identificativo diversi. Si accende anche senza finestra, per le prove:
 `"…/Assistente AI Prova.app/Contents/MacOS/AssistenteAI" --senza-finestra` (e `--ferma` per spegnerla). Con
-`JARVIS_SBK_CASA` (un percorso assoluto) la cartella dei dati è un'altra.
+`JARVIS_SBK_CASA` (un percorso assoluto) la cartella dei dati è un'altra. La cartella di costruzione
+(`mac/build`, `mac/build-prova`) Spotlight non la indicizza (`.metadata_never_index`, e l'app sta in `radice.noindex`):
+cercando «Assistente AI» si trova solo quella installata.
 
 ## La modalità vero: le tue fonti, in sola lettura
 
