@@ -39,7 +39,14 @@ export function lanciataDalCervello(ambiente = process.env) {
   return Object.keys(ambiente).some((k) => /^JARVIS_SBK_(SESSIONE|CONFIG)$/i.test(k) && ambiente[k] !== undefined);
 }
 
+/** La versione: nell'installato quella dell'app (`programma/versione.txt`, accanto al kit), altrimenti package.json. */
 function versione() {
+  try {
+    const v = fs.readFileSync(path.join(QUI, '..', '..', 'versione.txt'), 'utf8').trim().split(/\s+/)[0];
+    if (/^\d+\.\d+\.\d+$/.test(v)) return v;
+  } catch {
+    // non è l'installato
+  }
   try {
     const p = JSON.parse(fs.readFileSync(path.join(QUI, '..', 'package.json'), 'utf8'));
     return typeof p.version === 'string' ? p.version : '0';
@@ -61,17 +68,19 @@ export function fileDagliArgomenti(argomenti) {
  * @param {{ file: string, adesso?: () => Date, chiamateAlMinuto?: number }} cosa
  */
 export function creaPorta({ file, adesso = () => new Date(), chiamateAlMinuto }) {
-  // la configurazione si rilegge al massimo ogni 5 secondi: SBK acceso o spento, il nome dell'assistente
+  // la configurazione si rilegge al massimo ogni 5 secondi: SBK acceso o spento
   let tenuta = null;
   const config = () => {
     const ora = Date.now();
     if (!tenuta || ora - tenuta.quando > 5000) tenuta = { quando: ora, config: caricaConfig({ file }).config };
     return tenuta.config;
   };
-  const primo = config();
+  config();
   const strumenti = creaStrumenti({ config, adesso, ...(chiamateAlMinuto ? { chiamateAlMinuto } : {}) });
   return creaServer({
-    info: { name: NOME, title: primo.nome || 'Assistente AI', version: versione() },
+    // un titolo fisso: a porta spenta la presentazione non dice niente della persona, nemmeno il nome che ha dato
+    // all'assistente
+    info: { name: NOME, title: 'Assistente AI', version: versione() },
     istruzioni: ISTRUZIONI,
     strumenti: () => strumenti.elenco(),
     chiama: (nome, argomenti, ctx) => strumenti.chiama(nome, argomenti, ctx),

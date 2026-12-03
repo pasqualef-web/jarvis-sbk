@@ -82,6 +82,8 @@ test('presentazione come la fa Claude Code: server/discover sconosciuto, poi ini
   assert.equal(scoperta.error.code, -32601, 'il metodo nuovo si rifiuta e Claude Code ripiega su initialize (verificato sulla CLI 2.1.335)');
   assert.equal(init.result.protocolVersion, '2025-11-25');
   assert.equal(init.result.serverInfo.name, 'assistente-ai');
+  // il titolo è fisso: nemmeno il nome che la persona ha dato all'assistente esce dalla presentazione
+  assert.equal(init.result.serverInfo.title, 'Assistente AI');
   assert.deepEqual(Object.keys(init.result.capabilities).sort(), ['prompts', 'tools']);
   assert.match(init.result.instructions, /cassetta degli arrivi/);
   // una versione più vecchia che conosciamo resta; una che non conosciamo diventa la più recente
