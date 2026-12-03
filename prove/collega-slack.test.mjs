@@ -117,7 +117,7 @@ test('il manifest dell\'app: solo permessi utente di lettura, niente bot, niente
   assert.deepEqual(JSON.parse(manifestSlack()), MANIFEST_SLACK);
   assert.ok(MANIFEST_SLACK.display_information.name.length <= 35);
   assert.ok(Object.isFrozen(MANIFEST_SLACK.oauth_config.scopes.user));
-  assert.deepEqual([...METODI_PERMESSI], ['auth.test', 'users.list', 'users.info', 'users.conversations', 'conversations.history', 'conversations.replies', 'conversations.info', 'team.info']);
+  assert.deepEqual([...METODI_PERMESSI], ['auth.test', 'users.list', 'users.info', 'users.conversations', 'conversations.history', 'conversations.replies', 'conversations.info', 'conversations.members', 'team.info']);
 });
 
 test('prova di Slack: la chiave giusta, la squadra e chi sei; i permessi che mancano si dicono per nome', async (t) => {

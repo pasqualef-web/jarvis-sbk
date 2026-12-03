@@ -5098,6 +5098,193 @@ a.pr-mini:hover {
   margin-bottom: 0;
 }
 
+/* «Come mando i messaggi»: Manuale o Automatico, due scelte affiancate; quella attiva ha il filo dell'accento. */
+.invii {
+  max-width: 760px;
+}
+
+.sez-permessi-invii .mini-titolo {
+  margin-top: 16px;
+}
+
+.invii-modo {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.invii-scelta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: var(--raggio-medio);
+  background: var(--sup-2);
+  box-shadow: inset 0 0 0 1px var(--bordo);
+  color: var(--testo);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: box-shadow 0.15s ease;
+}
+
+.invii-scelta:hover {
+  box-shadow: inset 0 0 0 1px var(--bordo-forte);
+}
+
+.invii-scelta:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--accento), 0 0 0 3px var(--accento-tenue);
+}
+
+.invii-scelta[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--accento);
+  cursor: default;
+}
+
+.invii-scelta:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.invii-scelta-nome {
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.invii-scelta-sotto {
+  color: var(--testo-2);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+/* Un canale: l'interruttore oppure il perché qui non c'è; sotto, il riquadro del passo quando lo si accende. */
+.invii-canale .discreto {
+  margin: 8px 0 0;
+}
+
+.invii-canale-nome {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* L'attesa e il tetto: un numero corto, con «Salva» accanto. */
+.invii-numero {
+  max-width: 540px;
+}
+
+.invii-numero .campo {
+  margin-bottom: 8px;
+}
+
+.casella-numero {
+  flex: 0 0 96px;
+  width: 96px;
+}
+
+/* ───────────── Inviati da me ───────────── */
+
+/* Nella barra: l'aeroplanino pende verso destra, lo si riporta in asse con le altre icone. */
+.voce-inviati .icona {
+  transform: translateX(-0.5px);
+}
+
+/* Quello che aspetta di partire ha il filo d'ambra: si può ancora annullare. */
+.inviati-in-attesa {
+  border-color: color-mix(in srgb, var(--ambra) 35%, transparent);
+}
+
+.inviati-voce .azioni {
+  margin-top: 10px;
+}
+
+.inviati-testa {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.inviati-conto {
+  color: color-mix(in srgb, var(--ambra) 80%, var(--testo));
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.inviati-quando {
+  color: var(--testo-3);
+  font-size: 12.5px;
+}
+
+.inviati-riga {
+  margin: 6px 0 0;
+  color: var(--testo-2);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.inviati-cosa {
+  color: var(--testo-3);
+  font-weight: 600;
+}
+
+/* Il testo intero, com'è: va a capo dove va a capo, e se è lungo si scorre. */
+.inviati-testo {
+  max-height: 420px;
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  overflow: auto;
+  border-radius: 10px;
+  background: rgb(var(--inchiostro) / 0.04);
+  color: var(--testo);
+  font-size: 14px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Nella storia il testo pesa meno: conta com'è finita. */
+.inviati-inviato .inviati-testo,
+.inviati-annullato .inviati-testo,
+.inviati-bozza .inviati-testo {
+  color: var(--testo-2);
+}
+
+.inviati-perche-bozza {
+  margin: 0;
+  color: color-mix(in srgb, var(--ambra) 72%, var(--testo-2));
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.inviati-oggi {
+  max-width: 680px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.inviati-oggi-voce + .inviati-oggi-voce {
+  margin-top: 4px;
+}
+
+.sez-inviati-attesa .scrivo-voci,
+.sez-inviati-storia .scrivo-voci {
+  margin-bottom: 10px;
+}
+
+.sez-inviati-oggi .discreto {
+  margin: 0;
+}
+
 .scrivo-contenuto {
   max-height: 320px;
   white-space: pre-wrap;

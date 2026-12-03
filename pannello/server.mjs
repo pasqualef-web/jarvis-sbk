@@ -31,7 +31,7 @@ import { arricchisciScheda, leggiMemoria, voceDellaMemoria } from '../lib/sbk/me
 import { leggiSveglia } from '../lib/sveglia.mjs';
 import { giornoLocale } from '../lib/ore.mjs';
 import { applicaAspetto, baseDi, icoDaPagina, leggiScelte, salvaScelte, scriviIconaDesktop } from '../lib/aspetto.mjs';
-import { capito, creaLettoreDiretto, ioDalleDirette, provaDiretta, scollegaDiretta, statoDirette } from '../lib/collega/dirette.mjs';
+import { capito, collegataNelFile, creaLettoreDiretto, credenzialiDi, ioDalleDirette, provaDiretta, scollegaDiretta, statoDirette } from '../lib/collega/dirette.mjs';
 import { prDalRiassunto } from '../lib/collega/github.mjs';
 import { servizio } from '../lib/collega/servizi.mjs';
 import { manifestSlack } from '../lib/collega/slack.mjs';
@@ -42,10 +42,11 @@ import { dimenticaArgomento, dimenticaPersona, dimenticaTutto, memoriaPerLaPagin
 import { azioneStile, stilePerLaPagina } from '../lib/stile.mjs';
 import { CONNETTORI, FONTI_CON_CLAUDE, applicaConnettori, chiediLettura, conClaude, conStradeClaude, connettoriPerLaPagina, ioDaiConnettori, leggiConnettori, scollegaConnettore, segnaVerifica, storiaDaiConnettori, verificaConnettore } from '../lib/collega/connettori.mjs';
 import { diCosaSiOccupa } from '../lib/sbk/occupazioni.mjs';
-import { azionePermessi, permessiPerLaPagina } from '../lib/permessi.mjs';
+import { azionePermessi, leggiPermessi, permessiPerLaPagina } from '../lib/permessi.mjs';
+import { annullaInvio, applicaInvii, controlloreSlack, inviiPerLaPagina, inviiPuliti, maturaInvii, ricontrollaSlack, strumentiDiInvio } from '../lib/invii.mjs';
 import { azioneSuMisura, chiudiOrdiniDi, suMisuraPerLaPagina, togliDallaHome } from '../lib/sumisura.mjs';
 import { COMANDO_AGGIUNGI, TASK_MANAGER, applicaTaskManager, connettoreTask, fraseConnettoreMancante, leggiSceltaTask, provaConnettoreTask, salvaSceltaTask } from '../lib/collega/taskmanager.mjs';
-import { RADICE } from '../lib/config.mjs';
+import { RADICE, inviiDaFonti } from '../lib/config.mjs';
 import { trovaProgramma } from '../lib/programmi.mjs';
 import { aRichiestaPerLaPagina, accendiARichiesta, applicaARichiesta, guardaConnettori, riprovaARichiesta, spegniARichiesta } from '../lib/collega/altri.mjs';
 import { applicaGh, ghPerLaPagina, leggiGh, provaGh, smettiGh, usaGh } from '../lib/collega/gh.mjs';
@@ -347,6 +348,8 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
     stile: stilePerLaPagina(config.cartellaDati),
     // «Cosa può fare» (lib/permessi.mjs): gli interruttori della persona e le cartelle di lavoro; solo con i dati veri
     permessi: permessiSicuri(config),
+    // «Inviati da me» (lib/invii.mjs): gli invii automatici in attesa (con «Annulla») e quelli partiti; null in esempio
+    invii: inviiSicuri(config, adesso),
     // «Su misura» (lib/sumisura.mjs): gli adattamenti approvati dalla persona, le proposte del cervello, le richieste
     // per chi fa il programma e dove sta il file; null se adesso non si legge
     suMisura: suMisuraPerLaPagina(config.cartellaDati, { dati, adesso }),
@@ -374,7 +377,18 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
 /** «Cosa può fare» per la pagina: un file rovinato non ferma il resto del pannello (la pagina dice che non si legge). */
 function permessiSicuri(config) {
   try {
-    return permessiPerLaPagina(config);
+    // i canali che qui possono esistere si guardano adesso (un connettore collegato dopo l'accensione conta subito)
+    return permessiPerLaPagina(config, { possibili: strumentiDiInvio(config, inviiDaFonti(config)) });
+  } catch {
+    return null;
+  }
+}
+
+/** «Inviati da me» (lib/invii.mjs): in attesa, con i secondi che mancano e «Annulla», e la storia. Solo con i dati veri. */
+function inviiSicuri(config, adesso) {
+  if (config.modo !== 'vero') return null;
+  try {
+    return inviiPerLaPagina(config.cartellaDati, inviiPuliti(leggiPermessi(config.cartellaDati).invii), adesso);
   } catch {
     return null;
   }
@@ -1285,7 +1299,17 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
       applicaTaskManager(config);
       // applicaTaskManager riparte dai suoi valori di base: i connettori «con Claude» si rimettono sopra
       applicaConnettori(config);
+      // e per ultimi gli strumenti che inviano dei canali accesi (lib/invii.mjs): gli altri li rimettono negati
+      applicaInvii(config, inviiDaFonti(config));
       return rispondi(res, 200, esito);
+    }
+    // «Inviati da me»: «Annulla» su un invio automatico che aspetta. Solo da qui, con il token: il cervello non ci arriva
+    if (percorso === '/api/invii') {
+      if (corpo.azione !== 'annulla' || typeof corpo.id !== 'string') throw new ErroreJarvis('Azione non valida.', { http: 400 });
+      const esito = annullaInvio(config.cartellaDati, corpo.id, orologio());
+      if (esito === 'non-trovato') throw new ErroreJarvis('Questo invio non c\'è più: ricarica la pagina.', { http: 404 });
+      if (esito !== 'annullato') throw new ErroreJarvis(esito === 'inviato' ? 'Troppo tardi: questo invio è già partito.' : 'Questo invio non aspetta più: ricarica la pagina.', { http: 409 });
+      return rispondi(res, 200, { ok: true, messaggio: 'Annullato: non parte. Lo trovi in «Inviati da me», fra quelli annullati.', invii: inviiSicuri(config, orologio()) });
     }
     if (percorso === '/api/cervello') return apiCervello(res, corpo);
     if (percorso === '/api/taskmanager') return apiTaskManager(res, corpo);
@@ -1397,7 +1421,53 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
   // Slack, posta e calendario: le riletture ogni tanto, solo con i dati veri (la prima lettura parte dalla prova)
   if (config.modo === 'vero') lettore.programma();
 
+  // «Come mando i messaggi» (lib/invii.mjs): ogni pochi secondi, solo con il pannello acceso, gli invii automatici con
+  // l'attesa finita (e non annullati) diventano «pronti» e il cervello riceve l'ordine di mandarli. A pannello spento
+  // non parte niente: l'attesa riparte quando si riaccende
+  const accesoDa = orologio();
+  // Slack: prima che un invio diventi pronto, chi è nella conversazione si ricontrolla con la chiave di sola lettura
+  const slackPerInvii = () => {
+    if (collegamento.slackInvii !== undefined) return collegamento.slackInvii;
+    try {
+      return collegataNelFile(config.cartellaDati, 'slack') ? controlloreSlack({ token: credenzialiDi(config.cartellaDati, 'slack').token }) : null;
+    } catch {
+      return null;
+    }
+  };
+  let ricontrollo = null;
+  const passoInvii = async () => {
+    if (ricontrollo) return;
+    try {
+      ricontrollo = ricontrollaSlack({ cartellaDati: config.cartellaDati, slack: slackPerInvii }, orologio());
+      await ricontrollo;
+    } catch {
+      // ci riprova al passo dopo: senza ricontrollo l'invio Slack non diventa pronto
+    } finally {
+      ricontrollo = null;
+    }
+    try {
+      const esito = maturaInvii({
+        cartellaDati: config.cartellaDati,
+        scelte: inviiPuliti(leggiPermessi(config.cartellaDati).invii),
+        acceso: accesoDa,
+        ordina: (voce) => {
+          try {
+            return dati.creaOrdine({ tipo: 'invio', invio: voce.id }).id;
+          } catch {
+            return null;
+          }
+        },
+      }, orologio());
+      if (esito.pronti.length) dopoAzione();
+    } catch {
+      // un file rovinato o occupato: ci riprova al passo dopo
+    }
+  };
+  const timerInvii = config.modo === 'vero' ? setInterval(passoInvii, collegamento.passoInviiMs ?? 5000) : null;
+  timerInvii?.unref?.();
+
   async function chiudi() {
+    if (timerInvii) clearInterval(timerInvii);
     spegnimento.ferma();
     await lettore.ferma().catch(() => {});
     try {

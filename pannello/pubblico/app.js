@@ -11,12 +11,16 @@ import { azioneConnettore } from './connettori-azioni.js';
 import { azioneSbk } from './sbk.js';
 // «Su misura»: i clic della sua pagina stanno in un file suo
 import { azioneSuMisura } from './sumisura-azioni.js';
+// «Inviati da me»: gli invii automatici che aspettano (con «Annulla») e quelli partiti; la pagina e i suoi clic
+import { azioneInviati, inviiInAttesa, vistaInviati } from './inviati.js';
 // la voce nella chat (il microfono accanto a «Invia»): tutto in un file suo
 import { collegaVoce } from './voce.js';
 
 const OGNI_VISIBILE = 3000;
 const OGNI_NASCOSTA = 15000;
 const OGNI_OROLOGIO = 30000;
+// «Inviati da me»: il conto alla rovescia degli invii che aspettano si ridisegna ogni secondo
+const OGNI_SECONDO = 1000;
 const NOMI_VISTE = V.NOMI_VISTE;
 // sotto questa larghezza del contenuto la home ha 2 colonne invece di 4
 const LARGHEZZA_QUATTRO_COLONNE = 860;
@@ -53,8 +57,9 @@ const stato = {
     // «Come scrivo»: i testi scritti e non ancora salvati, la proposta che si sta correggendo, la conferma di «Cancella tutto»
     scrivo: { testi: {}, correggi: '', cancella: false },
     // «Cosa può fare»: il percorso della cartella che si sta scrivendo e non è ancora aggiunta; il riquadro del passo
-    // esplicito dell'accesso completo al disco, aperto o chiuso
-    permessi: { cartella: '', passoDisco: false, chiusa: '', riapri: null },
+    // esplicito dell'accesso completo al disco, aperto o chiuso. «Come mando i messaggi»: il riquadro del passo per
+    // Automatico e quello del canale aperto (uno alla volta), il dominio, l'attesa e il tetto scritti e non ancora salvati
+    permessi: { cartella: '', passoDisco: false, chiusa: '', riapri: null, passoAutomatico: false, passoCanale: null, dominio: '', attesa: null, tetto: null },
     // «Su misura»: i testi corretti e non ancora salvati, la proposta che si sta correggendo, la domanda di «Togli tutto»
     sumisura: { testi: {}, correggi: '', togliTutto: false } },
   html: { barra: null, contenuto: null, chat: null, sopra: null },
@@ -486,13 +491,18 @@ function applica(nome, contenitore, html) {
   return true;
 }
 
+// Il contenuto centrale: «Inviati da me» la disegna inviati.js, tutte le altre viste.js.
+function vistaDi(nome, ora) {
+  return nome === 'inviati' ? vistaInviati(stato.dati, ora, stato.ui) : V.vista(nome, stato.dati, ora, stato.ui);
+}
+
 function disegna() {
   if (!stato.dati) return;
   const ora = adesso();
   const vistaCentro = stato.vista;
   applica('barra', nodi.barra, V.barra(stato.dati, ora, vistaCentro, stato.ui));
   // mentre si sposta un riquadro il contenuto non si ridisegna: lo si ridisegna appena lo si lascia
-  if (!gesto && applica('contenuto', nodi.contenuto, V.vista(vistaCentro, stato.dati, ora, stato.ui))) guardaFrase(vistaCentro);
+  if (!gesto && applica('contenuto', nodi.contenuto, vistaDi(vistaCentro, ora))) guardaFrase(vistaCentro);
   mettiChat();
   applica('sopra', nodi.sopra, stato.spento ? V.spento(stato.dati) : V.benvenuto(stato.dati, ora, stato.ui));
   // con il benvenuto aperto (tranne il passo della home, che si fa nella home vera) il resto della pagina è fermo;
@@ -1362,6 +1372,88 @@ function azionePermessi(azione, bersaglio) {
   } else if (azione === 'permessi-disco-impostazioni') {
     // apre la pagina «Accesso completo al disco» delle Impostazioni di sistema del Mac: non cambia niente da solo
     salvaPermessi('permessi:impostazioni', { azione: 'apri-impostazioni-disco' });
+  } else if (azione.startsWith('permessi-invii-')) {
+    azioneInvii(azione, bersaglio, id);
+  }
+}
+
+// «Come mando i messaggi»: Automatico e ogni canale si accendono solo dal riquadro del passo esplicito (solo lì la
+// pagina manda `capito`); tornare a Manuale e spegnere un canale sono un clic.
+const CANALI_INVII = ['slack', 'posta', 'commenti'];
+
+function azioneInvii(azione, bersaglio, id) {
+  const p = stato.ui.permessi;
+  const canale = CANALI_INVII.includes(id) ? id : '';
+  switch (azione) {
+    case 'permessi-invii-manuale':
+      p.passoAutomatico = false;
+      p.passoCanale = null;
+      // già su Manuale: niente da mandare
+      if (bersaglio.getAttribute('aria-pressed') === 'true') {
+        disegna();
+        return;
+      }
+      salvaPermessi('permessi:invii-modo', { azione: 'invii-modo', automatico: false });
+      return;
+    case 'permessi-invii-automatico':
+    case 'permessi-invii-automatico-annulla':
+      // il primo clic su Automatico apre solo il riquadro con cosa vuol dire
+      if (azione === 'permessi-invii-automatico' && bersaglio.getAttribute('aria-pressed') === 'true') return;
+      p.passoAutomatico = azione === 'permessi-invii-automatico';
+      delete stato.ui.esiti['permessi:invii-modo'];
+      delete stato.ui.errori['permessi:invii-modo'];
+      disegna();
+      return;
+    case 'permessi-invii-automatico-si':
+      salvaPermessi('permessi:invii-modo', { azione: 'invii-modo', automatico: true, capito: true }, () => { p.passoAutomatico = false; });
+      return;
+    case 'permessi-invii-canale':
+      if (!canale) return;
+      // acceso: si spegne con un clic; spento: si apre il suo riquadro
+      if (bersaglio.getAttribute('aria-checked') === 'true') {
+        salvaPermessi(`permessi:invii-canale:${canale}`, { azione: 'invii-canale', canale, acceso: false });
+        return;
+      }
+      p.passoCanale = canale;
+      delete stato.ui.esiti[`permessi:invii-canale:${canale}`];
+      delete stato.ui.errori[`permessi:invii-canale:${canale}`];
+      disegna();
+      return;
+    case 'permessi-invii-canale-annulla':
+      p.passoCanale = null;
+      disegna();
+      return;
+    case 'permessi-invii-canale-si':
+      if (canale) salvaPermessi(`permessi:invii-canale:${canale}`, { azione: 'invii-canale', canale, acceso: true, capito: true }, () => { p.passoCanale = null; });
+      return;
+    case 'permessi-invii-canale-spegni':
+      if (canale) salvaPermessi(`permessi:invii-canale:${canale}`, { azione: 'invii-canale', canale, acceso: false });
+      return;
+    case 'permessi-invii-dominio-aggiungi': {
+      const casella = perId('permessi-dominio');
+      const dominio = (casella ? casella.value : p.dominio).trim();
+      if (!dominio) return;
+      salvaPermessi('permessi:invii-dominio', { azione: 'invii-dominio-aggiungi', dominio }, () => {
+        if (p.dominio.trim() === dominio) p.dominio = '';
+      });
+      return;
+    }
+    case 'permessi-invii-dominio-togli':
+      if (id) salvaPermessi(`permessi:invii-togli:${id}`, { azione: 'invii-dominio-togli', dominio: id });
+      return;
+    case 'permessi-invii-attesa':
+    case 'permessi-invii-tetto': {
+      const campo = azione === 'permessi-invii-attesa' ? 'attesa' : 'tetto';
+      const casella = perId(`permessi-${campo}`);
+      const scritto = (casella ? casella.value : String(p[campo] ?? '')).trim();
+      const valore = Number(scritto);
+      const corpo = campo === 'attesa' ? { azione: 'invii-attesa', minuti: valore } : { azione: 'invii-tetto', tetto: valore };
+      salvaPermessi(`permessi:invii-${campo}`, corpo, () => {
+        if (p[campo] === null || p[campo].trim() === scritto) p[campo] = null;
+      });
+      return;
+    }
+    default:
   }
 }
 
@@ -1500,6 +1592,11 @@ function alClic(evento) {
     azioneSuMisura(azione, bersaglio, { stato, api, esegui, disegna, perId });
     return;
   }
+  // «Inviati da me»: «Annulla» su un invio automatico che aspetta (inviati.js)
+  if (azione.startsWith('inviati-')) {
+    azioneInviati(azione, bersaglio, { stato, api, esegui });
+    return;
+  }
   if (azione === 'diretta-manifest') {
     copiaManifest();
     return;
@@ -1636,6 +1733,17 @@ function allaScrittura(evento) {
     delete stato.ui.errori['permessi:chiusa'];
     return;
   }
+  // «Come mando i messaggi»: il dominio, l'attesa e il tetto scritti restano anche se la pagina si ridisegna prima di salvare
+  if (casella instanceof HTMLInputElement && casella.dataset.permessiCampo === 'dominio') {
+    stato.ui.permessi.dominio = casella.value;
+    delete stato.ui.errori['permessi:invii-dominio'];
+    return;
+  }
+  if (casella instanceof HTMLInputElement && (casella.dataset.permessiCampo === 'attesa' || casella.dataset.permessiCampo === 'tetto')) {
+    stato.ui.permessi[casella.dataset.permessiCampo] = casella.value;
+    delete stato.ui.errori[`permessi:invii-${casella.dataset.permessiCampo}`];
+    return;
+  }
   // «Come scrivo»: quello che scrivi resta tuo anche se la pagina si ridisegna prima di «Salva»
   if ((casella instanceof HTMLInputElement || casella instanceof HTMLTextAreaElement) && casella.dataset.scrivoCampo) {
     stato.ui.scrivo.testi[casella.dataset.scrivoCampo] = casella.value;
@@ -1693,6 +1801,13 @@ function alTasto(evento) {
     azionePermessi('permessi-aggiungi', casella);
     return;
   }
+  // «Come mando i messaggi»: Invio nel dominio lo aggiunge, nell'attesa e nel tetto salva
+  if (casella instanceof HTMLInputElement && ['dominio', 'attesa', 'tetto'].includes(casella.dataset.permessiCampo)) {
+    evento.preventDefault();
+    const campo = casella.dataset.permessiCampo;
+    azionePermessi(campo === 'dominio' ? 'permessi-invii-dominio-aggiungi' : `permessi-invii-${campo}`, casella);
+    return;
+  }
   if (casella === nodi.chatTesto) {
     if (evento.shiftKey) return; // Maiusc+Invio va a capo
     evento.preventDefault();
@@ -1738,6 +1853,10 @@ document.addEventListener('visibilitychange', () => {
 setInterval(() => {
   if (!document.hidden) disegna();
 }, OGNI_OROLOGIO);
+// «Inviati da me»: mentre qualcosa aspetta di partire, il conto alla rovescia scende ogni secondo
+setInterval(() => {
+  if (!document.hidden && stato.vista === 'inviati' && stato.dati && inviiInAttesa(stato.dati) > 0) disegna();
+}, OGNI_SECONDO);
 
 guardaLarghezza();
 cambiaVista(true);

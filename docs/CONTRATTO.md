@@ -215,7 +215,8 @@ un primo intermediario diverso; `strade: []` se nella rete non c'è una strada.
 | `/api/task` | `{ id, azione: 'fatto'\|'riapri' }` | → `{ ok }` |
 | `/api/giro` | `{}` | chiede un giro adesso (ordine `giro`) → `{ ok }` |
 | `/api/fonte` | `{ id, azione: 'verifica'\|'avvia' }` | il collegamento guidato di una fonte di `fonti.elenco` (vedi «Le fonti a cui collegarsi») → `{ ok, messaggio, stato? }`; 404 se l'id non è nell'elenco |
-| `/api/permessi` | `{ azione: 'interruttore', id: 'file'\|'bozze'\|'task', acceso }`, `{ azione: 'cartella-aggiungi', cartella }`, `{ azione: 'cartella-togli', cartella }`, `{ azione: 'disco', acceso, capito }`, `{ azione: 'apri-impostazioni-disco' }`, `{ azione: 'chiusa-aggiungi', cartella }`, `{ azione: 'chiusa-togli', cartella, capito }` | «Cosa può fare», solo in modalità vero (409 nell'altra): scrive `permessi.json` nella cartella dati → `{ ok, messaggio, permessi }`; 400 per una cartella che non va (con il perché), 404 per una cartella che non c'è più, 409 per un doppione o oltre le 20. **«Accesso completo al disco»** (`disco`): accenderlo vuole `capito: true`, che la pagina manda solo dal riquadro del passo esplicito (400 senza), e 409 dove il recinto del sistema non c'è (Windows); spegnerlo no. `apri-impostazioni-disco`, solo sul Mac: `open` su `x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles` senza shell, apre la pagina e basta (`INDIRIZZO_ACCESSO_DISCO` in `pannello/server.mjs`; nelle prove si inietta `collegamento.apriImpostazioni`). **«Cartelle da tenere chiuse»** (`file.chiuse`): `chiusa-aggiungi` è sempre permesso, senza passi (400 per un percorso che non c'è, relativo, il disco intero, una cartella che contiene una cartella del sistema o l'assistente; 409 se è già chiusa, lei o una che la contiene, o oltre le 50); `chiusa-togli` vuole `capito: true`, che la pagina manda solo dal riquadro di «Riapri…» (400 senza, 404 se non c'è più). In `GET /api/tutto` lo stato è in `permessi` (`null` in modalità esempio) |
+| `/api/permessi` | `{ azione: 'interruttore', id: 'file'\|'bozze'\|'task', acceso }`, `{ azione: 'cartella-aggiungi', cartella }`, `{ azione: 'cartella-togli', cartella }`, `{ azione: 'disco', acceso, capito }`, `{ azione: 'apri-impostazioni-disco' }`, `{ azione: 'chiusa-aggiungi', cartella }`, `{ azione: 'chiusa-togli', cartella, capito }`, `{ azione: 'invii-modo', automatico, capito }`, `{ azione: 'invii-canale', canale: 'slack'\|'posta'\|'commenti', acceso, capito }`, `{ azione: 'invii-dominio-aggiungi'\|'invii-dominio-togli', dominio }`, `{ azione: 'invii-attesa', minuti }`, `{ azione: 'invii-tetto', tetto }` | «Cosa può fare», solo in modalità vero (409 nell'altra): scrive `permessi.json` nella cartella dati → `{ ok, messaggio, permessi }`; 400 per una cartella che non va (con il perché), 404 per una cartella che non c'è più, 409 per un doppione o oltre le 20. **«Accesso completo al disco»** (`disco`): accenderlo vuole `capito: true`, che la pagina manda solo dal riquadro del passo esplicito (400 senza), e 409 dove il recinto del sistema non c'è (Windows); spegnerlo no. `apri-impostazioni-disco`, solo sul Mac: `open` su `x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles` senza shell, apre la pagina e basta (`INDIRIZZO_ACCESSO_DISCO` in `pannello/server.mjs`; nelle prove si inietta `collegamento.apriImpostazioni`). **«Cartelle da tenere chiuse»** (`file.chiuse`): `chiusa-aggiungi` è sempre permesso, senza passi (400 per un percorso che non c'è, relativo, il disco intero, una cartella che contiene una cartella del sistema o l'assistente; 409 se è già chiusa, lei o una che la contiene, o oltre le 50); `chiusa-togli` vuole `capito: true`, che la pagina manda solo dal riquadro di «Riapri…» (400 senza, 404 se non c'è più). In `GET /api/tutto` lo stato è in `permessi` (`null` in modalità esempio) **«Come mando i messaggi»** (`invii`, lib/invii.mjs): Automatico e ogni canale si accendono solo con `capito: true` (400 senza), un canale che qui non può esistere dà 409 con il perché; tornare a Manuale spegne anche i canali; un dominio di caselle di tutti (Gmail, Outlook…) dà 400; attesa da 1 a 60 minuti, tetto da 1 a 200 al giorno per canale. Accendere vale dalla prossima accensione del cervello (permessi della sessione), spegnere subito (il gancio rilegge le scelte a ogni chiamata) |
+| `/api/invii` | `{ azione: 'annulla', id }` | «Inviati da me»: annulla un invio automatico che aspetta (o pronto e non ancora partito) → `{ ok, messaggio, invii }`; 404 se non c'è, 409 se è già partito o non aspetta più. In `GET /api/tutto` la pagina è in `invii` (`{ automatico, inAttesa, storia, oggi, tetto }`, `null` in modalità esempio) |
 | `/api/stile` | `{ azione: 'generali', testo }`, `{ azione: 'persona-aggiungi', chi, testo }`, `{ azione: 'persona-cambia', id, chi, testo }`, `{ azione: 'persona-togli', id }`, `{ azione: 'impara', acceso }`, `{ azione: 'approva', id, testo? }`, `{ azione: 'rifiuta', id }`, `{ azione: 'imparata-togli', id }`, `{ azione: 'cancella' }` | «Come scrivo» → `{ ok, messaggio, stile }`; 400 per un campo che non va, 404 per un id che non c'è più, 409 per un doppione. In `GET /api/tutto` lo stato è in `stile` (con `file` ed `esiste`) |
 | `/api/su-misura` | `{ azione: 'approva', id, valori? }`, `{ azione: 'rifiuta', id }`, `{ azione: 'annulla', id }`, `{ azione: 'richiesta-togli', id }`, `{ azione: 'togli-tutto' }` | «Su misura» → `{ ok, messaggio, suMisura }`; 400 per un campo che non va, 404 per un id che non c'è più, 409 oltre i massimi, 422 per una correzione che allarga il nucleo. Solo la pagina approva: il cervello non ha un comando per farlo. In `GET /api/tutto` lo stato è in `suMisura` (con `file`, `esiste` e per ogni voce `daQuando`) |
 
@@ -603,6 +604,44 @@ Gira prima di ogni strumento della sessione (anche nei sottoagenti). Se non ries
 | esempio | i comandi di Jarvis; i file fuori dalle zone di Jarvis; i comandi normali (decide Claude Code) | negati i connettori, gli invii, i file e la porta di Jarvis; i comandi delicati restano fermi finché la persona non dice sì dal pannello |
 | vero | gli strumenti di **lettura** dei connettori in `fonti.connettori`; i comandi di Jarvis; la lettura dei file del progetto; la scrittura in `cervello/lavori/`. Con gli interruttori di «Cosa può fare» (`permessi.json`, tutti spenti di serie): file e comandi nelle cartelle di lavoro; le bozze nei connettori scelti e in `fonti.strumentiBozza`; `create_task` e `update_task` (solo sui task letti) nel task manager | negato: ogni altro strumento dei connettori, ogni altro comando del terminale, il web, ogni altra scrittura, le cartelle e le porte in `protetti`; sempre, anche con gli interruttori: invii e commenti, soldi, chiavi e credenziali, i dati di Jarvis e di SBK. Con «Lavorare a file e programmi» i comandi delicati (cancellare, `git push`, scritture in rete o fuori dalle cartelle, comandi sul sistema) aspettano il sì dal pannello, come in esempio |
 
+**Gli invii automatici** («Come mando i messaggi» su Automatico, `permessi.json` → `invii`, lib/invii.mjs). Solo in
+modalità vero. `applicaInvii` (in `caricaConfig`, per ultimo) toglie dai negati per nome soltanto lo strumento che invia
+di ogni canale acceso (`strumentiDiInvio`: Slack `mcp__<server>__slack_send_message` del connettore «con Claude», con
+la chiave di Slack di sola lettura salvata; posta: uno strumento con «send» e senza «draft» fra quelli VISTI nel
+connettore, quindi mai per un connettore che non li annota, come Gmail; commenti: `add_comment` del task manager
+collegato). In Manuale (di serie) non toglie niente: le risposte sono quelle della 0.3.0 (prova in
+`prove/invii.test.mjs`). Per quello strumento `giudica` dà `{ esito: 'invio', canale }` e il gancio chiama `usaInvio`:
+passa solo se in `dati/invii.json` c'è un invio «pronto» con lo stesso strumento e gli stessi argomenti (confronto
+canonico, chiavi in ordine), pronto da meno di 15 minuti, non annullato né già usato, con il pannello acceso (il suo
+passo, ogni 5 secondi, da meno di 30) e con le scelte di adesso (canale acceso, tetto, domini, chiavi), rifatte sugli
+argomenti che partono e non su quelli scritti nella voce; per Slack anche con il ricontrollo della conversazione. Lo
+consuma: «inviato», una volta sola. Senza il recinto del sistema (Windows) `strumentiDiInvio` non dà nessuno strumento
+e `invii-modo` con `automatico: true` risponde 409. Il file tiene sempre le voci che aspettano e gli invii veri di oggi;
+delle bozze solo le ultime 50. Il giro intero:
+
+1. il cervello lancia `node ../jarvis.mjs invia <slack|posta|commenti> --da <origine> --perche "…" '<JSON>'`
+   (`richiediInvio`): Automatico e canale accesi, solo i campi del canale (niente allegati: 400), l'origine
+   (`controllaOrigine`: `ordine:<id>` di tipo `testo`, ancora aperto (`nuovo` o `preso`) e di meno di 24 ore,
+   `su-misura:<id>` fra gli `attivi` e che parla di mandare; al massimo `MASSIMO_PER_ORIGINE` = 3 invii non bozza per origine;
+   `risposta:<conversazione>/<ts>` solo Slack, un messaggio di un collega nella stessa conversazione e nello stesso filo,
+   controllato con `conversations.replies`), niente chiavi nel testo, destinatari colleghi (posta: solo i domini scritti;
+   Slack con `controlloreSlack`: non `is_ext_shared`/`is_shared`/`is_org_shared`, e ogni membro della conversazione né
+   ospite né di un'altra squadra). Poi `accoda`: «in-attesa», oppure «bozza» con il perché (anche oltre il tetto o con
+   20 invii già in attesa);
+   La posta accetta solo `to`, `cc`, `bcc` (indirizzi nudi), `subject` e `body`; a capo e caratteri di controllo solo nel
+   corpo;
+2. il pannello (`ricontrollaSlack`, poi `maturaInvii`, ogni 5 secondi): un invio Slack diventa pronto solo se la
+   conversazione è stata ricontrollata da meno di 2 minuti (senza la chiave di Slack, o con un ospite o un esterno
+   entrati, resta bozza); finita l'attesa, «pronto» e un ordine `{ tipo: 'invio', invio: <id> }`
+   per il cervello; un invio chiesto prima di questa accensione del pannello riparte dall'attesa; un canale spento lo
+   fa bozza; un pronto non usato in 15 minuti torna bozza;
+3. il cervello lancia `node ../jarvis.mjs invio <id>`, che gli dà lo strumento e gli argomenti esatti, e chiama lo
+   strumento; il gancio fa il resto. «Annulla» dalla pagina (`POST /api/invii`) vale finché non è partito.
+
+Le scelte le cambia solo la pagina (`POST /api/permessi`, con il token): `permessi.json` e `invii.json` stanno nella
+cartella dei dati, che il cervello non tocca; `jarvis.mjs permessi` legge soltanto; «su misura» rifiuta le proposte che
+accendono Automatico, cambiano tetto o attesa, o aggiungono domini (`ALLARGA` in lib/sumisura.mjs).
+
 **L'accesso completo al disco** (`permessi.json` → `file.discoCompleto`, spento di serie; vale solo con
 `file.acceso` e solo dove c'è il recinto, cioè sul Mac). Il freno tratta come cartelle di lavoro la cartella utente e
 i dischi in `/Volumes` (non quelli nascosti, non `com.apple.*`, non il disco del sistema: `radiciDelDisco` in
@@ -644,8 +683,17 @@ sopra l'app, `"Assistente AI.app"` è l'app). Le frasi per la pagina sono `CHIUS
   con il percorso davanti, dopo `sudo`/`env`/`npx`/`timeout`, o come pacchetto (`@anthropic-ai/claude-code`,
   `@openai/codex`, `@google/gemini-cli`…), è negato. Anche dietro `nice`, `caffeinate`, `pnpm dlx`, `npm exec`, `uvx`,
   `pipx run`, `bash -c`, `find -exec` e simili, e scritto a pezzi (`"claude"`, `cl''aude`, `c\laude`). La parola da
-  sola (`echo claude`, `grep -r claude`, `echo "nice claude"`) no. Si cammina parola per parola (`lanciaUnAssistente`),
-  senza un'espressione che torna indietro: un comando lungo costruito apposta non ferma il freno;
+  sola (`echo claude`, `grep -r claude`, `echo "nice claude"`) no. Il comando si legge come lo legge la shell
+  (`comandiSemplici`): si separa a `;`, `&`, `|`, parentesi, a capo e dentro `$(…)` e `` `…` `` (anche fra virgolette
+  doppie), mai dentro le virgolette, quindi `git commit -m "fix (claude stuff)"` passa; quello che sta dopo `sh -c`,
+  `eval` e `watch` si rilegge come un comando. Un passo per carattere e parola per parola (`lanciaUnAssistente`), senza
+  un'espressione che torna indietro: un comando lungo costruito apposta non ferma il freno;
+- **i programmi che eseguono fuori dal recinto** (`PROGRAMMI_FUORI`, letti allo stesso modo): `orca` (i terminali e le
+  sessioni di Orca), `tmux`, `screen`, `byobu`, `zellij`, `abduco`, `dtach`, `at`, `batch` e le macchine virtuali che
+  vedono la cartella utente (`colima`, `lima`, `limactl`, `multipass`, `orb`, `orbctl`) sono negati; `echo tmux` o
+  `cat orca.txt` no. I comandi dentro un contenitore (`dentroUnContenitore`: `docker`/`podman`/`nerdctl` `exec`, `run`,
+  `attach`, `start`, `create`, `debug`, `cp`, `compose up|run|exec|start…`, `container exec…`, e `kubectl exec|run|
+  attach|debug|cp|port-forward`) sono `conferma`; `docker ps`, `docker logs`, `docker compose ps` passano;
 - **i comandi che usano le chiavi** (`CON_LE_CHIAVI`): `git fetch|pull|clone|ls-remote|remote update|submodule
   update|lfs`, `gh`, `ssh`, `scp`, `sftp`, `rsync` verso un'altra macchina sono `conferma`: con il sì partono nel recinto
   con le chiavi (`conChiavi`), senza il sì nel recinto fallirebbero;
@@ -698,7 +746,10 @@ larga alla più stretta:
    di Homebrew e delle app degli altri assistenti, e di ogni programma il cui file vero si chiama come un altro
    assistente (`claude…`, `codex…`, `gemini…`, `cursor-agent…`, `aider…`, `opencode…` anche con qualcosa dopo, gli
    altri esatti); la lettura dei pacchetti degli altri assistenti in `node_modules`;
-8. la rete verso la porta del pannello, le porte in `protetti`, la 22 di questa macchina e i socket di Docker.
+   Non partono nemmeno `tmux`, `screen`, `orca`, `byobu`, `zellij`, `abduco`, `dtach` e le macchine virtuali, per nome
+   del file vero;
+8. la rete verso la porta del pannello, le porte in `protetti`, la 22 di questa macchina, i socket di Docker e quelli
+   delle shell già aperte di `tmux` (`/private/tmp/tmux-<n>/`) e `screen`.
 
 **Con le chiavi** (`conChiavi`): un comando che la persona ha confermato dal pannello (esito `confermato`) parte in un
 recinto uguale, tranne che le parti nascoste della cartella utente e i file di chiavi si leggono (le scritture restano

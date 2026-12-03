@@ -82,6 +82,7 @@ import { righeARichiesta, segnaUsoARichiesta } from './lib/collega/altri.mjs';
 import { collegataNelFile, credenzialiDi } from './lib/collega/dirette.mjs';
 import { interrogaDatabase, leggiSchemaSalvato, testoRisultato, testoSchema } from './lib/collega/database.mjs';
 import { righePermessi } from './lib/permessi.mjs';
+import { NOMI_CANALI, controlloreSlack, invioPronto, richiediInvio } from './lib/invii.mjs';
 
 const USO = `Uso: node jarvis.mjs <comando>
   giorno | persona "<nome>" | cerca "<domanda>" | raffreddamento | rispondere | bozza "<nome>"
@@ -496,6 +497,13 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
             ].join('\n');
           }
           if (o.tipo === 'su-misura') return `${testa}\n${testoOrdineSuMisura(o, config.cartellaDati)}`;
+          if (o.tipo === 'invio') {
+            return [
+              testa,
+              `  L'attesa dell'invio ${o.invio} è finita e la persona non l'ha annullato. Prendi l'ordine, lancia \`node ../jarvis.mjs invio ${o.invio}\``,
+              '  e manda con lo strumento e gli argomenti esatti che ti dà, una volta sola, senza cambiare niente. Poi chiudi l\'ordine.',
+            ].join('\n');
+          }
           if (o.tipo === 'brief') {
             const riunione = dati.leggiRiunioni().find((r) => r.id === o.riunione);
             return `${testa}\n  Prepara il brief della riunione «${riunione?.titolo ?? '(non più in elenco)'}»: esegui /brief ${o.riunione}`;
@@ -880,6 +888,49 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
       if (esito.blocco === 'senza-lettura') return `«${esito.nome}»: nessuno dei suoi ${esito.quanti} strumenti legge soltanto, segnato come non utilizzabile. Non usarlo e dillo alla persona in una riga.`;
       return `«${esito.nome}»: ${esito.quanti} strumenti visti, ${esito.lettura} leggono. Usa solo quelli.`;
     }
+    case 'invia': {
+      // «Come mando i messaggi» in Automatico (lib/invii.mjs): il cervello CHIEDE un invio, non lo fa. Qui si controlla
+      // tutto quello che si può prima (canale acceso, niente allegati, da dove nasce, solo colleghi, niente chiavi) e lo
+      // si mette in attesa nel pannello. Parte solo dopo l'attesa, se la persona non lo annulla
+      const { resto: pezzi, valori } = leggiOpzioni(resto, ['da', 'perche']);
+      const [canale, ...json] = pezzi;
+      if (!canale || !json.length) throw uso('Uso: invia <slack|posta|commenti> --da <ordine:id|su-misura:id|risposta:conversazione/ts> --perche "<perché, in una riga>" \'<gli argomenti dello strumento, in JSON>\'.');
+      let argomenti;
+      try {
+        argomenti = JSON.parse(json.join(' '));
+      } catch {
+        throw uso('Gli argomenti dello strumento vanno scritti in JSON, fra apici singoli: \'{"channel_id":"C…","message":"…"}\'.');
+      }
+      let slack = null;
+      if (canale === 'slack' && collegataNelFile(config.cartellaDati, 'slack')) {
+        try {
+          slack = controlloreSlack({ token: credenzialiDi(config.cartellaDati, 'slack').token, ...(dirette?.slack ? { opzioni: dirette.slack } : {}) });
+        } catch {
+          slack = null;
+        }
+      }
+      const voce = await richiediInvio({ config, dati, canale, origine: valori.da, perche: valori.perche, argomenti, slack }, orologio());
+      if (voce.stato === 'bozza') {
+        return `Non parte da solo: ${voce.bozza}. Resta una bozza in «Inviati da me». Preparala come in Manuale (una bozza nello strumento, la invia la persona) e diglielo in una riga.`;
+      }
+      return `In attesa (${voce.id}): ${NOMI_CANALI[voce.canale]}, parte fra ${voce.attesaMinuti} minuti se la persona non lo annulla dal pannello. ` +
+        `Non mandarlo tu adesso, né in un altro modo: quando l'attesa è finita ti arriva l'ordine «invio» con questo numero.`;
+    }
+    case 'invio': {
+      // l'ordine «invio»: lo strumento e gli argomenti esatti di un invio pronto, da passare così come sono
+      const id = uno('il numero dell\'invio (inv_…)');
+      const voce = invioPronto(config.cartellaDati, id);
+      if (!voce) throw new ErroreJarvis('Questo invio non c\'è.', { http: 404 });
+      if (voce.stato === 'annullato') return 'La persona ha annullato questo invio: non mandarlo, e chiudi l\'ordine.';
+      if (voce.stato === 'inviato') return 'Questo invio è già partito: una volta sola. Chiudi l\'ordine.';
+      if (voce.stato === 'bozza') return `Questo invio è rimasto una bozza (${voce.bozza}): non mandarlo. Chiudi l'ordine dicendolo in una riga.`;
+      if (voce.stato !== 'pronto') return 'Questo invio aspetta ancora: parte solo quando ti arriva l\'ordine «invio».';
+      return [
+        `Manda adesso, una volta sola, con lo strumento ${voce.strumento} e questi argomenti, esattamente così (niente in più, niente in meno):`,
+        JSON.stringify(voce.argomenti),
+        'Se il freno lo nega, non riprovare in un altro modo: chiudi l\'ordine dicendo perché.',
+      ].join('\n');
+    }
     case 'permessi': {
       // solo lettura: gli interruttori li accende e li spegne la persona dal pannello, e da qui non si cambiano
       if (resto.length) throw uso('`permessi` non prende niente: gli interruttori li cambia solo la persona, dal pannello, nella pagina «Cosa può fare».');
@@ -889,7 +940,7 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
     case 'freno': {
       const righe = leggiRighe(path.join(dati.cartella, 'freno.jsonl')).slice(-20);
       if (righe.length === 0) return 'Il freno non ha fermato niente.';
-      const dice = { nega: 'negato', conferma: 'fermato in attesa del tuo sì', confermato: 'passato con il tuo sì' };
+      const dice = { nega: 'negato', conferma: 'fermato in attesa del tuo sì', confermato: 'passato con il tuo sì', inviato: 'inviato da solo, dopo l\'attesa' };
       return righe.map((r) => `${oraLocale(new Date(r.quando))} · ${dice[r.esito] ?? r.esito} · ${r.cosa}\n    ${r.motivo}`).join('\n');
     }
     case undefined:
