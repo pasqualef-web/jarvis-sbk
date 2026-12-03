@@ -293,7 +293,7 @@ programma per Mac.
   l'assistente** della sua cartella (`dati/.token`). Se sulla porta c'è un altro programma lo dice e non apre niente.
   Il pannello parte staccato dall'app (una sessione sua), senza finestre di terminale.
 - **Chiudere la finestra** (il pallino rosso) chiude l'app, e **«Esci»** (Cmd+Q) fa lo stesso: il pannello resta acceso
-  per rileggere le fonti, come su Windows. Con la **barra rapida accesa** (dalla 0.5.3, di serie) chiudere la finestra
+  per rileggere le fonti, come su Windows. Con la **barra rapida accesa** (dalla 0.5.2, di serie) chiudere la finestra
   lascia l'app nel **Dock**, così la scorciatoia funziona ancora (la prima volta l'app lo dice in una riga: «Resto
   acceso per la barra rapida… Per chiudermi del tutto: Cmd+Q»): un clic sull'icona del Dock riapre la finestra, e
   «Esci» (Cmd+Q, o clic destro sull'icona del Dock) chiude tutto. Il pannello si spegne da **Personalizza, «Spegni»**
@@ -318,7 +318,7 @@ programma per Mac.
 - **Il microfono della chat** usa il riconoscimento vocale del Mac, dalla finestra dell'app (vedi «Parlare
   all'assistente»): i permessi del microfono e del riconoscimento vocale li chiede il Mac la prima volta che lo premi,
   con le due frasi scritte nell'app (`NSMicrophoneUsageDescription`, `NSSpeechRecognitionUsageDescription`).
-- **La barra rapida** (dalla 0.5.3): una scorciatoia, di serie **Cmd+Maiusc+2**, apre da qualunque programma una
+- **La barra rapida** (dalla 0.5.2): una scorciatoia, di serie **Cmd+Maiusc+2**, apre da qualunque programma una
   barra piccola per scrivere o dettare all'assistente (vedi «La barra rapida»). Non chiede permessi di Accessibilità né
   di Monitoraggio dell'input. Si cambia o si spegne in **Personalizza, «La barra rapida»**. Aggiornando da una versione
   di prima nasce accesa, con quella di serie.
