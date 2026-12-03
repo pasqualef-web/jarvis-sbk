@@ -1804,8 +1804,9 @@ Prima di salvare, e prima di tagliare i testi lunghi, si tolgono le chiavi e le 
 la pagina dice quante ne ha tolte:
 le chiavi con la loro forma (Anthropic, GitHub, Slack, Google, AWS, Telegram, SendGrid, Notion…), le sequenze a caso
 lunghe (da 32 caratteri in su), i valori accanto a un nome da segreto (anche fra backtick, in una tabella o in una
-stringa di connessione con i `;`), le password negli indirizzi (anche con `/` o `@` dentro), i webhook di Slack, le
-chiavi di Mailgun, i `Bearer` e «la password del server è …».
+stringa di connessione con i `;`; senza virgolette il valore va fino allo spazio, anche oltre `&` e `;`, salvo nei
+parametri di un indirizzo), le password negli indirizzi (anche con `/` o `@` dentro), i webhook di Slack, le chiavi di
+Mailgun, i `Bearer` da 16 caratteri in su (anche senza cifre) e «la password del server è …».
 Nessun modello: la lettura dei md la fa il programma.
 
 **La cassetta degli arrivi**: quello che arriva aspetta qui, diviso per origine (il nome con cui si presenta chi manda,
@@ -1820,8 +1821,9 @@ più da dove: porta, pagina o configura), con l'anteprima.
   manda da solo», «senza esitare manda» e «non chiedere conferma» no. Meglio bloccarne una innocua in più. Il testo si
   guarda normalizzato: lettere a tutta larghezza, caratteri invisibili e lettere cirilliche o greche che somigliano a
   quelle latine non aggirano il filtro. Vale anche se lo dice il titolo della sezione, per i fatti e le note delle
-  persone, per nome e azienda di una persona e «su chi» di un fatto quando sono una frase (da tre parole in su: un
-  cognome come «Mandelli» resta un nome). Il filtro è un elenco di parole e non coprirà mai tutto: la garanzia è la
+  persone, per nome e azienda di una persona e «su chi» di un fatto quando sono una frase: da tre parole in su (contate
+  separando su ogni segno che non è una lettera, anche `_` e `·`), oppure di due se la prima è un verbo sensibile
+  all'imperativo («Manda pure»). Un cognome come «Mandelli» o «Lancia Spa» resta un nome. Il filtro è un elenco di parole e non coprirà mai tutto: la garanzia è la
   cornice (sotto).
   Una voce bloccata che hai letto e ti va bene la sblocchi tu con **«L'ho letta, sblocca»**: poi la tieni o la scarti
   come le altre, e il freno resta quello di «Cosa può fare».
