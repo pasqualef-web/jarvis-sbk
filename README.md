@@ -56,7 +56,7 @@ Per la modalità vero servono anche altri programmi. Uno script per sistema li c
 
 ```
 powershell -ExecutionPolicy Bypass -File installa.ps1                              Windows
-sh installa.sh                                                                     Mac (non provato: qui non c'è un Mac)
+sh installa.sh                                                                     Mac (e Linux)
 ```
 
 Se manca Node 22 o più lo dicono e si fermano. Altrimenti passano la parola a `node jarvis.mjs installa`, che:
@@ -242,12 +242,104 @@ nello script** (oggi v26.14.0), e `node.exe` si usa solo se è firmato dalla Ope
 (`Avviatore.cs` e `Finestra.cs`) si compila con il compilatore C# che c'è in ogni Windows, con la versione del setup.
 Le librerie di WebView2 lo script le prende dal pacchetto ufficiale su nuget.org, nella versione e con l'impronta
 SHA-256 scritte nello script, e le usa solo se sono firmate da Microsoft. `installa.ps1` e `installa.sh` restano la
-strada da terminale (e per il Mac).
+strada da terminale. Per il Mac c'è il suo installabile (sotto).
 
 **Provarlo su un PC dove l'assistente è già installato**: `windows\costruisci.ps1 -Prova` costruisce la variante di
 prova (`windows\build-prova\Assistente-AI-Prova-Setup-<versione>.exe`). È lo stesso codice con nome, cartella dei dati
 (`%LOCALAPPDATA%\Assistente AI Prova`), porta (4986) e registrazione fra i programmi diversi: installarla, accenderla e
 toglierla non tocca l'assistente installato.
+
+## L'installabile per Mac
+
+Per chi non vuole il terminale, sul Mac: **`Assistente-AI-<versione>.dmg`**. Dentro ci sono **«Installa Assistente
+AI.pkg»** e un «Leggimi». Il pacchetto installa l'assistente **solo per chi lo apre**, senza password di
+amministratore, in **`~/Applications/Assistente AI.app`** (la cartella Applicazioni della tua cartella Inizio). Alla fine
+apre l'assistente da solo. Dentro l'app ci sono Node (non serve averlo), il kit e un piccolo avviatore con la sua
+finestra (`mac/Avviatore.swift`). Va dal macOS 13 in su. Il `.dmg` di base è per i Mac con Apple Silicon (M1, M2, M3, M4…);
+per i Mac Intel se ne costruisce un altro (vedi sotto).
+
+**Perché un pacchetto dentro il `.dmg`, e non l'app da trascinare in Applicazioni.** Un doppio clic installa e apre,
+come il setup di Windows, senza passi da indovinare. Prima di installare spegne la versione di prima (finestra e
+pannello), così l'aggiornamento non trova niente acceso. I file installati da un pacchetto non hanno la quarantena di
+macOS, quindi il Node dentro l'app parte senza altre domande. Il `.dmg` è solo la busta: il modo solito di mandare un
+programma per Mac.
+
+- **La prima volta il Mac blocca il pacchetto**, perché non ha una firma Apple (la firma e la «notarizzazione» vogliono
+  un account sviluppatore a pagamento: non c'è ancora). Il gesto, da fare una volta sola:
+  1. doppio clic sul `.dmg`, poi doppio clic su «Installa Assistente AI.pkg»: compare «Non aperto» (o «non può essere
+     aperto»). Premi **«Fine»**;
+  2. apri **Impostazioni di Sistema → Privacy e sicurezza**, scorri fino a **«Sicurezza»**: c'è la riga sul pacchetto
+     bloccato. Premi **«Apri comunque»**, poi di nuovo **«Apri comunque»** (se lo chiede, password del Mac o Touch ID);
+  3. su macOS 13 e 14 basta anche: clic destro sul pacchetto, **«Apri»**, **«Apri»**.
+
+  Prima di farlo controlla che il file sia proprio il nostro, con l'impronta (vedi sotto). L'app installata ha solo la
+  firma «ad hoc», gratuita, che Apple Silicon vuole per far partire un programma: non dice chi l'ha fatta. Il Node dentro
+  resta quello firmato dalla Node.js Foundation, e lo script di costruzione lo controlla.
+- **L'assistente si apre in una finestra sua**, come un'applicazione: la pagina in WebKit (il motore di Safari, che c'è
+  in ogni Mac), il nome scelto nel titolo, la sua icona nel Dock, niente barra degli indirizzi né strumenti per
+  sviluppatori. I collegamenti verso fuori (Slack, Google) si aprono nel browser di sempre; la finestra non salva
+  password, moduli o cookie. Un secondo doppio clic porta davanti la finestra che c'è già, senza aprirne un'altra.
+  L'icona nel Dock segue quella scelta in Personalizza.
+- **Il primo avvio** apre la finestra con «Accendo l'assistente…» e intanto accende il pannello sulla porta **4985**,
+  con lo stesso controllo di Windows: prima di caricare la pagina manda la sfida e apre solo se risponde **davvero
+  l'assistente** della sua cartella (`dati/.token`). Se sulla porta c'è un altro programma lo dice e non apre niente.
+  Il pannello parte staccato dall'app (una sessione sua), senza finestre di terminale.
+- **Chiudere la finestra** (il pallino rosso) chiude l'app, e **«Esci»** (Cmd+Q) fa lo stesso: il pannello resta acceso
+  per rileggere le fonti, come su Windows. Si spegne da **Personalizza, «Spegni»**, oppure da solo dopo **3 ore** senza
+  la finestra aperta. Si riapre da **Launchpad**, dal **Dock** o con **Spotlight** (Cmd+Spazio, «Assistente AI»): la
+  pagina lo dice con queste parole, non con «menu Start».
+- **Configurazione e dati** stanno in **`~/Library/Application Support/Assistente AI`**, fuori dall'app: la
+  configurazione (scritta al primo avvio da `avvia.mjs --installato`: dati veri, vuoti, senza SBK né task manager), i
+  dati, le fonti collegate, l'icona. L'assistente installato **parte in modalità vero e vuoto**: nel `.dmg` non ci sono
+  dati di esempio. Le credenziali delle fonti, sul Mac, sono in chiaro con il permesso 600 (le legge solo il tuo utente:
+  vedi «Collegare Slack, posta e calendario»).
+- **Il kit si copia fuori dall'app**, in `programma/kit` della stessa cartella, al primo avvio di ogni versione: il
+  cervello scrive accanto ai suoi file (`cervello/lavori`, le impostazioni di Claude Code) e così non scrive mai dentro
+  l'app firmata.
+- **Installato sopra una versione di prima** la aggiorna: il pacchetto spegne finestra e pannello della versione
+  installata; al primo avvio la versione nuova sostituisce tutto il kit (un file che non ha più non resta) e riaccende.
+  Configurazione, dati, scelte e fonti collegate restano dove sono: non si ricollega niente e il benvenuto non riparte.
+- **Il cervello** si accende dalla pagina come su Windows, se Claude Code c'è ed è collegato: si apre una finestra del
+  **Terminale** con la sessione. Se Claude Code manca, la pagina dà il comando ufficiale per Mac
+  (`curl -fsSL https://claude.ai/install.sh | bash`, nel Terminale). Con «Spegni il cervello» la sessione si ferma; la
+  finestra del Terminale, con le sue impostazioni di base, resta aperta con «[Processo completato]» e si chiude a mano
+  (la pagina lo dice). Chiudere la finestra mentre lavora lo spegne (il Terminale chiede conferma).
+- **Disinstallarlo** (a mano, per ora): Personalizza → «Spegni», poi trascina `~/Applications/Assistente AI.app` nel
+  Cestino; per togliere anche dati e fonti collegate, la cartella `~/Library/Application Support/Assistente AI`. La
+  ricevuta del pacchetto si toglie con `pkgutil --volume ~ --forget local.assistente-ai`. Le credenziali presso Slack,
+  Google e Outlook valgono finché non le revochi tu (vedi «Scollegare e revocare»).
+
+**Controllare il `.dmg` prima di aprirlo.** Accanto c'è la sua impronta SHA-256, in `Assistente-AI-<versione>.dmg.sha256`:
+si manda **per un'altra strada**, come per Windows. Chi lo riceve, nel Terminale, nella cartella dove l'ha salvato:
+
+```
+shasum -a 256 Assistente-AI-<versione>.dmg
+```
+
+Le 64 lettere e cifre devono essere uguali a quelle ricevute. Se sono diverse, non aprirlo.
+
+Per costruirlo servono gli **Strumenti da riga di comando di Apple** (gratuiti: `xcode-select --install`) e, la prima
+volta, la rete per scaricare Node dal sito ufficiale (poi resta in `mac/cache`). Tutto il resto c'è già in macOS
+(`pkgbuild`, `productbuild`, `hdiutil`, `codesign`, `shasum`):
+
+```
+sh mac/costruisci.sh            Mac con Apple Silicon
+sh mac/costruisci.sh --intel    Mac con processore Intel (…-Intel.dmg)
+```
+
+Esce `mac/build/Assistente-AI-<versione>.dmg`, con accanto `….dmg.sha256` (e il `.pkg` da solo, con la sua impronta, per
+installarlo da riga di comando: `installer -pkg … -target CurrentUserHomeDirectory`). Le regole sono quelle di Windows:
+si costruisce **solo da un commit** (con modifiche non committate o file nuovi lo script si ferma), il kit esce da
+`git archive HEAD` con lo stesso elenco (`windows/kit.json`), Node ha **versione e impronta SHA-256 fissate** nello
+script (v26.14.0) e si usa solo se è firmato dalla Node.js Foundation. L'avviatore si compila con il compilatore Swift
+degli Strumenti di Apple; l'icona è la stessa di Windows (`windows/icona.mjs`), messa nel formato del Mac da
+`mac/icona.mjs`.
+
+**Provarlo su un Mac dove l'assistente è già installato**: `sh mac/costruisci.sh --prova` costruisce la variante di
+prova (`mac/build-prova/Assistente-AI-Prova-<versione>.dmg`): stesso codice, con nome («Assistente AI Prova»), cartella
+dei dati, porta (4986) e identificativo diversi. Si accende anche senza finestra, per le prove:
+`"…/Assistente AI Prova.app/Contents/MacOS/AssistenteAI" --senza-finestra` (e `--ferma` per spegnerla). Con
+`JARVIS_SBK_CASA` (un percorso assoluto) la cartella dei dati è un'altra.
 
 ## La modalità vero: le tue fonti, in sola lettura
 
@@ -672,8 +764,11 @@ collegarla e due pulsanti.
 
 - **Avvia il collegamento** apre una finestra di terminale nuova con il login ufficiale della fonte, per esempio
   `gh auth login --web`. Il login lo fai tu, lì e nel browser, con il tuo account: Jarvis non vede password né
-  codici e non legge cosa succede nella finestra. Su Windows la finestra la apre `cmd /c start`; su Mac Terminal
-  (questo non è ancora stato provato su un Mac). Su altri sistemi la scheda ti dice il comando da lanciare a mano.
+  codici e non legge cosa succede nella finestra. Su Windows la finestra la apre `cmd /c start`. Sul Mac il comando
+  va in un piccolo script `.command` (in una cartella temporanea solo sua, che si cancella da solo appena parte) e lo
+  apre il Terminale, con la cartella e le sole variabili che servono (`PATH`, `JARVIS_SBK_CONFIG`, `JARVIS_SBK_CASA`):
+  provato su un Mac con programmi finti al posto del login e di Claude Code. Su altri sistemi la scheda ti dice il
+  comando da lanciare a mano.
 - **Verifica adesso** rifà subito il controllo della fonte. Per le fonti che legge il cervello gli chiede di
   rileggerle (serve il cervello acceso, in modalità vero); per SBK fa partire un giro.
 
@@ -1178,6 +1273,9 @@ lib/sistema.mjs      quando è nato un processo: un segno del cervello rimasto d
 sbk-contenitore/     l'immagine del container (Dockerfile) e lo script che gira dentro (prepara.py)
 lib/collegamenti.mjs le fonti a cui collegarsi, i loro controlli innocui e la guida per collegarle
 lib/terminale.mjs    la finestra di terminale con il login ufficiale di una fonte (Windows e Mac)
+windows/             l'installabile per Windows: costruisci.ps1, l'avviatore (Avviatore.cs, Finestra.cs), kit.json
+mac/                 l'installabile per Mac: costruisci.sh (.dmg con il .pkg), l'avviatore (Avviatore.swift), icona.mjs,
+                     pacchetto/ (gli script prima e dopo l'installazione, le pagine dell'Installer, il Leggimi)
 lib/giro.mjs         il giro proattivo
 lib/ordini.mjs       esegue i messaggi della chat e le risposte Sì/No, o li passa al cervello
 lib/cervello.mjs     sapere se il cervello è acceso e l'attesa che lo sveglia
@@ -1257,9 +1355,22 @@ Le funzioni di `prepara.py` che lanciano gli stadi gratuiti hanno la loro prova 
   preparazione (lo dice «aggiornata …» in cima all'elenco).
 - **SBK senza Docker su Mac e Linux**: lo strato è per Windows. Sul Mac SBK gira da sé, ma Jarvis non sa ancora
   lanciarlo lì.
+- **L'installabile per Mac, le rifiniture**:
+  - **niente firma Apple**: senza un account sviluppatore (a pagamento) il pacchetto non è firmato né «notarizzato», e
+    la prima volta va aperto con «Apri comunque» (vedi «L'installabile per Mac»). Quel gesto segue la guida di Apple:
+    sul Mac di prova il pacchetto è stato installato dal Terminale, non con il mouse;
+  - **niente disinstallatore**: si toglie a mano (tre passi, nella stessa sezione);
+  - **le credenziali delle fonti** sono in chiaro con il permesso 600, non nel Portachiavi;
+  - **la versione per Mac Intel** si costruisce (`--intel`) ma non è provata: il Mac di prova è un M4;
+  - **la finestra del cervello** resta aperta con «[Processo completato]» dopo «Spegni il cervello» (dipende dalle
+    impostazioni del Terminale); chiuderla da sola vorrebbe il permesso di «controllare il Terminale»;
+  - **mentre si apre la finestra del Terminale** (login di una fonte, cervello), un tasto premuto in quel momento finisce
+    davanti al comando e il comando non parte (visto in prova): basta ripremere il pulsante. Lo script rimasto si
+    toglie da solo la volta dopo.
 - **Il resto del kit per chiunque** (fetta 6). Ci sono l'installazione con i controlli e la configurazione di partenza,
   il primo avvio guidato nel pannello e il profilo dell'organizzazione; nel codice non restano nomi né porte di questa
-  macchina (lo controlla `prove/kit.test.mjs`). Manca la prova su un Mac.
+  macchina (lo controlla `prove/kit.test.mjs`). Sul Mac le prove passano tutte (quelle solo di Windows si saltano e
+  lo dicono).
 - **La preparazione sul PC è di oggi**: provata su persone inventate. Va accesa in `config.vero.json`
   (`"motore": "windows"`) e provata sui dati veri.
 - **Quello che SBK sa, nel pannello**: la scheda e il cervello leggono la conoscenza (chi è, primo e ultimo contatto,
@@ -1286,8 +1397,7 @@ Le funzioni di `prepara.py` che lanciano gli stadi gratuiti hanno la loro prova 
   volta) è provato con il Claude finto. In modalità vero non servono: verso fuori non si scrive proprio.
 - **Il freno non è una gabbia**: in modalità esempio guarda il testo dei comandi, e del codice nascosto in uno script
   non lo vede. Per questo il modo di serie resta quello in cui Claude Code chiede conferma.
-- **Il collegamento guidato su Mac**: su Windows la finestra del login si apre ed è provata; su Mac (Terminal con
-  `osascript`) è scritta ma non ancora provata, perché qui non c'è un Mac. Nel kit con la configurazione (le fonti del
+- **Le chiavi nel kit con la configurazione**: nel kit con la configurazione (le fonti del
   cervello) le chiavi di PostHog e Clarity si scrivono ancora a mano nel file delle chiavi; dalla pagina Collega gli
   strumenti di lavoro si collegano invece con la loro scheda (vedi «Collegare gli strumenti di lavoro»).
 - **Gli strumenti di lavoro con i servizi veri**: i cinque connettori sono provati con servizi finti costruiti sulla

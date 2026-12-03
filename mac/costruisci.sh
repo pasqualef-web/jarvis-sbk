@@ -1,9 +1,11 @@
 #!/bin/sh
-# Costruisce l'installabile per Mac dell'assistente: mac/build/Assistente-AI-<versione>.pkg, con accanto la sua
-# impronta SHA-256 (….pkg.sha256), da controllare prima di installare. Dentro c'è un'app vera, «Assistente AI.app»:
-# l'avviatore con la sua finestra (mac/Avviatore.swift), Node (preso dal sito ufficiale) e il kit.
+# Costruisce l'installabile per Mac dell'assistente: mac/build/Assistente-AI-<versione>.dmg, con accanto la sua
+# impronta SHA-256 (….dmg.sha256), da controllare prima di installare. Nel .dmg ci sono il pacchetto «Installa
+# Assistente AI.pkg» (doppio clic: installa e apre l'assistente) e «Leggimi.txt». Dentro il pacchetto c'è un'app vera,
+# «Assistente AI.app»: l'avviatore con la sua finestra (mac/Avviatore.swift), Node (preso dal sito ufficiale) e il kit.
+# Accanto al .dmg resta anche il .pkg da solo, con la sua impronta (per installarlo da riga di comando).
 #   sh mac/costruisci.sh            per i Mac con Apple Silicon (M1, M2, M3, M4…)
-#   sh mac/costruisci.sh --intel    per i Mac con processore Intel (mac/build/Assistente-AI-<versione>-Intel.pkg)
+#   sh mac/costruisci.sh --intel    per i Mac con processore Intel (mac/build/Assistente-AI-<versione>-Intel.dmg)
 #   sh mac/costruisci.sh --prova    la variante di prova (vedi sotto)
 # Servono gli Strumenti da riga di comando di Apple (gratuiti: `xcode-select --install`) e, la prima volta, la rete per
 # scaricare Node dal sito ufficiale (poi resta in mac/cache). Tutto il resto c'è già in macOS (pkgbuild, productbuild,
@@ -16,7 +18,7 @@
 # cartella. Node ha versione e impronta SHA-256 fissate qui sotto; in più deve essere firmato dalla Node.js Foundation
 # (Developer ID, squadra HX7739G8FX) e quella firma resta com'è dentro l'app.
 #
-# Con --prova costruisce la variante di prova (mac/build-prova/Assistente-AI-Prova-<versione>.pkg): stesso codice, ma
+# Con --prova costruisce la variante di prova (mac/build-prova/Assistente-AI-Prova-<versione>.dmg): stesso codice, ma
 # nome, cartella dei dati, porta (4986) e identificativo diversi. Serve a provare davvero l'installabile su un Mac dove
 # l'assistente è già installato, senza toccarlo.
 set -eu
@@ -53,12 +55,12 @@ else
   NOME='Assistente AI'; ID='local.assistente-ai'; BUILD="$QUI/build"; USCITA="Assistente-AI-$VERSIONE"
 fi
 if [ "$INTEL" = 1 ]; then
-  ARCH='x64'; ARCH_APPLE='x86_64'; NODE_IMPRONTA="$NODE_IMPRONTA_X64"; USCITA="$USCITA-Intel"
+  ARCH='x64'; ARCH_APPLE='x86_64'; NODE_IMPRONTA="$NODE_IMPRONTA_X64"; USCITA="$USCITA-Intel"; PROCESSORE='processore Intel'
 else
-  ARCH='arm64'; ARCH_APPLE='arm64'; NODE_IMPRONTA="$NODE_IMPRONTA_ARM64"
+  ARCH='arm64'; ARCH_APPLE='arm64'; NODE_IMPRONTA="$NODE_IMPRONTA_ARM64"; PROCESSORE='Apple Silicon (M1, M2, M3, M4 e successivi)'
 fi
 
-for programma in git curl tar shasum codesign pkgbuild productbuild lipo xcrun; do
+for programma in git curl tar shasum codesign pkgbuild productbuild hdiutil lipo xcrun; do
   command -v "$programma" >/dev/null 2>&1 || ferma "Non trovo $programma: servono gli Strumenti da riga di comando di Apple (xcode-select --install)."
 done
 xcrun --sdk macosx --find swiftc >/dev/null 2>&1 || ferma 'Non trovo il compilatore Swift: installa gli Strumenti da riga di comando di Apple (xcode-select --install).'
@@ -171,7 +173,8 @@ SCRIPT="$BUILD/script"
 RISORSE="$BUILD/risorse"
 mkdir -p "$SCRIPT" "$RISORSE"
 riempi() {
-  sed -e "s|@NOME@|$NOME|g" -e "s|@ID@|$ID|g" -e "s|@VERSIONE@|$VERSIONE|g" -e "s|@ARCHITETTURA@|$ARCH_APPLE|g" "$1" > "$2"
+  sed -e "s|@NOME@|$NOME|g" -e "s|@ID@|$ID|g" -e "s|@VERSIONE@|$VERSIONE|g" -e "s|@ARCHITETTURA@|$ARCH_APPLE|g" \
+    -e "s|@PROCESSORE@|$PROCESSORE|g" "$1" > "$2"
 }
 riempi "$QUI/pacchetto/preinstall" "$SCRIPT/preinstall"
 riempi "$QUI/pacchetto/postinstall" "$SCRIPT/postinstall"
@@ -201,9 +204,20 @@ pkgbuild --quiet --root "$BUILD/radice" --component-plist "$BUILD/componenti.pli
 productbuild --quiet --distribution "$BUILD/distribuzione.xml" --resources "$RISORSE" --package-path "$BUILD" "$BUILD/$USCITA.pkg"
 rm -f "$BUILD/programma.pkg"
 
-# 8. l'impronta dell'installabile, in un file accanto: chi lo riceve la confronta prima di installare (README)
-IMPRONTA=$(shasum -a 256 "$BUILD/$USCITA.pkg" | cut -d ' ' -f 1)
-printf '%s  %s\n' "$IMPRONTA" "$USCITA.pkg" > "$BUILD/$USCITA.pkg.sha256"
-MB=$(du -k "$BUILD/$USCITA.pkg" | awk '{ printf "%.1f", $1 / 1024 }')
-echo "Fatto: $BUILD/$USCITA.pkg ($MB MB), dal commit $COMMIT"
-echo "SHA-256: $IMPRONTA"
+# 8. il .dmg da consegnare: il pacchetto con un nome che dice cosa fa, e il Leggimi. Compresso, in sola lettura
+DISCO="$BUILD/disco"
+mkdir -p "$DISCO"
+cp "$BUILD/$USCITA.pkg" "$DISCO/Installa $NOME.pkg"
+riempi "$QUI/pacchetto/Leggimi.txt" "$DISCO/Leggimi.txt"
+hdiutil create -quiet -volname "$NOME $VERSIONE" -srcfolder "$DISCO" -fs HFS+ -format UDZO -ov "$BUILD/$USCITA.dmg" \
+  || ferma 'il .dmg non si è creato'
+hdiutil verify -quiet "$BUILD/$USCITA.dmg" || ferma 'il .dmg non torna'
+rm -rf "$DISCO"
+
+# 9. le impronte, in un file accanto a ciascuno: chi li riceve le confronta prima di installare (README)
+for FILE in "$USCITA.dmg" "$USCITA.pkg"; do
+  printf '%s  %s\n' "$(shasum -a 256 "$BUILD/$FILE" | cut -d ' ' -f 1)" "$FILE" > "$BUILD/$FILE.sha256"
+done
+MB=$(du -k "$BUILD/$USCITA.dmg" | awk '{ printf "%.1f", $1 / 1024 }')
+echo "Fatto: $BUILD/$USCITA.dmg ($MB MB), dal commit $COMMIT"
+echo "SHA-256: $(cut -d ' ' -f 1 "$BUILD/$USCITA.dmg.sha256")"

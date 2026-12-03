@@ -1,0 +1,35 @@
+@NOME@ @VERSIONE@ per Mac
+==========================
+
+Installare
+----------
+1. Doppio clic su «Installa @NOME@.pkg» e segui i passi. Installa solo per te,
+   nella cartella Applicazioni della tua cartella Inizio: non serve la password
+   di amministratore. Alla fine l'assistente si apre da solo.
+
+2. La prima volta il Mac lo blocca, perché il pacchetto non ha una firma Apple
+   a pagamento: compare «Non aperto» (oppure «non può essere aperto»).
+   Premi «Fine», poi:
+   - apri Impostazioni di Sistema > Privacy e sicurezza;
+   - scorri in basso fino a «Sicurezza»: c'è la riga su «Installa @NOME@.pkg»;
+   - premi «Apri comunque», poi di nuovo «Apri comunque» (se lo chiede, metti la
+     password del Mac o usa Touch ID).
+   Su macOS 13 e 14 basta anche: clic destro sul pacchetto, «Apri», «Apri».
+   Serve solo la prima volta.
+
+Aprirlo le volte dopo
+---------------------
+Da Launchpad, oppure con Spotlight: Cmd+Spazio, scrivi «@NOME@», Invio.
+Per tenerlo nel Dock: con l'assistente aperto, clic destro sulla sua icona nel
+Dock, «Opzioni», «Mantieni nel Dock».
+
+Chiusa la finestra l'assistente resta acceso per rileggere le tue fonti; si
+spegne da Personalizza, «Spegni», oppure da solo dopo 3 ore senza la finestra.
+
+I tuoi dati
+-----------
+Stanno in Libreria > Application Support > @NOME@, fuori dall'app.
+Installare una versione nuova sopra la vecchia non li tocca: non devi
+ricollegare niente.
+
+Richiede macOS 13 o più recente. Questa copia è per i Mac con @PROCESSORE@.
