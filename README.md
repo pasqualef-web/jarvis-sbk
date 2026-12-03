@@ -306,6 +306,9 @@ programma per Mac.
 - **Installato sopra una versione di prima** la aggiorna: il pacchetto spegne finestra e pannello della versione
   installata; al primo avvio la versione nuova sostituisce tutto il kit (un file che non ha più non resta) e riaccende.
   Configurazione, dati, scelte e fonti collegate restano dove sono: non si ricollega niente e il benvenuto non riparte.
+- **Il microfono della chat** usa il riconoscimento vocale del Mac, dalla finestra dell'app (vedi «Parlare
+  all'assistente»): i permessi del microfono e del riconoscimento vocale li chiede il Mac la prima volta che lo premi,
+  con le due frasi scritte nell'app (`NSMicrophoneUsageDescription`, `NSSpeechRecognitionUsageDescription`).
 - **Il cervello** si accende dalla pagina come su Windows, se Claude Code c'è ed è collegato: si apre una finestra del
   **Terminale** con la sessione. Se Claude Code manca, la pagina dà il comando ufficiale per Mac
   (`curl -fsSL https://claude.ai/install.sh | bash`, nel Terminale). Con «Spegni il cervello» la sessione si ferma; la
@@ -1502,7 +1505,7 @@ procedura `/su-misura`.
 5. **Persone**: a sinistra la memoria di SBK, cioè le persone che conosce, con cerchia, ultimo contatto e punteggio;
    a destra la scheda con punteggio, cerchia, primo e ultimo contatto, contatti per canale, ruoli nel tempo, promesse
    aperte, ultimi contatti e le ultime 18 settimane.
-6. **Chat**: una domanda in parole tue va alla memoria di SBK («What did we agree with Acme on the pilot?»), oppure
+6. **Chat** (scritta, o a voce con il microfono: vedi «Parlare all'assistente»): una domanda in parole tue va alla memoria di SBK («What did we agree with Acme on the pilot?»), oppure
    `chi è Mario Rossi`, `chi sa cosa su Globex`, `bozza per Lucia Bianchi`, `brief`, `chi si sta raffreddando`, `giro`.
 7. **Collega**: Slack, posta e calendario, cosa ho capito di te, e gli strumenti di lavoro (GitHub, Clarity, Sentry,
    PostHog, CloudWatch).
@@ -1514,6 +1517,41 @@ procedura `/su-misura`.
    «Accendi il cervello»), «La tua memoria», «Come scrivo» e «Rivedi il benvenuto».
 
 I contenuti che arrivano da SBK sono in inglese, come li scrive SBK. L'interfaccia è in italiano.
+
+## Parlare all'assistente: il microfono nella chat
+
+Accanto al tasto di invio della chat c'è il **microfono**: invece di scrivere un ordine, lo dici.
+
+- **Un clic** e parli: il testo compare nel campo mentre parli. Un altro clic, oppure qualche secondo di silenzio (4
+  dopo l'ultima parola, 8 se non dici niente), e smette di ascoltare. Il testo **resta nel campo**: lo rileggi, lo
+  correggi e premi Invio. Di serie non parte da solo: una parola capita male non diventa un ordine.
+- **Tenuto premuto** (il microfono, oppure **⌥M** sul Mac e **Alt+M** altrove): ascolta finché tieni premuto e quando
+  lasci **manda**. È la strada veloce, per chi la vuole. La scorciatoia vale quando la chat è in vista e non stai
+  scrivendo in un altro campo.
+- Mentre ascolta, il microfono e il bordo della casella diventano rossi e sotto c'è **«Ti ascolto…»**. **Esc** annulla:
+  il campo torna com'era e non parte niente. Invio (o «Invia») mentre ascolta smette di ascoltare e lascia il testo da
+  rileggere. Al massimo un minuto per volta: poi smette da solo e il testo resta da rileggere, anche tenuto premuto
+  (non parte). Se il microfono non si accende entro il minuto (per esempio la domanda del Mac lasciata aperta), si
+  annulla e il campo torna com'era.
+- La lingua è quella dell'assistente (l'italiano). La riga d'aiuto sotto il campo ricorda come si usa.
+- Il testo dettato è testo come quello scritto: parte dalla **stessa strada dei messaggi** (stesso token, stesse regole).
+  L'audio **non si registra e non si salva**: né in un file, né nella cartella dei dati.
+
+**Come trascrive.**
+
+- **Nell'assistente installato sul Mac** con il riconoscimento vocale del Mac (il framework Speech di Apple), dalla
+  finestra dell'app: la pagina chiede «ascolta» e «ferma», la finestra rimanda il testo mentre parli e quello finale.
+  Quando il Mac sa riconoscere la lingua **sul computer**, l'assistente glielo chiede esplicitamente e la voce non esce
+  dal Mac; se non può, la voce passa dal **servizio di dettatura di Apple**, e una riga sotto il campo lo dice prima del
+  primo uso. Il ponte fra pagina e finestra risponde solo alla pagina dell'assistente (127.0.0.1 sulla sua porta) e
+  solo a quattro richieste (stato, ascolta, ferma, annulla): non dà accesso a nient'altro del Mac.
+- **I permessi** li chiede il Mac la prima volta che premi il microfono: «Assistente AI» vorrebbe usare il microfono, e
+  poi il riconoscimento vocale, con due frasi che spiegano perché. Se dici di no, o li togli dopo, il microfono si vede
+  barrato e il clic spiega dove si ridanno: **Impostazioni di sistema → Privacy e sicurezza → Microfono** (o
+  **Riconoscimento vocale**). L'assistente non insiste e non cambia mai da solo le impostazioni del sistema.
+- **La pagina aperta in un browser** usa il riconoscimento vocale del browser, se c'è (per esempio Chrome, Edge,
+  Safari): una riga sotto il campo dice che in quel caso la voce passa dal servizio del browser. Dove non c'è (Firefox,
+  la finestra dell'assistente per Windows) il microfono non compare. Niente servizi a pagamento, niente chiavi.
 
 ## Gli stessi comandi dal terminale
 
@@ -1690,6 +1728,12 @@ JARVIS_SBK_BROWSER="/percorso/di/chrome" node --test prove/browser.test.mjs
 
 Su Windows con PowerShell: `$env:JARVIS_SBK_BROWSER = '<percorso di msedge.exe o chrome.exe>'` e poi il comando.
 
+La voce (`prove/voce.test.mjs`) si prova con un ponte finto al posto di quello della finestra del Mac, con un
+riconoscimento del browser finto e con un DOM finto: parziali, finale, clic, tenuto premuto, silenzio, Esc, permesso
+negato, tasto assente. Sul Mac la prova compila anche il ponte nativo da solo (con il compilatore Swift degli Strumenti
+di Apple) e ne prova le regole: a chi risponde e quali richieste accetta. Il microfono vero non lo usa nessuna prova:
+quello si prova a mano, sull'app installata.
+
 E una prova dal vivo con Docker e SBK vero, su persone inventate (`prove/ingresso-sbk.test.mjs`, l'ultima), che di
 base si salta. Serve Docker acceso e l'immagine `jarvis-sbk:0.2`:
 
@@ -1727,7 +1771,12 @@ Le funzioni di `prepara.py` che lanciano gli stadi gratuiti hanno la loro prova 
     impostazioni del Terminale); chiuderla da sola vorrebbe il permesso di «controllare il Terminale»;
   - **mentre si apre la finestra del Terminale** (login di una fonte, cervello), un tasto premuto in quel momento finisce
     davanti al comando e il comando non parte (visto in prova): basta ripremere il pulsante. Lo script rimasto si
-    toglie da solo la volta dopo.
+    toglie da solo la volta dopo;
+  - **il microfono dopo un aggiornamento**: l'app ha solo la firma «ad hoc», che cambia a ogni versione, quindi il Mac
+    potrebbe chiedere di nuovo i permessi del microfono e del riconoscimento vocale (da verificare al prossimo
+    aggiornamento).
+- **La voce su Windows**: nella finestra dell'assistente per Windows il microfono non compare, perché lì il
+  riconoscimento del browser non c'è. Servirebbe un ponte come quello del Mac, con il riconoscimento vocale di Windows.
 - **Il resto del kit per chiunque** (fetta 6). Ci sono l'installazione con i controlli e la configurazione di partenza,
   il primo avvio guidato nel pannello e il profilo dell'organizzazione; nel codice non restano nomi né porte di questa
   macchina (lo controlla `prove/kit.test.mjs`). Sul Mac le prove passano tutte (quelle solo di Windows si saltano e

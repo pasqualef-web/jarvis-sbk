@@ -8,6 +8,8 @@
 // Prima di aprire la finestra controlla che sulla porta risponda davvero l'assistente: con una sfida casuale a cui
 // risponde solo chi conosce il segreto della cartella dell'assistente (dati/.token); a un altro programma sulla stessa
 // porta non apre niente. Un secondo doppio clic porta davanti la finestra già aperta: mai un doppione.
+// Il microfono della chat passa da qui: il ponte della voce (più sotto) trascrive con il riconoscimento vocale del Mac
+// e risponde solo alla pagina dell'assistente.
 //
 // Opzioni (per l'installabile e per le prove, non per chi lo usa):
 //   --ferma            chiude la finestra e spegne il pannello: lo usa l'installabile prima di cambiare i file
@@ -23,8 +25,10 @@
 // Si compila con swiftc degli Strumenti da riga di comando di Apple (gratuiti): vedi mac/costruisci.sh.
 
 import AppKit
+import AVFoundation
 import CryptoKit
 import Darwin
+import Speech
 import WebKit
 
 #if PROVA
@@ -367,6 +371,299 @@ func chiudiFinestra(_ casa: String) {
   aspetta(40, ogni: 0.25) { finestraAperta(casa) }
 }
 
+// ───────────────────────────── la voce: inizio ─────────────────────────────
+//
+// Il ponte della voce fra la pagina e il riconoscimento vocale del Mac (il framework Speech di Apple). La pagina
+// (pannello/pubblico/voce.js) chiede «stato», «ascolta», «ferma» o «annulla» con window.webkit.messageHandlers.voce;
+// il ponte rimanda il testo parziale e quello finale con l'evento «assistente-voce». Risponde solo alla pagina
+// dell'assistente (la cornice principale, http://127.0.0.1 sulla sua porta) e solo a queste quattro richieste: non legge
+// né dice altro del sistema. L'audio va dal microfono al riconoscimento in memoria: non si scrive in nessun file.
+// Riconosce sul computer quando il Mac lo permette per quella lingua (lo chiede esplicitamente:
+// requiresOnDeviceRecognition); se no passa dal servizio di dettatura di Apple, e la pagina lo dice prima del primo uso.
+// I permessi (microfono e riconoscimento vocale) li chiede il sistema la prima volta che si preme il microfono, con le
+// frasi dell'Info.plist (mac/costruisci.sh); se la persona dice di no, la pagina spiega dove si ridanno. Il programma
+// non cambia mai le impostazioni del sistema.
+// Questo blocco non usa niente del resto del file: prove/voce.test.mjs lo compila da solo e ne prova le regole.
+
+/** Vero solo per la pagina dell'assistente: la cornice principale, http://127.0.0.1 sulla porta dell'assistente. */
+func richiestaDallAssistente(protocollo: String, host: String, porta: Int, principale: Bool, portaAssistente: Int) -> Bool {
+  principale && portaAssistente > 0 && protocollo == "http" && host == "127.0.0.1" && porta == portaAssistente
+}
+
+/** Le sole richieste che la pagina può fare al ponte della voce. */
+enum RichiestaVoce: Equatable {
+  case stato(lingua: String)
+  case ascolta(lingua: String, sessione: Int)
+  case ferma(sessione: Int)
+  case annulla(sessione: Int)
+}
+
+/** La lingua chiesta dalla pagina, solo nella forma «it» o «it-IT»: ogni altra cosa vale l'italiano. */
+func linguaDellaVoce(_ valore: Any?) -> String {
+  guard let s = valore as? String, s.utf8.count <= 6, s.range(of: "^[a-z]{2,3}(-[A-Z]{2})?$", options: .regularExpression) != nil else { return "it-IT" }
+  return s
+}
+
+/** Il numero della sessione, come lo manda la pagina: un intero da 1 a un miliardo (non un sì o un no). */
+func sessioneDellaVoce(_ valore: Any?) -> Int? {
+  guard let n = valore as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID() else { return nil }
+  let d = n.doubleValue
+  guard d.rounded() == d, d >= 1, d <= 1_000_000_000 else { return nil }
+  return Int(d)
+}
+
+/** La richiesta della pagina, se è una delle quattro e ben fatta; nil per tutto il resto. */
+func leggiRichiestaVoce(_ corpo: Any) -> RichiestaVoce? {
+  guard let d = corpo as? [String: Any], let cosa = d["cosa"] as? String else { return nil }
+  switch cosa {
+  case "stato":
+    return .stato(lingua: linguaDellaVoce(d["lingua"]))
+  case "ascolta":
+    guard let s = sessioneDellaVoce(d["sessione"]) else { return nil }
+    return .ascolta(lingua: linguaDellaVoce(d["lingua"]), sessione: s)
+  case "ferma":
+    guard let s = sessioneDellaVoce(d["sessione"]) else { return nil }
+    return .ferma(sessione: s)
+  case "annulla":
+    guard let s = sessioneDellaVoce(d["sessione"]) else { return nil }
+    return .annulla(sessione: s)
+  default:
+    return nil
+  }
+}
+
+/** Che cosa dire alla pagina di un errore del riconoscimento: niente parlato, dettatura spenta, o un altro. */
+func erroreDellaVoce(dominio: String, codice: Int) -> String {
+  if dominio == "kAFAssistantErrorDomain" && codice == 1110 { return "niente" }
+  if (dominio == "kLSRErrorDomain" && codice == 201) || (dominio == "kAFAssistantErrorDomain" && codice == 1700) { return "spento" }
+  return "riconoscimento"
+}
+
+func permessoScritto(_ s: AVAuthorizationStatus) -> String {
+  switch s {
+  case .authorized: return "si"
+  case .notDetermined: return "da-chiedere"
+  default: return "no"
+  }
+}
+
+func permessoScritto(_ s: SFSpeechRecognizerAuthorizationStatus) -> String {
+  switch s {
+  case .authorized: return "si"
+  case .notDetermined: return "da-chiedere"
+  default: return "no"
+  }
+}
+
+/** Il riconoscimento per quella lingua, solo se è proprio quella (senza, il sistema ripiega sulla lingua della dettatura). */
+func riconoscitoreDellaVoce(_ lingua: String) -> SFSpeechRecognizer? {
+  guard let r = SFSpeechRecognizer(locale: Locale(identifier: lingua)) else { return nil }
+  let base = { (t: String) in t.split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map(String.init) ?? t }
+  return base(r.locale.identifier) == base(lingua) ? r : nil
+}
+
+final class PonteVoce: NSObject, WKScriptMessageHandlerWithReply {
+  /** Dice se il messaggio arriva dalla pagina dell'assistente: lo sa la finestra, che conosce la sua porta. */
+  private let permessa: (WKScriptMessage) -> Bool
+  /** Rimanda un evento alla pagina (la finestra lo manda solo se c'è ancora la pagina dell'assistente). */
+  private let rimanda: ([String: Any]) -> Void
+  private var sessione = 0
+  private var riconoscitore: SFSpeechRecognizer?
+  private var richiesta: SFSpeechAudioBufferRecognitionRequest?
+  private var compito: SFSpeechRecognitionTask?
+  private var motore: AVAudioEngine?
+  private var limite: Timer?
+
+  init(permessa: @escaping (WKScriptMessage) -> Bool, rimanda: @escaping ([String: Any]) -> Void) {
+    self.permessa = permessa
+    self.rimanda = rimanda
+  }
+
+  func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void) {
+    guard permessa(m) else {
+      replyHandler(nil, "Richiesta non permessa.")
+      return
+    }
+    guard let r = leggiRichiestaVoce(m.body) else {
+      replyHandler(nil, "Richiesta non valida.")
+      return
+    }
+    switch r {
+    case .stato(let lingua):
+      replyHandler(stato(lingua), nil)
+    case let .ascolta(lingua, s):
+      ascolta(lingua, s) { replyHandler($0, nil) }
+    case .ferma(let s):
+      if s == sessione { ferma() }
+      replyHandler(["ok": true], nil)
+    case .annulla(let s):
+      if s == sessione { annulla() }
+      replyHandler(["ok": true], nil)
+    }
+  }
+
+  /** Cosa c'è, senza chiedere niente alla persona: il riconoscimento per la lingua, se resta sul computer, i permessi. */
+  private func stato(_ lingua: String) -> [String: Any] {
+    let r = riconoscitoreDellaVoce(lingua)
+    return [
+      "disponibile": r != nil,
+      "sulComputer": r?.supportsOnDeviceRecognition ?? false,
+      "microfono": permessoScritto(AVCaptureDevice.authorizationStatus(for: .audio)),
+      "riconoscimento": permessoScritto(SFSpeechRecognizer.authorizationStatus()),
+      "app": Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "Assistente AI",
+    ]
+  }
+
+  private func ascolta(_ lingua: String, _ nuova: Int, risposta: @escaping ([String: Any]) -> Void) {
+    annulla() // una sessione sola alla volta
+    sessione = nuova
+    chiediPermessi { errore in
+      // nel frattempo la pagina ha annullato, o ha chiesto un'altra sessione
+      guard self.sessione == nuova else {
+        risposta(["ok": false, "errore": "annullata"])
+        return
+      }
+      if let errore {
+        self.sessione = 0
+        risposta(["ok": false, "errore": errore])
+        return
+      }
+      risposta(self.avvia(lingua, nuova))
+    }
+  }
+
+  /**
+   * Il microfono, poi il riconoscimento vocale: se la persona non ha ancora risposto, li chiede il sistema (una volta
+   * sola, con le frasi dell'Info.plist); se ha detto di no, non si chiede più e la pagina spiega dove si ridanno.
+   */
+  private func chiediPermessi(_ fatto: @escaping (String?) -> Void) {
+    let qui: (String?) -> Void = { e in DispatchQueue.main.async { fatto(e) } }
+    let riconoscimento = {
+      switch SFSpeechRecognizer.authorizationStatus() {
+      case .authorized: qui(nil)
+      case .notDetermined: SFSpeechRecognizer.requestAuthorization { s in qui(s == .authorized ? nil : "permesso-riconoscimento") }
+      default: qui("permesso-riconoscimento")
+      }
+    }
+    switch AVCaptureDevice.authorizationStatus(for: .audio) {
+    case .authorized:
+      riconoscimento()
+    case .notDetermined:
+      AVCaptureDevice.requestAccess(for: .audio) { si in
+        if si { DispatchQueue.main.async { riconoscimento() } } else { qui("permesso-microfono") }
+      }
+    default:
+      qui("permesso-microfono")
+    }
+  }
+
+  private func avvia(_ lingua: String, _ s: Int) -> [String: Any] {
+    guard let r = riconoscitoreDellaVoce(lingua) else {
+      sessione = 0
+      return ["ok": false, "errore": "lingua"]
+    }
+    guard r.isAvailable else {
+      sessione = 0
+      return ["ok": false, "errore": "non-disponibile"]
+    }
+    let sulComputer = r.supportsOnDeviceRecognition
+    let richiesta = SFSpeechAudioBufferRecognitionRequest()
+    richiesta.shouldReportPartialResults = true
+    // sul computer quando si può: chiesto esplicitamente, così l'audio non esce dal Mac
+    richiesta.requiresOnDeviceRecognition = sulComputer
+    richiesta.addsPunctuation = true
+    richiesta.taskHint = .dictation
+    let motore = AVAudioEngine()
+    let ingresso = motore.inputNode
+    let formato = ingresso.outputFormat(forBus: 0)
+    guard formato.sampleRate > 0, formato.channelCount > 0 else {
+      sessione = 0
+      return ["ok": false, "errore": "microfono"]
+    }
+    // l'audio passa solo da qui: dal microfono al riconoscimento, in memoria
+    ingresso.installTap(onBus: 0, bufferSize: 1024, format: formato) { buffer, _ in richiesta.append(buffer) }
+    motore.prepare()
+    do {
+      try motore.start()
+    } catch {
+      ingresso.removeTap(onBus: 0)
+      sessione = 0
+      return ["ok": false, "errore": "microfono"]
+    }
+    riconoscitore = r
+    self.richiesta = richiesta
+    self.motore = motore
+    compito = r.recognitionTask(with: richiesta) { [weak self] risultato, errore in
+      let testo = risultato?.bestTranscription.formattedString
+      let chiuso = risultato?.speechRecognitionMetadata != nil
+      let finale = risultato?.isFinal ?? false
+      let e: (String, Int)? = errore.map { (($0 as NSError).domain, ($0 as NSError).code) }
+      DispatchQueue.main.async { self?.risultato(s, testo: testo, chiuso: chiuso, finale: finale, errore: e) }
+    }
+    // al massimo un minuto e mezzo per volta, anche se la pagina non chiede di smettere
+    limite = Timer.scheduledTimer(withTimeInterval: 90, repeats: false) { [weak self] _ in
+      if self?.sessione == s { self?.ferma() }
+    }
+    return ["ok": true, "sulComputer": sulComputer]
+  }
+
+  private func risultato(_ s: Int, testo: String?, chiuso: Bool, finale: Bool, errore: (String, Int)?) {
+    guard s == sessione, compito != nil else { return }
+    if let testo {
+      rimanda(["sessione": s, "tipo": "testo", "testo": testo, "chiuso": chiuso && !finale, "finale": finale])
+    }
+    if let (dominio, codice) = errore {
+      rimanda(["sessione": s, "tipo": "errore", "errore": erroreDellaVoce(dominio: dominio, codice: codice), "codice": "\(dominio) \(codice)"])
+    }
+    if errore != nil || finale {
+      chiudi()
+      sessione = 0
+      rimanda(["sessione": s, "tipo": "fine"])
+    }
+  }
+
+  /** Smette di ascoltare: il microfono si spegne subito, il riconoscimento finisce con quello che ha sentito. */
+  private func ferma() {
+    guard compito != nil else { return }
+    spegniMicrofono()
+    richiesta?.endAudio()
+    let s = sessione
+    // il testo finale arriva di solito subito; se non arriva, si chiude lo stesso con quello che c'è
+    DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+      guard let self, self.sessione == s, self.compito != nil else { return }
+      self.compito?.cancel()
+      self.chiudi()
+      self.sessione = 0
+      self.rimanda(["sessione": s, "tipo": "fine"])
+    }
+  }
+
+  /** Smette senza dare niente alla pagina: la pagina se n'è andata, o ha annullato (Esc). */
+  func annulla() {
+    sessione = 0
+    compito?.cancel()
+    chiudi()
+  }
+
+  private func spegniMicrofono() {
+    guard let m = motore else { return }
+    m.stop()
+    m.inputNode.removeTap(onBus: 0)
+    motore = nil
+  }
+
+  private func chiudi() {
+    spegniMicrofono()
+    limite?.invalidate()
+    limite = nil
+    compito = nil
+    richiesta = nil
+    riconoscitore = nil
+  }
+}
+
+// ───────────────────────────── la voce: fine ─────────────────────────────
+
 // ───────────────────────────── la finestra ─────────────────────────────
 
 let SFONDO = NSColor(srgbRed: 11 / 255, green: 12 / 255, blue: 13 / 255, alpha: 1)
@@ -385,6 +682,9 @@ final class Assistente: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNav
   var pagina: WKWebView!
   var origine = ""
   var indirizzo = ""
+  /** La porta della pagina dell'assistente: il ponte della voce risponde solo a lei (0 finché non è aperta). */
+  var portaPagina = 0
+  var voce: PonteVoce!
   var osservatori: [NSKeyValueObservation] = []
   var oraIcona: Date?
   var controlloIcona: Timer?
@@ -435,6 +735,7 @@ final class Assistente: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNav
     }
     origine = "http://127.0.0.1:\(porta)"
     indirizzo = origine + "/"
+    portaPagina = porta
     pagina.load(URLRequest(url: URL(string: indirizzo)!))
   }
 
@@ -457,6 +758,10 @@ final class Assistente: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNav
     // niente su disco: né cache delle pagine, né moduli, né password
     conf.websiteDataStore = .nonPersistent()
     conf.preferences.javaScriptCanOpenWindowsAutomatically = false
+    // il microfono della chat: il ponte della voce, solo per la pagina dell'assistente
+    voce = PonteVoce(permessa: { [weak self] m in self?.richiestaVocePermessa(m) ?? false },
+                     rimanda: { [weak self] e in self?.rimandaVoce(e) })
+    conf.userContentController.addScriptMessageHandler(voce, contentWorld: .page, name: "voce")
     pagina = WKWebView(frame: .zero, configuration: conf)
     pagina.navigationDelegate = self
     pagina.uiDelegate = self
@@ -495,6 +800,24 @@ final class Assistente: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNav
     !origine.isEmpty && (uri == origine || uri.hasPrefix(origine + "/"))
   }
 
+  /** Il ponte della voce risponde solo alla cornice principale della pagina dell'assistente, in questa finestra. */
+  func richiestaVocePermessa(_ m: WKScriptMessage) -> Bool {
+    let o = m.frameInfo.securityOrigin
+    return m.webView === pagina && nostro(pagina.url?.absoluteString ?? "") &&
+      richiestaDallAssistente(protocollo: o.protocol, host: o.host, porta: o.port, principale: m.frameInfo.isMainFrame, portaAssistente: portaPagina)
+  }
+
+  /** Il testo dettato torna alla pagina, solo se nella finestra c'è ancora la pagina dell'assistente. */
+  func rimandaVoce(_ evento: [String: Any]) {
+    guard nostro(pagina.url?.absoluteString ?? "") else { return }
+    pagina.callAsyncJavaScript("window.dispatchEvent(new CustomEvent('assistente-voce', { detail: evento }));",
+                               arguments: ["evento": evento], in: nil, in: .page, completionHandler: nil)
+  }
+
+  // La pagina cambia (ricaricata, un'altra pagina) o la finestra si chiude: il microfono si spegne.
+  func webView(_ w: WKWebView, didStartProvisionalNavigation n: WKNavigation!) { voce.annulla() }
+  func windowWillClose(_ notifica: Notification) { voce.annulla() }
+
   /** I collegamenti verso fuori nel browser di sempre: solo https. */
   func apriFuori(_ url: URL?) {
     guard let url, url.scheme?.lowercased() == "https" else { return }
@@ -532,7 +855,10 @@ final class Assistente: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNav
 
   func webView(_ w: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError errore: Error) { nonRisponde(errore) }
   func webView(_ w: WKWebView, didFail n: WKNavigation!, withError errore: Error) { nonRisponde(errore) }
-  func webViewWebContentProcessDidTerminate(_ w: WKWebView) { ricarica() }
+  func webViewWebContentProcessDidTerminate(_ w: WKWebView) {
+    voce.annulla()
+    ricarica()
+  }
 
   // I riquadri della pagina (avvisi, conferme) e la scelta di un'immagine: senza, nella finestra non comparirebbero.
   func webView(_ w: WKWebView, runJavaScriptAlertPanelWithMessage messaggio: String, initiatedByFrame f: WKFrameInfo, completionHandler: @escaping () -> Void) {

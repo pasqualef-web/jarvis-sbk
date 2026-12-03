@@ -144,6 +144,8 @@ else
 fi
 
 # 5. l'Info.plist: nome, identificativo, versione e commit (l'avviatore li legge per sapere se il kit copiato è il suo)
+# e le frasi che il Mac mostra quando chiede un permesso: le cartelle scelte come fonte, il microfono e il
+# riconoscimento vocale (la voce nella chat; senza le due frasi il programma si chiuderebbe alla prima richiesta)
 cat > "$APP/Contents/Info.plist" <<FINE
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -168,6 +170,8 @@ cat > "$APP/Contents/Info.plist" <<FINE
   <key>NSDesktopFolderUsageDescription</key><string>Per leggere una cartella che hai scelto come fonte (per esempio gli appunti delle riunioni).</string>
   <key>NSDocumentsFolderUsageDescription</key><string>Per leggere una cartella che hai scelto come fonte (per esempio gli appunti delle riunioni).</string>
   <key>NSDownloadsFolderUsageDescription</key><string>Per leggere una cartella che hai scelto come fonte (per esempio gli appunti delle riunioni).</string>
+  <key>NSMicrophoneUsageDescription</key><string>Per sentire quello che dici quando premi il microfono nella chat, e scriverlo nel campo come testo. L'audio non si registra e non si salva.</string>
+  <key>NSSpeechRecognitionUsageDescription</key><string>Per trasformare in testo quello che dici quando premi il microfono nella chat. Se il Mac può, lo fa sul computer; se no passa dal servizio di dettatura di Apple.</string>
 </dict>
 </plist>
 FINE
