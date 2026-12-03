@@ -296,10 +296,13 @@ func interoDalla(_ valore: Any?, _ minimo: Int, _ massimo: Int) -> Int? {
   return Int(d)
 }
 
-/** Dove la pagina grande può andare quando si apre dalla barra: una sua vista, «#chat» o «#vista/qualcosa». */
+/**
+ * Dove la pagina grande può andare quando si apre dalla barra: solo la chat. Un'altra vista no: alcune fanno qualcosa
+ * appena si aprono (con «#chiudi-finestra» l'app si chiuderebbe).
+ */
+let VISTE_DALLA_BARRA: Set<String> = ["#chat"]
 func vistaDellaPagina(_ valore: Any?) -> String? {
-  guard let s = valore as? String, s.utf8.count <= 100,
-        s.range(of: "^#[a-z][a-z-]{0,30}(/[A-Za-z0-9._@%-]{1,80})?$", options: .regularExpression) != nil else { return nil }
+  guard let s = valore as? String, VISTE_DALLA_BARRA.contains(s) else { return nil }
   return s
 }
 
@@ -481,6 +484,12 @@ final class BarraRapida: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindowD
     // il microfono: lo stesso ponte della chat grande, solo per la pagina della barra
     voce = PonteVoce(permessa: { [weak self] m in self?.permessa(m) ?? false }, rimanda: { [weak self] e in self?.manda("assistente-voce", e) })
     conf.userContentController.addScriptMessageHandler(voce, contentWorld: .page, name: "voce")
+    // finita la domanda dei permessi (che le ha preso il fuoco), la barra ancora aperta torna pronta per la tastiera
+    voce.dopoLaDomanda = { [weak self] in
+      guard let self, self.aperta, !self.pannello.isKeyWindow else { return }
+      self.presenta(self.pannello)
+      self.pannello.makeFirstResponder(self.vista)
+    }
     let ponte = PonteDellaBarra(permessa: { [weak self] m in self?.permessa(m) ?? false },
                                 rispondi: { [weak self] corpo in leggiRichiestaBarra(corpo).map { self?.fai($0) ?? ["ok": false] } })
     conf.userContentController.addScriptMessageHandler(ponte, contentWorld: .page, name: "barra")
@@ -607,8 +616,12 @@ final class BarraRapida: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindowD
     registro("altezza \(Int(nuova))")
   }
 
-  // un clic fuori (o un altro programma davanti): si chiude
-  func windowDidResignKey(_ notifica: Notification) { nascondi() }
+  // un clic fuori (o un altro programma davanti): si chiude. Non mentre il Mac chiede i permessi del microfono (la prima
+  // volta): la sua domanda prende il fuoco, e chiudere la barra annullerebbe la dettatura
+  func windowDidResignKey(_ notifica: Notification) {
+    if voce.chiedePermessi { return }
+    nascondi()
+  }
 
   // ── la scorciatoia, dalla pagina grande ──
 

@@ -14,7 +14,7 @@ import { creaGiro } from '../lib/giro.mjs';
 import { avviaServer } from '../pannello/server.mjs';
 import { DI_SERIE, TASTI, aParole, controllaScorciatoia, daEvento, etichetta, stessa } from '../pannello/pubblico/barra-regole.js';
 import { sezioneBarraRapida } from '../pannello/pubblico/barra-sezione.js';
-import { azioneBarra as clicBarra, collegaBarraRapida } from '../pannello/pubblico/barra-impostazioni.js';
+import { REGISTRA_MS, azioneBarra as clicBarra, collegaBarraRapida } from '../pannello/pubblico/barra-impostazioni.js';
 import { pensa, rigaCervello, rigaTasti, scambioDaMostrare, testoDelMessaggio } from '../pannello/pubblico/barra.js';
 import { vistaPersonalizza } from '../pannello/pubblico/viste.js';
 import { cartellaTemporanea, configDiProva, orologioFinto, sbkInMemoria } from './aiuti.mjs';
@@ -356,6 +356,60 @@ function paginaFinta({ apiNo = false } = {}) {
 
 const tasto = (code, mod = {}) => eventoFinto('keydown', { code, key: code, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...mod });
 
+test('la registrazione smette da sola: in un\'altra vista e dopo un minuto, così i tasti tornano alla pagina', async () => {
+  const mac = macFinto();
+  const p = paginaFinta();
+  p.clic('barra-cambia', mac.finestra);
+  await p.finito();
+  assert.equal(p.stato.ui.barra.registra, true);
+  // la persona va in Chat: si smette, l'app rimette quella accesa, i tasti non si fermano più
+  mac.finestra.dispatchEvent(eventoFinto('hashchange', {}));
+  await p.finito();
+  assert.equal(p.stato.ui.barra.registra, false);
+  assert.deepEqual(mac.chiamate.slice(-1), [{ cosa: 'registra', acceso: false }]);
+  assert.equal(mac.stato.sospesa, false);
+  const dopo = tasto('KeyK', { metaKey: true });
+  mac.finestra.dispatchEvent(dopo);
+  assert.equal(dopo.defaultPrevented, false, 'Cmd+K in chat non diventa la scorciatoia');
+  assert.deepEqual(p.mandate, []);
+  // il minuto: lo stesso limite dell'app
+  assert.equal(REGISTRA_MS, 60000);
+  const sorgente = leggi('pannello/pubblico/barra-impostazioni.js');
+  assert.match(sorgente, /setTimeout\(contesto\.lascia, REGISTRA_MS\)/);
+  assert.match(sorgente, /clearTimeout\(contesto\.scade\)/);
+});
+
+test('se l\'app tiene una combinazione diversa da quella salvata, alla riapertura vale quella salvata (una volta)', async () => {
+  const mac = macFinto({ accesa: s('KeyK', 'ctrl', 'opt') });
+  const p = paginaFinta();
+  collegaBarraRapida({ stato: p.stato, disegna: p.disegna, finestra: mac.finestra });
+  await p.finito();
+  assert.deepEqual(mac.chiamate, [{ cosa: 'stato' }, { cosa: 'prendi', tasto: 'Digit2', modificatori: ['maiusc', 'cmd'] }]);
+  assert.equal(etichetta(mac.stato.scelta), '⇧⌘2');
+  // salvata spenta, l'app ne tiene una: si spegne
+  const mac2 = macFinto();
+  const p2 = paginaFinta();
+  p2.stato.dati.barra = { ...p2.stato.dati.barra, acceso: false };
+  collegaBarraRapida({ stato: p2.stato, disegna: p2.disegna, finestra: mac2.finestra });
+  await p2.finito();
+  assert.deepEqual(mac2.chiamate, [{ cosa: 'stato' }, { cosa: 'spegni' }]);
+  // allineate: solo lo stato
+  const mac3 = macFinto();
+  const p3 = paginaFinta();
+  collegaBarraRapida({ stato: p3.stato, disegna: p3.disegna, finestra: mac3.finestra });
+  await p3.finito();
+  assert.deepEqual(mac3.chiamate, [{ cosa: 'stato' }]);
+  // se l'app dice di no, non si riprova a ogni ritorno della finestra
+  const mac4 = macFinto({ accesa: s('KeyK', 'ctrl', 'opt'), rifiuta: new Set(['⇧⌘2']) });
+  const p4 = paginaFinta();
+  collegaBarraRapida({ stato: p4.stato, disegna: p4.disegna, finestra: mac4.finestra });
+  await p4.finito();
+  mac4.finestra.dispatchEvent(eventoFinto('focus', {}));
+  await p4.finito();
+  assert.equal(mac4.chiamate.filter((c) => c.cosa === 'prendi').length, 1);
+});
+
+
 test('«Cambia la scorciatoia»: la combinazione premuta va prima all\'app del Mac e poi al pannello; quella accesa tace mentre si preme', async () => {
   const mac = macFinto();
   const p = paginaFinta();
@@ -481,7 +535,7 @@ test('l\'app per Mac: la scorciatoia con RegisterEventHotKey, nessun permesso di
   // la finestrella: non attiva l'app, sopra le altre e sulle app a tutto schermo, si nasconde con un clic fuori
   assert.match(senzaCommenti, /styleMask: \[\.borderless, \.nonactivatingPanel\]/);
   assert.match(senzaCommenti, /collectionBehavior = \[\.canJoinAllSpaces, \.fullScreenAuxiliary, \.transient, \.ignoresCycle\]/);
-  assert.match(senzaCommenti, /func windowDidResignKey\(_ notifica: Notification\) \{ nascondi\(\) \}/);
+  assert.match(senzaCommenti, /func windowDidResignKey\(_ notifica: Notification\) \{\n    if voce\.chiedePermessi \{ return \}\n    nascondi\(\)\n  \}/);
   assert.doesNotMatch(senzaCommenti.slice(senzaCommenti.indexOf('func mostra()'), senzaCommenti.indexOf('func nascondi()')), /activate|orderFrontRegardless/);
   // carica solo la sua pagina; i ponti rispondono solo alla pagina della barra, sulla porta dell'assistente
   assert.match(senzaCommenti, /URL\(string: "http:\/\/127\.0\.0\.1:\\\(porta\)\/barra"\)/);
@@ -507,6 +561,7 @@ test('l\'app per Mac: la scorciatoia con RegisterEventHotKey, nessun permesso di
 
 test('l\'avviatore: la barra si prepara con la porta, il ponte della scorciatoia ha il controllo della voce, a finestra chiusa l\'app resta solo con la barra accesa', () => {
   const avviatore = leggi('mac', 'Avviatore.swift');
+  const barraSwift = leggi('mac', 'Barra.swift');
   assert.match(avviatore, /barra = BarraRapida\(casa: casa, apri: \{ \[weak self\] dove in self\?\.apriNellaPagina\(dove\) \}\)/);
   assert.match(avviatore, /pagina\.load\(URLRequest\(url: URL\(string: indirizzo\)!\)\)\n\s+barra\.prepara\(porta: porta\)/);
   assert.match(avviatore, /barra\.collegaImpostazioni\(conf\.userContentController, permessa: \{ \[weak self\] m in self\?\.richiestaVocePermessa\(m\) \?\? false \}\)/);
@@ -514,6 +569,14 @@ test('l\'avviatore: la barra si prepara con la porta, il ponte della scorciatoia
   // «Spegni», l'installabile (--ferma) e la pagina che si chiude chiudono anche l'app, con la barra accesa
   assert.match(avviatore, /nomeSegnale\(casa, "chiudi"\), object: nil, queue: \.main\) \{ \[weak self\] _ in self\?\.chiudiTutto\(\) \}/);
   assert.match(avviatore, /hasSuffix\("#chiudi-finestra"\) \{ DispatchQueue\.main\.async \{ self\.chiudiTutto\(\) \} \}/);
+  // riaperta dal Dock o da Launchpad con il pannello spento: si riaccende come all'avvio e si ricaricano pagina e barra
+  assert.match(avviatore, /NSApp\.activate\(ignoringOtherApps: true\)\n    riaccendiSeSpento\(\)\n  \}/);
+  assert.match(avviatore, /let spento = chiRisponde\(porta\(casa\), casa\) == \.nessuno/);
+  assert.match(avviatore, /guard spento, chi == \.assistente, aperta == self\.portaPagina else \{ return \}\n        self\.ricarica\(\)\n        self\.barra\.carica\(\)/);
+  // la domanda dei permessi della voce non chiude la barra
+  assert.match(barraSwift, /func windowDidResignKey\(_ notifica: Notification\) \{\n    if voce\.chiedePermessi \{ return \}\n    nascondi\(\)/);
+  assert.match(avviatore, /private\(set\) var chiedePermessi = false/);
+  assert.match(barraSwift, /let VISTE_DALLA_BARRA: Set<String> = \["#chat"\]/);
   assert.match(avviatore, /func chiudiTutto\(\) \{\n\s+finestra\.close\(\)\n\s+NSApp\.terminate\(nil\)\n\s+\}/);
   // la prima volta che la finestra si chiude e l'app resta per la barra, una riga lo dice (poi la finestra si chiude)
   assert.match(avviatore, /func windowShouldClose\(_ w: NSWindow\) -> Bool \{\n\s+guard let avviso = barra\?\.avvisoDaDare else \{ return true \}/);

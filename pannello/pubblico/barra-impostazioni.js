@@ -10,10 +10,13 @@
 // Su Windows la barra non c'è e la voce non compare (il server non manda `barra`). Nel browser, o in una versione
 // dell'app senza il ponte, la voce dice qual è la scelta e che si cambia dall'app.
 
-import { DI_SERIE, controllaScorciatoia, daEvento, etichetta } from './barra-regole.js';
+import { DI_SERIE, controllaScorciatoia, daEvento, etichetta, stessa } from './barra-regole.js';
 import { statoBarra } from './barra-sezione.js';
 
 const testo = (v) => (typeof v === 'string' ? v : '');
+
+/** Quanto si aspetta la combinazione nuova: come l'app del Mac, che dopo un minuto rimette quella accesa. */
+export const REGISTRA_MS = 60000;
 
 /** Il ponte dell'app per Mac, se c'è (solo nella sua finestra). */
 function ponteDi(finestra) {
@@ -91,7 +94,9 @@ function fineRegistra(contesto) {
   if (contesto.ascolta) {
     finestra.removeEventListener('keydown', contesto.ascolta, true);
     finestra.removeEventListener('blur', contesto.lascia);
+    finestra.removeEventListener('hashchange', contesto.lascia);
   }
+  clearTimeout(contesto.scade);
   contesto.ascolta = null;
   stato.ui.barra = { ...statoBarra(stato.ui), registra: false };
   return chiediAlMac(finestra, { cosa: 'registra', acceso: false }).then((r) => ricorda(stato, r)).catch(() => {});
@@ -123,13 +128,18 @@ function ascoltaTasti(contesto) {
     fineRegistra(contesto).then(() => esegui('barra', () => prendi(contesto, s)));
     disegna();
   };
-  // la finestra perde il fuoco (un altro programma davanti): si smette, l'app ha già rimesso quella accesa
+  // la finestra perde il fuoco (un altro programma davanti), la persona va in un'altra vista o passa il minuto in cui
+  // l'app tiene sospesa quella accesa: si smette, così i tasti tornano alla pagina e nessuna combinazione premuta
+  // altrove diventa la scorciatoia
   contesto.lascia = () => {
     if (!contesto.ascolta) return;
     fineRegistra(contesto).then(disegna);
+    disegna();
   };
   finestra.addEventListener('keydown', contesto.ascolta, true);
   finestra.addEventListener('blur', contesto.lascia);
+  finestra.addEventListener('hashchange', contesto.lascia);
+  contesto.scade = setTimeout(contesto.lascia, REGISTRA_MS);
 }
 
 let contestoAttivo = null;
@@ -191,11 +201,25 @@ export function azioneBarra(azione, bersaglio, { stato, api, esegui, disegna, fi
  */
 export function collegaBarraRapida({ stato, disegna, finestra = globalThis.window }) {
   if (!ponteDi(finestra)) return;
+  let tentato = '';
   const chiedi = () => {
     if (contestoAttivo?.ascolta) return;
-    chiediAlMac(finestra, { cosa: 'stato' }).then((r) => {
+    chiediAlMac(finestra, { cosa: 'stato' }).then(async (r) => {
       const prima = JSON.stringify(statoBarra(stato.ui).ponte);
       ricorda(stato, r);
+      // l'app tiene una combinazione diversa da quella salvata (un cambio a metà: il pannello non ha salvato e il
+      // ritorno indietro non è riuscito): vale quella salvata, una volta sola per ogni differenza
+      const b = stato.dati?.barra;
+      const diversa = b && r.ponte === true && !r.sospesa && r.registrata === true && !stato.ui.inCorso?.barra &&
+        (b.acceso !== true || !stessa(r.scorciatoia, b.scorciatoia));
+      const chiave = diversa ? JSON.stringify([b.acceso, b.scorciatoia, r.scorciatoia]) : '';
+      if (diversa && chiave !== tentato) {
+        tentato = chiave;
+        const giusta = b.acceso === true && b.scorciatoia
+          ? { cosa: 'prendi', tasto: b.scorciatoia.tasto, modificatori: b.scorciatoia.modificatori }
+          : { cosa: 'spegni' };
+        ricorda(stato, await chiediAlMac(finestra, giusta).catch(() => null));
+      }
       if (JSON.stringify(statoBarra(stato.ui).ponte) !== prima) disegna();
     }).catch(() => {});
   };

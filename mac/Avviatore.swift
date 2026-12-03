@@ -477,6 +477,10 @@ final class PonteVoce: NSObject, WKScriptMessageHandlerWithReply {
   private var compito: SFSpeechRecognitionTask?
   private var motore: AVAudioEngine?
   private var limite: Timer?
+  /** Vero mentre il Mac chiede alla persona i permessi del microfono o della dettatura (la prima volta). */
+  private(set) var chiedePermessi = false
+  /** Chiamata quando la persona ha risposto alla domanda dei permessi (la barra rapida torna davanti). */
+  var dopoLaDomanda: (() -> Void)?
 
   init(permessa: @escaping (WKScriptMessage) -> Bool, rimanda: @escaping ([String: Any]) -> Void) {
     self.permessa = permessa
@@ -541,11 +545,21 @@ final class PonteVoce: NSObject, WKScriptMessageHandlerWithReply {
    * sola, con le frasi dell'Info.plist); se ha detto di no, non si chiede più e la pagina spiega dove si ridanno.
    */
   private func chiediPermessi(_ fatto: @escaping (String?) -> Void) {
-    let qui: (String?) -> Void = { e in DispatchQueue.main.async { fatto(e) } }
+    let qui: (String?) -> Void = { e in
+      DispatchQueue.main.async {
+        if self.chiedePermessi {
+          self.chiedePermessi = false
+          self.dopoLaDomanda?()
+        }
+        fatto(e)
+      }
+    }
     let riconoscimento = {
       switch SFSpeechRecognizer.authorizationStatus() {
       case .authorized: qui(nil)
-      case .notDetermined: SFSpeechRecognizer.requestAuthorization { s in qui(s == .authorized ? nil : "permesso-riconoscimento") }
+      case .notDetermined:
+        self.chiedePermessi = true
+        SFSpeechRecognizer.requestAuthorization { s in qui(s == .authorized ? nil : "permesso-riconoscimento") }
       default: qui("permesso-riconoscimento")
       }
     }
@@ -553,6 +567,7 @@ final class PonteVoce: NSObject, WKScriptMessageHandlerWithReply {
     case .authorized:
       riconoscimento()
     case .notDetermined:
+      chiedePermessi = true
       AVCaptureDevice.requestAccess(for: .audio) { si in
         if si { DispatchQueue.main.async { riconoscimento() } } else { qui("permesso-microfono") }
       }
@@ -694,6 +709,8 @@ final class Assistente: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNav
   var controlloIcona: Timer?
   /** La barra rapida (mac/Barra.swift): la scorciatoia e la sua finestrella. */
   var barra: BarraRapida!
+  /** Si sta riaccendendo il pannello (riaccendiSeSpento): una volta sola alla volta. */
+  var riaccendendo = false
 
   init(casa: String) {
     self.casa = casa
@@ -797,6 +814,28 @@ final class Assistente: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNav
     if finestra.isMiniaturized { finestra.deminiaturize(nil) }
     finestra.makeKeyAndOrderFront(nil)
     NSApp.activate(ignoringOtherApps: true)
+    riaccendiSeSpento()
+  }
+
+  /**
+   * Riaperta dal Dock o da Launchpad con il pannello spento (fermato da fuori o caduto) e l'app rimasta accesa per la
+   * barra rapida: si riaccende come all'avvio, poi si ricaricano la pagina e la barra. Se sulla porta risponde un altro
+   * programma non si carica niente, come all'avvio.
+   */
+  func riaccendiSeSpento() {
+    guard portaPagina > 0, !riaccendendo else { return }
+    riaccendendo = true
+    let casa = self.casa
+    DispatchQueue.global(qos: .userInitiated).async {
+      let spento = chiRisponde(porta(casa), casa) == .nessuno
+      let (chi, aperta) = spento ? accendi(casa) : (Chi.assistente, porta(casa))
+      DispatchQueue.main.async {
+        self.riaccendendo = false
+        guard spento, chi == .assistente, aperta == self.portaPagina else { return }
+        self.ricarica()
+        self.barra.carica()
+      }
+    }
   }
 
   /** Dopo «Spegni», o quando l'installabile chiede di chiudere: la finestra e l'app, anche con la barra accesa. */
