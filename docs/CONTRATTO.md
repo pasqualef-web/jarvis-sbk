@@ -65,7 +65,8 @@ poi `rename`); leggi-modifica-scrivi sotto blocco; quello che arriva da SBK e da
 | File | Forma |
 |---|---|
 | `chat.jsonl` | una riga per messaggio: `Messaggio` |
-| `ordini/<id>.json` | `{ id, tipo: testo\|decisione\|giro, stato: nuovo\|preso\|fatto\|bloccato, creato, chiuso?, testo?, decisione?: { id, risposta }, esito?, per?: 'cervello', risposte?: [{ quando, testo }] }` |
+| `immagini/<id>.<png\|jpg\|gif\|webp>` | le immagini mandate in chat (`lib/immagini.mjs`): `id` di 24 lettere minuscole e cifre, deciso dal pannello; l'estensione è il tipo letto dai primi byte. Si tolgono dopo 30 giorni (all'accensione e una volta al giorno) e con «Dimentica tutto». Il cervello le apre solo con Read, una per una (il freno: `giudicaImmagineDellaChat`); il resto della cartella dei dati resta chiuso |
+| `ordini/<id>.json` | `{ id, tipo: testo\|decisione\|giro, stato: nuovo\|preso\|fatto\|bloccato, creato, chiuso?, testo?, immagini?: [{ id, tipo }], decisione?: { id, risposta }, esito?, per?: 'cervello', risposte?: [{ quando, testo }] }`. Un ordine `testo` con `immagini` va sempre al cervello (il testo può essere vuoto) |
 | `giorno.json` | `{ aggiornato, giorno: Giorno }` |
 | `bozze.json` | `{ aggiornato, bozze: [Bozza] }` |
 | `task.json` | `{ aggiornato, task: [Task] }` |
@@ -89,7 +90,8 @@ poi `rename`); leggi-modifica-scrivi sotto blocco; quello che arriva da SBK e da
 ## Le forme
 
 ```
-Messaggio  { id, da: 'tu'|'jarvis'|'sistema', testo, quando, ordine?, fonti?: [Fonte], rif?: Rif }
+Messaggio  { id, da: 'tu'|'jarvis'|'sistema', testo, quando, ordine?, fonti?: [Fonte], rif?: Rif,
+             immagini?: [{ id, tipo: 'png'|'jpg'|'gif'|'webp', byte }] }      (immagini solo da 'tu'; allora testo può essere '')
 Fonte      { tipo, data, titolo }
 Rif        { tipo: 'persona'|'bozza'|'task'|'riunione'|'giorno', id }      (per 'persona' id è il nome)
 
@@ -189,6 +191,12 @@ Errori: codice HTTP e `{ "errore": "<frase in italiano>" }`.
 }
 ```
 
+### `GET /api/immagine?id=<id>`
+I byte di un'immagine della chat, solo con il token (come ogni `GET /api/…`): `Content-Type` dal tipo letto dai byte,
+`Content-Security-Policy: default-src 'none'; sandbox`, `nosniff`, `no-store`. 400 per un `id` che non è di 24 lettere
+minuscole e cifre, 404 se non c'è più (o se il file non è un'immagine, o è un collegamento). La pagina la chiede con
+`fetch` e la mostra come `blob:` (la CSP della pagina ha `img-src 'self' data: blob:`).
+
 ### `GET /api/persona?nome=<nome>`
 `{ persona: Persona, collegati: { bozze: [id], task: [id], riunioni: [id] } }`. La scheda si chiede a SBK al momento
 (con memoria di qualche minuto). 404 se SBK non la trova, 503 se SBK non risponde.
@@ -209,7 +217,7 @@ un primo intermediario diverso; `strade: []` se nella rete non c'è una strada.
 
 | Percorso | Corpo | Effetto |
 |---|---|---|
-| `/api/messaggio` | `{ testo }` (1-2000 caratteri) | riga `tu` in chat e ordine `testo` → `{ ok, ordine }` |
+| `/api/messaggio` | `{ testo, immagini?: [{ nome?, dati }] }` (testo fino a 2000 caratteri, almeno 1 se non ci sono immagini; `dati` in base64; fino a 4 immagini PNG, JPEG, GIF o WebP riconosciute dai primi byte, 10 MB l'una e 20 MB insieme; `nome` serve solo alle frasi d'errore, il file lo chiama il pannello) | riga `tu` in chat e ordine `testo` → `{ ok, ordine }`; 415 per un file che non è un'immagine presa, 413 oltre i limiti, 400 oltre le 4. Il corpo può arrivare a circa 40 MB (le altre richieste 64 KB) |
 | `/api/decisione` | `{ id, risposta: 'si'\|'no' }` | chiude la decisione e crea l'ordine `decisione` → `{ ok }`; 409 se già chiusa. Per una decisione `conferma` segna anche il sì o il no in `conferme.json` |
 | `/api/bozza` | `{ id, azione: 'salva'\|'inviata'\|'scarta'\|'ripristina', testo? }` | `salva` vuole `testo` (1-8000); `inviata` vuol dire «l'ho mandata io»: Jarvis non invia mai → `{ ok }` |
 | `/api/task` | `{ id, azione: 'fatto'\|'riapri' }` | → `{ ok }` |
