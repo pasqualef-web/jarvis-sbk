@@ -1479,7 +1479,9 @@ Accanto al tasto di invio della chat c'è il **microfono**: invece di scrivere u
   scrivendo in un altro campo.
 - Mentre ascolta, il microfono e il bordo della casella diventano rossi e sotto c'è **«Ti ascolto…»**. **Esc** annulla:
   il campo torna com'era e non parte niente. Invio (o «Invia») mentre ascolta smette di ascoltare e lascia il testo da
-  rileggere. Al massimo un minuto per volta.
+  rileggere. Al massimo un minuto per volta: poi smette da solo e il testo resta da rileggere, anche tenuto premuto
+  (non parte). Se il microfono non si accende entro il minuto (per esempio la domanda del Mac lasciata aperta), si
+  annulla e il campo torna com'era.
 - La lingua è quella dell'assistente (l'italiano). La riga d'aiuto sotto il campo ricorda come si usa.
 - Il testo dettato è testo come quello scritto: parte dalla **stessa strada dei messaggi** (stesso token, stesse regole).
   L'audio **non si registra e non si salva**: né in un file, né nella cartella dei dati.

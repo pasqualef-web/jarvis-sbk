@@ -66,14 +66,17 @@ export function nuovoDetto() {
 /**
  * Aggiunge un risultato del riconoscimento. Il testo di un risultato è tutto il pezzo in corso; un pezzo `chiuso` (dopo
  * una pausa il riconoscimento del Mac ricomincia da capo) resta e il prossimo gli va dietro. Se invece il
- * riconoscimento ridà tutto da capo (il testo comincia con i pezzi già chiusi), i pezzi non si ripetono.
+ * riconoscimento ridà tutto da capo (il testo comincia con i pezzi già chiusi), i pezzi non si ripetono; e se ridà
+ * l'ultimo pezzo tale e quale (alla fine, dopo una pausa), quello prende il suo posto.
  */
 export function aggiungiDetto(detto, { testo, chiuso = false } = {}) {
   const t = pulito(testo);
   let pezzi = detto.pezzi;
-  const prima = semplice(pezzi.join(' '));
+  const tutti = semplice(pezzi.join(' '));
+  const ultimo = semplice(pezzi.at(-1) ?? '');
   const ora = semplice(t);
-  if (prima && (ora === prima || ora.startsWith(`${prima} `))) pezzi = [];
+  if (tutti && (ora === tutti || ora.startsWith(`${tutti} `))) pezzi = [];
+  else if (ultimo && ora === ultimo) pezzi = pezzi.slice(0, -1);
   if (chiuso) return { pezzi: t ? [...pezzi, t] : pezzi, corrente: '' };
   return { pezzi, corrente: t };
 }
@@ -156,6 +159,7 @@ export function creaVoce({ motore, campo, manda, lingua = 'it-IT', mac = false, 
     detto: nuovoDetto(),
     daMandare: false,
     fermaDopoAvvio: false,
+    scaduto: false,    // smesso perché è passato il minuto: lo si dice, e il rilascio del tasto non manda
     premuto: null,     // { azione: 'avvia' | 'ferma' } mentre il tasto è giù
     negato: '',        // permesso-microfono | permesso-riconoscimento, se il sistema ha detto di no
     riga: '',
@@ -183,8 +187,8 @@ export function creaVoce({ motore, campo, manda, lingua = 'it-IT', mac = false, 
     if (s.fase === 'avvio') {
       const daChiedere = s.info && (s.info.microfono === 'da-chiedere' || s.info.riconoscimento === 'da-chiedere');
       return daChiedere && tipo === 'nativo'
-        ? 'Accendo il microfono… Se il Mac te lo chiede, permetti il microfono e il riconoscimento vocale.'
-        : 'Accendo il microfono…';
+        ? 'Accendo il microfono… Se il Mac te lo chiede, permetti il microfono e il riconoscimento vocale. Esc annulla.'
+        : 'Accendo il microfono… Esc annulla.';
     }
     if (s.fase === 'chiusura') return 'Un attimo, finisco di scrivere…';
     if (s.modo === 'clic') return 'Ti ascolto… Quando hai finito, clic sul microfono (o qualche secondo di silenzio). Esc annulla.';
@@ -269,9 +273,19 @@ export function creaVoce({ motore, campo, manda, lingua = 'it-IT', mac = false, 
     s.detto = nuovoDetto();
     s.daMandare = false;
     s.fermaDopoAvvio = false;
+    s.scaduto = false;
     mettiRiga('');
     campo.readOnly = true;
-    metti('massimo', MASSIMO_MS, () => ferma());
+    metti('massimo', MASSIMO_MS, () => {
+      if (s.fase === 'avvio') {
+        annulla({ riga: 'Il microfono non si è acceso in tempo: riprova.', errore: true });
+        return;
+      }
+      s.scaduto = true;
+      s.premuto = null;
+      s.daMandare = false;
+      ferma();
+    });
     cambia();
     let r;
     try {
@@ -314,6 +328,8 @@ export function creaVoce({ motore, campo, manda, lingua = 'it-IT', mac = false, 
     if (s.fase === 'spento') return;
     togliTutti();
     const mandare = s.daMandare && !errore;
+    const scaduto = s.scaduto;
+    s.scaduto = false;
     s.fase = 'spento';
     s.modo = null;
     s.daMandare = false;
@@ -325,6 +341,8 @@ export function creaVoce({ motore, campo, manda, lingua = 'it-IT', mac = false, 
       mettiRiga(fraseErrore(errore, { tipo, app: s.info?.app, lingua, codice }), { errore: true });
     } else if (!testo) {
       mettiRiga(fraseErrore('niente'), { errore: true });
+    } else if (scaduto) {
+      mettiRiga('Un minuto al massimo: ho smesso di ascoltare. Rileggi e premi Invio.');
     } else {
       mettiRiga('');
     }
@@ -352,7 +370,10 @@ export function creaVoce({ motore, campo, manda, lingua = 'it-IT', mac = false, 
     if (e.tipo === 'fine') finisci();
   }
 
-  /** Il tasto va giù (o la scorciatoia): da spento comincia ad ascoltare; mentre ascolta dopo un clic, smette. */
+  /**
+   * Il tasto va giù (o la scorciatoia): da spento comincia ad ascoltare. Mentre ascolta smette: dopo un clic, e anche se
+   * il rilascio di un tasto tenuto premuto si è perso (allora senza mandare).
+   */
   function premi() {
     if (!s.info) return;
     if (s.fase === 'spento') {
@@ -364,11 +385,11 @@ export function creaVoce({ motore, campo, manda, lingua = 'it-IT', mac = false, 
         }
       });
       avvia('premuto');
-    } else if (s.modo === 'clic') {
-      s.premuto = { azione: 'ferma' };
-      ferma();
     } else {
-      s.premuto = null;
+      s.premuto = { azione: 'ferma' };
+      s.daMandare = false;
+      togli('tenuto');
+      ferma();
     }
   }
 
@@ -388,7 +409,8 @@ export function creaVoce({ motore, campo, manda, lingua = 'it-IT', mac = false, 
       return;
     }
     if (s.modo === 'tenuto') {
-      if (!perde) s.daMandare = true;
+      // manda solo se stava ancora ascoltando: se aveva già smesso (il minuto, un clic), il testo resta da rileggere
+      if (!perde && s.fase === 'ascolto') s.daMandare = true;
       ferma();
       return;
     }
@@ -405,11 +427,11 @@ export function creaVoce({ motore, campo, manda, lingua = 'it-IT', mac = false, 
   function clic() {
     if (!s.info) return;
     if (s.fase === 'spento') avvia('clic');
-    else if (s.modo !== 'tenuto') ferma();
+    else if (!(s.modo === 'tenuto' && s.premuto)) ferma();
   }
 
   /** Esc: smette senza scrivere né mandare niente, il campo torna com'era. Vero se c'era qualcosa da annullare. */
-  function annulla() {
+  function annulla({ riga = 'Annullato: non ho scritto né mandato niente.', errore = false } = {}) {
     if (s.fase === 'spento') return false;
     const vecchia = s.sessione;
     s.sessione += 1; // gli eventi che arrivano ancora non contano
@@ -420,8 +442,9 @@ export function creaVoce({ motore, campo, manda, lingua = 'it-IT', mac = false, 
     s.fase = 'spento';
     s.modo = null;
     s.daMandare = false;
+    s.scaduto = false;
     s.premuto = null;
-    mettiRiga('Annullato: non ho scritto né mandato niente.', { breve: true });
+    mettiRiga(riga, { breve: !errore, errore });
     cambia();
     cursoreInFondo();
     return true;
@@ -430,7 +453,7 @@ export function creaVoce({ motore, campo, manda, lingua = 'it-IT', mac = false, 
   /** Invio (o «Invia») mentre ascolta: smette e lascia il testo da rileggere. Vero se l'ha preso lui. */
   function invio() {
     if (s.fase === 'spento') return false;
-    if (s.modo !== 'tenuto') ferma();
+    if (!(s.modo === 'tenuto' && s.premuto)) ferma();
     return true;
   }
 
@@ -455,7 +478,8 @@ export function creaVoce({ motore, campo, manda, lingua = 'it-IT', mac = false, 
   }
 
   return {
-    prepara, premi, lascia, clic, annulla, invio, scrivendo, evento, vista, chiudi,
+    prepara, premi, lascia, clic, invio, scrivendo, evento, vista, chiudi,
+    annulla: () => annulla(),
     get fase() {
       return s.fase;
     },
@@ -664,10 +688,13 @@ export function collegaVoce({ finestra = globalThis.window, documento = globalTh
   motore.suEvento((e) => voce.evento(e));
 
   // il tasto: giù comincia (o smette, dopo un clic), su decide fra clic e tenuto premuto
+  // quale tasto è giù adesso: il microfono (con il puntatore) o la scorciatoia; uno alla volta
   let tastoGiu = false;
+  let scorciatoiaGiu = false;
   tasto.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || e.ctrlKey) return; // ctrl-clic sul Mac apre il menu: non è un clic sul microfono
     e.preventDefault(); // il fuoco resta nel campo
+    if (scorciatoiaGiu) return; // già giù con la scorciatoia: conta quella
     try {
       tasto.setPointerCapture?.(e.pointerId);
     } catch {
@@ -682,14 +709,19 @@ export function collegaVoce({ finestra = globalThis.window, documento = globalTh
     voce.lascia({ perde });
   };
   tasto.addEventListener('pointerup', () => su(false));
+  // il rilascio che non arriva (la cattura persa, il menu contestuale): smette, ma non manda
   tasto.addEventListener('pointercancel', () => su(true));
+  tasto.addEventListener('lostpointercapture', () => su(true));
+  tasto.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    su(true);
+  });
   // da tastiera (Spazio o Invio sul tasto) il clic arriva senza puntatore: accende o spegne
   tasto.addEventListener('click', (e) => {
     if (e.detail === 0) voce.clic();
   });
 
   // la scorciatoia tenuta premuta, Esc e Invio: prima di tutti gli altri tasti della pagina
-  let scorciatoiaGiu = false;
   const chatVisibile = () => !campo.closest?.('[hidden]');
   documento.addEventListener('keydown', (e) => {
     if (e.isComposing) return;
@@ -698,7 +730,7 @@ export function collegaVoce({ finestra = globalThis.window, documento = globalTh
       if (!voce.vista().visibile || !chatVisibile() || (attivo && attivo !== campo && scrivibile(attivo))) return;
       e.preventDefault();
       e.stopPropagation();
-      if (e.repeat || scorciatoiaGiu) return;
+      if (e.repeat || scorciatoiaGiu || tastoGiu) return;
       scorciatoiaGiu = true;
       campo.focus?.({ preventScroll: true });
       voce.premi();

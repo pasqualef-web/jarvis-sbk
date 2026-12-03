@@ -127,6 +127,12 @@ test('il dettato: i pezzi dopo una pausa si accodano, un riconoscimento che rid�
   c = aggiungiDetto(c, { testo: 'ciao come stai', chiuso: true });
   c = aggiungiDetto(c, { testo: 'Ciao, come stai? Tutto bene' });
   assert.equal(testoDetto(c), 'Ciao, come stai? Tutto bene');
+  // alla fine, dopo una pausa, il Mac può ridare l'ultimo pezzo tale e quale: prende il suo posto, non si ripete
+  let f = nuovoDetto();
+  f = aggiungiDetto(f, { testo: 'Ciao.', chiuso: true });
+  f = aggiungiDetto(f, { testo: 'Manda la bozza a Mario.', chiuso: true });
+  f = aggiungiDetto(f, { testo: 'manda la bozza a Mario', finale: true });
+  assert.equal(testoDetto(f), 'Ciao. manda la bozza a Mario');
   // nel campo il dettato va dopo quello che c'era, con uno spazio
   assert.equal(nelCampo('Ricordati:', 'chiama Anna'), 'Ricordati: chiama Anna');
   assert.equal(nelCampo('riga\n', 'chiama Anna'), 'riga\nchiama Anna');
@@ -379,12 +385,54 @@ test('la finestra si nasconde mentre detti: il microfono si spegne, il testo res
   assert.deepEqual(g.motore.cosa(), ['stato', 'ascolta', 'annulla', 'annulla']);
 });
 
-test('un minuto al massimo: poi smette da solo, anche tenuto premuto', async () => {
+test('un minuto al massimo: poi smette da solo, anche tenuto premuto, e non manda (lo dice)', async () => {
   const f = await voceFinta();
   f.voce.premi();
   await giro();
+  f.tempi.avanti(TENUTO_MS);
+  f.motore.dici({ sessione: 1, tipo: 'testo', testo: 'un ordine molto lungo', chiuso: false, finale: false });
   f.tempi.avanti(MASSIMO_MS);
   assert.deepEqual(f.motore.chiamate.at(-1), ['ferma', 1]);
+  // il tasto lasciato subito dopo, o molto dopo: non manda in nessun caso
+  f.tempi.avanti(1000);
+  f.voce.lascia();
+  f.motore.dici({ sessione: 1, tipo: 'testo', testo: 'Un ordine molto lungo.', chiuso: false, finale: true });
+  assert.deepEqual(f.mandati, []);
+  assert.equal(f.campo.value, 'Un ordine molto lungo.');
+  assert.match(f.ultima().riga, /Un minuto al massimo: ho smesso di ascoltare\. Rileggi e premi Invio\./);
+});
+
+test('il microfono che non si accende (la domanda del Mac lasciata aperta): dopo un minuto si annulla, il campo torna scrivibile', async () => {
+  const f = await voceFinta({ prima: 'bozza', ascolta: () => new Promise(() => {}) });
+  await clic(f);
+  assert.match(f.ultima().riga, /Accendo il microfono… Esc annulla\./);
+  assert.equal(f.campo.readOnly, true);
+  f.tempi.avanti(MASSIMO_MS);
+  assert.equal(f.voce.fase, 'spento');
+  assert.equal(f.campo.readOnly, false);
+  assert.equal(f.campo.value, 'bozza');
+  assert.deepEqual(f.motore.chiamate.at(-1), ['annulla', 1]);
+  assert.match(f.ultima().riga, /Il microfono non si è acceso in tempo: riprova\./);
+  assert.equal(f.ultima().rigaErrore, true);
+  assert.equal(f.tempi.quanti(), 0);
+});
+
+test('il rilascio perso di un tasto tenuto premuto: una nuova pressione smette, senza mandare', async () => {
+  const f = await voceFinta();
+  f.voce.premi();
+  await giro();
+  f.tempi.avanti(TENUTO_MS);
+  f.motore.dici({ sessione: 1, tipo: 'testo', testo: 'cancella', chiuso: false, finale: false });
+  // il rilascio non arriva mai; Invio e il clic da tastiera non restano bloccati
+  assert.equal(f.voce.invio(), true, 'Invio mentre il tasto è giù resta della voce');
+  assert.equal(f.voce.fase, 'ascolto', 'ma non smette: il tasto risulta ancora giù');
+  f.voce.premi();
+  assert.deepEqual(f.motore.chiamate.at(-1), ['ferma', 1]);
+  f.voce.lascia();
+  f.motore.dici({ sessione: 1, tipo: 'testo', testo: 'Cancella.', chiuso: false, finale: true });
+  assert.equal(f.voce.fase, 'spento');
+  assert.deepEqual(f.mandati, []);
+  assert.equal(f.campo.value, 'Cancella.');
 });
 
 // ───────────────────────────── i ponti ─────────────────────────────
@@ -666,6 +714,40 @@ test('nella pagina, con il ponte del Mac finto: il tasto accanto a «Invia», cl
   mac.dici({ sessione: s, tipo: 'testo', testo: 'Brief.', chiuso: false, finale: true });
   assert.deepEqual(c.app.mandati, ['Brief.']);
   assert.deepEqual(c.app.tasti, ['Enter'], 'la scorciatoia non arriva alla pagina');
+
+  // il mouse sul microfono mentre ⌥M è giù: conta la scorciatoia, un invio solo
+  c.campo.value = '';
+  c.doc.body.dispatchEvent(tasto(c.doc, 'keydown', { key: 'µ', code: 'KeyM', altKey: true }));
+  await giro();
+  s = mac.posta.at(-1).sessione;
+  t.dispatchEvent(eventoFinto('pointerdown', { button: 0, pointerId: 1 }));
+  t.dispatchEvent(eventoFinto('pointerup', { button: 0, pointerId: 1 }));
+  c.tempi.avanti(TENUTO_MS);
+  assert.equal(mac.posta.at(-1).cosa, 'ascolta', 'il clic non ha fermato niente');
+  mac.dici({ sessione: s, tipo: 'testo', testo: 'giro', chiuso: false, finale: false });
+  c.doc.body.dispatchEvent(tasto(c.doc, 'keyup', { key: 'µ', code: 'KeyM', altKey: true }));
+  mac.dici({ sessione: s, tipo: 'testo', testo: 'Giro.', chiuso: false, finale: true });
+  assert.deepEqual(c.app.mandati, ['Brief.', 'Giro.']);
+
+  // ctrl-clic (il menu contestuale del Mac) non accende; il menu aperto mentre il tasto è giù smette senza mandare
+  const quante = mac.posta.length;
+  t.dispatchEvent(eventoFinto('pointerdown', { button: 0, ctrlKey: true, pointerId: 1 }));
+  await giro();
+  assert.equal(mac.posta.length, quante, 'il ctrl-clic non chiede niente al ponte');
+  c.campo.value = '';
+  t.dispatchEvent(eventoFinto('pointerdown', { button: 0, pointerId: 1 }));
+  await giro();
+  s = mac.posta.at(-1).sessione;
+  c.tempi.avanti(TENUTO_MS);
+  mac.dici({ sessione: s, tipo: 'testo', testo: 'cancella tutto', chiuso: false, finale: false });
+  const menu = eventoFinto('contextmenu');
+  t.dispatchEvent(menu);
+  assert.equal(menu.defaultPrevented, true);
+  assert.deepEqual(mac.posta.at(-1), { cosa: 'ferma', sessione: s });
+  t.dispatchEvent(eventoFinto('lostpointercapture', { pointerId: 1 }));
+  mac.dici({ sessione: s, tipo: 'testo', testo: 'Cancella tutto.', chiuso: false, finale: true });
+  assert.deepEqual(c.app.mandati, ['Brief.', 'Giro.'], 'niente parte');
+  assert.equal(c.campo.value, 'Cancella tutto.');
 
   // con la chat non in vista (nella riserva nascosta) la scorciatoia non fa niente
   c.riserva.appendChild(c.chat);
