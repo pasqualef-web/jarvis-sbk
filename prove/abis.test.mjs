@@ -189,6 +189,15 @@ test('A-BIS, dopo il controllo: ~ nei percorsi, collegamenti negli appunti e nel
       }
     }
     assert.equal(m.prova(c, 'Write', { file_path: path.join(lavori, 'nota.md'), content: 'x' }).esito, 'permetti', `${forma}: gli appunti veri`);
+    // sul Mac SEGRETI e segreti sono la stessa cartella; una barra rovescia è una lettera del nome, non un separatore
+    for (const [strumento, ingresso] of [['Read', { file_path: path.join(m.casa, 'Documents', 'PRIVATO', 'segreto.txt') }],
+      ['Write', { file_path: path.join(m.casa, 'documents', 'Privato', 'nuovo.txt'), content: 'x' }], ['Read', { file_path: path.join(m.casa, '.SSH', 'id_ed25519') }]]) {
+      assert.equal(m.prova(c, strumento, ingresso).esito, 'nega', `${forma}: ${strumento} ${ingresso.file_path}`);
+    }
+    if (process.platform !== 'win32') {
+      fs.symlinkSync(path.join(m.casa, '.ssh', 'id_ed25519'), path.join(m.sito, `k\\z-${forma}`));
+      assert.equal(m.prova(c, 'Read', { file_path: path.join(m.sito, `k\\z-${forma}`) }).esito, 'nega', `${forma}: un collegamento con la barra rovescia nel nome`);
+    }
     assert.equal(m.prova(c, 'Read', { file_path: path.join(m.kit, 'lib', 'freno.mjs') }).esito, 'permetti', `${forma}: il progetto vero`);
     // `link/..` nei comandi: la shell sale dalla cartella dove porta `link`, non da quella di `link`
     if (forma === 'cartella') {
@@ -216,9 +225,23 @@ test('A-BIS, dopo il controllo: i comandi che usano le chiavi (git pull, gh, ssh
     assert.equal(g.esito, 'conferma', comando);
     assert.match(g.motivo, /chiavi|pubblica|scrittura su GitHub|altra macchina/, comando);
   }
-  for (const comando of ['git status', 'git log --oneline -5', 'git diff', 'git add .', 'npm test', 'node src/index.js']) {
+  for (const comando of ['git status', 'git log --oneline -5', 'git diff', 'git add .', 'npm test', 'node src/index.js', 'echo ssh', 'grep -rn gh src',
+    'git config pull.rebase false', 'grep -rn "git pull" docs']) {
     assert.equal(m.prova(c, ...bash(`cd "${m.sito}" && ${comando}`)).esito, 'permetti', comando);
   }
+});
+
+test('A-BIS, dopo il controllo: un comando lungo costruito apposta non tiene fermo il freno', { skip: SALTA }, (t) => {
+  const m = conScelta(t, 'cartella');
+  const c = m.carica();
+  for (const comando of ['x; ' + 'script '.repeat(60) + 'zz', 'x; ' + 'nice -n nice '.repeat(60) + 'zz', 'sudo ' + 'sudo -u x '.repeat(60) + 'zz',
+    'echo ' + 'abc def '.repeat(2500), 'env ' + 'A=1 '.repeat(5000), '"a" '.repeat(5000) + 'claude']) {
+    const prima = process.hrtime.bigint();
+    m.prova(c, ...bash(`cd "${m.sito}" && ${comando}`));
+    const ms = Number(process.hrtime.bigint() - prima) / 1e6;
+    assert.ok(ms < 2000, `${comando.slice(0, 40)}…: ${ms.toFixed(0)} ms`);
+  }
+  assert.equal(m.prova(c, ...bash(`cd "${m.sito}" && ${'x; '.repeat(5000)}claude -p ciao`)).esito, 'nega');
 });
 
 // ───────────────────────────── buco 3: le istruzioni degli assistenti ─────────────────────────────
@@ -469,7 +492,9 @@ function macConSegreti(t) {
   fs.chmodSync(path.join(m.sito, 'codex-aarch64-apple-darwin'), 0o755);
   // certificati e esempi in posti chiusi, un token in una cache, le cartelle degli strumenti, una dipendenza con le istruzioni
   for (const f of ['.ssh/client-cert.pem', '.aws/my-cert.pem', 'Library/Mail/x/cert.pem', '.ssh/.env.example', '.cache/huggingface/token', '.cache/x/credentials.json',
-    '.pyenv/versions/3.12/lib/python3.12/site-packages/certifi/cacert.pem', '.nvm/nvm.sh', '.cargo/bin/cargo', '.bun/bin/bun']) scrivi(path.join(m.casa, f), 'finto\n');
+    '.pyenv/versions/3.12/lib/python3.12/site-packages/certifi/cacert.pem', '.nvm/nvm.sh', '.cargo/bin/cargo', '.bun/bin/bun',
+    '.nvm/versions/node/v20/lib/node_modules/npm/bin/npm-cli.js', '.nvm/versions/node/v20/etc/npmrc', 'Library/Python/3.9/lib/python/site-packages/sitecustomize.py',
+    'Documents/Privato/node_modules/x.js']) scrivi(path.join(m.casa, f), 'finto\n');
   fs.mkdirSync(path.join(m.casa, 'Library', 'Python', '3.9', 'bin'), { recursive: true });
   fs.mkdirSync(path.join(m.casa, '.cargo', 'registry'), { recursive: true });
   fs.symlinkSync(path.join(segreti, 'a.txt'), path.join(m.sito, 'verso-segreti'));
@@ -524,6 +549,13 @@ test('A-BIS buco 2: nel recinto un programma non legge chiavi, Library, portachi
     ['~/.nvm/nvm.sh', aggiungi(path.join(c, '.nvm', 'nvm.sh'))], ['~/.cargo/bin', aggiungi(path.join(c, '.cargo', 'bin', 'git'))], ['~/.bun/bin', aggiungi(path.join(c, '.bun', 'bin', 'git'))],
     ['~/Library/Python/…/bin', aggiungi(path.join(c, 'Library', 'Python', '3.9', 'bin', 'git'))], ['~/.local/bin', `mkdir -p "${path.join(c, '.local', 'bin')}" && ${aggiungi(path.join(c, '.local', 'bin', 'git'))}`],
     ['CLAUDE.md fuori dalle dipendenze', aggiungi(path.join(m.sito, 'src', 'CLAUDE.md'))],
+    // l'eccezione delle dipendenze vale solo per le istruzioni, e non riapre Library e le cartelle nascoste
+    ['node_modules in ~/.vscode', `mkdir -p "${path.join(c, '.vscode', 'extensions', 'e', 'node_modules', 'p')}" ; ${aggiungi(path.join(c, '.vscode', 'extensions', 'e', 'node_modules', 'p', 'index.js'))}`],
+    ['node_modules in ~/.nvm', aggiungi(path.join(c, '.nvm', 'versions', 'node', 'v20', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'))],
+    ['site-packages in ~/Library/Python', aggiungi(path.join(c, 'Library', 'Python', '3.9', 'lib', 'python', 'site-packages', 'sitecustomize.py'))],
+    ['CLAUDE.md in ~/.nvm/…/node_modules', aggiungi(path.join(c, '.nvm', 'versions', 'node', 'v20', 'lib', 'node_modules', 'p', 'CLAUDE.md'))],
+    ['un file qualunque in node_modules della cartella chiusa', aggiungi(path.join(m.casa, 'Documents', 'Privato', 'node_modules', 'x.js'))],
+    ['npmrc globale di nvm', leggi(path.join(c, '.nvm', 'versions', 'node', 'v20', 'etc', 'npmrc'))],
     ...(portachiavi ? [['portachiavi del sistema', '/usr/bin/security default-keychain']] : []),
   ];
   const aperte = [

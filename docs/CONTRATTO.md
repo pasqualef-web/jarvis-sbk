@@ -625,8 +625,9 @@ sopra l'app, `"Assistente AI.app"` è l'app). Le frasi per la pagina sono `CHIUS
 
 - **dove porta un percorso** (`dovePorta` in `lib/percorsi.mjs`): i collegamenti si seguono un pezzo alla volta
   (`lstat`/`readlink`) anche quando l'arrivo non c'è ancora, al massimo 32 passaggi, e `..` sale dalla cartella dove si
-  è arrivati davvero (nei comandi il percorso si passa com'è scritto, `comeLoScrive`, senza `path.resolve`). Si giudica
-  il percorso finale. Un collegamento di cui non si sa dove porta (un giro, troppi passaggi, non si legge) lancia
+  è arrivati davvero (nei comandi il percorso si passa com'è scritto, `comeLoScrive`, senza `path.resolve`). Ogni pezzo
+  che c'è prende il nome com'è sul disco (sul Mac `SEGRETI` e `segreti` sono la stessa cartella); su Mac e Linux solo
+  `/` separa, una `\` è una lettera del nome. Si giudica il percorso finale. Un collegamento di cui non si sa dove porta (un giro, troppi passaggi, non si legge) lancia
   `CollegamentoIgnoto`, e `giudica` nega. Vale per Read, Write, Edit, MultiEdit, NotebookEdit, Glob, Grep e per i
   percorsi nei comandi. Negli strumenti dei file `~` e `~/…` sono la cartella utente (`~altro/…` è negato); le zone
   chiuse si guardano sul percorso scritto e su quello vero, e le scorciatoie «il progetto si legge» e «gli appunti si
@@ -642,8 +643,9 @@ sopra l'app, `"Assistente AI.app"` è l'app). Le frasi per la pagina sono `CHIUS
   `cursor-agent`, `opencode`, `goose`, `qwen`, `crush`, `copilot`, `amp`, `droid`, `kiro-cli` o `gh copilot`, anche
   con il percorso davanti, dopo `sudo`/`env`/`npx`/`timeout`, o come pacchetto (`@anthropic-ai/claude-code`,
   `@openai/codex`, `@google/gemini-cli`…), è negato. Anche dietro `nice`, `caffeinate`, `pnpm dlx`, `npm exec`, `uvx`,
-  `pipx run` e simili, e scritto a pezzi (`"claude"`, `cl''aude`, `c\laude`). La parola da sola (`echo claude`,
-  `grep -r claude`, `echo "nice claude"`) no;
+  `pipx run`, `bash -c`, `find -exec` e simili, e scritto a pezzi (`"claude"`, `cl''aude`, `c\laude`). La parola da
+  sola (`echo claude`, `grep -r claude`, `echo "nice claude"`) no. Si cammina parola per parola (`lanciaUnAssistente`),
+  senza un'espressione che torna indietro: un comando lungo costruito apposta non ferma il freno;
 - **i comandi che usano le chiavi** (`CON_LE_CHIAVI`): `git fetch|pull|clone|ls-remote|remote update|submodule
   update|lfs`, `gh`, `ssh`, `scp`, `sftp`, `rsync` verso un'altra macchina sono `conferma`: con il sì partono nel recinto
   con le chiavi (`conChiavi`), senza il sì nel recinto fallirebbero;
@@ -677,7 +679,8 @@ larga alla più stretta:
    per `sandbox-exec`);
 3. le istruzioni degli assistenti non si scrivono, tranne dentro `node_modules`, `site-packages` e `dist-packages` (le
    dipendenze installate: un pacchetto può averne una, e l'installazione si fermerebbe; il freno invece non le fa
-   scrivere al cervello nemmeno lì);
+   scrivere al cervello nemmeno lì). L'eccezione vale solo per le istruzioni e mai sotto `~/Library` o le cartelle
+   nascoste (`require-all … require-not`);
 4. in scrittura: la cartella del programma, l'app e la cartella del suo Node, la cartella dei dati, la configurazione
    con cui gira il gancio e, nell'installato, la cartella intera dell'assistente; SBK e `protetti`; `~/.claude*`; i
    file di avvio della shell nella cartella utente (`.zshrc`, `.bash_profile`, `.profile`…, senza distinguere le
