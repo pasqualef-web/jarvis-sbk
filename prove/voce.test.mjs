@@ -836,7 +836,11 @@ test('il ponte nativo nel sorgente: solo la pagina dell\'assistente, sul compute
   assert.match(costruisci, /<key>NSMicrophoneUsageDescription<\/key><string>Per sentire quello che dici quando premi il microfono nella chat[^<]*<\/string>/);
   assert.match(costruisci, /<key>NSSpeechRecognitionUsageDescription<\/key><string>Per trasformare in testo quello che dici[^<]*<\/string>/);
   assert.doesNotMatch(AVVIATORE, /x-apple\.systempreferences|tccutil|defaults write/);
-  assert.match(costruisci, /^VERSIONE='0\.3\.1'$/m);
+  // la voce arriva con la 0.3.1: la versione è almeno quella (anche dopo l'unione con altri rami che la alzano)
+  const versione = costruisci.match(/^VERSIONE='(\d+)\.(\d+)\.(\d+)'$/m)?.slice(1).map(Number);
+  assert.ok(versione, 'VERSIONE in mac/costruisci.sh');
+  const [a, b, c] = versione;
+  assert.ok(a > 0 || b > 3 || (b === 3 && c >= 1), `versione ${versione.join('.')} prima della 0.3.1`);
 });
 
 test('il ponte nativo si compila da solo e le sue regole tengono: a chi risponde, quali richieste accetta', { skip: senzaSwift, timeout: 300000 }, async (t) => {
