@@ -51,6 +51,8 @@ import { aRichiestaPerLaPagina, accendiARichiesta, applicaARichiesta, guardaConn
 import { applicaGh, ghPerLaPagina, leggiGh, provaGh, smettiGh, usaGh } from '../lib/collega/gh.mjs';
 import { ambientePulito } from '../cervello/sessione.mjs';
 import { aspettoPieno } from './pubblico/aspetto.js';
+// la barra rapida dell'app per Mac (lib/barra.mjs): la sua scelta e la sua pagina (/barra)
+import { azioneBarra, barraPerLaPagina } from '../lib/barra.mjs';
 
 const PUBBLICO = path.join(path.dirname(fileURLToPath(import.meta.url)), 'pubblico');
 const MASSIMO_CORPO = 64 * 1024;
@@ -368,6 +370,8 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
     // solo sul Mac (altrove la voce non c'è): la pagina parla di Dock, Launchpad e Terminale al posto di menu Start e
     // PowerShell
     ...(SU_MAC ? { mac: true } : {}),
+    // la barra rapida (lib/barra.mjs): solo sul Mac, dove l'app la registra; altrove la voce non c'è
+    ...(SU_MAC ? { barra: barraPerLaPagina(config) } : {}),
   };
 }
 
@@ -714,10 +718,11 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
     });
   }
 
-  function pagina(res) {
+  // la pagina del pannello (index.html) e quella della barra rapida (barra.html): lo stesso token, la stessa CSP
+  function pagina(res, nome = 'index.html') {
     let html;
     try {
-      html = fs.readFileSync(path.join(PUBBLICO, 'index.html'), 'utf8');
+      html = fs.readFileSync(path.join(PUBBLICO, nome), 'utf8');
     } catch {
       return errore(res, 500, 'La pagina del pannello non c\'è.');
     }
@@ -1292,6 +1297,8 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
     if (percorso === '/api/connettore') return apiConnettore(res, corpo);
     if (percorso === '/api/altri-connettori') return apiAltriConnettori(res, corpo);
     if (percorso === '/api/github-gh') return apiGithubGh(res, corpo);
+    // la barra rapida dell'app per Mac: accesa, spenta, la scorciatoia (lib/barra.mjs)
+    if (percorso === '/api/barra') return rispondi(res, 200, azioneBarra(config, corpo));
     // «Memoria SBK» in Collega: prepara adesso, accendi, spegni, chi sei. La preparazione gira in sottofondo
     if (percorso === '/api/memoria-sbk') {
       const { promessa, ...esito } = azioneMemoriaSbk({ config, dati, corpo, adesso: orologio() });
@@ -1352,6 +1359,7 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
         return errore(res, 404, 'Non trovato.');
       }
       if (percorso === '/' || percorso === '/index.html') return pagina(res);
+      if (percorso === '/barra') return pagina(res, 'barra.html');
       return statico(res, percorso.slice(1));
     }
 

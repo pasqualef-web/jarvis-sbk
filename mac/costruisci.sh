@@ -30,7 +30,7 @@
 # un Mac dove l'assistente è già installato, senza toccarlo.
 set -eu
 
-VERSIONE='0.4.0'
+VERSIONE='0.4.4'
 # Node: versione e impronte degli archivi ufficiali per Mac, fissate qui (sono quelle che nodejs.org pubblica per
 # quella versione, in SHASUMS256.txt; per cambiare versione si cambiano tutte, dopo averle controllate)
 NODE_VERSIONE='v26.14.0'
@@ -160,11 +160,19 @@ MODULO="$QUI/icona.mjs" FILE_ICNS="$APP/Contents/Resources/AppIcon.icns" "$ESEGU
   const { icns } = await import(pathToFileURL(process.env.MODULO).href);
   (await import("node:fs")).writeFileSync(process.env.FILE_ICNS, icns());'
 
-# 4. l'avviatore, per l'architettura scelta e dallo stesso macOS di Node in su
+# 4. l'avviatore, per l'architettura scelta e dallo stesso macOS di Node in su. Avviatore.swift è il programma: con più
+# file Swift il codice che parte deve stare in main.swift, per questo si copia con quel nome; gli altri file .swift di
+# mac/ (Barra.swift, la barra rapida) gli stanno accanto
+SORGENTI="$BUILD/sorgenti"
+mkdir -p "$SORGENTI"
+cp "$QUI/Avviatore.swift" "$SORGENTI/main.swift"
+for SWIFT in "$QUI"/*.swift; do
+  [ "$(basename "$SWIFT")" = 'Avviatore.swift' ] || cp "$SWIFT" "$SORGENTI/"
+done
 if [ "$PROVA" = 1 ]; then
-  xcrun --sdk macosx swiftc -O -target "$ARCH_APPLE-apple-macos$MACOS_MINIMO" -D PROVA -o "$APP/Contents/MacOS/AssistenteAI" "$QUI/Avviatore.swift"
+  xcrun --sdk macosx swiftc -O -target "$ARCH_APPLE-apple-macos$MACOS_MINIMO" -D PROVA -o "$APP/Contents/MacOS/AssistenteAI" "$SORGENTI"/*.swift
 else
-  xcrun --sdk macosx swiftc -O -target "$ARCH_APPLE-apple-macos$MACOS_MINIMO" -o "$APP/Contents/MacOS/AssistenteAI" "$QUI/Avviatore.swift"
+  xcrun --sdk macosx swiftc -O -target "$ARCH_APPLE-apple-macos$MACOS_MINIMO" -o "$APP/Contents/MacOS/AssistenteAI" "$SORGENTI"/*.swift
 fi
 
 # 5. l'Info.plist: nome, identificativo, versione e commit (l'avviatore li legge per sapere se il kit copiato è il suo),
