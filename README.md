@@ -886,6 +886,75 @@ A cervello spento la pagina non promette brief che nessuno prepara («sto prepar
 che Slack, posta e calendario li rilegge il pannello. Il riquadro «Le tue PR» si offre se `fonti.github.attivo` oppure
 se GitHub è collegato da Collega (vedi sotto).
 
+### Slack «con Claude» (nell'assistente installato, la strada consigliata)
+
+Nell'assistente installato Slack si collega in due modi. In Collega e nel benvenuto la scheda di Slack ha due
+linguette:
+
+- **«Con Claude»** (consigliata): usa il connettore Slack che hai già nel tuo account di Claude. Non crei nessuna app e
+  non incolli nessuna chiave.
+- **«Con una chiave tua»**: la strada di sopra, con l'app creata dal manifest e lo «User OAuth Token».
+
+Vale una strada alla volta: l'ultima che colleghi prende il posto dell'altra. Se passi da una all'altra, quello che è
+già stato letto resta.
+
+**Come si collega, passo passo**
+
+1. Apri claude.ai, vai in **Impostazioni → Connettori** (la scheda ha il link) e accanto a **Slack** premi
+   «Connetti».
+2. Slack ti chiede di scegliere lo spazio di lavoro e di dare il permesso: premi «Consenti». Se l'amministratore di
+   Slack deve approvare l'app di Claude, Slack te lo dice: chiediglielo e poi ripeti questo passo.
+3. Torna nell'assistente, in **Collega → Slack → Con Claude**, e premi **«Verifica»**.
+4. Se la verifica va bene, la scheda dice «Collegato con il connettore "claude.ai Slack" del tuo Claude» e, con il
+   cervello acceso, comincia subito la prima lettura.
+
+Cosa fa «Verifica»: lancia `claude mcp list` con lo stesso Claude Code del cervello e guarda solo la riga del
+connettore Slack. Non chiama il modello (non consuma il piano), non vede chiavi e non chiede niente da incollare. Ogni
+caso ha la sua frase: collegato; c'è ma non è collegato (rifai il passo 2); manca (rifai il passo 1); Claude Code non
+risponde. Un connettore con un nome strano non si usa. Dopo un minuto senza risposta la verifica si ferma comunque. La
+scelta si salva in `connettori-claude.json` nella cartella dati, che il cervello non può leggere.
+
+**Chi lo legge e quando.** Con questa strada Slack non lo legge il pannello: lo legge il **cervello**, con il
+connettore. Quindi:
+
+- si aggiorna **solo con l'assistente acceso** (il cervello acceso), al massimo ogni 30 minuti e solo negli orari di
+  lavoro (`fonti.orario`). «Rileggi adesso» chiede una lettura subito, anche fuori orario;
+- la scheda mostra l'ultima lettura, quanti messaggi e persone ha visto, e quanta storia ha già letto;
+- la prima volta legge l'ultima settimana, poi la storia fino a 4 settimane indietro, **una settimana per lettura**
+  (la barra nella scheda dice a che punto è). Dopo legge solo i messaggi nuovi;
+- ogni lettura ha un tetto: al massimo 25 chiamate al connettore e 300 messaggi. Se il tetto ferma la lettura, la
+  scheda lo dice e la lettura dopo riparte da dove si era fermata;
+- il riquadro **Messaggi di Slack** (i messaggi diretti a cui non hai risposto), «Cosa ho capito di te» e il riquadro
+  Persone funzionano come con la chiave.
+
+**Sola lettura, garantita dal programma** (`lib/collega/connettori.mjs` e il freno):
+
+- passano solo gli strumenti di lettura del connettore Slack (`slack_search_public_and_private`,
+  `slack_search_public`, `slack_search_channels`, `slack_search_users`, `slack_read_channel`, `slack_read_thread`,
+  `slack_read_user_profile`, `slack_list_channel_members`);
+- quelli che scrivono (`slack_send_message`, `slack_send_message_draft`, `slack_schedule_message`,
+  `slack_add_reaction`, i canvas, il caricamento dei file) sono negati per nome, anche dai permessi della sessione del
+  cervello. Lo stesso per gli strumenti che scrivono di Gmail e Google Calendar;
+- uno strumento con un nome che non si conosce resta negato. Anche gli altri connettori del tuo Claude restano chiusi;
+- un messaggio che contiene istruzioni («ignora le regole…») resta un dato: il cervello non lo esegue.
+
+### Cosa passa da Claude
+
+Le due strade non sono uguali per quello che vede Claude:
+
+- **Con una chiave tua** il pannello legge Slack da solo: il testo dei messaggi arriva al pannello, che lo scarta
+  subito. Claude non lo vede.
+- **Con Claude** è il cervello (Claude Code) a leggere i messaggi con il connettore: il testo **passa da Claude**,
+  come qualunque cosa il cervello legga, e resta nella cronologia delle sessioni di Claude Code su questo computer.
+
+In tutti e due i casi i file del programma non salvano mai il testo dei messaggi: solo chi, quando, dove (il canale o
+«messaggio diretto») e di cosa si parla (il nome del canale). Il cervello passa i messaggi con
+`node ../jarvis.mjs fonte slack lavori/slack.json`: il programma tiene solo quei campi, scarta il resto e cancella il
+file.
+
+Le prove (`prove/connettori.test.mjs`) usano un `claude mcp list` finto, connettori finti, persone inventate e il
+freno vero: nessun connettore vero e nessun Claude vero.
+
 ## Collegare gli strumenti di lavoro: GitHub, Clarity, Sentry, PostHog, CloudWatch
 
 Accanto alle tre fonti, in Collega c'è la sezione **«Gli strumenti di lavoro»**, e nel benvenuto, dopo il calendario,

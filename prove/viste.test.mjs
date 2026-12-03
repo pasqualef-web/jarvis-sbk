@@ -1556,8 +1556,11 @@ test('index.html e stile.css: niente script o stili in linea, niente indirizzi e
 test('viste.js non tocca il DOM né la rete; app.js manda sempre il token e non usa codice in linea', () => {
   const viste = leggi('../pannello/pubblico/viste.js').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.doesNotMatch(viste, /\b(document|window|fetch|localStorage|innerHTML|navigator)\b/);
-  // viste.js importa solo le regole dell'aspetto e «Come scrivo», anche loro senza DOM e senza rete
-  assert.deepEqual([...viste.matchAll(/^\s*import\s[\s\S]*?from\s+'([^']+)'/gm)].map((m) => m[1]), ['./aspetto.js', './scrivo.js']);
+  // viste.js importa solo le regole dell'aspetto, «Come scrivo» e le due strade di Slack, anche loro senza DOM e senza rete
+  assert.deepEqual([...viste.matchAll(/^\s*import\s[\s\S]*?from\s+'([^']+)'/gm)].map((m) => m[1]), ['./aspetto.js', './scrivo.js', './connettori.js']);
+  const connettori = leggi('../pannello/pubblico/connettori.js').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.doesNotMatch(connettori, /\b(document|window|fetch|localStorage|innerHTML|navigator)\b/);
+  assert.deepEqual([...connettori.matchAll(/^\s*import\s[\s\S]*?from\s+'([^']+)'/gm)].map((m) => m[1]), ['./viste.js']);
   const aspetto = leggi('../pannello/pubblico/aspetto.js').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.doesNotMatch(aspetto, /\b(document|window|fetch|localStorage|innerHTML|navigator)\b|^\s*import\s/m);
   // scrivo.js prende gli attrezzi da viste.js, e basta

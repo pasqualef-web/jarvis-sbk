@@ -6,6 +6,8 @@
 
 import * as V from './viste.js';
 import * as A from './aspetto.js';
+// Slack «con Claude»: i clic delle due strade stanno in un file suo
+import { azioneConnettore } from './connettori-azioni.js';
 
 const OGNI_VISIBILE = 3000;
 const OGNI_NASCOSTA = 15000;
@@ -1441,6 +1443,10 @@ function alClic(evento) {
   }
   if (azione.startsWith('memoria-')) {
     azioneMemoria(azione, bersaglio);
+    return;
+  }
+  if (azione === 'strada-mostra' || azione.startsWith('connettore-')) {
+    azioneConnettore(azione, bersaglio, { stato, api, esegui, disegna });
     return;
   }
   if (azione === 'task-manager-prova' || azione === 'task-manager-rileggi' || azione === 'task-manager-scollega') {

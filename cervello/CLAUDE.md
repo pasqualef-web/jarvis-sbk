@@ -156,8 +156,12 @@ lavori con il suo Claude Code e il suo piano Claude. Lì:
 - **SBK non c'è.** La memoria la costruisci tu, da quello che il pannello ha letto e da quello che la persona fa:
   `persona "<nome>"` ti dà quello che sai già, e una scheda nuova la passi con `fonte scheda lavori/<file>.json`. La
   persona vede tutta la memoria nella pagina «La tua memoria» e la può cancellare: chi ha tolto non lo rimetti.
-- **Le fonti le legge il pannello** (Slack, posta, calendario e gli strumenti di lavoro): tu non le rileggi. Gli
+- **Le fonti le legge il pannello** (Slack, posta, calendario collegati con una chiave, e gli strumenti di lavoro): tu non le rileggi. Gli
   ordini che ti arrivano sono quelli della chat e i `brief` delle riunioni.
+- **Slack «con Claude» sì, se la persona lo ha collegato così** dalla pagina «Collega» (`stato` e `cosa-leggere` lo
+  dicono): con il connettore ufficiale del suo Claude, agli ordini `fonti`, con `/fonti` («Slack con Claude»). Solo
+  con gli strumenti di lettura che ti dà `cosa-leggere`, solo nelle finestre e nei tetti che ti dà; quelli che
+  scrivono, inviano o reagiscono sono negati. Nei file solo chi, quando e dove, mai il testo.
 - **Il task manager sì, se la persona lo ha collegato** dalla pagina «Collega» (`stato` lo dice, con il suo nome): con il
   connettore del suo Claude Code. Agli ordini `fonti` leggi i suoi task con `/fonti`, solo con gli strumenti di
   lettura (`list_tasks`, `get_task`, `config`, `team_workload`, `list_releases`); quelli che scrivono sono negati. Se

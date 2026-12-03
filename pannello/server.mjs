@@ -34,6 +34,7 @@ import { manifestSlack } from '../lib/collega/slack.mjs';
 import { accendiCervello, chiediSpegnimentoCervello, claudeCodeQui } from '../lib/accensione.mjs';
 import { dimenticaArgomento, dimenticaPersona, dimenticaTutto, memoriaPerLaPagina } from '../lib/memoria.mjs';
 import { azioneStile, stilePerLaPagina } from '../lib/stile.mjs';
+import { CONNETTORI, FONTI_CON_CLAUDE, applicaConnettori, chiediLettura, conClaude, conStradeClaude, connettoriPerLaPagina, ioDaiConnettori, scollegaConnettore, segnaVerifica, verificaConnettore } from '../lib/collega/connettori.mjs';
 import { COMANDO_AGGIUNGI, TASK_MANAGER, applicaTaskManager, connettoreTask, fraseConnettoreMancante, leggiSceltaTask, provaConnettoreTask, salvaSceltaTask } from '../lib/collega/taskmanager.mjs';
 import { RADICE } from '../lib/config.mjs';
 import { trovaProgramma } from '../lib/programmi.mjs';
@@ -222,6 +223,7 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
   const domani = giornoLocale(new Date(adesso.getTime() + 86400000));
   const stato = dati.leggiStato();
   const dirette = direttePerLaPagina(config);
+  const connettori = connettoriSicuri(config, adesso);
   // GitHub collegato dal pannello: le PR vengono da lì (se non le legge già il cervello con la configurazione)
   const prDaGithub = config.fonti.github.attivo !== true && dirette?.github?.collegata === true;
   const vivo = info() ?? {};
@@ -320,6 +322,9 @@ export function componiTutto({ config, dati, info = () => ({}), orologio = () =>
     // il task manager attraverso il connettore del Claude Code della persona: solo nell'assistente
     // installato, dove si collega dalla pagina «Collega»; null altrove
     taskManager: config.modo === 'vero' && config.installato === true ? taskManagerPerLaPagina(config, dati, connettore) : null,
+    // Slack, posta e calendario «con Claude» (lib/collega/connettori.mjs): la scelta, l'ultima verifica, l'ultima
+    // lettura del cervello e la storia letta. Solo nell'assistente installato con i dati veri: fuori la voce non c'è
+    ...(connettori ? { connettori } : {}),
     // solo nell'assistente installato (fuori la voce non c'è): la pagina mostra «Spegni» e dice dopo quante ore senza
     // la finestra aperta il pannello si spegne da solo (0 = mai)
     ...(config.installato === true ? { installato: { spegniDopoOre: oreSenzaPagina(config) } } : {}),
@@ -438,7 +443,7 @@ function memoriaSicura(config) {
     }).join('|');
     const tenuta = memorieTenute.get(config.cartellaDati);
     if (tenuta?.impronta === impronta) return tenuta.valore;
-    const valore = memoriaPerLaPagina(config.cartellaDati, { io: ioDalleDirette(config.cartellaDati, config) });
+    const valore = memoriaPerLaPagina(config.cartellaDati, { io: ioDaiConnettori(config.cartellaDati, ioDalleDirette(config.cartellaDati, config)) });
     memorieTenute.set(config.cartellaDati, { impronta, valore });
     return valore;
   } catch {
@@ -448,7 +453,18 @@ function memoriaSicura(config) {
 
 function direttePerLaPagina(config) {
   try {
-    return statoDirette(config.cartellaDati);
+    // Slack (e poi posta e calendario) collegati «con Claude» stanno sopra quelli con la chiave: lib/collega/connettori.mjs
+    return conStradeClaude(statoDirette(config.cartellaDati), config);
+  } catch {
+    return null;
+  }
+}
+
+/** Le fonti «con Claude» per la pagina: solo nell'assistente installato, con i dati veri; null altrove. */
+function connettoriSicuri(config, adesso = new Date()) {
+  if (config.modo !== 'vero' || config.installato !== true) return null;
+  try {
+    return connettoriPerLaPagina(config, adesso);
   } catch {
     return null;
   }
@@ -464,7 +480,7 @@ function manifestSicuro(config) {
 
 function capitoSicuro(config) {
   try {
-    return capito({ registro: leggiRegistro(config), io: ioDalleDirette(config.cartellaDati, config) });
+    return capito({ registro: leggiRegistro(config), io: ioDaiConnettori(config.cartellaDati, ioDalleDirette(config.cartellaDati, config)) });
   } catch {
     return null;
   }
@@ -502,7 +518,8 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
   // Slack, posta e calendario: chi legge, una lettura per fonte alla volta. `collegamento.dirette` sono le
   // finte delle prove (fetch, server della posta, calendario su 127.0.0.1): le prove non escono mai dal computer.
   const proveDirette = collegamento.dirette ?? {};
-  const lettore = creaLettoreDiretto({ config, dati, orologio, prove: proveDirette });
+  // una fonte collegata «con Claude» la legge il cervello: la lettura diretta la salta, anche se la chiave è salvata
+  const lettore = creaLettoreDiretto({ config, dati, orologio, prove: proveDirette, salta: (id) => conClaude(config.cartellaDati, id) });
   // nell'assistente installato, senza la pagina aperta per un po' il pannello si spegne da solo (nasce dopo l'ascolto)
   let spegnimento = null;
 
@@ -726,6 +743,11 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
     if (config.modo !== 'vero') throw new ErroreJarvis('Con i dati di esempio non si collega niente di vero: lo fai nell\'assistente con i tuoi dati.', { http: 400 });
     if (corpo.azione === 'prova') {
       const esito = await provaDiretta({ cartellaDati: config.cartellaDati, id, campi: corpo.campi, adesso: orologio(), prove: proveDirette });
+      // collegata con la chiave: l'ultima strada collegata vince, quella «con Claude» si spegne (quello letto resta)
+      if (FONTI_CON_CLAUDE.includes(id) && conClaude(config.cartellaDati, id)) {
+        scollegaConnettore(config.cartellaDati, id);
+        applicaConnettori(config);
+      }
       // in sottofondo: la pagina vede l'avanzamento a ogni aggiornamento
       Promise.resolve().then(() => lettore.leggi(id, { settimane: 4 })).catch(() => {});
       // gli strumenti di lavoro leggono lo stato di adesso, non le ultime settimane; il database solo l'elenco delle
@@ -736,6 +758,8 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
       return rispondi(res, 200, { ok: true, messaggio: `${esito.messaggio} ${poi}` });
     }
     if (corpo.azione === 'rileggi') {
+      // collegata «con Claude»: la rilegge il cervello
+      if (conClaude(config.cartellaDati, id)) return apiConnettore(res, { id, azione: 'rileggi' });
       const s = statoDirette(config.cartellaDati)?.[id];
       if (s?.collegata !== true) throw new ErroreJarvis('Questa fonte non è collegata.', { http: 400 });
       // si chiede subito, così un «non ancora» (i limiti di uno strumento di lavoro) arriva alla pagina; la lettura
@@ -791,6 +815,8 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
     }
     if (corpo.azione === 'scollega') {
       applicaTaskManager(config, salvaSceltaTask(config.cartellaDati, (s) => { s.acceso = false; }));
+      // applicaTaskManager riparte dai suoi valori di base: i connettori «con Claude» si rimettono sopra
+      applicaConnettori(config);
       ricalcola();
       dopoAzione();
       return rispondi(res, 200, { ok: true, messaggio: `Task manager scollegato: i task di ${TASK_MANAGER.prodotto} non entrano più. Nel tuo Claude Code il connettore resta com'è.` });
@@ -841,6 +867,7 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
         }
       });
       applicaTaskManager(config, scelta);
+      applicaConnettori(config);
       dopoAzione();
       if (!ok) throw new ErroreJarvis(risultato.messaggio, { http: 400 });
       let seguito = 'I task li legge il cervello: accendilo (Personalizza, «Il cervello») e la prima lettura parte da sola.';
@@ -851,6 +878,77 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
       return rispondi(res, 200, { ok: true, messaggio: `Task manager collegato. ${seguito}` });
     } finally {
       provaTaskInCorso = false;
+    }
+  }
+
+  /**
+   * Slack (e poi posta e calendario) «con Claude», nell'assistente installato: «verifica» controlla il connettore
+   * ufficiale nel Claude della persona con `claude mcp list` (senza usare il piano e senza vedere chiavi) e, se è
+   * collegato, sceglie questa strada; «rileggi» chiede al cervello una lettura adesso; «scollega» spegne la strada
+   * (quello già letto resta, la chiave se c'è torna a leggere). Le letture le fa sempre il cervello, solo con gli
+   * strumenti di lettura (lib/collega/connettori.mjs). Nelle prove: `collegamento.claudeCode` (con `programma`) e
+   * `collegamento.esegui` al posto delle cose vere.
+   */
+  const verificheConnettori = new Set();
+  async function apiConnettore(res, corpo) {
+    if (config.modo !== 'vero' || config.installato !== true) {
+      throw new ErroreJarvis('Da qui Slack si collega «con Claude» solo nell\'assistente installato.', { http: 409 });
+    }
+    const id = typeof corpo.id === 'string' && FONTI_CON_CLAUDE.includes(corpo.id) ? corpo.id : null;
+    if (!id) throw new ErroreJarvis('Fonte sconosciuta: «con Claude» per ora si collega Slack.', { http: 400 });
+    const nome = CONNETTORI[id].nome;
+    if (corpo.azione === 'scollega') {
+      scollegaConnettore(config.cartellaDati, id);
+      applicaConnettori(config);
+      dopoAzione();
+      const chiave = statoDirette(config.cartellaDati)?.[id]?.collegata === true;
+      return rispondi(res, 200, { ok: true, messaggio: `${nome} non lo leggo più con Claude. Quello che ho già letto resta.${chiave ? ' La tua chiave è ancora salvata: da adesso rileggo con quella.' : ''} Nel tuo Claude il connettore resta com'è.` });
+    }
+    if (corpo.azione === 'rileggi') {
+      if (!conClaude(config.cartellaDati, id)) throw new ErroreJarvis(`${nome} non è collegato con Claude.`, { http: 400 });
+      if (!statoCervello(dati).acceso) {
+        throw new ErroreJarvis(`${nome} con Claude lo legge il cervello, che adesso è spento: accendilo in Personalizza («Il cervello»), poi premi di nuovo «Rileggi adesso».`, { http: 409 });
+      }
+      chiediLettura(config.cartellaDati, id, orologio());
+      dati.creaOrdine({ tipo: 'fonti' }); // ce n'è al massimo uno aperto
+      dopoAzione();
+      return rispondi(res, 200, { ok: true, messaggio: `Ho chiesto al cervello di rileggere ${nome}: la scheda si aggiorna appena ha finito.` });
+    }
+    if (corpo.azione !== 'verifica') throw new ErroreJarvis(`Su ${nome} con Claude puoi fare «verifica», «rileggi» oppure «scollega».`, { http: 400 });
+    if (verificheConnettori.has(id)) throw new ErroreJarvis('Sto già verificando il connettore.', { http: 429 });
+    verificheConnettori.add(id);
+    try {
+      const claude = (collegamento.claudeCode ?? claudeCodeVisto)();
+      if (!claude.trovato) {
+        throw new ErroreJarvis(`${nome} con Claude lo leggo con il tuo Claude Code, che su questo computer non c'è: installalo (Personalizza, «Il cervello»), entra con il tuo account e riprova.`, { http: 409 });
+      }
+      if (!claude.collegato) {
+        throw new ErroreJarvis('Claude Code c\'è ma non sei ancora entrato con il tuo account: apri il terminale, scrivi claude, entra, poi riprova.', { http: 409 });
+      }
+      // lo stesso Claude Code e lo stesso ambiente che userà il cervello (come per il task manager)
+      const [comando, ...primi] = config.cervello.comando;
+      let programma = collegamento.claudeCode?.()?.programma ?? null;
+      if (!programma) {
+        try {
+          programma = trovaProgramma(comando) ?? (comando === 'claude' ? claudeCodeQui().programma : null);
+        } catch {
+          programma = null;
+        }
+      }
+      const risultato = await verificaConnettore({ id, programma, primi, cartella: path.join(RADICE, 'cervello'), ambiente: ambienteDelCervelloPer(config), esegui: collegamento.esegui });
+      segnaVerifica(config.cartellaDati, id, risultato, orologio());
+      applicaConnettori(config);
+      dopoAzione();
+      if (risultato.esito !== 'ok') throw new ErroreJarvis(risultato.messaggio, { http: 400 });
+      let seguito = `${nome} con Claude lo legge il cervello: accendilo (Personalizza, «Il cervello») e la prima lettura parte da sola.`;
+      if (statoCervello(dati).acceso) {
+        dati.creaOrdine({ tipo: 'fonti' });
+        seguito = `Il cervello comincia a leggere: prima l'ultima settimana, poi a fette le altre tre.`;
+      }
+      const chiave = statoDirette(config.cartellaDati)?.[id]?.collegata === true ? ' La tua chiave resta salvata ma non la uso: se non ti serve più, scollegala dalla strada «Con una chiave tua».' : '';
+      return rispondi(res, 200, { ok: true, messaggio: `${nome} collegato con Claude. ${seguito}${chiave}` });
+    } finally {
+      verificheConnettori.delete(id);
     }
   }
 
@@ -909,6 +1007,7 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
     }
     if (percorso === '/api/cervello') return apiCervello(res, corpo);
     if (percorso === '/api/taskmanager') return apiTaskManager(res, corpo);
+    if (percorso === '/api/connettore') return apiConnettore(res, corpo);
     if (percorso === '/api/memoria') {
       if (config.modo !== 'vero') throw new ErroreJarvis('Con i dati di esempio la memoria è quella di prova: qui non si cancella niente.', { http: 400 });
       if (corpo.azione === 'dimentica-persona') dimenticaPersona(config.cartellaDati, corpo.chiave);
