@@ -248,9 +248,9 @@ test('app.js: il benvenuto si apre su Claude, va avanti da solo quando il cervel
   const app = leggi('../pannello/pubblico/app.js').replace(/^\s*\/\/.*$/gm, '');
   // aperto da solo: dal passo 1, o da «Mi configuro da solo» se il cervello è già partito (vedi benvenuto-partito)
   assert.match(app, /apriBenvenuto\(V\.passoDiRipresa\(dati\)\)/);
-  assert.match(app, /case 'benvenuto-apri':\s+apriBenvenuto\(V\.primoPasso\(stato\.dati\)\);/);
+  // «Rivedi il benvenuto» e la riga in home (dal passo 1, un benvenuto nuovo): provati sul comportamento in benvenuto-app
   assert.match(app, /if \(b\.passo === 'claude' && b\.daSpento && V\.cervelloPartito\(stato\.dati\)\) \{/);
-  assert.match(app, /if \(b\.passo === 'configura' && !b\.avviata\) \{\s+b\.avviata = true;\s+if \(avanzamentoDi\(stato\.dati\)\?\.stato === 'in-corso'\) return;\s+if \(propostaConfigura\(stato\.dati\)\?\.cercato\) return;\s+azioneConfigura\('configura-cerca', null, \{ stato, api, esegui, disegna, connettori: stato\.dati\.cervello\?\.acceso === true \}\);/);
+  // la ricerca lanciata da sola nel passo 2 (e ripresa solo se è di questo benvenuto): provata in benvenuto-app
   assert.match(app, /seguiBenvenuto\(\);\s+disegna\(\);\s+\}/, 'a ogni dato nuovo');
   assert.match(app, /if \(azione === 'claude-entra' \|\| azione === 'claude-ricontrolla'\) \{\s+azioneCervello\(azione === 'claude-entra' \? 'entra' : 'ricontrolla'\);/);
   assert.match(app, /if \(cosa === 'ricontrolla' && risposta\?\.trovato === true\) return;/, '«Ricontrolla»: niente frase doppia');

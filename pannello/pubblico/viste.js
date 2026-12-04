@@ -905,7 +905,7 @@ function statoGiro(dati, adesso) {
 }
 
 /** Una riga sullo stato del cervello (la sessione che esegue gli ordini liberi). Vuota se il server non lo dice. */
-function statoCervello(dati) {
+function statoCervello(dati, adesso = Date.now()) {
   const c = dati?.cervello;
   if (!c || typeof c !== 'object') return '';
   if (!c.acceso) {
@@ -918,8 +918,9 @@ function statoCervello(dati) {
   }
   // acceso ma fermo (limite d'uso, login, ordini che nessuno prende): lo dice prima di tutto, il perché è nell'avviso
   if (c.fermo && typeof c.fermo === 'object' && testo(c.fermo.breve)) return testo(c.fermo.breve);
-  // acceso ma non ancora partito: Claude Code aspetta una risposta alle sue domande della prima volta
-  if (c.vivo === false) return 'cervello acceso · aspetta una tua risposta nella sua finestra';
+  // acceso ma non ancora partito: Claude Code aspetta una risposta alle sue domande della prima volta (nei primi secondi
+  // dopo il clic il segno manca sempre: si dice solo che si sta accendendo)
+  if (c.vivo === false) return appenaAcceso(c, adesso) ? 'cervello acceso · si sta accendendo' : 'cervello acceso · aspetta una tua risposta nella sua finestra';
   // il gancio che lo frena deve dimostrare di essere attivo in questa sessione: finché non l'ha fatto, si dice
   if (c.freno === false) {
     return modoDi(dati) === 'vero' ? 'cervello acceso · freno non ancora verificato: le fonti non si leggono' : 'cervello acceso · freno non ancora verificato';
@@ -1057,8 +1058,8 @@ export function barra(dati, adesso, vista = 'oggi', ui = null) {
     `<nav class="voci-nav" aria-label="Viste del pannello"><ul class="voci" role="list">${voci}</ul></nav>` +
     '<div class="giro" data-k="giro">' +
     `<p class="giro-stato${inCorso ? ' giro-attivo' : ''}" data-k="stato">${esc(statoGiro(dati, adesso))}</p>` +
-    (statoCervello(dati)
-      ? `<p class="giro-stato${dati.cervello.acceso ? ' giro-attivo' : ''}" data-k="cervello">${esc(statoCervello(dati))}</p>`
+    (statoCervello(dati, adesso)
+      ? `<p class="giro-stato${dati.cervello.acceso ? ' giro-attivo' : ''}" data-k="cervello">${esc(statoCervello(dati, adesso))}</p>`
       : '') +
     avvisiGiro(dati) +
     bottone({ azione: 'giro', etichetta: inCorso ? 'Sto facendo il giro…' : 'Fai un giro adesso', icona: 'giro',
@@ -3027,7 +3028,7 @@ export function vistaPersonalizza(dati, adesso, ui = null) {
     sezione('La home', `<p class="discreto">${quanti ? `Nella home ${quanti === 1 ? 'c\'è un riquadro' : `ci sono ${quanti} riquadri`}: li sposti, li ingrandisci o li togli da lì.` : 'La home è vuota: la componi tu, riquadro per riquadro.'}</p>` +
       `<div class="azioni"><button type="button" class="bottone" data-k="modifica" data-azione="home-modifica">${icona('personalizza')}<span>Modifica la home</span></button></div>`, 'home') +
     sezione('Il cervello', '<p class="discreto">Con Claude Code, il programma di Anthropic, preparo brief e bozze e imparo da come lavori. Usa il tuo piano Claude.</p>' +
-      bloccoCervello(dati, u, 'pers'), 'cervello') +
+      bloccoCervello(dati, u, 'pers', adesso), 'cervello') +
     sezione('Come scrivo', '<p class="discreto">Come vuoi che risponda alle persone: tono, lunghezza, saluti, cosa non fare.</p>' +
       `<div class="azioni"><a class="bottone" data-k="vai-scrivo" href="#scrivo">${icona('penna')}<span>Apri «Come scrivo»</span></a></div>`, 'scrivo') +
     (modoDi(dati) === 'vero'
@@ -3651,6 +3652,27 @@ function cervelloAccendendo(dati) {
 export const MS_AVANTI_LO_STESSO = 60000;
 
 /**
+ * Nei primi secondi dopo l'accensione il segno di vita manca sempre (Claude Code parte, poi /avvio usa il primo
+ * strumento), anche senza nessuna domanda: fino a qui si dice solo «si sta accendendo», non «aspetta una tua risposta».
+ */
+export const MS_SOLO_SI_ACCENDE = 20000;
+
+/** Acceso da meno di `MS_SOLO_SI_ACCENDE`: nessuna domanda da cercare nella sua finestra, per ora. */
+export function appenaAcceso(cervello, adesso = Date.now()) {
+  const partenza = millisecondi(cervello?.dal);
+  return Number.isFinite(partenza) && millisecondi(adesso) - partenza < MS_SOLO_SI_ACCENDE;
+}
+
+/**
+ * Il cervello acceso ma fermo, con il perché che sa il pannello (il limite d'uso, il login, un errore dell'API: il
+ * gancio degli errori; lib/sveglia.mjs). Prima del primo segno di vita è il solo perché che non sono le domande.
+ */
+function fermoDi(dati) {
+  const f = dati?.cervello?.acceso === true ? dati.cervello.fermo : null;
+  return f && typeof f === 'object' && testo(f.testo) ? f : null;
+}
+
+/**
  * Le domande in inglese che Claude Code fa la prima volta nella finestra del cervello, con le parole dello schermo e i
  * tasti. Alla prima il cursore parte su «No, exit»: con Invio il cervello si chiude. Non si risponde mai al posto della
  * persona: qui si spiega soltanto.
@@ -3710,17 +3732,24 @@ function bloccoCervello(dati, ui, dove, adesso = Date.now()) {
 
   // acceso ma non ancora partito: Claude Code aspetta, nella sua finestra, le risposte alle domande della prima volta.
   // Si dice qui, con le istruzioni, finché il gancio non dà un segno di vita; dopo un po' il benvenuto va avanti lo
-  // stesso, se lo vuoi (il cervello può lavorare anche senza che il segno arrivi, per esempio con un gancio rotto)
+  // stesso, se lo vuoi (il cervello può lavorare anche senza che il segno arrivi, per esempio con un gancio rotto).
+  // Fermo per un errore dell'API (il limite d'uso) il perché è quello, non le domande: si dice quello, e il benvenuto
+  // può andare avanti subito. In Personalizza, nei primi secondi, solo «si sta accendendo» (le domande forse non ci sono)
   if (cervelloAccendendo(dati)) {
-    const testa = `<p class="nota-riga" role="status" data-k="cervello-accendendo">Il cervello si sta accendendo${dal}: comincia appena rispondi alle domande nella sua finestra.</p>`;
+    const fermoOra = fermoDi(dati);
+    const presto = !benv && !fermoOra && appenaAcceso(dati.cervello, adesso);
+    const testa = fermoOra
+      ? `<p class="nota-riga" role="alert" data-k="cervello-fermo">${esc(testo(fermoOra.testo))}</p>`
+      : `<p class="nota-riga" role="status" data-k="cervello-accendendo">Il cervello si sta accendendo${dal}${presto ? '' : ': comincia appena rispondi alle domande nella sua finestra'}.</p>`;
+    const istruzioni = fermoOra || presto ? '' : istruzioniPrimaVolta(dati);
     if (benv) {
       const partenza = millisecondi(dati.cervello.dal);
-      const daTanto = Number.isFinite(partenza) && millisecondi(adesso) - partenza >= MS_AVANTI_LO_STESSO;
-      return testa + istruzioniPrimaVolta(dati) +
-        (daTanto ? '<p class="campo-aiuto" data-k="non-parte">Non vedo ancora il cervello al lavoro. Se nella sua finestra ha già risposto e lavora, vai avanti lo stesso.</p>' : '') +
+      const daTanto = Boolean(fermoOra) || (Number.isFinite(partenza) && millisecondi(adesso) - partenza >= MS_AVANTI_LO_STESSO);
+      return testa + istruzioni +
+        (daTanto && !fermoOra ? '<p class="campo-aiuto" data-k="non-parte">Non vedo ancora il cervello al lavoro. Se nella sua finestra ha già risposto e lavora, vai avanti lo stesso.</p>' : '') +
         coda + azioni(daTanto ? '<button type="button" class="bottone bottone-pieno" data-k="avanti-lo-stesso" data-azione="benvenuto-avanti">Avanti lo stesso</button>' : '');
     }
-    return testa + istruzioniPrimaVolta(dati) + rigaAccount(false) +
+    return testa + istruzioni + rigaAccount(false) +
       (installato ? coda + azioni(bottone({ azione: 'cervello-spegni', etichetta: 'Spegni il cervello', icona: 'spegni', fermo })) : coda);
   }
 
@@ -3772,7 +3801,8 @@ function bloccoCervello(dati, ui, dove, adesso = Date.now()) {
 /** Il passo 1 del benvenuto: collega Claude e accendi il cervello. */
 function passoClaude(dati, u, adesso) {
   const acceso = dati?.cervello?.acceso === true;
-  const titolo = cervelloAccendendo(dati) ? 'Il cervello si sta accendendo' : acceso ? 'Il cervello è acceso' : 'Collega Claude e accendi il cervello';
+  const titolo = cervelloAccendendo(dati) ? (fermoDi(dati) ? 'Il cervello è acceso ma fermo' : 'Il cervello si sta accendendo')
+    : acceso ? 'Il cervello è acceso' : 'Collega Claude e accendi il cervello';
   return `<h2 id="benvenuto-titolo" tabindex="-1">${titolo}</h2>` +
     (acceso ? '' : '<p class="benvenuto-sotto">Il cervello è Claude Code, il programma di Anthropic, con il tuo piano Claude. Appena è partito mi configuro da solo.</p>') +
     bloccoCervello(dati, u, 'benv', adesso);
@@ -3786,6 +3816,8 @@ function passoClaude(dati, u, adesso) {
 function cervelloNelBenvenuto(dati, u) {
   if (!installatoDi(dati) || !passiDi(dati).includes('claude') || cervelloPartito(dati)) return '';
   if (cervelloAccendendo(dati)) {
+    const fermoOra = fermoDi(dati);
+    if (fermoOra) return `<div class="cervello-avviso" role="alert" data-k="cervello-fermo"><p>${esc(testo(fermoOra.testo))}</p></div>`;
     return '<div class="cervello-avviso" role="status" data-k="cervello-accendendo"><p><strong>Il cervello si sta ancora accendendo</strong>: comincia appena rispondi alle domande nella sua finestra.</p>' +
       `${istruzioniPrimaVolta(dati)}</div>`;
   }
@@ -3818,7 +3850,7 @@ function passoFine(dati) {
     // «pronto» solo con il cervello partito: spento o ancora fermo alle sue domande lo dice (e l'avviso sotto il perché)
     `<h2 id="benvenuto-titolo" tabindex="-1">${!installatoDi(dati) || !passiDi(dati).includes('claude') || cervelloPartito(dati)
       ? `Fatto: ${esc(a.assistente)} è pronto.`
-      : cervelloAccendendo(dati) ? 'Quasi fatto: il cervello si sta ancora accendendo.' : 'Quasi fatto: il cervello è spento.'}</h2>` +
+      : cervelloAccendendo(dati) ? (fermoDi(dati) ? 'Quasi fatto: il cervello è fermo.' : 'Quasi fatto: il cervello si sta ancora accendendo.') : 'Quasi fatto: il cervello è spento.'}</h2>` +
     `<ul class="guida" data-k="guida">${righe}</ul>` +
     '<div class="benvenuto-azioni"><span></span><span class="benvenuto-destra">' +
     '<button type="button" class="bottone bottone-pieno bottone-grande" data-k="avanti" data-azione="benvenuto-fine">Comincia</button></span></div>';
@@ -3879,12 +3911,39 @@ export function primoPasso(dati) {
 }
 
 /**
- * Da dove riapre il benvenuto che si apre da solo (la pagina ricaricata, la finestra riaperta): con il cervello già
- * partito il passo 1 non ha più niente da chiedere, si riprende da «Mi configuro da solo» (con quello che c'era).
+ * Da dove riapre il benvenuto che si apre da solo (la pagina ricaricata, la finestra riaperta): da «Fatto», se c'era
+ * arrivato (con il cervello spento lo dice lui, con «Riaccendi»); con il cervello già partito il passo 1 non ha più
+ * niente da chiedere, si riprende da «Mi configuro da solo» (con quello che c'era).
  */
 export function passoDiRipresa(dati) {
   const passi = passiDi(dati);
+  if (dati?.aspetto?.benvenuto?.passo === 'fine' && passi.includes('fine')) return 'fine';
   return cervelloPartito(dati) && passi.includes('claude') && passi.includes('configura') ? 'configura' : primoPasso(dati);
+}
+
+/**
+ * La proposta di «Mi configuro da solo» è di questo benvenuto? Sì se la sua ricerca è partita dopo quella lanciata da
+ * questo benvenuto (`aspetto.benvenuto.ricerca`): allora una ricarica la riprende (la lista o i tre numeri). Una
+ * proposta di prima («Rivedi il benvenuto» giorni dopo, «Configurati da solo» della 0.5) no: si cerca di nuovo.
+ */
+export function ricercaDelBenvenuto(dati) {
+  const cercato = millisecondi(configuraDi(dati)?.proposta?.cercato);
+  const lanciata = millisecondi(dati?.aspetto?.benvenuto?.ricerca);
+  return Number.isFinite(cercato) && Number.isFinite(lanciata) && cercato >= lanciata;
+}
+
+/**
+ * Cosa salvare del benvenuto quando si apre su `passo` o ci arriva: il passo (una ricarica riprende da lì). `nuovo`:
+ * riaperto da «Rivedi il benvenuto» o dalla riga in home, cioè un benvenuto nuovo: non è più rimandato («Più tardi»),
+ * e la ricerca di prima non vale più. Null se non c'è niente da cambiare.
+ */
+export function cambiBenvenuto(dati, passo, { nuovo = false } = {}) {
+  const b = dati?.aspetto?.benvenuto ?? {};
+  const cambi = {};
+  if (b.passo !== passo) cambi.passo = passo;
+  if (nuovo && b.chiuso === true && b.fatto !== true) cambi.chiuso = false;
+  if (nuovo && b.ricerca) cambi.ricerca = null;
+  return Object.keys(cambi).length ? cambi : null;
 }
 
 function passiPuntini(passo, dati) {

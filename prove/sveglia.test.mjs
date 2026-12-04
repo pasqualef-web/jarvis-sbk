@@ -138,6 +138,9 @@ test('il controllo del pannello: salva cosa ha visto, e la pagina lo mostra nell
   const ordine = dati.creaOrdine({ tipo: 'testo', testo: 'prepara la nota per la call' });
   dati.affidaOrdine(ordine.id, 'cervello');
   const adesso = new Date(new Date(ordine.creato).getTime() + 1000);
+  // il cervello è partito (ha risposto alle domande della prima volta e ha usato uno strumento): senza questo primo
+  // segno di vita non sarebbe mai «fermo», solo in attesa di una risposta nella sua finestra (vedi la prova dopo)
+  segnaVita(dati, adesso);
 
   // appena arrivato: niente
   assert.equal(await controllaSveglia({ dati, adesso }), null);
@@ -164,6 +167,40 @@ test('il controllo del pannello: salva cosa ha visto, e la pagina lo mostra nell
   dati.togliCervello(process.pid);
   assert.equal(leggiSveglia(dati), null);
   assert.equal(componiTutto({ config, dati, orologio: () => dopo }).cervello.fermo, null);
+});
+
+test('fermo alle domande della prima volta (nessun segno di vita da questa accensione): mai «non prende gli ordini», mai /comandi', async (t) => {
+  const adesso = new Date('2026-12-04T09:10:00Z');
+  const fa = (minuti) => new Date(adesso.getTime() - minuti * 60000).toISOString();
+  const stato = { acceso: true, dal: fa(10) };
+  const ordini = [{ id: 'o1', tipo: 'testo', stato: 'nuovo', creato: fa(8) }];
+  const diagnosi = (cosa) => diagnosiCervello({ stato, inAttesa: false, ordini, errore: null, vivo: null, adesso, ...cosa });
+  // un ordine aspetta da 8 minuti, ma Claude Code non è mai partito: aspetta una risposta nella sua finestra
+  assert.equal(diagnosi({}), null);
+  // un segno di vita della sessione di prima non conta
+  assert.equal(diagnosi({ vivo: fa(30) }), null);
+  // partito e poi fermo: come prima
+  assert.equal(diagnosi({ vivo: fa(9) }).motivo, 'senza-attesa');
+  // il limite d'uso al primo turno (nessuno strumento usato): si dice subito, con il perché vero
+  const limite = { quando: fa(1), errore: 'rate_limit', dettaglio: null, messaggio: null, torna: null };
+  assert.equal(diagnosi({ errore: limite }).motivo, 'limite');
+
+  // il controllo del pannello e la pagina: la riga a sinistra dice di rispondere nella sua finestra, niente /comandi
+  const cartella = cartellaTemporanea(t);
+  const config = configDiProva(cartella);
+  const dati = apriDati(config.cartellaDati);
+  dati.scriviCervello(process.pid);
+  t.after(() => dati.togliCervello(process.pid));
+  const ordine = dati.creaOrdine({ tipo: 'testo', testo: 'prepara la nota per la call' });
+  dati.affidaOrdine(ordine.id, 'cervello');
+  const dopo = new Date(new Date(ordine.creato).getTime() + 5 * 60000);
+  assert.equal(await controllaSveglia({ dati, adesso: dopo }), null);
+  const tutto = componiTutto({ config, dati, orologio: () => dopo });
+  assert.equal(tutto.cervello.fermo, null);
+  assert.equal(tutto.cervello.vivo, false);
+  const html = barra(tutto, dopo.toISOString(), 'oggi');
+  assert.ok(html.includes('data-k="cervello">cervello acceso · aspetta una tua risposta nella sua finestra</p>'));
+  assert.doesNotMatch(html, /\/comandi|non prende gli ordini/);
 });
 
 test('il freno: l\'uscita dell\'attesa in sottofondo non si legge, e la frase dice di non riprovare', (t) => {

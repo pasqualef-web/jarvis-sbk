@@ -125,7 +125,10 @@ l'ora in cui torna, se Claude Code la scrive), il **login** non vale più, o un 
 gancio di Claude Code (`StopFailure`) che scatta quando un turno finisce per un errore; dal terminale non si legge
 niente. Che il cervello stia lavorando il pannello lo sa dal gancio del freno, che a ogni strumento lascia l'ora: un
 cervello che lavora non è mai «fermo», anche con ordini in coda. L'avviso dice anche cosa fare: di solito scrivere
-`/avvio` nel terminale del cervello quando il limite torna.
+`/avvio` nel terminale del cervello quando il limite torna. Prima del primo segno di vita da questa accensione il
+cervello non è mai «non prende gli ordini»: Claude Code aspetta, nella sua finestra, le risposte alle domande della
+prima volta (sotto), e lì Invio sceglierebbe «No, exit»; si dice solo un errore dell'API (il limite d'uso al primo
+turno), con il suo perché.
 
 ## L'installabile per Windows
 
@@ -219,7 +222,13 @@ un piccolo avviatore, `AssistenteAI.exe`. Crea il collegamento nel menu Start e,
     Invio). La fiducia la dà sempre la persona: nessuna opzione per saltare la domanda. Se Claude Code si chiude senza
     aver mai dato un segno di vita, e non l'ha spento il pannello, la sessione scrive il perché più probabile in
     `cervello-problema.json` (motivo `non-partito`) e nel terminale: la pagina lo mostra accanto ad «Accendi il
-    cervello», nel benvenuto e in Personalizza.
+    cervello», nel benvenuto e in Personalizza. Non se da questa accensione il gancio degli errori ha scritto un errore
+    dell'API (il limite d'uso, il login): il perché è quello, e finché il cervello era acceso la pagina diceva quello
+    (nel benvenuto, in Personalizza, nella barra rapida), al posto delle istruzioni sulle domande. Nei primi venti
+    secondi dopo il clic il segno manca sempre, anche senza domande: la riga in basso a sinistra, la barra rapida e
+    Personalizza dicono solo «si sta accendendo» (il benvenuto mostra le istruzioni da subito). Dopo un «Accendi il
+    cervello» riuscito il pulsante resta su «Accendo…» finché il pannello non dice che è acceso (o un problema), al
+    massimo dodici secondi: un secondo clic aprirebbe una seconda finestra.
   - La pagina dice cosa fa: prende gli ordini della chat, prepara brief e bozze, costruisce la memoria delle persone.
     Verso gli altri solo bozze. Dice anche che **usa il piano Claude** di chi lo usa e come si spegne.
   - L'accensione apre una **finestra sua** con `node cervello/sessione.mjs`: lo stesso lanciatore del kit da terminale,
@@ -1137,17 +1146,19 @@ La prima volta che il pannello si apre c'è il **benvenuto**. Dalla 0.6.0 sono *
    login è scaduto; c'è ed è collegato), con il suo pulsante, come detto sopra («Il cervello con il Claude Code di chi
    lo usa»). «Accendi il cervello» è il pulsante grande. **«Più tardi»** chiude il benvenuto: nella home resta una riga
    sola, «Collega Claude e accendi il cervello», che riporta qui finché il cervello non è acceso (riaperto così, il
-   benvenuto non è più rimandato: una ricarica a metà riprende da dov'era). Accanto ad «Accendi
+   benvenuto non è più rimandato, ed è un benvenuto nuovo: una ricarica a metà riprende da dov'era). Accanto ad «Accendi
    il cervello» ci sono le domande in inglese della prima volta, con le parole dello schermo e i tasti. Dopo il clic il
    passo dice «Il cervello si sta accendendo», con le stesse istruzioni, finché il cervello non è partito davvero (il
    segno di vita, sopra); dopo un minuto senza segno offre anche «Avanti lo stesso».
 2. **«Mi configuro da solo»**: appena il cervello è partito il benvenuto ci passa da solo e la ricerca parte senza un
    clic (vedi «Configurati da solo», sotto): la barra dei passi, poi UNA schermata con quello che ha trovato e le
    scelte, poi i tre numeri. Ricaricando la pagina (o riaprendo la finestra) con il cervello partito si riprende da qui,
-   con la lista o i tre numeri di prima: la ricerca non si rifà (si rifà con «Rifallo» in Personalizza).
+   con la lista o i tre numeri di prima: la ricerca non si rifà (si rifà con «Rifallo» in Personalizza). Si riprende
+   solo la ricerca lanciata da questo benvenuto: aperto da «Rivedi il benvenuto» giorni dopo, riaperto dalla riga in
+   home, o con una proposta rimasta da «Configurati da solo» della 0.5, il passo cerca di nuovo.
 3. **«Fatto»**: una guida di poche righe con i nomi e le scorciatoie veri (la chat, il microfono e la barra rapida
    sul Mac, «Cosa può fare», «Collega», «Personalizza» e, nell'installato, cosa succede quando chiudi la finestra) e
-   «Comincia».
+   «Comincia». Una ricarica qui riprende da qui.
 
 Se nei passi 2 e 3 il cervello si spegne, subito sotto il titolo c'è «Il cervello si è spento», con il perché più
 probabile (quello scritto dalla sessione, se c'è) e «Riaccendi il cervello»; se si sta ancora accendendo, lo dice con
@@ -1158,6 +1169,8 @@ fanno da **Personalizza** e da **Collega**, come prima. Con i dati di esempio il
 Chi aggiorna con il benvenuto già fatto (o chiuso) non lo rivede; si riapre da Personalizza, «Rivedi il benvenuto».
 
 Le scelte stanno in `aspetto.json`, nella cartella dati di chi usa il pannello: non nel kit e non nella configurazione.
+Del benvenuto ci sono fatto o rimandato, il passo raggiunto e l'ora in cui ha lanciato la sua ricerca: la finestra
+dell'app non tiene niente fra un'apertura e l'altra, e la ripresa dopo una ricarica la decide il pannello.
 `node avvia.mjs --da-capo` le toglie insieme al resto dello stato, e il benvenuto riparte. I nomi interni del codice
 (cartelle, comandi, variabili `JARVIS_SBK_…`) restano quelli.
 

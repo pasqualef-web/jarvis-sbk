@@ -8,7 +8,9 @@
 // - FINTO_CLAUDE_MS e FINTO_CLAUDE_CODICE: quanto restare acceso e con che codice uscire;
 // - FINTO_CLAUDE_PRIMA_MS: quanto restare fermo prima di fare qualunque cosa, come Claude Code vero che aspetta le
 //   risposte alle sue domande della prima volta («Is this a project you trust?»). Senza FINTO_CLAUDE_FRENO né un
-//   copione non dà MAI un segno di vita (il gancio non gira): con FINTO_CLAUDE_MS=0 è il cervello chiuso da «No, exit».
+//   copione non dà MAI un segno di vita (il gancio non gira): con FINTO_CLAUDE_MS=0 è il cervello chiuso da «No, exit»;
+// - FINTO_CLAUDE_ERRORE (per esempio rate_limit): il primo turno finisce per un errore dell'API, come con il limite
+//   d'uso: chiama il gancio degli errori (`StopFailure`) come Claude Code vero, senza nessuno strumento prima.
 // (I nomi non cominciano per CLAUDE_ apposta: chi lancia la sessione toglie dall'ambiente tutte quelle variabili.)
 
 import fs from 'node:fs';
@@ -62,6 +64,15 @@ function jarvis(...argomenti) {
 // fermo come alle domande della prima volta: niente gancio, niente comandi (un'attesa vera, senza girare a vuoto)
 const prima = Number(ambiente.FINTO_CLAUDE_PRIMA_MS ?? 0);
 if (prima > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, prima);
+
+// il primo turno finito per un errore dell'API (il limite d'uso): Claude Code vero chiama il gancio `StopFailure`, con
+// il tipo d'errore e l'ultimo messaggio; nessuno strumento, quindi nessun segno di vita
+if (ambiente.FINTO_CLAUDE_ERRORE) {
+  spawnSync(process.execPath, [path.join('ganci', 'errore.mjs')], {
+    input: JSON.stringify({ hook_event_name: 'StopFailure', error: ambiente.FINTO_CLAUDE_ERRORE, last_assistant_message: 'You\'ve hit your session limit · resets 3pm' }),
+    encoding: 'utf8',
+  });
+}
 
 // Un copione è un cervello che lavora: Claude Code vero passa dal gancio del freno a ogni strumento, e il gancio lascia
 // il segno di vita (cervello-vivo.json). Qui il gancio si chiama una volta con un comando che passa (`ordini`), prima

@@ -141,10 +141,60 @@ test('la riga in basso a sinistra e la barra rapida non dicono «prende gli ordi
   assert.match(sinistra(dati(ACCENDENDO)), /cervello acceso · aspetta una tua risposta nella sua finestra/);
   assert.doesNotMatch(sinistra(dati(ACCENDENDO)), /prende gli ordini/);
   assert.match(sinistra(dati({ ...PARTITO, freno: true })), /cervello acceso · prende gli ordini dalla chat/);
-  assert.deepEqual(rigaCervello(dati(ACCENDENDO)), { testo: 'Il cervello si sta accendendo: rispondi alle sue domande nella sua finestra («Yes, I trust this folder»: freccia giù, poi Invio).', accendi: false });
-  assert.equal(rigaCervello(dati(PARTITO)), null);
+  assert.deepEqual(rigaCervello(dati(ACCENDENDO), ADESSO), { testo: 'Il cervello si sta accendendo: rispondi alle sue domande nella sua finestra («Yes, I trust this folder»: freccia giù, poi Invio).', accendi: false });
+  assert.equal(rigaCervello(dati(PARTITO), ADESSO), null);
   // spento dopo «No, exit»: la barra dice anche il perché scritto dalla sessione
   assert.match(rigaCervello(dati({ problema: { motivo: 'non-partito', testo: 'Il cervello si è chiuso prima di cominciare.' } })).testo, /L'ultima volta: Il cervello si è chiuso prima di cominciare\./);
+});
+
+test('fermo prima di partire (il limite d\'uso al primo turno): ovunque il perché vero, mai le istruzioni delle domande', () => {
+  const testoFermo = 'Il cervello è fermo: il suo account ha finito il limite d\'uso (torna alle 15:00). Gli ordini che arrivano restano in coda. Quando torna scrivi /avvio nel suo terminale.';
+  const d = dati({ ...ACCENDENDO, fermo: { motivo: 'limite', breve: 'cervello fermo · limite d\'uso, torna alle 15:00', testo: testoFermo } });
+  const domande = /Is this a project|rispondi alle domande|si sta accendendo|si sta ancora accendendo/;
+  // passo 1: il titolo, il perché, e «Avanti lo stesso» subito (non c'è niente da aspettare nella sua finestra)
+  const html1 = passo(d, 'claude');
+  const t1 = leggibile(html1);
+  assert.match(t1, /Il cervello è acceso ma fermo Il cervello è fermo: il suo account ha finito il limite d'uso \(torna alle 15:00\)\./);
+  assert.match(html1, /role="alert" data-k="cervello-fermo"/);
+  assert.doesNotMatch(t1, domande);
+  assert.match(html1, /data-azione="benvenuto-avanti">Avanti lo stesso/);
+  assert.doesNotMatch(html1, /data-k="non-parte"/);
+  // passi 2 e 3: il perché sotto il titolo; «Fatto» dice «fermo»
+  for (const nome of ['configura', 'fine']) {
+    const t = leggibile(passo(d, nome));
+    assert.match(t, /Il cervello è fermo: il suo account ha finito il limite d'uso/, nome);
+    assert.doesNotMatch(t, domande, nome);
+  }
+  assert.match(leggibile(passo(d, 'fine')), /Quasi fatto: il cervello è fermo\./);
+  // Personalizza: il perché, e si può spegnere
+  const pers = leggibile(V.vista('personalizza', d, DOPO_UN_MINUTO, ui()));
+  assert.match(pers, /Il cervello è fermo: il suo account ha finito il limite d'uso/);
+  assert.doesNotMatch(pers, domande);
+  assert.match(pers, /Spegni il cervello/);
+  // la riga a sinistra e la barra rapida: il breve
+  assert.match(leggibile(V.barra(d, DOPO_UN_MINUTO, 'oggi', ui())), /cervello fermo · limite d'uso, torna alle 15:00/);
+  assert.equal(rigaCervello(d, DOPO_UN_MINUTO).testo, 'Il cervello è acceso ma fermo: cervello fermo · limite d\'uso, torna alle 15:00.');
+});
+
+test('nei primi secondi dopo il clic solo «si sta accendendo» (le domande forse non ci sono); il benvenuto tiene le istruzioni', () => {
+  const appena = dati({ acceso: true, dal: DAL, vivo: false });
+  const presto = new Date(Date.parse(DAL) + 5000);
+  const dopo = new Date(Date.parse(DAL) + V.MS_SOLO_SI_ACCENDE + 1000);
+  // la riga in basso a sinistra
+  const sinistra = (adesso) => leggibile(V.barra(appena, adesso, 'oggi', ui()));
+  assert.match(sinistra(presto), /cervello acceso · si sta accendendo/);
+  assert.doesNotMatch(sinistra(presto), /aspetta una tua risposta/);
+  assert.match(sinistra(dopo), /cervello acceso · aspetta una tua risposta nella sua finestra/);
+  // la barra rapida
+  assert.deepEqual(rigaCervello(appena, presto), { testo: 'Il cervello si sta accendendo.', accendi: false });
+  assert.match(rigaCervello(appena, dopo).testo, /rispondi alle sue domande nella sua finestra/);
+  // Personalizza
+  const pers = (adesso) => leggibile(V.vista('personalizza', appena, adesso, ui()));
+  assert.match(pers(presto), /Il cervello si sta accendendo dalle \d\d:\d\d\. Claude Code: account/);
+  assert.doesNotMatch(pers(presto), /Is this a project|rispondi alle domande/);
+  assert.match(pers(dopo), /Il cervello si sta accendendo dalle \d\d:\d\d: comincia appena rispondi alle domande nella sua finestra\. La prima volta/);
+  // il passo 1 del benvenuto: le istruzioni anche nei primi secondi (è lì che si aspettano)
+  assert.match(leggibile(passo(appena, 'claude', presto)), /comincia appena rispondi alle domande nella sua finestra\. La prima volta Claude Code ti fa una o due domande/);
 });
 
 test('la ricarica: con il cervello partito il benvenuto riprende da «Mi configuro da solo»; altrimenti dal passo 1', () => {
@@ -157,29 +207,50 @@ test('la ricarica: con il cervello partito il benvenuto riprende da «Mi configu
   assert.equal(V.primoPasso(dati(PARTITO)), 'claude');
 });
 
-test('il benvenuto riaperto dopo «Più tardi» non è più rimandato: ricaricando a metà riprende (visto sul percorso intero)', async () => {
-  // senza: «Più tardi», poi la riga in home, il cervello acceso, il passo 2, una ricarica → né benvenuto né riga (la
-  // riga sparisce con il cervello acceso)
-  const app = leggi('../pannello/pubblico/app.js').replace(/^\s*\/\/.*$/gm, '');
-  assert.match(app, /case 'benvenuto-apri':\s+apriBenvenuto\(V\.primoPasso\(stato\.dati\)\);\s+disegna\(\);\s+if \(stato\.dati\?\.aspetto\?\.benvenuto\?\.chiuso === true && stato\.dati\.aspetto\.benvenuto\.fatto !== true\) salvaAspetto\(\{ benvenuto: \{ chiuso: false \} \}\);\s+break;/);
-  // il server lo accetta e tiene il resto; con «chiuso» falso la riga in home non c'è e la ripresa della ricarica vale
+test('il benvenuto si ricorda nel pannello il passo raggiunto e l\'ora della sua ricerca; riaperto a mano è un benvenuto nuovo', async () => {
+  // il pannello tiene il passo e l'ora (la finestra dell'app non tiene niente fra un'apertura e l'altra), e il resto
   const { controllaCambi } = await import('../lib/aspetto.mjs');
+  const ora = '2026-12-04T09:01:00.000Z';
   assert.deepEqual(controllaCambi({ benvenuto: { chiuso: true } }, { benvenuto: { chiuso: false } }).benvenuto, { chiuso: false });
   assert.deepEqual(controllaCambi({ benvenuto: { fatto: true } }, { benvenuto: { chiuso: false } }).benvenuto, { fatto: true, chiuso: false });
+  assert.deepEqual(controllaCambi({ benvenuto: { chiuso: false } }, { benvenuto: { passo: 'fine', ricerca: ora } }).benvenuto, { chiuso: false, passo: 'fine', ricerca: ora });
+  assert.deepEqual(controllaCambi({ benvenuto: { passo: 'fine', ricerca: ora } }, { benvenuto: { passo: 'claude', ricerca: null } }).benvenuto, { passo: 'claude' });
+  assert.throws(() => controllaCambi({}, { benvenuto: { passo: 'altrove' } }), /Non conosco questo passo/);
+  assert.throws(() => controllaCambi({}, { benvenuto: { ricerca: 'ieri' } }), /non è un'ora/);
+  const { aspettoPieno } = await import('../pannello/pubblico/aspetto.js');
+  assert.deepEqual(aspettoPieno({ benvenuto: { passo: 'fine', ricerca: ora } }).benvenuto, { fatto: false, chiuso: false, passo: 'fine', ricerca: ora });
+  // un aspetto.json della 0.5 (né passo né ora) e valori strani: come prima
+  assert.deepEqual(aspettoPieno({ benvenuto: { fatto: true } }).benvenuto, { fatto: true, chiuso: false });
+  assert.deepEqual(aspettoPieno({ benvenuto: { passo: 'x', ricerca: 3 } }).benvenuto, { fatto: false, chiuso: false });
+
+  // da dove riprende: da «Fatto» se c'era arrivato, anche con il cervello spento; il passo 2 solo con il cervello partito
+  const con = (cervello, benvenuto) => ({ ...dati(cervello), aspetto: { benvenuto } });
+  assert.equal(V.passoDiRipresa(con(SPENTO, { passo: 'fine' })), 'fine');
+  assert.equal(V.passoDiRipresa(con(PARTITO, { passo: 'fine' })), 'fine');
+  assert.equal(V.passoDiRipresa(con(PARTITO, { passo: 'configura' })), 'configura');
+  assert.equal(V.passoDiRipresa(con(SPENTO, { passo: 'configura' })), 'claude');
+  assert.equal(V.passoDiRipresa(con(ACCENDENDO, { passo: 'claude' })), 'claude');
+
+  // la proposta è di questo benvenuto solo se la sua ricerca è partita dopo quella lanciata da lui
+  const proposta = (cercato) => ({ configura: { avanzamento: null, proposta: { cercato, voci: [] } } });
+  const di = (cercato, ricerca) => V.ricercaDelBenvenuto({ ...dati(PARTITO, proposta(cercato)), aspetto: { benvenuto: ricerca ? { ricerca } : {} } });
+  assert.equal(di('2026-12-04T09:01:01.000Z', ora), true);
+  assert.equal(di(ora, ora), true);
+  assert.equal(di('2026-11-30T10:00:00.000Z', ora), false, 'di giorni prima');
+  assert.equal(di('2026-12-04T09:01:01.000Z', null), false, 'dalla 0.5: il benvenuto non ha lanciato niente');
+  assert.equal(V.ricercaDelBenvenuto({ ...dati(PARTITO), aspetto: { benvenuto: { ricerca: ora } } }), false, 'nessuna proposta');
+
+  // cosa salvare: il passo quando cambia; riaperto a mano anche «non più rimandato» e via l'ora della ricerca di prima
+  const b = (benvenuto) => ({ aspetto: { benvenuto } });
+  assert.deepEqual(V.cambiBenvenuto(b({}), 'claude'), { passo: 'claude' });
+  assert.equal(V.cambiBenvenuto(b({ passo: 'configura' }), 'configura'), null);
+  assert.deepEqual(V.cambiBenvenuto(b({ chiuso: true, passo: 'configura', ricerca: ora }), 'claude', { nuovo: true }), { passo: 'claude', chiuso: false, ricerca: null });
+  assert.deepEqual(V.cambiBenvenuto(b({ fatto: true, passo: 'fine', ricerca: ora }), 'claude', { nuovo: true }), { passo: 'claude', ricerca: null });
+  assert.deepEqual(V.cambiBenvenuto(b({ chiuso: true, passo: 'claude' }), 'claude'), null, 'aperto da solo: niente');
+  // la riga in home dopo «Più tardi», finché non lo riapri
   const spento = { ...dati(SPENTO), aspetto: { benvenuto: { chiuso: true } } };
   assert.match(V.rigaRiprendiBenvenuto(spento), /data-k="riprendi-benvenuto"/);
   assert.equal(V.rigaRiprendiBenvenuto({ ...spento, aspetto: { benvenuto: { chiuso: false } } }), '');
-});
-
-test('app.js: avanti solo con il cervello partito, la ripresa dopo una ricarica, nessuna ricerca rifatta da capo', () => {
-  const app = leggi('../pannello/pubblico/app.js').replace(/^\s*\/\/.*$/gm, '');
-  assert.match(app, /if \(dati\.aspetto\.benvenuto\?\.fatto !== true && dati\.aspetto\.benvenuto\?\.chiuso !== true\) apriBenvenuto\(V\.passoDiRipresa\(dati\)\);/);
-  assert.match(app, /daSpento: prima\?\.daSpento === true \|\| !V\.cervelloPartito\(stato\.dati\),/);
-  assert.match(app, /if \(b\.passo === 'claude' && b\.daSpento && V\.cervelloPartito\(stato\.dati\)\) \{/);
-  assert.doesNotMatch(app, /b\.daSpento && stato\.dati\.cervello\?\.acceso === true/);
-  // nel passo 2: un giro in corso si guarda, una ricerca già fatta si mostra (scelte o tre numeri), altrimenti si lancia
-  assert.match(app, /if \(avanzamentoDi\(stato\.dati\)\?\.stato === 'in-corso'\) return;\s+if \(propostaConfigura\(stato\.dati\)\?\.cercato\) return;\s+azioneConfigura\('configura-cerca'/);
-  assert.match(app, /import \{ avanzamentoDi, azioneConfigura, propostaDi as propostaConfigura \} from '\.\/configura\.js';/);
 });
 
 test('il passo 2 non resta fermo su «Comincio…»; subito dopo «Collega quello che ho scelto» dice già «Collego…»', () => {

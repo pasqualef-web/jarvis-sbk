@@ -11,7 +11,7 @@ import { azioneConnettore } from './connettori-azioni.js';
 import { azioneSbk } from './sbk.js';
 import { azioneArrivi, collegaTrascinamento, sceltaArrivi } from './arrivi-azioni.js';
 // «Configurati da solo» (configura.js): i clic stanno in un file suo
-import { avanzamentoDi, azioneConfigura, propostaDi as propostaConfigura } from './configura.js';
+import { avanzamentoDi, azioneConfigura } from './configura.js';
 // «Su misura»: i clic della sua pagina stanno in un file suo
 import { azioneSuMisura } from './sumisura-azioni.js';
 // «Inviati da me»: gli invii automatici che aspettano (con «Annulla») e quelli partiti; la pagina e i suoi clic
@@ -201,6 +201,8 @@ function accogli(dati) {
   if (stato.dati && impronta === stato.impronta) return;
   stato.dati = dati;
   stato.impronta = impronta;
+  // dopo «Accendi il cervello»: i dati nuovi sono arrivati (vedi tieniAccendo)
+  if (dati.cervello?.acceso === true || dati.cervello?.problema) lasciaAccendo();
   riordinaUi();
   applicaAspetto(dati);
   // La modalità sul <body> (per la riga colorata in cima) e la riga d'aiuto della chat, che cambia senza SBK.
@@ -886,7 +888,7 @@ function guardaLarghezza() {
 
 // ───────────────────────────── il benvenuto ─────────────────────────────
 
-function apriBenvenuto(passo) {
+function apriBenvenuto(passo, { nuovo = false } = {}) {
   const prima = stato.ui.benvenuto;
   // `daSpento`: il passo di Claude aperto con il cervello non ancora partito; quando parte si va avanti da soli.
   // `avviata`: la ricerca di «Mi configuro da solo» è già partita (o già trovata in corso) in questo benvenuto.
@@ -896,7 +898,16 @@ function apriBenvenuto(passo) {
     ...(prima?.avviata ? { avviata: true, partita: prima.partita, connettori: prima.connettori } : {}),
   };
   delete stato.ui.errori.aspetto;
+  ricordaBenvenuto(passo, { nuovo });
   seguiBenvenuto();
+}
+
+// Il passo raggiunto resta scritto nel pannello (la finestra dell'app non tiene niente fra un'apertura e l'altra): una
+// ricarica riprende da lì. `nuovo`: riaperto a mano, è un benvenuto nuovo (non più rimandato, e la ricerca di prima
+// non è sua: vedi V.cambiBenvenuto)
+function ricordaBenvenuto(passo, opzioni) {
+  const cambi = V.cambiBenvenuto(stato.dati, passo, opzioni);
+  if (cambi) salvaAspetto({ benvenuto: cambi });
 }
 
 // Il benvenuto va avanti da solo: dal passo di Claude a «Mi configuro da solo» appena il cervello è partito davvero (un
@@ -909,6 +920,7 @@ function seguiBenvenuto() {
     const prossimo = V.passoDopo('claude', stato.dati, 1);
     if (prossimo === 'configura') {
       stato.ui.benvenuto = { ...b, passo: prossimo, fuoco: true };
+      ricordaBenvenuto(prossimo);
       return seguiBenvenuto();
     }
   }
@@ -916,10 +928,13 @@ function seguiBenvenuto() {
     b.avviata = true;
     // una ricerca o un collegamento già in corso (partito da Personalizza): si guarda quello
     if (avanzamentoDi(stato.dati)?.stato === 'in-corso') return;
-    // una ricerca già fatta (la pagina ricaricata a metà, la finestra riaperta): si mostra quella, con le scelte o con i
-    // tre numeri, senza rifarla da capo. Una ricerca nuova resta «Rifallo» in Personalizza
-    if (propostaConfigura(stato.dati)?.cercato) return;
+    // una ricerca già fatta da questo benvenuto (la pagina ricaricata a metà, la finestra riaperta): si mostra quella,
+    // con le scelte o con i tre numeri, senza rifarla da capo. Una proposta di prima («Rivedi il benvenuto» giorni dopo,
+    // una rimasta dalla 0.5) non è di adesso: si cerca di nuovo
+    if (V.ricercaDelBenvenuto(stato.dati)) return;
     azioneConfigura('configura-cerca', null, { stato, api, esegui, disegna, connettori: stato.dati.cervello?.acceso === true });
+    // da quando vale la ricerca di questo benvenuto (`partita` la mette azioneConfigura, con l'ora del pannello)
+    if (b.partita) salvaAspetto({ benvenuto: { ricerca: b.partita } });
   }
 }
 
@@ -1176,7 +1191,7 @@ function azioneTunnel(azione, bersaglio) {
 // Terminale, con l'account del cervello) e «Ho fatto, ricontrolla» (chiede di nuovo a Claude Code se c'è).
 function azioneCervello(cosa) {
   delete stato.ui.esiti.cervello;
-  esegui('cervello', async () => {
+  const fatto = esegui('cervello', async () => {
     const risposta = await api('/api/cervello', { azione: cosa });
     // «Ho fatto, ricontrolla» con Claude Code trovato: il caso nuovo lo dice già la pagina, la frase sarebbe doppia
     if (cosa === 'ricontrolla' && risposta?.trovato === true) return;
@@ -1188,6 +1203,31 @@ function azioneCervello(cosa) {
       }, 10000);
     }
   });
+  if (cosa === 'accendi') fatto.then((riuscita) => { if (riuscita) tieniAccendo(); });
+}
+
+// «Accendi il cervello» riuscito: la sessione scrive di essere accesa qualche secondo dopo (si apre il Terminale, parte
+// node). Fino ad allora il pulsante resta su «Accendo…», fermo: un secondo clic aprirebbe una seconda finestra. Si lascia
+// appena arrivano i dati nuovi (acceso, o un problema scritto dalla sessione: vedi accogli) o dopo MS_ACCENDO.
+const MS_ACCENDO = 12000;
+
+function tieniAccendo() {
+  if (stato.dati?.cervello?.acceso === true || stato.dati?.cervello?.problema) return;
+  const fino = Date.now() + MS_ACCENDO;
+  stato.ui.accendoFino = fino;
+  stato.ui.inCorso.cervello = true;
+  disegna();
+  setTimeout(() => {
+    if (stato.ui.accendoFino !== fino) return;
+    lasciaAccendo();
+    disegna();
+  }, MS_ACCENDO);
+}
+
+function lasciaAccendo() {
+  if (!stato.ui.accendoFino) return;
+  delete stato.ui.accendoFino;
+  delete stato.ui.inCorso.cervello;
 }
 
 // Il task manager: «Prova il collegamento», «Rileggi adesso», «Scollega». La frase della risposta resta
@@ -1777,11 +1817,11 @@ function alClic(evento) {
   }
   switch (azione) {
     case 'benvenuto-apri':
-      apriBenvenuto(V.primoPasso(stato.dati));
+      // riaperto dopo «Più tardi» o da «Rivedi il benvenuto»: un benvenuto nuovo. Non è più rimandato, così ricaricando
+      // a metà riprende da dov'era (la riga in home sparisce con il cervello acceso, e senza questo il benvenuto si
+      // perderebbe); e la proposta di prima non si riprende come se fosse di adesso
+      apriBenvenuto(V.primoPasso(stato.dati), { nuovo: true });
       disegna();
-      // riaperto dopo «Più tardi»: non è più rimandato, così ricaricando a metà riprende da dov'era (la riga in home
-      // sparisce con il cervello acceso, e senza questo il benvenuto si perderebbe)
-      if (stato.dati?.aspetto?.benvenuto?.chiuso === true && stato.dati.aspetto.benvenuto.fatto !== true) salvaAspetto({ benvenuto: { chiuso: false } });
       break;
     case 'benvenuto-avanti':
       avantiBenvenuto();

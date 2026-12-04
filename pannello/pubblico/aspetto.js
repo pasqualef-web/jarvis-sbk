@@ -357,6 +357,14 @@ export function erroreHome(riquadri) {
   return null;
 }
 
+/** I passi del benvenuto che si ricordano (gli stessi di viste.js, `PASSI_BENVENUTO`). */
+export const PASSI_DEL_BENVENUTO = ['claude', 'configura', 'fine'];
+
+/** Un istante scritto come lo scrive `toISOString()`. */
+export function istanteBuono(valore) {
+  return typeof valore === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/.test(valore) && Number.isFinite(Date.parse(valore));
+}
+
 /**
  * L'aspetto completo, con i valori di base dove la persona non ha scelto. `base` sono quelli della configurazione.
  * Funzione pura: quello che non va bene si ignora (resta il valore di base).
@@ -380,6 +388,12 @@ export function aspettoPieno(scelte, base = {}) {
     colori: coloriDi(accento, tema),
     icona: { forma, immagine: immagineBuona(icona.immagine) ? icona.immagine : null },
     home: { composta: s.home?.composta === true, riquadri: homePulita(s.home?.riquadri) },
-    benvenuto: { fatto: benvenuto.fatto === true, chiuso: benvenuto.chiuso === true },
+    benvenuto: {
+      fatto: benvenuto.fatto === true, chiuso: benvenuto.chiuso === true,
+      // il passo raggiunto (una ricarica riprende da lì) e quando questo benvenuto ha lanciato la sua ricerca (si
+      // riprende solo una proposta di questo benvenuto, non una di giorni prima)
+      ...(PASSI_DEL_BENVENUTO.includes(benvenuto.passo) ? { passo: benvenuto.passo } : {}),
+      ...(istanteBuono(benvenuto.ricerca) ? { ricerca: benvenuto.ricerca } : {}),
+    },
   };
 }

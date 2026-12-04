@@ -18,7 +18,7 @@ import {
   FILE_PROBLEMA_CERVELLO, FILE_SPEGNI_CERVELLO, loginClaudeCode, segnaProblemaCervello,
 } from '../lib/accensione.mjs';
 import { statoCervello } from '../lib/cervello.mjs';
-import { cervelloPartito, segnaVita } from '../lib/sveglia.mjs';
+import { cervelloPartito, controllaSveglia, leggiErroreCervello, segnaVita } from '../lib/sveglia.mjs';
 import { normalizzaConfig, RADICE } from '../lib/config.mjs';
 import { apriDati } from '../lib/dati.mjs';
 import { ErroreJarvis } from '../lib/errori.mjs';
@@ -26,7 +26,7 @@ import { importaScheda } from '../lib/fonti.mjs';
 import { chiavePersona, dimenticaArgomento, dimenticaPersona, dimenticaTutto, leggiDimenticati, memoriaPerLaPagina, senzaDimenticati } from '../lib/memoria.mjs';
 import { aggiungiStorico, leggiRegistro } from '../lib/sbk/ingresso.mjs';
 import { rigaTerminale, apriTerminale } from '../lib/terminale.mjs';
-import { avviaServer } from '../pannello/server.mjs';
+import { avviaServer, componiTutto } from '../pannello/server.mjs';
 import * as V from '../pannello/pubblico/viste.js';
 import { cartellaTemporanea } from './aiuti.mjs';
 
@@ -544,6 +544,56 @@ test('Claude Code che si chiude senza un segno di vita («No, exit» alla prima 
   await finoA(() => statoCervello(dati).acceso);
   assert.equal(dati.leggiCervello().account, null);
   await breve;
+});
+
+test('il limite d\'uso al primo turno, prima di ogni segno di vita: la pagina dice il limite e non le domande; chiuso, nessun «No, exit»', async (t) => {
+  const cartella = cartellaTemporanea(t);
+  const grezzo = {
+    modo: 'vero', installato: true, persona: 'Anna Verdi', pannello: { porta: 0 }, cartellaDati: path.join(cartella, 'dati'),
+    giro: { minuti: 5, minutiPrimaRiunione: 30, giorniSilenzio: 7 }, sbk: { tipo: 'nessuno' }, taskManager: { tipo: 'nessuno' },
+    protetti: { cartelle: [], porte: [] },
+    cervello: { comando: ['node', CLAUDE_FINTO], argomenti: [], ambiente: { CLAUDE_CONFIG_DIR: path.join(cartella, 'conti', 'lavoro') } },
+  };
+  const file = path.join(cartella, 'config.json');
+  fs.writeFileSync(file, JSON.stringify(grezzo));
+  const config = normalizzaConfig(grezzo, cartella);
+  const dati = apriDati(config.cartellaDati);
+  const problema = path.join(config.cartellaDati, FILE_PROBLEMA_CERVELLO);
+  const base = { ...process.env, FINTO_CLAUDE_LOGIN: 'si', JARVIS_SBK_CONFIG: file };
+  const finoA = async (condizione) => {
+    for (let i = 0; i < 300 && !condizione(); i++) await pausa(50);
+    assert.ok(condizione(), 'non è successo in 15 secondi');
+  };
+
+  // acceso: il primo turno finisce per il limite d'uso (il gancio degli errori, come Claude Code vero), nessuno strumento
+  const ferma = new AbortController();
+  const acceso = sessione({ config, fileConfig: file, ambiente: { ...base, FINTO_CLAUDE_ERRORE: 'rate_limit', FINTO_CLAUDE_MS: '30000' }, stdio: 'ignore', interrompi: ferma.signal });
+  await finoA(() => statoCervello(dati).acceso && leggiErroreCervello(dati)?.quando >= dati.leggiCervello().dal);
+  assert.equal(cervelloPartito(dati), false);
+  const fermo = await controllaSveglia({ dati, adesso: new Date() });
+  assert.equal(fermo.motivo, 'limite');
+  const tutto = componiTutto({ config, dati });
+  assert.equal(tutto.cervello.vivo, false);
+  // la pagina: il limite, e niente istruzioni sulle domande, nel benvenuto e in Personalizza
+  const adesso = new Date(Date.now() + 60000);
+  const passo1 = leggibile(V.benvenuto(tutto, adesso, { benvenuto: { passo: 'claude' } }));
+  assert.match(passo1, /Il cervello è acceso ma fermo/);
+  assert.match(passo1, /Il cervello è fermo: il suo account ha finito il limite d'uso/);
+  assert.doesNotMatch(passo1, /Is this a project|rispondi alle domande/);
+  const pers = leggibile(V.vista('personalizza', tutto, adesso));
+  assert.match(pers, /Il cervello è fermo: il suo account ha finito il limite d'uso/);
+  assert.doesNotMatch(pers, /Is this a project|rispondi alle domande/);
+  ferma.abort();
+  await acceso;
+
+  // si chiude da solo dopo il limite: il perché non è «No, exit»
+  assert.equal(await sessione({ config, fileConfig: file, ambiente: { ...base, FINTO_CLAUDE_ERRORE: 'rate_limit', FINTO_CLAUDE_MS: '0' }, stdio: 'ignore' }), 0);
+  assert.equal(fs.existsSync(problema), false, 'nessun «No, exit»');
+  assert.equal(leggiErroreCervello(dati).errore, 'rate_limit');
+  // la volta dopo, senza errore e senza segno di vita: l'errore della sessione di prima non conta, il perché è «No, exit»
+  await pausa(20);
+  assert.equal(await sessione({ config, fileConfig: file, ambiente: { ...base, FINTO_CLAUDE_MS: '0' }, stdio: 'ignore' }), 0);
+  assert.equal(JSON.parse(fs.readFileSync(problema, 'utf8')).motivo, 'non-partito');
 });
 
 test('la pagina sa se il cervello acceso è partito davvero, e con quale account è partito se nel frattempo è cambiato', async (t) => {

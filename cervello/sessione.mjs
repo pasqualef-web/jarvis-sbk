@@ -20,7 +20,7 @@ import { caricaConfig } from '../lib/config.mjs';
 import { apriDati } from '../lib/dati.mjs';
 import { ErroreJarvis } from '../lib/errori.mjs';
 import { scriviJson } from '../lib/file.mjs';
-import { leggiVita, vitaDopo } from '../lib/sveglia.mjs';
+import { leggiErroreCervello, leggiVita, vitaDopo } from '../lib/sveglia.mjs';
 import { trovaProgramma } from '../lib/programmi.mjs';
 import { eIlProgrammaLanciato } from '../lib/percorsi.mjs';
 
@@ -183,8 +183,12 @@ export async function sessione({ config, fileConfig, ambiente = process.env, std
     });
     // Claude Code si è chiuso senza aver mai lavorato (il gancio del freno non ha lasciato nessun segno di vita da
     // questa accensione) e nessuno l'ha spento: quasi sempre «No, exit» alla sua prima domanda. Lo si scrive per la
-    // pagina (che lo mostra accanto ad «Accendi il cervello», anche fuori dal benvenuto) e nel terminale.
-    if (!spentoDaQui && !vitaDopo(leggiVita(dati), suaSessione)) {
+    // pagina (che lo mostra accanto ad «Accendi il cervello», anche fuori dal benvenuto) e nel terminale. Non se, da
+    // questa accensione, il gancio degli errori ha scritto un errore dell'API (il limite d'uso, il login): il perché è
+    // quello, e la pagina l'ha detto finché era acceso.
+    const errore = leggiErroreCervello(dati);
+    const conErrore = Boolean(errore) && vitaDopo(errore.quando, suaSessione);
+    if (!spentoDaQui && !conErrore && !vitaDopo(leggiVita(dati), suaSessione)) {
       const testo = fraseNonPartito({ installato: config.installato === true });
       segnaProblemaCervello(config.cartellaDati, { motivo: 'non-partito', testo });
       console.error(testo);

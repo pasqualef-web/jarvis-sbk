@@ -14,7 +14,7 @@
 
 import { collegaVoce } from './voce.js';
 import { etichetta } from './barra-regole.js';
-import { coloreSicuro, modoDi, nomeAssistente, oraMessaggio, senzaSbk } from './viste.js';
+import { appenaAcceso, coloreSicuro, modoDi, nomeAssistente, oraMessaggio, senzaSbk } from './viste.js';
 
 /** Ogni quanto si richiedono i dati mentre si aspetta una risposta. */
 export const OGNI_IN_ATTESA = 1200;
@@ -66,13 +66,15 @@ export function pensa(dati, scambio) {
  * La riga sul cervello, quando conta: spento (con il tasto per accenderlo, nell'assistente installato) o acceso ma
  * fermo. Null quando è acceso e prende gli ordini, o quando il server non lo dice.
  */
-export function rigaCervello(dati) {
+export function rigaCervello(dati, adesso = Date.now()) {
   const c = dati?.cervello;
   if (!c || typeof c !== 'object') return null;
   if (c.acceso === true) {
     const breve = testo(c.fermo?.breve);
     if (breve) return { testo: `Il cervello è acceso ma fermo: ${breve}.`, accendi: false };
     // acceso ma non ancora partito: Claude Code aspetta, nella sua finestra, le risposte alle domande della prima volta
+    // (nei primi secondi dopo il clic il segno manca sempre, anche senza domande: si dice solo che si sta accendendo)
+    if (c.vivo === false && appenaAcceso(c, adesso)) return { testo: 'Il cervello si sta accendendo.', accendi: false };
     if (c.vivo === false) return { testo: 'Il cervello si sta accendendo: rispondi alle sue domande nella sua finestra («Yes, I trust this folder»: freccia giù, poi Invio).', accendi: false };
     return null;
   }
