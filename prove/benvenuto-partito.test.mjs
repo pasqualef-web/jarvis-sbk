@@ -157,6 +157,20 @@ test('la ricarica: con il cervello partito il benvenuto riprende da «Mi configu
   assert.equal(V.primoPasso(dati(PARTITO)), 'claude');
 });
 
+test('il benvenuto riaperto dopo «Più tardi» non è più rimandato: ricaricando a metà riprende (visto sul percorso intero)', async () => {
+  // senza: «Più tardi», poi la riga in home, il cervello acceso, il passo 2, una ricarica → né benvenuto né riga (la
+  // riga sparisce con il cervello acceso)
+  const app = leggi('../pannello/pubblico/app.js').replace(/^\s*\/\/.*$/gm, '');
+  assert.match(app, /case 'benvenuto-apri':\s+apriBenvenuto\(V\.primoPasso\(stato\.dati\)\);\s+disegna\(\);\s+if \(stato\.dati\?\.aspetto\?\.benvenuto\?\.chiuso === true && stato\.dati\.aspetto\.benvenuto\.fatto !== true\) salvaAspetto\(\{ benvenuto: \{ chiuso: false \} \}\);\s+break;/);
+  // il server lo accetta e tiene il resto; con «chiuso» falso la riga in home non c'è e la ripresa della ricarica vale
+  const { controllaCambi } = await import('../lib/aspetto.mjs');
+  assert.deepEqual(controllaCambi({ benvenuto: { chiuso: true } }, { benvenuto: { chiuso: false } }).benvenuto, { chiuso: false });
+  assert.deepEqual(controllaCambi({ benvenuto: { fatto: true } }, { benvenuto: { chiuso: false } }).benvenuto, { fatto: true, chiuso: false });
+  const spento = { ...dati(SPENTO), aspetto: { benvenuto: { chiuso: true } } };
+  assert.match(V.rigaRiprendiBenvenuto(spento), /data-k="riprendi-benvenuto"/);
+  assert.equal(V.rigaRiprendiBenvenuto({ ...spento, aspetto: { benvenuto: { chiuso: false } } }), '');
+});
+
 test('app.js: avanti solo con il cervello partito, la ripresa dopo una ricarica, nessuna ricerca rifatta da capo', () => {
   const app = leggi('../pannello/pubblico/app.js').replace(/^\s*\/\/.*$/gm, '');
   assert.match(app, /if \(dati\.aspetto\.benvenuto\?\.fatto !== true && dati\.aspetto\.benvenuto\?\.chiuso !== true\) apriBenvenuto\(V\.passoDiRipresa\(dati\)\);/);

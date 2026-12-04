@@ -1779,6 +1779,9 @@ function alClic(evento) {
     case 'benvenuto-apri':
       apriBenvenuto(V.primoPasso(stato.dati));
       disegna();
+      // riaperto dopo «Più tardi»: non è più rimandato, così ricaricando a metà riprende da dov'era (la riga in home
+      // sparisce con il cervello acceso, e senza questo il benvenuto si perderebbe)
+      if (stato.dati?.aspetto?.benvenuto?.chiuso === true && stato.dati.aspetto.benvenuto.fatto !== true) salvaAspetto({ benvenuto: { chiuso: false } });
       break;
     case 'benvenuto-avanti':
       avantiBenvenuto();

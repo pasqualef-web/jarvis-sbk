@@ -1136,7 +1136,8 @@ La prima volta che il pannello si apre c'è il **benvenuto**. Dalla 0.6.0 sono *
 1. **«Collega Claude e accendi il cervello»**: un caso alla volta (Claude Code non c'è; c'è ma non sei entrato; il
    login è scaduto; c'è ed è collegato), con il suo pulsante, come detto sopra («Il cervello con il Claude Code di chi
    lo usa»). «Accendi il cervello» è il pulsante grande. **«Più tardi»** chiude il benvenuto: nella home resta una riga
-   sola, «Collega Claude e accendi il cervello», che riporta qui finché il cervello non è acceso. Accanto ad «Accendi
+   sola, «Collega Claude e accendi il cervello», che riporta qui finché il cervello non è acceso (riaperto così, il
+   benvenuto non è più rimandato: una ricarica a metà riprende da dov'era). Accanto ad «Accendi
    il cervello» ci sono le domande in inglese della prima volta, con le parole dello schermo e i tasti. Dopo il clic il
    passo dice «Il cervello si sta accendendo», con le stesse istruzioni, finché il cervello non è partito davvero (il
    segno di vita, sopra); dopo un minuto senza segno offre anche «Avanti lo stesso».
