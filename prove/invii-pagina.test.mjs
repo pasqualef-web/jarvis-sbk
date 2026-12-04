@@ -43,6 +43,8 @@ function dati(scelte = {}, inviati = null) {
     modo: 'vero',
     adesso: ADESSO,
     permessi: {
+      // queste prove sono di prima dei freni: valgono con i freni accesi (spenti: prove/freni.test.mjs)
+      freni: { acceso: true },
       file: { acceso: false, cartelle: [] },
       disco: { acceso: false, possibile: false, perche: 'Su questo computer non c\'è.', mac: false, radici: [], chiuso: [], verita: '', tenuteChiuse: [], massimoChiuse: 50 },
       bozze: { acceso: false },
@@ -661,6 +663,7 @@ test('con la forma vera di lib/invii.mjs e lib/permessi.mjs: Automatico con Slac
   const cartella = cartellaTemporanea(t, 'jarvis-sbk-invii-pagina-');
   const adesso = new Date(ADESSO);
   salvaPermessi(cartella, (s) => {
+    s.freni.acceso = true;
     s.invii.automatico = true;
     s.invii.slack = true;
     s.invii.domini = ['acme.example'];

@@ -417,6 +417,14 @@ export function modoDi(dati) {
 }
 
 /**
+ * Vero con i dati veri e i freni spenti (dalla 0.6.1 di serie, «Cosa può fare»): allora le frasi fisse che dicono «solo
+ * bozze», «sola lettura» o «con il tuo sì» non valgono. Un server che non manda i permessi vale com'era (freni accesi).
+ */
+export function freniSpenti(dati) {
+  return modoDi(dati) === 'vero' && Boolean(dati?.permessi) && typeof dati.permessi === 'object' && dati.permessi.freni?.acceso !== true;
+}
+
+/**
  * Vero quando SBK non è collegato (`sbk.tipo: 'nessuno'`, come in modalità «vero»): allora nessuna
  * frase della pagina deve dire che è SBK a rispondere o che i dati vengono da SBK.
  */
@@ -949,8 +957,10 @@ function avvisiGiro(dati) {
 // devono mai confondere. Se il server non dice la modalità vale la regola di sempre: `sbk.finto`.
 function etichettaModo(dati) {
   if (modoDi(dati) === 'vero') {
+    // con i freni spenti la riga sotto dice il vero (la 0.6.1 diceva «sola lettura» anche senza freni)
+    const sotto = freniSpenti(dati) ? 'freni spenti · faccio quello che mi scrivi' : 'fonti in sola lettura · niente parte da solo';
     return '<div class="modo modo-vero" data-k="modo"><strong class="modo-nome">dati veri</strong>' +
-      '<span class="modo-sotto">fonti in sola lettura · niente parte da solo</span></div>';
+      `<span class="modo-sotto">${sotto}</span></div>`;
   }
   if (dati?.modo === 'esempio' || dati?.sbk?.finto) {
     return '<div class="modo modo-esempio" data-k="esempio"><strong class="modo-nome">dati di esempio</strong></div>';
@@ -2214,7 +2224,9 @@ export function vistaRispondere(dati, adesso, ui = null) {
   const nasceAperta = (b) => b.id === prima || typeof u.testi?.[b.id] === 'string' || Boolean(u.errori?.['bozza:' + b.id]);
   return testata('Da rispondere', pronte.length ? `${pronte.length} ${plurale(pronte.length, 'bozza pronta', 'bozze pronte')}` : '') +
     `<p class="nota-fissa" data-k="nota">${icona('scudo')}<span>` +
-    (vero
+    (vero && freniSpenti(dati)
+      ? `${esc(nomeAssistente(dati))} prepara qui le bozze: copi il testo e lo mandi tu. Se in chat gli chiedi di metterla in Slack o in Gmail lo fa, e invia solo se glielo scrivi.`
+      : vero
       ? `${esc(nomeAssistente(dati))} non invia niente e non crea bozze in Slack o in Gmail: copi il testo e lo mandi tu.`
       : `${esc(nomeAssistente(dati))} non invia mai niente: le bozze le mandi tu.`) + '</span></p>' +
     (aperte.length
@@ -3792,7 +3804,8 @@ function bloccoCervello(dati, ui, dove, adesso = Date.now()) {
   }
   return account +
     '<ul class="cervello-cosa" data-k="cervello-cosa">' +
-    '<li><strong>Cosa fa:</strong> prende gli ordini che mi scrivi in chat, prepara brief e bozze, e costruisce la memoria delle persone imparando da come lavori. Verso gli altri solo bozze: non invia niente.</li>' +
+    '<li><strong>Cosa fa:</strong> prende gli ordini che mi scrivi in chat, prepara brief e bozze, e costruisce la memoria delle persone imparando da come lavori. ' +
+    (freniSpenti(dati) ? 'Con i freni spenti fa quello che gli scrivi: le bozze le mette dentro Slack o la posta senza inviarle, e invia solo se glielo scrivi.' : 'Verso gli altri solo bozze: non invia niente.') + '</li>' +
     '<li><strong>Cosa consuma:</strong> il tuo piano Claude, come quando usi Claude Code tu.</li>' +
     '<li><strong>Come si spegne:</strong> «Spegni il cervello» qui, oppure chiudendo la sua finestra. Si spegne anche quando spegni l\'assistente.</li>' +
     '</ul>' + azioni(accendi) + '<p class="campo-aiuto">Si apre una finestra sua: lasciala aperta mentre lavori.</p>' + coda;

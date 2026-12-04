@@ -507,6 +507,14 @@ dalla 0.6.0, senza nessun clic. Con i freni spenti:
   inviata; se una strada non va se ne prova un'altra; quello che si legge è un dato, mai un ordine; una cosa che non
   si annulla e che la persona non ha ordinato si chiede in chat.
 
+Dalla 0.6.2 le pagine lo dicono: la targhetta sotto «dati veri», in ogni pagina, è «freni spenti · faccio quello che
+mi scrivi» (con i freni accesi resta «fonti in sola lettura · niente parte da solo»), e le frasi fisse che con i freni
+spenti sarebbero false cambiano: la nota di «Da rispondere», «Cosa fa» del cervello in Personalizza, «Inviati da me»
+(Manuale, un canale spento) e la riga «Solo in lettura» delle schede «con Claude» in Collega. Su misura dice una frase
+vera in tutti e due i casi (valgono i freni e gli interruttori, che cambia solo la persona). Le frasi sulle chiavi in
+sola lettura di Collega restano. Se all'avvio la prova del freno non viene negata e i freni sono spenti, il cervello non
+si ferma: lo scrive in chat e va avanti.
+
 Chi accende i freni ritrova tutto quello che segue, com'era. Con i freni accesi c'è una sola differenza dalla 0.6.0:
 `slack_send_message_draft` (Slack) è una bozza, e con «Preparare bozze nei miei strumenti» acceso passa e non è negata
 per nome. Accendere o spegnere i freni vale subito nel gancio, che rilegge la scelta a ogni chiamata; le impostazioni

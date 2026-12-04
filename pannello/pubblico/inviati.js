@@ -9,7 +9,7 @@
 // POST /api/invii con gli attrezzi di app.js (`api` manda il token): qui non c'è rete propria. Un invio Slack porta
 // `dove: { id, nome }` (TAPPA D): si legge «nome (ID)», o solo l'ID se il nome manca.
 
-import { bottone, errore, esc, oraMessaggio, plurale, sezione, testata, uiPiena } from './viste.js';
+import { bottone, errore, esc, freniSpenti, oraMessaggio, plurale, sezione, testata, uiPiena } from './viste.js';
 
 const testo = (v) => (typeof v === 'string' ? v : '');
 const lista = (v) => (Array.isArray(v) ? v : []);
@@ -158,7 +158,7 @@ function sezioneAttesa(i, adesso, u) {
 }
 
 /** Quanti invii sono partiti oggi per canale, rispetto al tetto; quelli che aspettano contano già. */
-function sezioneOggi(i) {
+function sezioneOggi(i, senzaFreni = false) {
   const righe = CANALI.map((c) => {
     const partiti = i.oggi[c.id];
     const aspettano = i.inAttesa.filter((v) => v.canale === c.id).length;
@@ -169,7 +169,7 @@ function sezioneOggi(i) {
     return `<li class="inviati-oggi-voce" data-k="oggi-${c.id}"><span class="inviati-cosa">${esc(c.nome)}:</span> ` +
       `<span class="num">${esc(numeri)}</span>` +
       (aspettano ? `<span class="discreto">${esc(`, ${aspettano} ${plurale(aspettano, 'aspetta', 'aspettano')}`)}</span>` : '') +
-      (spento ? '<span class="discreto"> · spento: qui preparo solo bozze</span>' : '') + '</li>';
+      (spento ? `<span class="discreto"> · spento: ${senzaFreni ? 'niente invii automatici' : 'qui preparo solo bozze'}</span>` : '') + '</li>';
   }).join('');
   const tetto = i.tetto === null ? '' : `<p class="discreto" data-k="tetto">${esc(`Il tetto è di ${i.tetto} invii al giorno per canale, e conta anche quelli che aspettano. Oltre, il messaggio resta una bozza.`)}</p>`;
   return sezione('Oggi', `<ul class="inviati-oggi" data-k="oggi">${righe}</ul>${tetto}`, 'inviati-oggi');
@@ -197,16 +197,18 @@ export function vistaInviati(dati, adesso, ui = null) {
   }
   const esitoPagina = testo(u.esiti?.inviati) ? `<p class="fonte-esito" role="status" data-k="esito">${esc(u.esiti.inviati)}</p>` : '';
   if (!i.automatico && !i.inAttesa.length && !i.storia.length) {
-    return testa + esitoPagina + '<div class="vuoto" data-k="manuale"><p class="vuoto-titolo">Sei su Manuale: preparo le bozze e invii tu.</p>' +
+    const titolo = freniSpenti(dati) ? 'Sei su Manuale: niente invii automatici. In chat mando solo se me lo scrivi.' : 'Sei su Manuale: preparo le bozze e invii tu.';
+    return testa + esitoPagina + `<div class="vuoto" data-k="manuale"><p class="vuoto-titolo">${titolo}</p>` +
       '<p class="vuoto-sotto">Per farmi mandare da solo ai tuoi colleghi, passa ad Automatico in <a href="#permessi">Cosa può fare</a>, «Come mando i messaggi».</p></div>';
   }
   let nota = '';
   if (!i.automatico) {
     nota = '<p class="nota-riga" data-k="nota-manuale">Sei su Manuale: da adesso non mando niente da solo. Qui sotto resta quello di prima. Si cambia in <a href="#permessi">Cosa può fare</a>.</p>';
   } else if (i.accesi && !i.accesi.size) {
-    nota = '<p class="nota-riga" data-k="nota-nessun-canale">Sei su Automatico, ma nessun canale è acceso: finché non ne accendi uno in <a href="#permessi">Cosa può fare</a>, preparo solo bozze.</p>';
+    nota = '<p class="nota-riga" data-k="nota-nessun-canale">Sei su Automatico, ma nessun canale è acceso: finché non ne accendi uno in <a href="#permessi">Cosa può fare</a>, ' +
+      (freniSpenti(dati) ? 'non mando niente in automatico.</p>' : 'preparo solo bozze.</p>');
   }
-  return testa + esitoPagina + nota + sezioneAttesa(i, adesso, u) + sezioneOggi(i) + sezioneStoria(i, adesso);
+  return testa + esitoPagina + nota + sezioneAttesa(i, adesso, u) + sezioneOggi(i, freniSpenti(dati)) + sezioneStoria(i, adesso);
 }
 
 /**

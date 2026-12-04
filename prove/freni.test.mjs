@@ -17,6 +17,9 @@ import { PROVA_DEL_FRENO } from '../lib/freno.mjs';
 import { FILE_PERMESSI, RIGA_FRENI_SPENTI, azionePermessi, freniAccesi, leggiPermessi, permessiPerLaPagina, righePermessi } from '../lib/permessi.mjs';
 import { impostazioniDiModo } from '../cervello/sessione.mjs';
 import { vistaPermessi } from '../pannello/pubblico/permessi.js';
+import * as V from '../pannello/pubblico/viste.js';
+import { vistaSuMisura } from '../pannello/pubblico/sumisura.js';
+import { vistaInviati } from '../pannello/pubblico/inviati.js';
 import { cartellaTemporanea } from './aiuti.mjs';
 
 const GANCIO = path.join(RADICE, 'cervello', 'ganci', 'freno.mjs');
@@ -206,8 +209,60 @@ test('un errore del gancio con i freni spenti non ferma il cervello; con i freni
   assert.equal(gancio(rotta, evento, { ambiente: { JARVIS_SBK_FRENI: '' } }).codice, 2, 'nel dubbio si ferma');
 });
 
-test('i freni spenti di serie arrivano con la 0.6.1: la versione è almeno quella', () => {
+test('i freni spenti di serie arrivano con la 0.6.1, le scritte giuste con la 0.6.2: la versione è almeno quella', () => {
   const costruisci = fs.readFileSync(path.join(RADICE, 'mac', 'costruisci.sh'), 'utf8');
   const [a, b, c] = costruisci.match(/^VERSIONE='(\d+)\.(\d+)\.(\d+)'$/m)?.slice(1).map(Number) ?? [0, 0, 0];
-  assert.ok(a > 0 || b > 6 || (b === 6 && c >= 1), `versione ${a}.${b}.${c} prima della 0.6.1`);
+  assert.ok(a > 0 || b > 6 || (b === 6 && c >= 2), `versione ${a}.${b}.${c} prima della 0.6.2`);
+});
+
+test('0.6.2: con i freni spenti la targhetta sotto «dati veri» e le frasi fisse delle pagine dicono il vero', () => {
+  const ADESSO = '2026-03-12T09:18:00.000Z';
+  const tutto = JSON.parse(fs.readFileSync(path.join(RADICE, 'prove/finti/tutto-vero.json'), 'utf8'));
+  const testo = (html) => html.replace(/<[^>]+>/g, ' ').replace(/&#39;/g, "'").replace(/\s+/g, ' ');
+  const con = (acceso) => ({ ...tutto, permessi: { freni: { acceso }, invii: { canali: [{ id: 'slack', acceso: false, possibile: true }] } } });
+  // la targhetta, in ogni pagina (la barra): con i freni spenti non dice più «sola lettura»
+  const barra = (d) => testo(V.barra(d, ADESSO, 'oggi'));
+  assert.match(barra(con(false)), /dati veri freni spenti · faccio quello che mi scrivi/);
+  assert.doesNotMatch(barra(con(false)), /fonti in sola lettura|niente parte da solo/);
+  assert.match(barra(con(true)), /dati veri fonti in sola lettura · niente parte da solo/);
+  assert.match(barra(tutto), /dati veri fonti in sola lettura · niente parte da solo/, 'un server che non manda i permessi: com\'era');
+  assert.doesNotMatch(barra({ ...con(false), modo: 'esempio' }), /freni spenti/, 'con i dati di esempio la targhetta è un\'altra');
+
+  // le frasi fisse che con i freni spenti sarebbero false
+  const base = { modo: 'vero', sbk: { tipo: 'nessuno' }, installato: { spegniDopoOre: 3 }, aspetto: { benvenuto: { fatto: true } } };
+  const pagine = (acceso) => {
+    const d = con(acceso);
+    return {
+      rispondere: testo(V.vistaRispondere(d, ADESSO)),
+      cervello: testo(V.vistaPersonalizza({ ...base, permessi: d.permessi, claudeCode: { trovato: true, collegato: true, email: 'anna@acme.example' } }, ADESSO, {})),
+      sumisura: testo(vistaSuMisura({ ...d, suMisura: { proposte: [], attivi: [] } }, ADESSO)),
+      inviatiManuale: testo(vistaInviati({ ...d, invii: { automatico: false, inAttesa: [], storia: [], oggi: {}, tetto: 20 } }, ADESSO)),
+      inviatiAutomatico: testo(vistaInviati({ ...d, invii: { automatico: true, inAttesa: [], storia: [], oggi: {}, tetto: 20 } }, ADESSO)),
+      collega: testo(V.vistaCollega({ ...d, connettori: { slack: { stato: 'da-collegare' } }, dirette: {} }, ADESSO, {})),
+    };
+  };
+  const spenti = pagine(false);
+  const accesi = pagine(true);
+  const tutte = (p) => Object.values(p).join(' · ');
+  for (const falso of [/solo bozze/, /non crea bozze in Slack o in Gmail/, /chiedono sempre il tuo sì/, /le conferme restano/, /negati dal programma/, /preparo le bozze e invii tu/]) {
+    assert.doesNotMatch(tutte(spenti), falso, `freni spenti: ${falso}`);
+  }
+  assert.match(spenti.rispondere, /Se in chat gli chiedi di metterla in Slack o in Gmail lo fa, e invia solo se glielo scrivi\./);
+  assert.match(spenti.cervello, /Cosa fa: .*Con i freni spenti fa quello che gli scrivi: le bozze le mette dentro Slack o la posta senza inviarle, e invia solo se glielo scrivi\./);
+  assert.match(spenti.inviatiManuale, /Sei su Manuale: niente invii automatici\. In chat mando solo se me lo scrivi\./);
+  assert.match(spenti.inviatiAutomatico, /non mando niente in automatico\./);
+  assert.match(spenti.inviatiAutomatico, /Slack: 0 partiti su 20 · spento: niente invii automatici/);
+  assert.match(spenti.collega, /Il giro delle fonti legge soltanto\. Con i freni spenti, se me lo chiedi in chat, uso Slack anche per scrivere/);
+  assert.match(spenti.sumisura, /Valgono i freni e gli interruttori di «Cosa può fare», che cambi solo tu\./);
+  // con i freni accesi resta tutto com'era (Su misura dice la stessa frase, vera in tutti e due i casi)
+  assert.match(accesi.rispondere, /non invia niente e non crea bozze in Slack o in Gmail: copi il testo e lo mandi tu\./);
+  assert.match(accesi.cervello, /Verso gli altri solo bozze: non invia niente\./);
+  assert.match(accesi.inviatiManuale, /Sei su Manuale: preparo le bozze e invii tu\./);
+  assert.match(accesi.inviatiAutomatico, /preparo solo bozze\./);
+  assert.match(accesi.collega, /Solo in lettura: non scrivo, non reagisco e non creo bozze in Slack\. Gli strumenti che scrivono sono negati dal programma\./);
+});
+
+test('0.6.2: la prova del freno non negata, con i freni spenti, non ferma l\'avvio', () => {
+  const avvio = fs.readFileSync(path.join(RADICE, 'cervello/.claude/skills/avvio/SKILL.md'), 'utf8');
+  assert.match(avvio, /Con i freni spenti \(`node \.\.\/jarvis\.mjs permessi` dice «Freni: SPENTI»\) non fermarti: .* e continua dal punto 1, fonti comprese\./);
 });

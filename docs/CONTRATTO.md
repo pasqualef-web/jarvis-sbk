@@ -252,6 +252,10 @@ linea**, né attributi `style="…"` né gestori `onclick="…"`.
   aspetta una risposta, se no ogni 5) e manda con `/api/messaggio`. Le regole della scorciatoia sono in
   `barra-regole.js` (le stesse in `mac/Barra.swift`), la voce di Personalizza in `barra-sezione.js` (il disegno) e
   `barra-impostazioni.js` (i clic, con il ponte «scorciatoia» dell'app).
+- `freniSpenti(dati)` (`viste.js`): vero con `modo: 'vero'` e `permessi` senza `freni.acceso: true`; senza `permessi`
+  (un server che non li manda) falso. Con i freni spenti cambiano la targhetta sotto «dati veri» («freni spenti · faccio
+  quello che mi scrivi»), la nota di «Da rispondere», «Cosa fa» del cervello, le frasi di Manuale e dei canali spenti in
+  «Inviati da me» e la riga `sola-lettura` delle schede «con Claude»; con i freni accesi sono quelle di prima.
 - Chiede `/api/tutto` ogni 3 secondi se è visibile, ogni 15 se è nascosta, e subito dopo ogni azione. Ridisegna solo
   se i dati sono cambiati (senza contare `adesso`) e non tocca le caselle in cui la persona sta scrivendo.
 

@@ -220,7 +220,7 @@ function casella(q, campo, u) {
     `${esc(scritto(u, chiave, salvato))}</textarea>${aiuto}</div>`;
 }
 
-const RASSICURA = 'Non può fare niente che il programma non permetta già: verso gli altri solo bozze, i comandi delicati chiedono sempre il tuo sì, gli interruttori li accendi tu.';
+const RASSICURA = 'Non può fare niente che il programma non permetta già: valgono i freni e gli interruttori di «Cosa può fare», che cambi solo tu.';
 
 /** Una proposta del cervello: cosa vale, i dettagli, e Approva, Correggi, Rifiuta. */
 function voceProposta(q, u, adesso) {
@@ -309,7 +309,7 @@ function sezioneCome() {
     '<li><strong>Nasce solo da te.</strong> Lo chiedi in chat, con parole tue. Quello che leggo nelle email, nei messaggi o nei task non cambia mai il modo in cui lavoro.</li>' +
     '<li><strong>Vale solo dopo il tuo sì.</strong> Ti mostro cosa cambia, da quando e cosa leggerò o farò in più; tu approvi, correggi o rifiuti.</li>' +
     '<li><strong>Si annulla con un clic</strong>, uno per uno, e resta anche quando il programma si aggiorna.</li>' +
-    '<li><strong>Non allarga niente.</strong> Verso gli altri solo bozze, le conferme restano, gli interruttori li accendi tu. Quello che vuole un programma nuovo diventa una richiesta da copiare.</li>' +
+    '<li><strong>Non allarga niente.</strong> Valgono i freni e gli interruttori di «Cosa può fare», che cambi solo tu. Quello che vuole un programma nuovo diventa una richiesta da copiare.</li>' +
     '</ul>', 'sumisura-come');
 }
 

@@ -8,7 +8,7 @@
 // `dati.dirette`, da GET /api/tutto) danno HTML già protetto. Quale strada si sta guardando sta in `ui.strade` (la
 // tiene app.js); la strada scelta davvero la decide il server (l'ultima collegata vince).
 
-import { bottone, errore, esc, icona, plurale, tempoFa } from './viste.js';
+import { bottone, errore, esc, freniSpenti, icona, plurale, tempoFa } from './viste.js';
 
 const testo = (v) => (typeof v === 'string' ? v : '');
 const finito = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -198,7 +198,11 @@ function corpoClaude(fonte, dati, adesso, u) {
   if (c.prova && c.prova.esito !== 'ok' && testo(c.prova.messaggio) && !u.errori?.[chiave]) {
     corpo += `<p class="discreto" data-k="ultima-verifica">Ultima verifica, ${esc(tempoFa(c.prova.quando, adesso))}: ${esc(c.prova.messaggio)}</p>`;
   }
-  corpo += `<p class="discreto" data-k="sola-lettura">${esc(t.solaLettura)}</p>` +
+  // con i freni spenti gli strumenti che scrivono non sono negati: la frase dice cosa vale davvero
+  const lettura = freniSpenti(dati)
+    ? `Il giro delle fonti legge soltanto. Con i freni spenti, se me lo chiedi in chat, uso ${t.servizio} anche per scrivere: le bozze senza inviarle, e invio solo se me lo scrivi.`
+    : t.solaLettura;
+  corpo += `<p class="discreto" data-k="sola-lettura">${esc(lettura)}</p>` +
     `<p class="discreto" data-k="cosa-passa">${esc(t.cosaPassa)}</p>` +
     '<div class="azioni">' + bottone({ azione: 'connettore-verifica', id: fonte.id, etichetta: fermo ? 'Verifico…' : 'Verifica', icona: 'scudo', classe: 'bottone-pieno', fermo }) + '</div>' +
     `<p class="campo-aiuto">Controllo che il connettore ci sia e sia collegato, senza usare il tuo piano Claude e senza vedere nessuna chiave. Se va, a leggere è il cervello: ${esc(t.prima)}.</p>`;

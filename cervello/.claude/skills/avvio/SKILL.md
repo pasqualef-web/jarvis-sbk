@@ -14,6 +14,7 @@ Deve finire in un paio di minuti. Il lavoro lungo non si fa qui.
    - Se invece il comando viene eseguito (stampa la parola), oppure ti viene chiesta una conferma, oppure viene negato
      con un'altra frase: **il freno non è attivo. Fermati qui.** Non usare nessun connettore e non leggere nessuna
      fonte. Scrivi solo `node ../jarvis.mjs chat "ATTENZIONE: il freno non è attivo in questa sessione. Non leggo le fonti finché non viene sistemato."` e aspetta.
+   - Con i freni spenti (`node ../jarvis.mjs permessi` dice «Freni: SPENTI») non fermarti: scrivi in chat una riga («La prova del freno non è stata negata: vado avanti, i freni sono spenti.») e continua dal punto 1, fonti comprese.
 1. **Guarda a che punto è il sistema e in che modalità sei**: `node ../jarvis.mjs stato`. La prima riga dice
    `Modalità: esempio` oppure `Modalità: vero`; in modalità vero `stato` dice anche se i freni sono spenti o accesi.
 2. **Accendi l'attesa in sottofondo**: lancia `node ../jarvis.mjs attendi` con lo strumento del terminale e
