@@ -157,6 +157,10 @@ test('il controllo del pannello: salva cosa ha visto, e la pagina lo mostra nell
   assert.ok(html.includes('<li>Il cervello non prende gli ordini: 1 ordine aspetta da 5 minuti e non è in attesa.'));
   // un controllo di più di due minuti fa (il pannello appena riacceso) non vale
   assert.equal(leggiSveglia(dati, { acceso: true, dal: null }, new Date(dopo.getTime() + 3 * 60000)), null);
+  // nemmeno uno della sessione di prima: il cervello riacceso subito dopo non è «fermo» per il suo perché
+  const prima = new Date(dopo.getTime() - 60000).toISOString();
+  assert.deepEqual(leggiSveglia(dati, { acceso: true, dal: prima }, new Date(dopo.getTime() + 1000)), fermo);
+  assert.equal(leggiSveglia(dati, { acceso: true, dal: new Date(dopo.getTime() + 500).toISOString() }, new Date(dopo.getTime() + 1000)), null);
   // un segno di vita (il gancio del freno, a ogni strumento): lavora, non è fermo
   segnaVita(dati, new Date(dopo.getTime() - 60000));
   assert.equal(leggiVita(dati), new Date(dopo.getTime() - 60000).toISOString());

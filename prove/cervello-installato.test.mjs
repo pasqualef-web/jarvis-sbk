@@ -590,6 +590,20 @@ test('il limite d\'uso al primo turno, prima di ogni segno di vita: la pagina di
   assert.equal(await sessione({ config, fileConfig: file, ambiente: { ...base, FINTO_CLAUDE_ERRORE: 'rate_limit', FINTO_CLAUDE_MS: '0' }, stdio: 'ignore' }), 0);
   assert.equal(fs.existsSync(problema), false, 'nessun «No, exit»');
   assert.equal(leggiErroreCervello(dati).errore, 'rate_limit');
+
+  // riacceso subito (il controllo di prima è di meno di due minuti fa), fermo alle domande: non è «fermo» per il limite
+  // della sessione di prima, la pagina dice le domande
+  const ferma2 = new AbortController();
+  const riacceso = sessione({ config, fileConfig: file, ambiente: { ...base, FINTO_CLAUDE_PRIMA_MS: '30000' }, stdio: 'ignore', interrompi: ferma2.signal });
+  await finoA(() => statoCervello(dati).acceso);
+  const dopoIlLimite = componiTutto({ config, dati });
+  assert.equal(dopoIlLimite.cervello.fermo, null);
+  const passoDopo = leggibile(V.benvenuto(dopoIlLimite, new Date(Date.now() + 60000), { benvenuto: { passo: 'claude' } }));
+  assert.match(passoDopo, /Il cervello si sta accendendo/);
+  assert.match(passoDopo, /Is this a project you created or one you trust\?/);
+  assert.doesNotMatch(passoDopo, /limite d'uso/);
+  ferma2.abort();
+  await riacceso;
   // la volta dopo, senza errore e senza segno di vita: l'errore della sessione di prima non conta, il perché è «No, exit»
   await pausa(20);
   assert.equal(await sessione({ config, fileConfig: file, ambiente: { ...base, FINTO_CLAUDE_MS: '0' }, stdio: 'ignore' }), 0);
