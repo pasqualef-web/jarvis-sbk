@@ -1455,7 +1455,9 @@ function salvaPermessi(chiave, corpo, dopo = null) {
 
 function azionePermessi(azione, bersaglio) {
   const id = bersaglio.dataset?.id || '';
-  if (azione === 'permessi-interruttore') {
+  if (azione === 'permessi-freni') {
+    salvaPermessi('permessi:freni', { azione: 'freni', acceso: bersaglio.getAttribute('aria-checked') !== 'true' });
+  } else if (azione === 'permessi-interruttore') {
     if (!['file', 'bozze', 'task'].includes(id)) return;
     salvaPermessi(`permessi:${id}`, { azione: 'interruttore', id, acceso: bersaglio.getAttribute('aria-checked') !== 'true' });
   } else if (azione === 'permessi-aggiungi') {

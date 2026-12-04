@@ -28,7 +28,7 @@ import {
 import { impostazioniDiModo } from '../cervello/sessione.mjs';
 import { avviaServer } from '../pannello/server.mjs';
 import * as V from '../pannello/pubblico/viste.js';
-import { cartellaTemporanea } from './aiuti.mjs';
+import { cartellaTemporanea, conFreniAccesi } from './aiuti.mjs';
 
 // un giovedì alle 10, ora locale: dentro l'orario di lavoro di base
 const ADESSO = new Date(2026, 2, 12, 10, 0, 0);
@@ -57,6 +57,8 @@ function installato(t, extra = {}) {
     sbk: { tipo: 'nessuno' }, taskManager: { tipo: 'nessuno' }, ...extra,
   };
   fs.mkdirSync(path.join(casa, 'dati'), { recursive: true });
+  // queste prove sono di prima della 0.6.1: valgono con i freni accesi
+  conFreniAccesi(path.join(casa, 'dati'));
   const file = path.join(casa, 'config.json');
   fs.writeFileSync(file, JSON.stringify(grezzo));
   return { casa, file, dati: path.join(casa, 'dati') };

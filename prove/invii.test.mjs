@@ -173,6 +173,11 @@ test('Manuale: il freno dà le stesse risposte della 0.3.0 sugli strumenti dei c
     for (const [strumento, ingresso] of chiamate) {
       const ora = giudica({ strumento, ingresso, cartella: path.join(a.m.kit, 'cervello') }, zone(c, a.m.opzioni)).esito;
       const allora = prima.freno.giudica({ strumento, ingresso, cartella: path.join(a.m.kit, 'cervello') }, zPrima).esito;
+      // 0.6.1: con «Preparare bozze» acceso la bozza di Slack passa (crea una bozza, non manda): la sola differenza voluta
+      if (bozze && strumento === 'mcp__claude_ai_Slack__slack_send_message_draft') {
+        assert.equal(ora, 'permetti', strumento);
+        continue;
+      }
       assert.equal(ora, allora, `bozze ${bozze} · task ${task} · ${strumento}`);
     }
   }

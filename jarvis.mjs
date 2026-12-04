@@ -83,7 +83,7 @@ import { righeARichiesta, segnaUsoARichiesta } from './lib/collega/altri.mjs';
 import { collegataNelFile, credenzialiDi } from './lib/collega/dirette.mjs';
 import { interrogaDatabase, leggiSchemaSalvato, testoRisultato, testoSchema } from './lib/collega/database.mjs';
 import { chiediTunnelAlPannello } from './lib/collega/tunnel.mjs';
-import { righePermessi } from './lib/permessi.mjs';
+import { freniAccesi, righePermessi } from './lib/permessi.mjs';
 import { comandoPortati } from './lib/arrivi/comandi.mjs';
 import { NOMI_CANALI, controlloreSlack, invioPronto, richiediInvio, slackChiaveRotta } from './lib/invii.mjs';
 import { righeOrdineDellaChat } from './lib/immagini.mjs';
@@ -425,10 +425,10 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
         conDatabase = null;
       }
       if (conDatabase) installato.push('Database collegato (sola lettura): lo leggi solo quando la persona ti chiede un dato che sta lì, con `db schema`, `db schema <parola>` e `db "SELECT …"`. Le righe non le copi in file, schede, brief, bozze o memoria.');
-      // in modalità vero: cosa può fare oltre a leggere, come l'ha scelto la persona (lib/permessi.mjs). Solo se qualcosa
-      // è acceso: con tutto spento `stato` resta com'era, e `permessi` lo dice per intero
+      // in modalità vero: i freni spenti (di serie) si dicono sempre; con i freni accesi, cosa può fare oltre a leggere,
+      // come l'ha scelto la persona (lib/permessi.mjs), solo se qualcosa è acceso: `permessi` lo dice per intero
       const p = config.permessi;
-      if (p && (p.file?.acceso || p.bozze?.acceso || p.task?.acceso)) installato.push(...righePermessi(config));
+      if (p && (!freniAccesi(config) || p.file?.acceso || p.bozze?.acceso || p.task?.acceso)) installato.push(...righePermessi(config));
       if (!stato.giro?.fine) return [`Modalità: ${config.modo}`, ...installato, ...profilo, 'Nessun giro fatto finora.', ...perSbk, ...avvisi].join('\n');
       const fine = new Date(stato.giro.fine);
       const sbkDice = config.sbk.tipo === 'nessuno' ? 'non collegato (schede e brief provvisori, dal cervello)' : stato.sbk?.ok === false ? `non risponde (${stato.sbk.errore})` : 'risponde';
@@ -950,8 +950,8 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
       ].join('\n');
     }
     case 'permessi': {
-      // solo lettura: gli interruttori li accende e li spegne la persona dal pannello, e da qui non si cambiano
-      if (resto.length) throw uso('`permessi` non prende niente: gli interruttori li cambia solo la persona, dal pannello, nella pagina «Cosa può fare».');
+      // solo lettura: i freni e gli interruttori li accende e li spegne la persona dal pannello, e da qui non si cambiano
+      if (resto.length) throw uso('`permessi` non prende niente: i freni e gli interruttori li cambia solo la persona, dal pannello, nella pagina «Cosa può fare».');
       if (config.modo !== 'vero') return 'Modalità esempio: «Cosa può fare» vale solo con i dati veri. Qui lavori ai task di esempio come sempre.';
       return righePermessi(config).join('\n');
     }

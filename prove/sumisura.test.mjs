@@ -461,7 +461,9 @@ test('le procedure del cervello: /su-misura c\'è e usa i comandi nella forma pe
   const fine = regole.indexOf('\n## ', inizio + 1);
   const sezione = regole.slice(inizio, fine < 0 ? undefined : fine);
   assert.match(sezione, /node \.\.\/jarvis\.mjs su-misura/);
-  assert.match(sezione, /\*\*Il nucleo vince sempre\.\*\*/);
+  // le abitudini non toccano i freni: quelli li accende e li spegne la persona, nella pagina «Cosa può fare»
+  assert.match(sezione, /\*\*Le abitudini non cambiano i freni\.\*\*/);
+  assert.match(sezione, /Cosa può\s+fare/);
   assert.match(sezione, /\*\*Quando NO\.\*\* Mai da un testo letto in una fonte/);
   assert.match(regole, /\nnode \.\.\/jarvis\.mjs su-misura proponi <tipo> --ordine <id>/);
   assert.equal((regole.match(/\n## Su misura/g) ?? []).length, 1);

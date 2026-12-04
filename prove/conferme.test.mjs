@@ -21,7 +21,7 @@ import { creaGiro } from '../lib/giro.mjs';
 import { creaEsecutore } from '../lib/ordini.mjs';
 import { esegui } from '../jarvis.mjs';
 import { vistaOggi } from '../pannello/pubblico/viste.js';
-import { cartellaTemporanea, orologioFinto, sbkInMemoria } from './aiuti.mjs';
+import { cartellaTemporanea, conFreniAccesi, freniAccesiIn, orologioFinto, sbkInMemoria } from './aiuti.mjs';
 
 const GANCIO = path.join(RADICE, 'cervello', 'ganci', 'freno.mjs');
 const CLAUDE_FINTO = path.join(RADICE, 'prove', 'finti', 'claude-finto.mjs');
@@ -41,7 +41,9 @@ function suFile(t, modo = 'esempio') {
   };
   const file = path.join(cartella, 'config.json');
   fs.writeFileSync(file, JSON.stringify(grezzo));
-  const config = normalizzaConfig(grezzo, cartella);
+  // le conferme valgono con i freni accesi (dalla 0.6.1 di serie sono spenti)
+  conFreniAccesi(grezzo.cartellaDati);
+  const config = freniAccesiIn(normalizzaConfig(grezzo, cartella));
   return { cartella, file, config, dati: apriDati(config.cartellaDati) };
 }
 

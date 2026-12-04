@@ -67,6 +67,7 @@ export function permessiDi(dati) {
   const p = dati?.permessi && typeof dati.permessi === 'object' ? dati.permessi : null;
   return {
     letto: Boolean(p),
+    freni: { acceso: p?.freni?.acceso === true },
     file: {
       acceso: p?.file?.acceso === true,
       cartelle: lista(p?.file?.cartelle).filter((c) => c && testo(c.cartella)),
@@ -88,6 +89,18 @@ export function permessiDi(dati) {
     dove: testo(p?.dove),
     massimo: Number.isInteger(p?.massimoCartelle) ? p.massimoCartelle : 20,
   };
+}
+
+/** L'interruttore «Freni», in cima: cosa vuol dire spento (di serie) e acceso. */
+export const FRENI = {
+  spenti: 'Freni spenti: faccio quello che mi chiedi in chat, subito e fino in fondo, con ogni strumento, comando e connettore, chiavi comprese, senza chiederti conferme. Le bozze le metto dentro Slack o la posta senza inviarle: invio solo se me lo scrivi. Prima di una cosa che non si annulla e che non mi hai chiesto, te lo chiedo in chat. Gli interruttori qui sotto valgono solo con i freni accesi.',
+  accesi: 'Freni accesi: valgono gli interruttori qui sotto, quello che non è acceso lo nego prima che parta, e i comandi delicati aspettano il tuo sì in «Da decidere».',
+};
+
+function sezioneFreni(p, u) {
+  const chiave = 'permessi:freni';
+  return `<div class="scrivo-impara" data-k="freni">${interruttore('freni', 'Freni', p.freni.acceso, Boolean(u.inCorso[chiave]), { azione: 'permessi-freni' })}` +
+    spiegazione([p.freni.acceso ? FRENI.accesi : FRENI.spenti], 'freni') + esito(u, chiave) + errore(u, chiave) + '</div>';
 }
 
 /** Le spiegazioni dei tre interruttori, in parole semplici: cosa fa, cosa resta fuori. */
@@ -539,12 +552,17 @@ function sezioneDove(p) {
 export function vistaPermessi(dati, adesso, ui = null) {
   const u = uiPiena(ui);
   const p = permessiDi(dati);
-  const testa = testata('Cosa può fare', 'Quello che posso fare da solo con i tuoi dati veri, oltre a leggere. Di serie è tutto spento: lo accendi tu, qui, e lo spegni quando vuoi.');
   if (!p.letto) {
-    return testa + '<div class="vuoto" data-k="non-letto"><p class="vuoto-titolo">Questa pagina vale solo con i tuoi dati veri.</p>' +
+    return testata('Cosa può fare', 'Quello che posso fare da solo con i tuoi dati veri.') +
+      '<div class="vuoto" data-k="non-letto"><p class="vuoto-titolo">Questa pagina vale solo con i tuoi dati veri.</p>' +
       '<p class="vuoto-sotto">Con i dati di esempio lavoro ai task di esempio come sempre.</p></div>';
   }
+  // in cima i freni (di serie spenti: allora gli interruttori qui sotto non valgono, e la riga dei freni lo dice)
+  const testa = testata('Cosa può fare', p.freni.acceso
+    ? 'Quello che posso fare da solo con i tuoi dati veri, oltre a leggere. Con i freni accesi, di serie qui sotto è tutto spento: lo accendi tu, qui, e lo spegni quando vuoi.'
+    : 'Quello che posso fare da solo con i tuoi dati veri.');
   return testa +
+    sezione('Freni', sezioneFreni(p, u), 'permessi-freni', { id: 'permessi-freni' }) +
     sezione('Lavorare a file e programmi', sezioneFile(p, u), 'permessi-file', { id: 'permessi-file' }) +
     sezione('Preparare bozze nei miei strumenti', sezioneBozze(p, u), 'permessi-bozze', { id: 'permessi-bozze' }) +
     sezione('Aggiornare i miei task', sezioneTask(p, u), 'permessi-task', { id: 'permessi-task' }) +

@@ -14,7 +14,7 @@ import { normalizzaConfig, RADICE } from '../lib/config.mjs';
 import { comandoSemplice, giudica, giudicaConnettore, PROVA_DEL_FRENO, zone } from '../lib/freno.mjs';
 import { leggiRighe } from '../lib/file.mjs';
 import { decidi } from '../cervello/ganci/freno.mjs';
-import { cartellaTemporanea } from './aiuti.mjs';
+import { cartellaTemporanea, conFreniAccesi } from './aiuti.mjs';
 
 const GANCIO = path.join(RADICE, 'cervello', 'ganci', 'freno.mjs');
 const CONNETTORI = ['claude_ai_Slack', 'claude_ai_Gmail', 'claude_ai_Google_Calendar', 'tasks'];
@@ -435,6 +435,8 @@ function configSuFile(t, modo) {
   };
   const file = path.join(cartella, 'config.json');
   fs.writeFileSync(file, JSON.stringify(grezzo));
+  // il gancio di queste prove è quello con i freni accesi (dalla 0.6.1 di serie sono spenti: prove/freni.test.mjs)
+  conFreniAccesi(grezzo.cartellaDati);
   return { cartella, file, dati: grezzo.cartellaDati };
 }
 

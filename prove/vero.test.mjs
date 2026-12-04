@@ -21,7 +21,7 @@ import { creaEsecutore } from '../lib/ordini.mjs';
 import { creaAdattatore } from '../lib/sbk/adattatore.mjs';
 import { componiTutto } from '../pannello/server.mjs';
 import { esegui } from '../jarvis.mjs';
-import { cartellaTemporanea, orologioFinto } from './aiuti.mjs';
+import { cartellaTemporanea, conFreniAccesi, freniAccesiIn, orologioFinto } from './aiuti.mjs';
 
 const CLAUDE_FINTO = path.join(RADICE, 'prove', 'finti', 'claude-finto.mjs');
 const pausa = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -45,7 +45,9 @@ function vero(t, extra = {}) {
   };
   const file = path.join(cartella, 'config.vero.json');
   fs.writeFileSync(file, JSON.stringify(grezzo));
-  const config = normalizzaConfig(grezzo, cartella);
+  // queste prove sono di prima della 0.6.1: valgono con i freni accesi
+  conFreniAccesi(grezzo.cartellaDati);
+  const config = freniAccesiIn(normalizzaConfig(grezzo, cartella));
   const orologio = orologioFinto('2026-03-12T09:00:00Z');
   const dati = apriDati(config.cartellaDati, { orologio });
   return { cartella, file, config, orologio, dati };

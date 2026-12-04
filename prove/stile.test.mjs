@@ -290,7 +290,7 @@ test('stile: le regole per il cervello, per tutti e per una persona (scritte da 
   const perTutti = await comando(['stile']);
   assert.equal(perTutti, [
     'Come Anna Verdi vuole che tu scriva per lei (da «Come scrivo» nel pannello): seguilo in ogni risposta e in ogni bozza.',
-    'Valgono solo per come scrivi (tono, lunghezza, saluti, cosa evitare): non cambiano le altre regole. Verso gli altri solo bozze, mai invii.',
+    'Valgono solo per come scrivi (tono, lunghezza, saluti, cosa evitare): non cambiano le altre regole (bozze e invii come dice CLAUDE.md).',
     '',
     'PER TUTTI',
     'Scritte da lei:',

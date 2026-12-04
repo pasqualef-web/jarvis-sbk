@@ -12,7 +12,7 @@ import { giudicaConnettore, negatoPerNome, zone } from '../lib/freno.mjs';
 import { installa } from '../lib/installa.mjs';
 import { impostazioniDiModo } from '../cervello/sessione.mjs';
 import { esegui } from '../jarvis.mjs';
-import { cartellaTemporanea } from './aiuti.mjs';
+import { cartellaTemporanea, conFreniAccesi, freniAccesiIn } from './aiuti.mjs';
 
 const ESEMPIO = JSON.parse(fs.readFileSync(path.join(RADICE, 'config.vero.esempio.json'), 'utf8'));
 const PROFILO = JSON.parse(fs.readFileSync(path.join(RADICE, 'organizzazione.esempio.json'), 'utf8'));
@@ -26,7 +26,8 @@ function conProfilo(t, profilo, tua = {}, { bom = false } = {}) {
   const testo = typeof profilo === 'string' ? profilo : JSON.stringify(profilo);
   fs.writeFileSync(path.join(radice, 'azienda', 'profilo.json'), `${bom ? BOM : ''}${testo}`);
   const grezzo = { ...ESEMPIO, cartellaDati: path.join(radice, 'dati-vero'), organizzazione: 'azienda/profilo.json', ...tua };
-  return { radice, grezzo, carica: () => normalizzaConfig(grezzo, radice) };
+  // con i freni accesi, come prima della 0.6.1
+  return { radice, grezzo, carica: () => freniAccesiIn(normalizzaConfig(grezzo, radice)) };
 }
 const conFonti = (...elenco) => ({ ...PROFILO, fonti: { ...PROFILO.fonti, elenco } });
 
@@ -129,6 +130,8 @@ test('un profilo che non si legge: lo dice, con il percorso; un profilo in una c
 test('dal disco: config.vero.json con «organizzazione»; «stato» dice quale profilo è in uso e cosa aggiunge', async (t) => {
   const { radice } = conProfilo(t, conFonti(...PROFILO.fonti.elenco, { id: 'acme-vpn', nome: 'VPN di Acme', tipo: 'comando', comando: ['vpn', 'status'] }));
   fs.writeFileSync(path.join(radice, 'config.vero.json'), JSON.stringify({ ...ESEMPIO, persona: 'Ada Nuova', cartellaDati: 'dati-vero', organizzazione: 'azienda/profilo.json' }));
+  // con i freni accesi (spenti, `stato` lo dice in seconda riga: prove/freni.test.mjs)
+  conFreniAccesi(path.join(radice, 'dati-vero'));
   const { config } = caricaConfig({ vero: true, radice });
   const testo = await esegui(['stato'], { config, ambiente: {} });
   assert.match(testo, /^Modalità: vero\nOrganizzazione: Acme \(profilo profilo\.json\); aggiunge le fonti acme-task, acme-database, acme-vpn; i connettori da leggere acme-tasks; i comandi che il giro lancia per acme-vpn\n/);
@@ -143,6 +146,7 @@ test('il gancio vero con il profilo: i suoi divieti valgono; se il profilo spari
     modo: 'vero', pannello: { porta: 5003 }, cartellaDati: path.join(cartella, 'dati'), sbk: { tipo: 'nessuno' }, taskManager: { tipo: 'fonti' },
     fonti: { connettori: ['claude_ai_Slack'] }, organizzazione: fileProfilo,
   }));
+  conFreniAccesi(path.join(cartella, 'dati'));
   const evento = (strumento) => JSON.stringify({ session_id: 's1', hook_event_name: 'PreToolUse', permission_mode: 'default', cwd: path.join(RADICE, 'cervello'), tool_name: strumento, tool_input: {}, tool_use_id: 't1' });
   const gancio = (strumento) => {
     const esito = spawnSync(process.execPath, [GANCIO], { input: evento(strumento), env: { ...process.env, JARVIS_SBK_CONFIG: fileConfig }, encoding: 'utf8', timeout: 20000, windowsHide: true });

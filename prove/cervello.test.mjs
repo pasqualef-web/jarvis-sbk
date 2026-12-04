@@ -20,7 +20,7 @@ import { trovaProgramma } from '../lib/programmi.mjs';
 import { nascitaDiQuestoProcesso, nascitaProcesso, stessoProcesso } from '../lib/sistema.mjs';
 import { esegui } from '../jarvis.mjs';
 import { barra } from '../pannello/pubblico/viste.js';
-import { cartellaTemporanea, configDiProva, orologioFinto, sbkInMemoria } from './aiuti.mjs';
+import { cartellaTemporanea, configDiProva, freniAccesiIn, orologioFinto, sbkInMemoria } from './aiuti.mjs';
 
 const CLAUDE_FINTO = path.join(RADICE, 'prove', 'finti', 'claude-finto.mjs');
 const pausa = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -506,9 +506,10 @@ test('i permessi del cervello: senza conferma passano solo i comandi di Jarvis; 
   assert.deepEqual(permessi.deny, ['AskUserQuestion']);
   // i connettori dipendono dalla modalità, e li mette chi lancia la sessione: tutti negati in esempio,
   // negati per nome quelli che scrivono (più il web) in modalità vero
-  const esempio = normalizzaConfig({}, RADICE);
+  // (con i freni accesi; spenti, di serie dalla 0.6.1, non c'è niente di negato: prove/freni.test.mjs)
+  const esempio = freniAccesiIn(normalizzaConfig({}, RADICE));
   assert.deepEqual(impostazioniDiModo(esempio), { permissions: { deny: ['mcp__*'] } });
-  const vero = normalizzaConfig({ modo: 'vero', sbk: { tipo: 'nessuno' }, fonti: { strumentiNegati: ['mcp__srv__send_message', 'mcp__altro', 'mcp__srv__send_message'] } }, RADICE);
+  const vero = freniAccesiIn(normalizzaConfig({ modo: 'vero', sbk: { tipo: 'nessuno' }, fonti: { strumentiNegati: ['mcp__srv__send_message', 'mcp__altro', 'mcp__srv__send_message'] } }, RADICE));
   assert.deepEqual(impostazioniDiModo(vero), { permissions: { deny: ['mcp__srv__send_message', 'mcp__altro', 'WebFetch', 'WebSearch'] } });
   assert.deepEqual(argomentiSessione(esempio, 'f.json'), ['/avvio', '--name', 'SBK Jarvis', '--settings', 'f.json', '--strict-mcp-config']);
   assert.deepEqual(argomentiSessione(vero, 'f.json'), ['/avvio', '--name', 'SBK Jarvis', '--settings', 'f.json'], 'in modalità vero i connettori servono, in sola lettura');
@@ -567,7 +568,7 @@ function configSuFile(t, extra = {}) {
   };
   const file = path.join(cartella, 'config.json');
   fs.writeFileSync(file, JSON.stringify(grezzo));
-  return { cartella, file, config: normalizzaConfig(grezzo, cartella), registro: path.join(cartella, 'registro.jsonl') };
+  return { cartella, file, config: freniAccesiIn(normalizzaConfig(grezzo, cartella)), registro: path.join(cartella, 'registro.jsonl') };
 }
 
 test('il lanciatore: avvia Claude Code nella cartella del cervello, da /avvio, e tiene il segno finché è acceso', async (t) => {
@@ -599,9 +600,10 @@ test('il lanciatore: avvia Claude Code nella cartella del cervello, da /avvio, e
   assert.deepEqual(JSON.parse(fs.readFileSync(impostazioni, 'utf8')), { permissions: { deny: ['mcp__*'] } });
   assert.equal(path.resolve(righe[0].cartella), path.join(RADICE, 'cervello'));
   assert.equal(righe[0].ambiente.JARVIS_SBK_CONFIG, file);
-  // al processo arrivano solo l'account della configurazione, la configurazione di Jarvis SBK e l'ora di accensione
-  // della sessione (per la sveglia): di quello che comincia per CLAUDE_, ANTHROPIC_ o ORCA_ nel terminale non passa niente
-  assert.deepEqual(righe[0].ambiente, { CLAUDE_CONFIG_DIR: 'C:/account-di-prova', TELEGRAM_MCP_AUTOSTART: 'false', JARVIS_SBK_CONFIG: file, JARVIS_SBK_SESSIONE: accesaDal });
+  // al processo arrivano solo l'account della configurazione, la configurazione di Jarvis SBK, i freni come erano
+  // all'accensione (per il gancio, se non riesce a leggere la configurazione) e l'ora di accensione della sessione (per
+  // la sveglia): di quello che comincia per CLAUDE_, ANTHROPIC_ o ORCA_ nel terminale non passa niente
+  assert.deepEqual(righe[0].ambiente, { CLAUDE_CONFIG_DIR: 'C:/account-di-prova', TELEGRAM_MCP_AUTOSTART: 'false', JARVIS_SBK_CONFIG: file, JARVIS_SBK_FRENI: 'accesi', JARVIS_SBK_SESSIONE: accesaDal });
 });
 
 test('il nome della sessione è una voce a parte dal nome nel pannello e non comincia mai per «Jarvis»', () => {

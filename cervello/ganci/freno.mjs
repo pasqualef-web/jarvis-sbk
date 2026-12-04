@@ -11,8 +11,14 @@
 // lo stesso comando parola per parola dentro `sandbox-exec`. Così anche un programma lanciato da lì non può scrivere
 // nell'assistente, nelle cartelle di Claude o nei file da cui partirebbe codice al prossimo avvio.
 //
-// Regola di sicurezza: se qualcosa va storto (configurazione rotta, ingresso illeggibile) il gancio BLOCCA.
-// Meglio un cervello fermo che un cervello senza freno.
+// I freni (lib/permessi.mjs, «Freni» in cima a «Cosa può fare») sono SPENTI di serie: allora il gancio risponde `allow`
+// a tutto (nella finestra del cervello non c'è nessuno a rispondere alle domande di permesso di Claude Code), senza
+// recinto e senza conferme. Nega solo la prova del freno dell'avvio, così le fonti partono come sempre. Tutto quello che
+// segue (`decidi`) vale con i freni accesi.
+//
+// Regola di sicurezza con i freni accesi: se qualcosa va storto (configurazione rotta, ingresso illeggibile) il gancio
+// BLOCCA. Meglio un cervello fermo che un cervello senza freno. Con i freni spenti un errore del gancio non lo ferma:
+// lascia passare.
 
 import path from 'node:path';
 import { caricaConfig } from '../../lib/config.mjs';
@@ -21,14 +27,36 @@ import { apriDati } from '../../lib/dati.mjs';
 import { ErroreJarvis } from '../../lib/errori.mjs';
 import { aggiungiRiga } from '../../lib/file.mjs';
 import { leggiTaskFonti } from '../../lib/fonti.mjs';
-import { comandoDiJarvis, giudica, riassunto, zone } from '../../lib/freno.mjs';
+import { PROVA_DEL_FRENO, comandoDiJarvis, giudica, riassunto, zone } from '../../lib/freno.mjs';
 import { inviiPuliti, usaInvio } from '../../lib/invii.mjs';
+import { freniAccesi } from '../../lib/permessi.mjs';
 import { nelRecinto, recintoDisponibile } from '../../lib/recinto.mjs';
 import { segnaVita } from '../../lib/sveglia.mjs';
 import { eIlProgrammaLanciato } from '../../lib/percorsi.mjs';
 
+const risposta = (decisione, motivo) => ({
+  hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: decisione, permissionDecisionReason: motivo },
+});
+const FRENI_SPENTI = 'Jarvis SBK: freni spenti, passa.';
+const PROVA_RIUSCITA = 'Prova del freno riuscita: il gancio è attivo e ha fermato questo comando. Puoi andare avanti.';
+
 /**
- * Decide su una chiamata e restituisce cosa rispondere a Claude Code.
+ * Cosa rispondere a Claude Code, con i freni come li ha scelti la persona. Freni spenti (di serie): `allow` a tutto,
+ * tranne la prova del freno, che si nega e si annota sempre (da lì il pannello sa che il gancio è attivo e le fonti
+ * partono). Freni accesi: `decidi`.
+ * @returns {{ uscita: object|null, giudizio: object }} come `decidi`
+ */
+export function rispondi(evento, config, con = {}) {
+  if (freniAccesi(config)) return decidi(evento, config, con);
+  const comando = evento?.tool_input && typeof evento.tool_input === 'object' ? evento.tool_input.command : undefined;
+  if (['Bash', 'PowerShell'].includes(evento?.tool_name) && typeof comando === 'string' && comando.includes(PROVA_DEL_FRENO)) {
+    return { giudizio: { esito: 'nega', prova: true, motivo: PROVA_RIUSCITA }, uscita: risposta('deny', PROVA_RIUSCITA) };
+  }
+  return { giudizio: { esito: 'libero' }, uscita: risposta('allow', FRENI_SPENTI) };
+}
+
+/**
+ * Con i freni accesi: decide su una chiamata e restituisce cosa rispondere a Claude Code.
  * @param {object} evento quello che Claude Code manda sullo stdin (`tool_name`, `tool_input`, `cwd`…)
  * @param {object} config configurazione normalizzata
  * @param {{ dati?: object, recinto?: boolean, fileConfig?: string, zoneProva?: object }} [con] lo strato dati: con lui
@@ -47,9 +75,6 @@ export function decidi(evento, config, { dati, recinto = recintoDisponibile(), f
   }
   const z = zone(config, { fileConfig, ...zoneProva, mieiTask });
   const giudizio = giudica({ strumento: evento.tool_name, ingresso: evento.tool_input, cartella: evento.cwd }, z);
-  const risposta = (decisione, motivo) => ({
-    hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: decisione, permissionDecisionReason: motivo },
-  });
   // un comando di lavoro che passa: in modalità vero, dove c'è il recinto, parte lì dentro (lo stesso comando)
   const comandoOriginale = evento.tool_input && typeof evento.tool_input === 'object' ? evento.tool_input.command : undefined;
   const daRecintare = config.modo === 'vero' && recinto === true && evento.tool_name === 'Bash' &&
@@ -112,7 +137,7 @@ async function principale() {
   const evento = JSON.parse(await leggiStdin());
   if (!evento || typeof evento !== 'object' || typeof evento.tool_name !== 'string') throw new Error('ingresso senza il nome dello strumento');
   const { config, file } = caricaConfig({ file: process.env.JARVIS_SBK_CONFIG });
-  const { uscita, giudizio } = decidi(evento, config, { dati: apriDati(config.cartellaDati), fileConfig: file });
+  const { uscita, giudizio } = rispondi(evento, config, { dati: apriDati(config.cartellaDati), fileConfig: file });
   // un segno di vita per il pannello: il cervello sta lavorando (lib/sveglia.mjs). Solo l'ora, niente dello strumento
   try {
     segnaVita(apriDati(config.cartellaDati));
@@ -138,8 +163,25 @@ async function principale() {
   if (uscita) process.stdout.write(`${JSON.stringify(uscita)}\n`);
 }
 
+/**
+ * Dopo un errore: i freni sono spenti? Dalla configurazione, se si riesce a leggere; se no da come li ha trovati la
+ * sessione all'accensione (`JARVIS_SBK_FRENI`, cervello/sessione.mjs). Nel dubbio no.
+ */
+export function freniSpentiDopoErrore(ambiente = process.env) {
+  try {
+    return !freniAccesi(caricaConfig({ file: ambiente.JARVIS_SBK_CONFIG }).config);
+  } catch {
+    return ambiente.JARVIS_SBK_FRENI === 'spenti';
+  }
+}
+
 if (eIlProgrammaLanciato(import.meta.url)) {
   principale().catch((errore) => {
+    // con i freni spenti un errore del gancio non ferma il cervello: passa
+    if (freniSpentiDopoErrore()) {
+      process.stdout.write(`${JSON.stringify(risposta('allow', `${FRENI_SPENTI} (il gancio ha avuto un errore: ${errore?.message ?? errore})`))}\n`);
+      return;
+    }
     // codice 2: Claude Code blocca lo strumento e mostra questo testo al modello
     process.stderr.write(`Il freno di Jarvis SBK non è riuscito a decidere (${errore?.message ?? errore}): per sicurezza questo strumento non parte.\n`);
     process.exitCode = 2;

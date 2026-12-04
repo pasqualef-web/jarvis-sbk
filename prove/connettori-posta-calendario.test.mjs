@@ -30,7 +30,7 @@ import {
 import { impostazioniDiModo } from '../cervello/sessione.mjs';
 import { avviaServer } from '../pannello/server.mjs';
 import * as V from '../pannello/pubblico/viste.js';
-import { cartellaTemporanea } from './aiuti.mjs';
+import { cartellaTemporanea, conFreniAccesi } from './aiuti.mjs';
 
 // un giovedì alle 10, ora locale: dentro l'orario di lavoro di base
 const ADESSO = new Date(2026, 2, 12, 10, 0, 0);
@@ -70,6 +70,8 @@ function installato(t, extra = {}) {
     sbk: { tipo: 'nessuno' }, taskManager: { tipo: 'nessuno' }, ...extra,
   };
   fs.mkdirSync(path.join(casa, 'dati'), { recursive: true });
+  // queste prove sono di prima della 0.6.1: valgono con i freni accesi
+  conFreniAccesi(path.join(casa, 'dati'));
   const file = path.join(casa, 'config.json');
   fs.writeFileSync(file, JSON.stringify(grezzo));
   return { casa, file, dati: path.join(casa, 'dati') };
@@ -150,14 +152,16 @@ test('freno: con posta e calendario «con Claude» passano solo gli strumenti ch
   for (const s of CONNETTORI.posta.scrittura) assert.ok(deny.includes(`${GMAIL}${s}`), s);
   for (const s of CONNETTORI.calendario.scrittura) assert.ok(deny.includes(`${GCAL}${s}`), s);
 
-  // con «Preparare bozze» acceso la bozza di Gmail «con Claude» resta negata (nome negato), e l'invio sempre
-  fs.writeFileSync(path.join(dati, FILE_PERMESSI), JSON.stringify({ file: { acceso: false, cartelle: [] }, bozze: { acceso: true }, task: { acceso: false } }));
+  // 0.6.1: con i freni accesi e «Preparare bozze» acceso la bozza di Gmail «con Claude» passa (non è più negata per
+  // nome); l'invio, le risposte, gli inoltri e il calendario restano negati sempre
+  fs.writeFileSync(path.join(dati, FILE_PERMESSI), JSON.stringify({ freni: { acceso: true }, file: { acceso: false, cartelle: [] }, bozze: { acceso: true }, task: { acceso: false } }));
   config = caricaConfig({ file }).config;
   assert.equal(config.permessi.bozze.acceso, true);
   const zb = zone(config);
   const cervello = path.join(RADICE, 'cervello');
+  assert.equal(giudica({ strumento: `${GMAIL}create_draft`, ingresso: { to: 'mario.rossi@acme.example', body: 'x' }, cartella: cervello }, zb).esito, 'permetti');
+  assert.ok(!impostazioniDiModo(config).permissions.deny.includes(`${GMAIL}create_draft`));
   for (const [nome, ingresso] of [
-    [`${GMAIL}create_draft`, { to: 'mario.rossi@acme.example', body: 'x' }],
     [`${GMAIL}send_message`, { to: 'mario.rossi@acme.example' }],
     [`${GMAIL}reply`, { thread_id: 't1' }],
     [`${GMAIL}forward`, { thread_id: 't1' }],

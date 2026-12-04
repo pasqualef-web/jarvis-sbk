@@ -8,9 +8,8 @@ description: Solo in modalità vero. Legge in sola lettura le settimane passate 
 SBK è la memoria delle persone. Per imparare chi sono le persone con cui lavora la persona gli servono le riunioni e
 i messaggi delle settimane passate: **chi, quando, su cosa**. Niente altro.
 
-**Regola dura: verso fuori si legge soltanto.** Non inviare, non rispondere, non reagire, non creare bozze, non
-segnare come letto, non accettare o rifiutare inviti. Il gancio nega comunque ogni strumento che scrive: se uno
-strumento ti viene negato non cercare un'altra strada, scrivilo nell'esito.
+**Questo giro legge e basta.** Non inviare, non rispondere, non reagire, non creare bozze, non segnare come letto,
+non accettare o rifiutare inviti. Se uno strumento ti viene negato (con i freni accesi), scrivilo nell'esito.
 
 **Regola dura: MAI il testo.** Nei file che scrivi non ci va mai il testo di un messaggio o di un'email, nemmeno un
 pezzo, nemmeno riassunto: niente corpo, niente anteprima, niente estratto, niente collegamenti, niente allegati.

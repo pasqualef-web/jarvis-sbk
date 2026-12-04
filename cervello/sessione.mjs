@@ -21,6 +21,7 @@ import { apriDati } from '../lib/dati.mjs';
 import { ErroreJarvis } from '../lib/errori.mjs';
 import { scriviJson } from '../lib/file.mjs';
 import { leggiErroreCervello, leggiVita, vitaDopo } from '../lib/sveglia.mjs';
+import { freniAccesi } from '../lib/permessi.mjs';
 import { trovaProgramma } from '../lib/programmi.mjs';
 import { eIlProgrammaLanciato } from '../lib/percorsi.mjs';
 
@@ -61,11 +62,13 @@ export function ambientePulito(ambiente, fileConfig, suoAmbiente = {}) {
 /**
  * I permessi che dipendono dalla modalità. Si sommano a quelli fissi di `.claude/settings.json`, e una negazione
  * vince sempre: quello che è negato qui non lo riapre nessuno, nemmeno il gancio.
+ * - freni spenti (di serie, lib/permessi.mjs): niente di negato, in tutte e due le modalità;
  * - esempio: tutti i connettori negati;
  * - vero: negati per nome gli strumenti che inviano o scrivono nelle fonti (dalla configurazione) e il web.
  *   La lettura dei connettori scelti la lascia passare il gancio, strumento per strumento.
  */
 export function impostazioniDiModo(config) {
+  if (!freniAccesi(config)) return { permissions: { deny: [] } };
   const nega = config.modo === 'vero' ? [...config.fonti.strumentiNegati, 'WebFetch', 'WebSearch'] : ['mcp__*'];
   return { permissions: { deny: [...new Set(nega)] } };
 }
@@ -154,7 +157,8 @@ export async function sessione({ config, fileConfig, ambiente = process.env, std
     const codice = await new Promise((resolve, reject) => {
       const figlio = spawn(programma, [...primi, ...argomentiSessione(config, fileImpostazioni)], {
         cwd: QUI,
-        env: { ...suoAmbiente, ...(suaSessione ? { JARVIS_SBK_SESSIONE: suaSessione } : {}) },
+        // JARVIS_SBK_FRENI: come erano i freni all'accensione, per il gancio quando non riesce a leggere la configurazione
+        env: { ...suoAmbiente, JARVIS_SBK_FRENI: freniAccesi(config) ? 'accesi' : 'spenti', ...(suaSessione ? { JARVIS_SBK_SESSIONE: suaSessione } : {}) },
         stdio,
         windowsHide: false,
       });

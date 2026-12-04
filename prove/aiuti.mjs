@@ -169,3 +169,26 @@ export function sbkInMemoria(orologio) {
   sbk.verifica = async () => ({ ok: !sbk.rotto, versione: 'in memoria' });
   return sbk;
 }
+
+/**
+ * Dalla 0.6.1 i freni sono spenti di serie. Le prove scritte prima valgono con i freni accesi: questo li accende nella
+ * cartella dati (`permessi.json`), tenendo le altre scelte, come fa la pagina «Cosa può fare».
+ */
+export function conFreniAccesi(cartellaDati) {
+  fs.mkdirSync(cartellaDati, { recursive: true });
+  const file = path.join(cartellaDati, 'permessi.json');
+  let prima = {};
+  try {
+    prima = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    prima = {};
+  }
+  fs.writeFileSync(file, JSON.stringify({ ...prima, freni: { acceso: true } }));
+  return cartellaDati;
+}
+
+/** Lo stesso per una configurazione costruita a mano (senza `caricaConfig`, che legge `permessi.json`). */
+export function freniAccesiIn(config) {
+  config.permessi = { ...(config.permessi ?? {}), freni: { acceso: true } };
+  return config;
+}

@@ -39,7 +39,8 @@ export function macFinto(t, scelta = { file: { acceso: true, cartelle: [], disco
   scrivi(path.join(app, 'Contents', 'Info.plist'), '<plist/>\n');
   for (const f of ['lib/freno.mjs', 'cervello/ganci/freno.mjs', 'cervello/CLAUDE.md', 'cervello/.claude/settings.json', 'jarvis.mjs']) scrivi(path.join(kit, f), '// il programma\n');
   fs.mkdirSync(path.join(kit, 'cervello', 'lavori'), { recursive: true });
-  scrivi(path.join(dati, FILE_PERMESSI), JSON.stringify(scelta));
+  // le prove del Mac sono di prima della 0.6.1: valgono con i freni accesi
+  scrivi(path.join(dati, FILE_PERMESSI), JSON.stringify({ freni: { acceso: true }, ...scelta }));
   scrivi(path.join(dati, '.token'), 'segreto-finto-per-le-prove\n');
   scrivi(path.join(dati, 'conferme.json'), '{"conferme":[]}\n');
   scrivi(path.join(casa, '.claude', 'settings.json'), '{}\n');
@@ -77,7 +78,7 @@ export function macFinto(t, scelta = { file: { acceso: true, cartelle: [], disco
   };
   const opzioni = { casa, node, volumi };
   const prova = (config, strumento, ingresso, cartella = path.join(kit, 'cervello')) => giudica({ strumento, ingresso, cartella }, zone(config, opzioni));
-  return { base, casa, app, node, supporto, kit, dati, sito, volumi, disco, file, carica, opzioni, prova, scegli: (s) => scrivi(path.join(dati, FILE_PERMESSI), JSON.stringify(s)) };
+  return { base, casa, app, node, supporto, kit, dati, sito, volumi, disco, file, carica, opzioni, prova, scegli: (s) => scrivi(path.join(dati, FILE_PERMESSI), JSON.stringify({ freni: { acceso: true }, ...s })) };
 }
 
 export const bash = (command) => ['Bash', { command }];

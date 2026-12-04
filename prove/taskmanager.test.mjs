@@ -30,7 +30,7 @@ import { avviaServer } from '../pannello/server.mjs';
 import * as V from '../pannello/pubblico/viste.js';
 import { aggiungiRiga } from '../lib/file.mjs';
 import { creaGiro } from '../lib/giro.mjs';
-import { cartellaTemporanea, orologioFinto } from './aiuti.mjs';
+import { cartellaTemporanea, conFreniAccesi, orologioFinto } from './aiuti.mjs';
 
 const TOKEN = 'wvt_TOKEN-FINTO-CHE-NON-DEVE-USCIRE-0123456789';
 const ADESSO = new Date('2026-03-12T09:00:00Z');
@@ -47,6 +47,8 @@ function installato(t, extra = {}) {
     sbk: { tipo: 'nessuno' }, taskManager: { tipo: 'nessuno' }, ...extra,
   };
   fs.mkdirSync(path.join(casa, 'dati'), { recursive: true });
+  // queste prove sono di prima della 0.6.1: valgono con i freni accesi
+  conFreniAccesi(path.join(casa, 'dati'));
   const file = path.join(casa, 'config.json');
   fs.writeFileSync(file, JSON.stringify(grezzo));
   return { casa, file, dati: path.join(casa, 'dati') };

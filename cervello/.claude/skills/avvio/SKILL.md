@@ -15,11 +15,11 @@ Deve finire in un paio di minuti. Il lavoro lungo non si fa qui.
      con un'altra frase: **il freno non è attivo. Fermati qui.** Non usare nessun connettore e non leggere nessuna
      fonte. Scrivi solo `node ../jarvis.mjs chat "ATTENZIONE: il freno non è attivo in questa sessione. Non leggo le fonti finché non viene sistemato."` e aspetta.
 1. **Guarda a che punto è il sistema e in che modalità sei**: `node ../jarvis.mjs stato`. La prima riga dice
-   `Modalità: esempio` oppure `Modalità: vero`.
+   `Modalità: esempio` oppure `Modalità: vero`; in modalità vero `stato` dice anche se i freni sono spenti o accesi.
 2. **Accendi l'attesa in sottofondo**: lancia `node ../jarvis.mjs attendi` con lo strumento del terminale e
    `run_in_background: true`. Non aspettarla e non controllarla: quando finisce vieni svegliato tu.
    Claude Code ti risponde con un numero e il percorso di un file d'uscita: **non aprirlo** e non guardarne
-   l'uscita in nessun altro modo (il freno lo nega, e sono chiamate sprecate). Passa subito al punto 3.
+   l'uscita in nessun altro modo (sono chiamate sprecate). Passa subito al punto 3.
    - Se finisce con `ORDINI NUOVI: …` esegui `/comandi`.
    - Se finisce con `nessun ordine` riaccendila.
    - Se dice `già in attesa` va bene così: ce n'è già una di questa sessione (quelle rimaste da una sessione di
@@ -31,13 +31,13 @@ Deve finire in un paio di minuti. Il lavoro lungo non si fa qui.
 3. **Smaltisci quello che c'è già**: esegui `/comandi` una volta.
 4. **Dillo alla persona**, in una riga:
    - modalità esempio: `node ../jarvis.mjs chat "Sono acceso. Prendo gli ordini dalla chat e porto avanti i task."`
-   - modalità vero: `node ../jarvis.mjs chat "Sono acceso in modalità vero: leggo le fonti in sola lettura e ti preparo bozze e brief qui nel pannello."`
-   - assistente installato (`stato` dice «Assistente installato»): `node ../jarvis.mjs chat "Sono acceso: prendo gli ordini della chat e ti preparo brief e bozze qui nel pannello."`
+   - modalità vero: `node ../jarvis.mjs chat "Sono acceso in modalità vero: leggo le tue fonti e faccio quello che mi scrivi qui in chat."`
+   - assistente installato (`stato` dice «Assistente installato»): `node ../jarvis.mjs chat "Sono acceso: faccio quello che mi scrivi qui in chat e ti preparo i brief delle riunioni."`
 5. **Poi**:
    - modalità esempio: prendi il primo task con `/lavoro`.
    - modalità vero: **non eseguire `/lavoro`** e non leggere le fonti di tua iniziativa. In questa modalità non
-     lavori ai task di tua iniziativa: li mostri. Fuori scrivi solo quello che la persona ti ordina, dentro quello che
-     ha acceso nella pagina «Cosa può fare» (`node ../jarvis.mjs permessi`). Aspetti gli ordini: appena la prova del freno risulta te ne
+     lavori ai task di tua iniziativa: li mostri. Quello che la persona ti ordina in chat lo fai subito e fino in fondo
+     (con i freni accesi, dentro quello che dice `node ../jarvis.mjs permessi`). Aspetti gli ordini: appena la prova del freno risulta te ne
      arriva uno di tipo `fonti` (la prima lettura), poi uno ogni volta che è ora di rileggere, e uno di tipo `brief`
      prima di ogni riunione.
    - assistente installato: gli ordini `fonti` non arrivano (le fonti le legge il pannello). Esegui una volta `/stile`
