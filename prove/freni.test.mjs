@@ -239,6 +239,7 @@ test('0.6.2: con i freni spenti la targhetta sotto «dati veri» e le frasi fiss
       inviatiManuale: testo(vistaInviati({ ...d, invii: { automatico: false, inAttesa: [], storia: [], oggi: {}, tetto: 20 } }, ADESSO)),
       inviatiAutomatico: testo(vistaInviati({ ...d, invii: { automatico: true, inAttesa: [], storia: [], oggi: {}, tetto: 20 } }, ADESSO)),
       collega: testo(V.vistaCollega({ ...d, connettori: { slack: { stato: 'da-collegare' } }, dirette: {} }, ADESSO, {})),
+      taskManager: testo(V.vistaCollega({ ...d, claudeCode: { trovato: true, collegato: true }, taskManager: { tipo: 'nessuno', connettore: { trovato: true, server: 'wevion' } } }, ADESSO, {})),
     };
   };
   const spenti = pagine(false);
@@ -259,6 +260,8 @@ test('0.6.2: con i freni spenti la targhetta sotto «dati veri» e le frasi fiss
   assert.match(accesi.cervello, /Verso gli altri solo bozze: non invia niente\./);
   assert.match(accesi.inviatiManuale, /Sei su Manuale: preparo le bozze e invii tu\./);
   assert.match(accesi.inviatiAutomatico, /preparo solo bozze\./);
+  assert.match(spenti.taskManager, /Il giro legge i task soltanto\. Con i freni spenti, se me lo chiedi in chat, li creo e li aggiorno anche\./);
+  assert.match(accesi.taskManager, /Solo in lettura: non creo, non cambio, non commento e non cancello i task\. Gli strumenti che scrivono sono negati dal programma\./);
   assert.match(accesi.collega, /Solo in lettura: non scrivo, non reagisco e non creo bozze in Slack\. Gli strumenti che scrivono sono negati dal programma\./);
 });
 

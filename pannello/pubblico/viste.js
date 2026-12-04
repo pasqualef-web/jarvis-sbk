@@ -3581,7 +3581,9 @@ function schedaTaskManager(dati, adesso, u) {
         '<p class="diretta-cosa"><strong>Cosa ti serve.</strong> Niente da incollare: uso quel connettore, con il tuo token, che non leggo e non copio.</p>'
       : `<p class="diretta-cosa"><strong>Cosa ti serve.</strong> Il connettore di ${esc(prodotto)} nel tuo Claude Code. Se non c'è, aggiungilo una volta: apri ${suMac(dati) ? 'il Terminale' : 'PowerShell'}, incolla il comando qui sotto mettendo il tuo token di ${esc(prodotto)} al posto di &lt;IL-TUO-TOKEN&gt;, premi Invio.</p>` +
         (testo(t?.comando) ? `<pre class="manifest comando-claude" data-k="comando-task">${esc(t.comando)}</pre>` : '');
-    corpo += '<p class="discreto">Solo in lettura: non creo, non cambio, non commento e non cancello i task. Gli strumenti che scrivono sono negati dal programma.</p>' +
+    corpo += (freniSpenti(dati)
+      ? '<p class="discreto">Il giro legge i task soltanto. Con i freni spenti, se me lo chiedi in chat, li creo e li aggiorno anche.</p>'
+      : '<p class="discreto">Solo in lettura: non creo, non cambio, non commento e non cancello i task. Gli strumenti che scrivono sono negati dal programma.</p>') +
       '<div class="azioni">' + bottone({ azione: 'task-manager-prova', etichetta: fermo ? 'Provo il collegamento…' : 'Prova il collegamento', icona: 'scudo', classe: 'bottone-pieno', fermo }) + '</div>' +
       '<p class="campo-aiuto">Controllo che il connettore risponda (senza usare il tuo piano Claude). Se va, i task li legge il cervello.</p>';
   }
