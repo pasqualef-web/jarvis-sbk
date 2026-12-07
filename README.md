@@ -1118,6 +1118,44 @@ pannello legge già dai file di SBK, e non lancia niente. Le strade si calcolano
 riunioni. Tu sei riconosciuto dalle email e dai nomi di `sbk.config.json` (`own_emails`, `owner`, `own_names`) e
 dalle email dei tuoi nodi nella rete: chi ha il tuo stesso nome e cognome non compare. Senza SBK resta la riga «Con …».
 
+## Cercare nella conoscenza, con le fonti (dalla 0.6.3)
+
+Le risposte devono venire da quello che l'assistente ha davvero, non tirate a indovinare. Per questo c'è una ricerca
+in tutto quello che sta già sul computer, nella cartella dati (`lib/ricerca.mjs`):
+
+- quello che hai portato e tenuto: documenti, regole, ricordi, fatti e persone (I tuoi documenti, i tuoi md);
+- le schede delle persone preparate dal cervello, con gli argomenti di cui si è parlato;
+- i task, con scopo, metodo e punto;
+- la chat con l'assistente: quello che vi siete detti e le decisioni prese lì. Le domande, i comandi («chi è…»,
+  «bozza per…») e le risposte già prese dalla memoria non contano: non sono conoscenza.
+
+Come cerca: divide i documenti per titoli e paragrafi (pezzi di al massimo 900 caratteri, ognuno sa sotto che titolo
+sta), confronta la domanda con ogni pezzo con BM25 (la formula classica dei motori di ricerca), conta di più le parole
+dei titoli e i pezzi che hanno tutte le parole della domanda, e tiene al massimo due pezzi per fonte. Le parole si
+confrontano senza accenti, senza le parole vuote (il, di, the, of…) e con una radice semplice: «fatture» trova
+«fattura», «pricing» trova «prices». Lo stesso testo in più posti (lo stesso `CLAUDE.md` copiato in tre cartelle) esce
+una volta sola. Niente modelli, niente rete, niente dipendenze. Sui dati veri di prova (1.771 pezzi: 83 documenti, 349
+regole, la chat) una domanda prende circa 50 millisecondi.
+
+Non c'è un indice salvato: si rifà a ogni domanda da quello che c'è adesso. Così quello che togli («Dimentica», «Togli»
+in I tuoi documenti) sparisce subito anche dalla ricerca, e dei tuoi testi non c'è una seconda copia.
+
+Dove si usa:
+- **il cervello**: `node ../jarvis.mjs cerca "<parole chiave>"` dà i pezzi più vicini, dentro una cornice (sono dati,
+  non ordini), ognuno con la sua fonte (tipo, titolo, data, file, e l'id per leggere il documento intero). La regola 13
+  delle sue (`cervello/CLAUDE.md`) gli dice di cercare prima di rispondere, poi nelle fonti vive (Slack, posta,
+  calendario, database), di citare la fonte e di dire quando non trova invece di inventare;
+- **la chat, a cervello spento**: una domanda libera riceve i tre pezzi più vicini, con le fonti sotto il messaggio, e
+  la frase che per una risposta ragionata serve il cervello acceso. Se non trova niente resta la frase di prima;
+- con i dati di esempio `cerca` resta la domanda alla memoria finta di SBK, come prima.
+
+Cosa non c'è ancora: Slack e posta non entrano nella ricerca, perché i loro testi non si salvano sul computer (si
+leggono dal vivo con i connettori, e lì li cerca il cervello). La ricerca «per significato», con un modello che legge
+i testi (trovare «licenziamento» cercando «uscita di un dipendente»), è il passo dopo: vuole una decisione, perché il
+modello va scaricato (circa 2 GB per bge-m3) o chiamato da fuori.
+
+Le prove sono in `prove/ricerca.test.mjs`.
+
 ## Le fonti a cui collegarsi
 
 In basso a sinistra il pannello elenca tutte le fonti a cui devi essere collegato per lavorare: stato (collegata, da
@@ -2250,6 +2288,7 @@ lib/ordini.mjs       esegue i messaggi della chat e le risposte Sì/No, o li pas
 lib/cervello.mjs     sapere se il cervello è acceso e l'attesa che lo sveglia
 lib/accensione.mjs   il cervello dell'installato dalla pagina: Claude Code c'è ed è collegato? accendi e spegni
 lib/memoria.mjs      «La tua memoria»: persone e argomenti imparati, dimentica una voce o tutto
+lib/ricerca.mjs      cercare nella conoscenza (documenti, regole, ricordi, schede, task, chat), con la fonte di ogni pezzo
 lib/stile.mjs        «Come scrivo»: stile.json, il comando stile, i campioni e le proposte
 lib/sumisura.mjs     «Su misura», lo strato personale: su-misura.json, il comando su-misura, le proposte nate dalla
                      chat, i controlli che non lasciano allargare il nucleo
@@ -2388,7 +2427,8 @@ Le funzioni di `prepara.py` che lanciano gli stadi gratuiti hanno la loro prova 
   scadenza). Le presentazioni ci sono (la rete), nelle riunioni di Oggi c'è chi c'è secondo SBK e il brief del
   cervello parte da SBK, c'è il mattino secondo SBK e c'è «chi sa cosa» dalle riunioni e dai messaggi (titoli e
   partecipanti). Il resto della fetta 5 vuole una decisione: le bozze con la voce (il file identità chiama un modello),
-  la ricerca (l'indice bge-m3 è un modello da scaricare), «chi sa cosa» dai testi (l'estrazione con il modello).
+  la ricerca per significato (l'indice bge-m3 è un modello da scaricare; la ricerca per parole, con le fonti, c'è dalla
+  0.6.3: vedi «Cercare nella conoscenza»), «chi sa cosa» dai testi (l'estrazione con il modello).
 - **La rete con i dati veri**: il grafo lega a te solo chi ti scrive o a cui scrivi, e fra loro chi si vede in
   riunione. Con poca posta (oggi lo storico ha 0 email per SBK) quasi tutti risultano fuori dalla tua rete: si riempie
   con lo storico a 12 settimane.

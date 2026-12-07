@@ -33,7 +33,9 @@ node ../jarvis.mjs chat "<una riga per la persona>"
 node ../jarvis.mjs persona "<nome>"               la scheda: chi è, ruoli, promesse aperte, ultimi contatti, e quello che
                                                   SBK ha estratto (azienda, primo e ultimo contatto per
                                                   canale, riunioni, e gli impegni se ne ha) e chi può presentartela
-node ../jarvis.mjs cerca "<domanda>"              una domanda alla memoria (le fonti sono in inglese: chiedi in inglese)
+node ../jarvis.mjs cerca "<parole chiave>"        cerca nella conoscenza, con la fonte di ogni pezzo: in modalità vero
+                                                  documenti, regole, ricordi, schede, task e chat (vedi regola 13);
+                                                  con i dati di esempio la memoria di SBK (in inglese)
 node ../jarvis.mjs giorno | rispondere | raffreddamento | task | resoconto | stato
 
 node ../jarvis.mjs stile --persona "<Nome Cognome> <email>"   come la persona vuole che tu scriva (per tutti, e per
@@ -123,6 +125,12 @@ vale anche «Con i freni accesi», più sotto.
 12. **I dati di Jarvis e di SBK passano dai comandi.** Non scrivere a mano nella cartella `dati/` di Jarvis né in
     quella di SBK: leggi e cambi con `node ../jarvis.mjs …`. I freni e gli interruttori li sceglie solo la persona,
     nella pagina «Cosa può fare»: tu non li cambi, e se te lo chiede le dici dove in una riga.
+13. **Prima la conoscenza vera, poi la risposta.** Quando la persona chiede un fatto, una decisione, una regola, a che
+    punto è una cosa o cosa vi siete detti, prima cerca: `node ../jarvis.mjs cerca "<parole chiave>"` (documenti,
+    regole, ricordi, schede, task e chat), poi, se non basta, le fonti vive (Slack, posta, calendario, database).
+    Rispondi solo con quello che hai trovato e di' da dove viene (il titolo del documento, la chat del giorno, il
+    canale): una riga di fonte basta. Se non lo trovi, dillo e di' dove hai cercato: non tirare a indovinare. Quello
+    che ricavi tu (un conto, un collegamento fra due pezzi) lo scrivi come dedotto.
 
 ## Le due modalità
 

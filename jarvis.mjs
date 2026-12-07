@@ -3,7 +3,8 @@
 //
 //   node jarvis.mjs giorno                     il brief di oggi (da SBK)
 //   node jarvis.mjs persona "<nome>"           la scheda di una persona, con la storia, quello che SBK sa e chi può presentartela
-//   node jarvis.mjs cerca "<domanda>"          una domanda alla memoria di SBK
+//   node jarvis.mjs cerca "<domanda>"          cerca nella conoscenza, con le fonti (modalità vero: documenti, regole,
+//                                              ricordi, schede, task e chat; con i dati di esempio: la memoria di SBK)
 //   node jarvis.mjs raffreddamento             chi si sta raffreddando
 //   node jarvis.mjs rispondere                 le email che aspettano una risposta
 //   node jarvis.mjs bozza "<nome>"             la bozza che SBK propone per una persona
@@ -85,6 +86,7 @@ import { interrogaDatabase, leggiSchemaSalvato, testoRisultato, testoSchema } fr
 import { chiediTunnelAlPannello } from './lib/collega/tunnel.mjs';
 import { freniAccesi, righePermessi } from './lib/permessi.mjs';
 import { comandoPortati } from './lib/arrivi/comandi.mjs';
+import { cercaNellaConoscenza, testoPerIlCervello } from './lib/ricerca.mjs';
 import { NOMI_CANALI, controlloreSlack, invioPronto, richiediInvio, slackChiaveRotta } from './lib/invii.mjs';
 import { righeOrdineDellaChat } from './lib/immagini.mjs';
 import { eIlProgrammaLanciato } from './lib/percorsi.mjs';
@@ -305,6 +307,12 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
       return righe.join('\n');
     }
     case 'cerca': {
+      // in modalità vero: la conoscenza che sta già sul computer (lib/ricerca.mjs), con le fonti. La ricerca di SBK
+      // vero resta spenta (vuole un modello); con i dati di esempio risponde il sostituto di SBK, come prima
+      if (config.modo === 'vero') {
+        const domanda = uno('la domanda');
+        return testoPerIlCervello(cercaNellaConoscenza(config.cartellaDati, domanda, { massimo: 8 }), domanda);
+      }
       const r = await adattatore.cerca(uno('la domanda'));
       if (r.vuota) return 'SBK non ha trovato niente su questo.';
       const righe = [r.risposta];
@@ -635,7 +643,9 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
           righe.push(errore.tipo === 'non-trovato' ? `SBK non conosce ${t.persona}.` : `SBK non risponde: ${errore.message}`);
         }
       }
-      righe.push('', 'Per chiedere altro alla memoria: node ../jarvis.mjs cerca "<domanda in inglese>"');
+      righe.push('', config.modo === 'vero'
+        ? 'Per cercare nella conoscenza (documenti, regole, ricordi, schede, task e chat): node ../jarvis.mjs cerca "<domanda>"'
+        : 'Per chiedere altro alla memoria: node ../jarvis.mjs cerca "<domanda in inglese>"');
       if (task.length > 1) righe.push(`Dopo questo ce ne sono altri ${task.length - 1}.`);
       return righe.join('\n');
     }
