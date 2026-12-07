@@ -59,7 +59,7 @@ test('le parole: senza accenti, senza parole vuote, con una radice semplice', ()
 test('i documenti si dividono per titoli e paragrafi, e ogni pezzo sa sotto che titolo sta', () => {
   const p = pezzi(GUIDA);
   // il titolo del documento, senza testo sotto, passa al titolo dopo
-  assert.deepEqual(p.map((x) => x.sezione), ['Guida ai rilasci di Acme › Chi rilascia', 'Fatturazione']);
+  assert.deepEqual(p.map((x) => x.sezione), ['Guida ai rilasci di Acme › Chi rilascia', 'Guida ai rilasci di Acme › Fatturazione']);
   assert.match(p[0].testo, /Marco Ferri/);
   const lungo = pezzi(`# Uno\n\n${'parola '.repeat(400)}`);
   assert.ok(lungo.length > 1 && lungo.every((x) => x.testo.length <= 900), 'un paragrafo lungo si taglia in pezzi');
@@ -220,4 +220,54 @@ test('revisione: in chat «ok grazie» non riceve pezzi a caso', (t) => {
   apriDati(c).aggiungiMessaggio({ da: 'tu', testo: 'Ho mandato il preventivo, grazie a Marco.' });
   assert.equal(testoPerLaChat(cercaNellaConoscenza(c, 'ok grazie')), null);
   assert.equal(testoPerLaChat(cercaNellaConoscenza(c, 'manda una mail a Paperino per il preventivo dei droni')), null, 'una parola su quattro non basta');
+});
+
+// --- seconda revisione del 7/12 ---
+
+test('revisione 2: una domanda senza «?» già fatta non torna come risposta', async (t) => {
+  const c = casa(t);
+  const orologio = orologioFinto('2026-12-03T09:00:00Z');
+  const dati = apriDati(c, { orologio });
+  const config = { modo: 'vero', cartellaDati: c, sbk: { tipo: 'nessuno' }, giro: { giorniSilenzio: 7 } };
+  const esecutore = creaEsecutore({ config, dati, sbk: {}, giro: {}, orologio });
+  for (let i = 0; i < 2; i += 1) {
+    dati.creaOrdine({ tipo: 'testo', testo: 'demo Initech pilota' });
+    await esecutore.esegui();
+  }
+  assert.ok(!cercaNellaConoscenza(c, 'demo Initech pilota').risultati.some((r) => r.fonte === 'chat'));
+  dati.aggiungiMessaggio({ da: 'tu', testo: 'quando parte la demo per Initech' });
+  assert.ok(!cercaNellaConoscenza(c, 'parte demo Initech').risultati.some((r) => r.fonte === 'chat'));
+});
+
+test('revisione 2: la stessa regola senza sezione in due CLAUDE.md esce una volta', (t) => {
+  const c = path.join(cartellaTemporanea(t, 'ricerca-'), 'dati');
+  fs.mkdirSync(c, { recursive: true });
+  importaFile(c, { origine: DAI_MD, file: [{ percorso: 'a/CLAUDE.md', testo: '- Mai deploy il venerdì.\n' }, { percorso: 'b/CLAUDE.md', testo: '- Mai deploy il venerdì.\n' }], adesso: ADESSO });
+  tieni(c, { origine: 'pagina-i-tuoi-md', adesso: ADESSO });
+  assert.equal(cercaNellaConoscenza(c, 'deploy venerdì').risultati.filter((r) => r.fonte === 'regola').length, 1);
+});
+
+test('revisione 2: i titoli vuoti non si mescolano fra sezioni diverse', () => {
+  const p = pezzi('# Progetto A\n## Stato\n# Progetto B\n## Stato\nfermo da martedì');
+  assert.deepEqual(p.map((x) => [x.sezione, x.testo]), [['Progetto A › Stato', 'Progetto A › Stato'], ['Progetto B › Stato', 'fermo da martedì']]);
+});
+
+test('revisione 2: dimenticare «Anna Bo» non toglie «Susanna Bottura»', async (t) => {
+  const { dimenticaPersona } = await import('../lib/memoria.mjs');
+  const c = casa(t);
+  const dati = apriDati(c);
+  dati.aggiungiMessaggio({ da: 'tu', testo: 'Susanna Bottura conferma il budget del trimestre.' });
+  dati.aggiungiMessaggio({ da: 'tu', testo: 'Anna Bo conferma il budget del semestre.' });
+  dimenticaPersona(c, 'Anna Bo');
+  const trovati = cercaNellaConoscenza(c, 'conferma budget').risultati.filter((r) => r.fonte === 'chat');
+  assert.equal(trovati.length, 1);
+  assert.match(trovati[0].anteprima, /Susanna Bottura/);
+});
+
+test('revisione 2: in chat contano tutti i pezzi con metà delle parole, non solo il primo', () => {
+  const esito = { parole: ['a', 'b'], cercati: 2, risultati: [
+    { fonte: 'documento', id: 'x', titolo: 'x', dove: '', anteprima: 'x', copertura: 0.17 },
+    { fonte: 'documento', id: 'y', titolo: 'y', dove: '', anteprima: 'y', copertura: 0.5 },
+  ] };
+  assert.match(testoPerLaChat(esito), /un pezzo/);
 });
