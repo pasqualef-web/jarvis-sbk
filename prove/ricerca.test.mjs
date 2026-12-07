@@ -58,7 +58,8 @@ test('le parole: senza accenti, senza parole vuote, con una radice semplice', ()
 
 test('i documenti si dividono per titoli e paragrafi, e ogni pezzo sa sotto che titolo sta', () => {
   const p = pezzi(GUIDA);
-  assert.deepEqual(p.map((x) => x.sezione), ['Chi rilascia', 'Fatturazione']);
+  // il titolo del documento, senza testo sotto, passa al titolo dopo
+  assert.deepEqual(p.map((x) => x.sezione), ['Guida ai rilasci di Acme › Chi rilascia', 'Fatturazione']);
   assert.match(p[0].testo, /Marco Ferri/);
   const lungo = pezzi(`# Uno\n\n${'parola '.repeat(400)}`);
   assert.ok(lungo.length > 1 && lungo.every((x) => x.testo.length <= 900), 'un paragrafo lungo si taglia in pezzi');
@@ -158,4 +159,65 @@ test('veloce abbastanza: mille pezzi in meno di mezzo secondo', () => {
   assert.ok(performance.now() - inizio < 500);
   assert.equal(esito.risultati.length, 6);
   assert.ok(testoPerLaChat(esito));
+});
+
+// --- i difetti trovati dalla revisione del 7/12, uno per prova ---
+
+test('revisione: il punto di un task ({ testo, quando }) si cerca davvero', (t) => {
+  const c = casa(t);
+  apriDati(c).salvaTask([{ id: 't1', titolo: 'Pulizia anagrafiche', punto: { testo: 'Deduplica finita sui clienti di Globex', quando: '2026-12-01T09:00:00Z' } }]);
+  const [r] = cercaNellaConoscenza(c, 'deduplica').risultati;
+  assert.equal(r?.fonte, 'task');
+  assert.equal(cercaNellaConoscenza(c, 'object').risultati.length, 0);
+});
+
+test('revisione: due persone diverse con lo stesso testo restano due', () => {
+  const tutti = [
+    { fonte: 'persona', id: 'a', titolo: 'Paolo Bianchi', testo: 'Azienda: Initech', dove: '', quando: null },
+    { fonte: 'persona', id: 'b', titolo: 'Paolo Gialli', testo: 'Azienda: Initech', dove: '', quando: null },
+  ];
+  assert.equal(cerca('Initech', tutti).risultati.length, 2);
+});
+
+test('revisione: righe con migliaia di spazi non costano secondi', () => {
+  const inizio = performance.now();
+  pezzi(`# Listino${' '.repeat(5000)}2026\n\ntesto${' '.repeat(5000)}fine\n${'#'.repeat(3)} ${' '.repeat(5000)}x`);
+  assert.ok(performance.now() - inizio < 200, `${Math.round(performance.now() - inizio)} ms`);
+});
+
+test('revisione: quello che la persona dimentica non torna dalla chat né dalla storia delle schede', async (t) => {
+  const { dimenticaArgomento, dimenticaPersona } = await import('../lib/memoria.mjs');
+  const c = casa(t);
+  const dati = apriDati(c);
+  dati.ricordaPersona({ nome: 'Ettore Majorana', azienda: 'Fisica Srl', email: 'ettore@fisica.example', alias: [], fatti: [], conteggi: [], storia: { ruoli: [], promesse: [], contatti: [{ quando: '2026-12-01', fonte: 'email', titolo: 'Progetto neutrini' }] } });
+  dati.ricordaPersona({ nome: 'Lise Meitner', azienda: 'Fisica Srl', alias: [], fatti: [], conteggi: [], storia: { ruoli: [], promesse: [], contatti: [{ quando: '2026-12-01', fonte: 'email', titolo: 'Progetto neutrini' }] } });
+  dati.aggiungiMessaggio({ da: 'jarvis', testo: 'Ettore Majorana, Fisica Srl. Punteggio 80.', rif: { tipo: 'persona', id: 'Ettore Majorana' } });
+  dati.aggiungiMessaggio({ da: 'tu', testo: 'Ettore Majorana ha promesso il preventivo dei neutrini entro venerdì.' });
+  dimenticaPersona(c, 'Ettore Majorana');
+  dimenticaArgomento(c, 'Progetto neutrini');
+  const trovati = cercaNellaConoscenza(c, 'Majorana neutrini Fisica').risultati;
+  assert.ok(!trovati.some((r) => /Majorana/.test(`${r.titolo} ${r.testo}`)), 'la persona dimenticata non c\'è più');
+  assert.ok(!trovati.some((r) => /neutrini/i.test(r.testo)), 'l\'argomento dimenticato non c\'è più');
+  assert.ok(trovati.some((r) => r.titolo === 'Lise Meitner'), 'chi non è stato dimenticato resta');
+});
+
+test('revisione: un messaggio uguale alle parole cercate si trova; «chi è …» senza punto di domanda non è conoscenza', (t) => {
+  const c = casa(t);
+  const dati = apriDati(c);
+  dati.aggiungiMessaggio({ da: 'tu', testo: 'I rilasci sono il giovedì.' });
+  dati.aggiungiMessaggio({ da: 'tu', testo: 'chi è Zeno Cosini' });
+  assert.ok(cercaNellaConoscenza(c, 'rilasci giovedì').risultati.some((r) => r.fonte === 'chat'));
+  assert.equal(cercaNellaConoscenza(c, 'Zeno Cosini').risultati.length, 0);
+});
+
+test('revisione: un documento fatto solo di titoli si trova', () => {
+  assert.deepEqual(pezzi('# Piano ferie Zanzibar\n## Agosto chiuso').map((p) => p.testo), ['Piano ferie Zanzibar › Agosto chiuso']);
+  assert.equal(cerca('Zanzibar', [{ fonte: 'documento', id: 'd', titolo: 'Ferie', testo: pezzi('# Piano ferie Zanzibar\n## Agosto chiuso')[0].testo, dove: '', quando: null }]).risultati.length, 1);
+});
+
+test('revisione: in chat «ok grazie» non riceve pezzi a caso', (t) => {
+  const c = casa(t);
+  apriDati(c).aggiungiMessaggio({ da: 'tu', testo: 'Ho mandato il preventivo, grazie a Marco.' });
+  assert.equal(testoPerLaChat(cercaNellaConoscenza(c, 'ok grazie')), null);
+  assert.equal(testoPerLaChat(cercaNellaConoscenza(c, 'manda una mail a Paperino per il preventivo dei droni')), null, 'una parola su quattro non basta');
 });
