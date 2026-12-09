@@ -3511,3 +3511,21 @@ test('«Le tue fonti» fuori dall\'assistente installato non cambia: l\'elenco d
   assert.match(leggibile(tileFonti(vero(), 'piccolo')), /fonti collegate/);
   assert.equal(V.fontiDaCollegare(vero()).collega, undefined);
 });
+
+test('Oggi: un accesso da rifare ha il link al sito e le risposte «Fatto, sono dentro» e «Lascia perdere»', () => {
+  const d = tutto();
+  d.decisioni = [{ id: 'dec_acc1', tipo: 'accesso', domanda: 'Rientra su Notion: la sessione è scaduta.', dettaglio: 'il riassunto della pagina Clienti', link: 'https://www.notion.so/login', stato: 'aperta' }];
+  const html = oggi(d);
+  const t = leggibile(html);
+  assert.match(t, /Rientra su Notion: la sessione è scaduta\. Messo da parte: il riassunto della pagina Clienti https:\/\/www\.notion\.so\/login Entra tu da Chrome, lo stesso dove lavora il cervello/);
+  assert.match(html, /href="https:\/\/www\.notion\.so\/login" target="_blank" rel="noopener noreferrer">/);
+  assert.match(t, /Apri il sito Fatto, sono dentro Lascia perdere/);
+  d.decisioni[0].link = 'javascript:alert(1)';
+  assert.doesNotMatch(oggi(d), /javascript:/, 'un link che non è http non si mostra');
+  // un indirizzo http (un programma sul computer) non diventa un collegamento, ma si legge per copiarlo in Chrome
+  d.decisioni[0].link = 'http://localhost:3000/login';
+  const locale = oggi(d);
+  assert.doesNotMatch(locale, /href="http:\/\/localhost/);
+  assert.match(leggibile(locale), /http:\/\/localhost:3000\/login Entra tu da Chrome/);
+  assert.match(leggibile(V.vistaOggi(conHome(d, ['decidere'], 'piccolo'), ADESSO)), /un sito dove rientrare/);
+});

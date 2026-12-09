@@ -78,6 +78,9 @@ description: Esegue gli ordini arrivati dal pannello o scritti da Jarvis. Si usa
      rilancia lo stesso identico comando, dalla stessa cartella, senza cambiare nemmeno uno spazio; passa una volta
      sola ed entro 30 minuti. Con il no: non lanciarlo, e non fare la stessa cosa in un altro modo (lei ha detto no);
      dillo nell'esito.
+     Se era un accesso da rifare (`accesso`), `ordini` ti mostra cosa avevi messo da parte. «Fatto, sono dentro»:
+     riprendi quel passo nel suo Chrome; se il sito chiede ancora di entrare, rimettilo da parte con un nuovo
+     `accesso` e vai avanti. «Lascia perdere»: non rientrare, cerca un'altra strada o dillo nell'esito.
 4. **Riaccendi l'attesa in sottofondo**: `node ../jarvis.mjs attendi` con `run_in_background: true`. Va fatto sempre,
    anche se un ordine è andato male: senza attesa nessuno ti sveglia più. Le sole eccezioni sono `attesa chiusa` e
    `attesa rimasta`: fai come dice `/avvio`. Il file d'uscita che Claude Code ti indica non si apre: quando l'attesa

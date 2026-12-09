@@ -125,11 +125,15 @@ Riunione   { id, titolo, inizio: ISO, minuti, argomento?, partecipanti: [{ nome,
              brief: null | { preparato: ISO, partecipanti: [PersonaBreve & { ruolo?, promesse: [string] }],
                              punti: { risposta, fonti: [Fonte] } | null } }
 
-Decisione  { id, chiave, tipo: 'riallaccio'|'cervello'|'conferma', domanda, dettaglio?, persona?, creato,
-             stato: 'aperta'|'si'|'no', risposto?, comando?, cartella?, richiesta? }
+Decisione  { id, chiave, tipo: 'riallaccio'|'cervello'|'conferma'|'accesso', domanda, dettaglio?, persona?, creato,
+             stato: 'aperta'|'si'|'no', risposto?, comando?, cartella?, richiesta?, link?, ordini? }
            'riallaccio' la apre il giro; 'cervello' la apre il cervello con `jarvis.mjs decidi`;
            'conferma' la apre il cervello con `jarvis.mjs conferma`: `comando` e `cartella` sono quelli annotati
-           dal gancio, `richiesta` è l'id in `conferme.json`, `dettaglio` è la spiegazione del cervello
+           dal gancio, `richiesta` è l'id in `conferme.json`, `dettaglio` è la spiegazione del cervello;
+           'accesso' (dalla 0.6.4) la apre il cervello con `jarvis.mjs accesso`: `link` è la pagina del sito senza
+           la parte dopo «?» e «#», `ordini` quelli messi da parte, chiave `accesso:<host con la porta>` (una per
+           sito: un altro passo bloccato lì si aggiunge a `dettaglio`, separato da « · », e a `ordini`). Nel
+           pannello: «Apri il sito», «Fatto, sono dentro» (si), «Lascia perdere» (no); la risposta va al cervello
 
 Raffreddamento riga { nome, cerchia, rapporto: numero, stato, livello: 'freddo'|'tiepido'|'stabile' }
 ```
@@ -278,6 +282,8 @@ ordine <id> risposta "<testo>"                    una riga di avanzamento in cha
 ordine <id> fatto|bloccato --esito "…"            lo chiude; l'esito finisce in chat
 chat "<testo>" | decidi "<domanda>" [--dettaglio "…"]
 conferma <conf_…> "<cosa fa e perché serve>"      chiede alla persona il sì per un comando fermato dal gancio
+accesso "<sito>" --link <url> --perche "…" [--ordine <id>]   un sito con la sessione scaduta: la persona rientra
+                                                  dal suo Chrome, il cervello intanto va avanti (dalla 0.6.4)
 prossimo                                          il prossimo task del task manager, con quello che SBK sa
 task aspetta <id> "<cosa serve dalla persona>"    mette il task in «aspetta te»
 stile [--persona "<nome o email>"]                come la persona vuole che scriva (per tutti, e per quella persona):
@@ -872,7 +878,12 @@ all'accensione mentre il gancio rilegge la configurazione a ogni strumento.
 
 - `sessione.mjs` trova l'eseguibile (`cervello.comando`, di base `claude`; su Windows anche dietro il `.cmd` di npm),
   segna il cervello come acceso e lancia `claude /avvio --name <cervello.nomeSessione> --settings <permessi della
-  modalità> <cervello.argomenti…>` nella cartella `cervello/`. Una copia sola alla volta.
+  modalità> [--strict-mcp-config] [--chrome] <cervello.argomenti…>` nella cartella `cervello/`. Una copia sola alla
+  volta.
+- **Il Chrome della persona** (dalla 0.6.4): con `cervello.chrome` (di serie `true` nell'assistente installato in
+  modalità vero, `false` altrove) parte con `--chrome`, cioè con gli strumenti di Claude in Chrome nel Chrome della
+  persona e le sue sessioni. Mai in modalità esempio, mai a freni accesi (nel browser si scrive), e una volta sola se
+  `--chrome` o `--no-chrome` sono già fra gli argomenti (`--no-chrome` vince).
 - **Il nome della sessione** (`cervello.nomeSessione`, di base `SBK Jarvis`) è una voce a parte da `nome`, quello che
   si legge nel pannello. Non comincia mai per «Jarvis»: la configurazione che lo fa viene rifiutata. Serve dove gira
   anche un altro assistente che si chiama così e che riconosce la sua sessione da `--name Jarvis` nella riga di

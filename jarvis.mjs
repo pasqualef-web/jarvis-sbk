@@ -20,6 +20,8 @@
 //   node jarvis.mjs ordine <id> preso [--risposta "…"] | risposta "<testo>" | fatto|bloccato --esito "…"
 //   node jarvis.mjs chat "<testo>"             una riga di Jarvis in chat
 //   node jarvis.mjs decidi "<domanda>" [--dettaglio "…"]   una domanda Sì/No alla persona, in «Da decidere»
+//   node jarvis.mjs accesso "<sito>" --link <url> --perche "…" [--ordine <id>]   una sessione scaduta: la persona
+//                                              rientra con un clic, il cervello intanto va avanti con il resto
 //   node jarvis.mjs prossimo                   il prossimo task da portare avanti, con quello che SBK sa
 //   node jarvis.mjs task aspetta <id> "<cosa serve dalla persona>"
 //   node jarvis.mjs stile [--persona "<nome o email>"]   come la persona vuole che scriva (pagina «Come scrivo»)
@@ -100,6 +102,7 @@ Per il cervello:
   ordine <id> preso [--risposta "…"] | ordine <id> risposta "<testo>" | ordine <id> fatto|bloccato --esito "…"
   chat "<testo>" | decidi "<domanda>" [--dettaglio "…"] | prossimo | task aspetta <id> "<testo>"
   conferma <numero dato dal freno> "<cosa fa il comando e perché serve>"
+  accesso "<sito>" --link <pagina> --perche "<cosa metti da parte>" [--ordine <id>]   un sito che chiede di entrare
   stile [--persona "<nome o email>"]   come la persona vuole che scrivi: leggilo prima di ogni risposta o bozza
   stile campioni             i messaggi inviati dalla persona, letti adesso e non salvati (solo con «Impara» acceso)
   stile proponi --regola "<regola>" [--persona "<nome o email>"] --da "<da dove viene>"   una proposta, non una regola
@@ -498,6 +501,15 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
                   : '  Risposta della persona: no. Non lanciarlo: trova un\'altra strada, oppure chiudi il lavoro come bloccato dicendo perché.',
               ].join('\n');
             }
+            if (d?.tipo === 'accesso') {
+              return [
+                testa,
+                `  Avevi messo da parte: ${d.dettaglio}${d.ordini?.length ? ` (ordini ${d.ordini.join(', ')})` : ''}`,
+                si
+                  ? `  La persona è rientrata (${d.link}). Riprendi da dove ti eri fermato. Se la pagina chiede ancora l'accesso, non insistere: rimetti il passo da parte con un nuovo «accesso».`
+                  : '  La persona ha detto di lasciar perdere: non rientrare. Chiudi quel passo come bloccato dicendo perché, oppure trova un\'altra strada (chiavi, comandi, connettori).',
+              ].join('\n');
+            }
             return `${testa}\n  Avevi chiesto: «${d?.domanda ?? '(domanda non trovata)'}»\n  Risposta della persona: ${si ? 'sì' : 'no'}`;
           }
           if (o.tipo === 'fonti') return `${testa}\n  È ora di rileggere le fonti: esegui /fonti`;
@@ -616,6 +628,37 @@ export async function esegui(argomenti, { config, orologio = () => new Date(), s
       return nuova
         ? `Domanda aperta in «Da decidere» (${decisione.id}). La risposta ti arriva come ordine: intanto vai avanti con altro.`
         : `Questa conferma è già stata chiesta (${decisione.id}): aspetta la risposta.`;
+    }
+    case 'accesso': {
+      // Un sito dove la sessione della persona è scaduta: il cervello non scrive mai password né codici. Mette da
+      // parte il passo, chiede alla persona di rientrare (un clic, in «Da decidere») e va avanti con il resto.
+      const { resto: parole, valori } = leggiOpzioni(resto, ['link', 'perche', 'ordine']);
+      const sito = parole.join(' ').replace(/\s+/g, ' ').trim();
+      if (!sito || !valori.link || !valori.perche) throw uso('Uso: accesso "<sito>" --link <indirizzo della pagina> --perche "<cosa hai messo da parte>" [--ordine <id>].');
+      if (sito.length > 80) throw new ErroreJarvis('Il nome del sito deve stare in 80 caratteri.');
+      if (valori.perche.length > 400) throw new ErroreJarvis('Il perché deve stare in 400 caratteri.');
+      let indirizzo;
+      try {
+        indirizzo = new URL(valori.link);
+      } catch {
+        throw new ErroreJarvis('Il link non è un indirizzo web.');
+      }
+      if (!['https:', 'http:'].includes(indirizzo.protocol) || valori.link.length > 500) throw new ErroreJarvis('Il link deve essere un indirizzo http o https, al massimo di 500 caratteri.');
+      // l'indirizzo senza la parte dopo «?» e «#»: lì possono stare codici e gettoni, che non vanno nel pannello
+      const link = `${indirizzo.origin}${indirizzo.pathname}`;
+      if (valori.ordine && !/^[A-Za-z0-9_-]{1,40}$/.test(valori.ordine)) throw new ErroreJarvis('L\'ordine non è valido.');
+      const { decisione, nuova } = dati.apriDecisione({
+        chiave: `accesso:${indirizzo.host.toLowerCase()}`,
+        tipo: 'accesso',
+        domanda: `Rientra su ${sito}: serve il tuo accesso.`,
+        dettaglio: valori.perche.replace(/\s+/g, ' ').trim(),
+        link,
+        ordine: valori.ordine ?? null,
+      });
+      if (nuova) return `Messo da parte (${decisione.id}): la persona rientra su ${sito} quando può e la risposta ti arriva come ordine. Intanto vai avanti con il resto.`;
+      // un altro passo bloccato sullo stesso sito: si aggiunge alla stessa richiesta, così alla risposta li ritrovi tutti
+      const aggiunto = dati.aggiungiAccesso(decisione.id, { dettaglio: valori.perche.replace(/\s+/g, ' ').trim(), ordine: valori.ordine ?? null });
+      return `Per ${indirizzo.host} c'era già una richiesta aperta (${decisione.id}): ${aggiunto ? 'ci ho aggiunto questo passo' : 'questo passo c\'era già'}. Vai avanti con il resto.`;
     }
     case 'prossimo': {
       const task = dati.leggiTask().filter((t) => t.fonte === 'manager' && (t.stato === 'in corso' || t.stato === 'da fare'));

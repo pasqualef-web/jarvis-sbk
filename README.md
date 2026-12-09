@@ -1156,6 +1156,30 @@ modello va scaricato (circa 2 GB per bge-m3) o chiamato da fuori.
 
 Le prove sono in `prove/ricerca.test.mjs`.
 
+## Lavorare nel tuo Chrome, senza fermarsi sugli accessi (dalla 0.6.4)
+
+Nell'assistente installato, in modalità vero, il cervello parte con gli strumenti di Claude in Chrome: lavora nel
+**tuo** Chrome, con le sessioni che hai già aperto (posta, task, backoffice, siti di prova), come faresti tu. Serve
+l'estensione Claude in Chrome nel tuo Chrome, collegata allo stesso account di Claude del cervello. Si spegne con
+`"cervello": { "chrome": false }` in configurazione, e con i freni accesi resta spento.
+
+Come si comporta (regola 14 in `cervello/CLAUDE.md`):
+
+- prima cerca la strada senza browser: chiavi e comandi già sul computer, connettori;
+- usa solo il tuo Chrome di tutti i giorni: un browser con i profili di altri (per esempio quelli dei clienti) non lo
+  tocca, e nel dubbio chiede;
+- **password, codici di verifica e dati di carte non li scrive mai**, in nessun sito: è una regola di Claude e non si
+  spegne. «Continua con Google» su un account che hai già va bene;
+- se un sito gli chiede di entrare (sessione scaduta) **non si ferma**: mette da parte quel passo con
+  `node ../jarvis.mjs accesso`, finisce tutto il resto, e in «Da decidere» trovi «Rientra su …» con **Apri il sito**,
+  **Fatto, sono dentro** e **Lascia perdere**. Entri tu, con «ricordami», premi «Fatto» e lui riprende da lì. Un sito
+  compare una volta sola, anche se lo blocca più volte. Vale sempre, anche di notte: non c'è una modalità diversa.
+
+Per non trovarti accessi da rifare la mattina: entra una volta nei siti che usi con «ricordami» / «dispositivo
+fidato», e se l'estensione chiede il permesso per un sito, dallo una volta per sempre a quelli su cui lavora.
+
+Le prove sono in `prove/cervello.test.mjs` e `prove/viste.test.mjs`.
+
 ## Le fonti a cui collegarsi
 
 In basso a sinistra il pannello elenca tutte le fonti a cui devi essere collegato per lavorare: stato (collegata, da
@@ -2205,6 +2229,7 @@ quello che serve.
 | `taskManager` | da dove arrivano i task del task manager (`file` oppure `nessuno`) |
 | `cervello.comando` | il programma della sessione: di base `claude`, oppure il percorso del suo eseguibile |
 | `cervello.argomenti` | opzioni in più per Claude Code, per esempio `["--permission-mode", "acceptEdits"]` |
+| `cervello.chrome` | `true` o `false`: il cervello lavora nel tuo Chrome, con le tue sessioni (Claude in Chrome). Di serie acceso nell'assistente installato in modalità vero; spento con i freni accesi (dalla 0.6.4) |
 | `cervello.ambiente` | variabili date solo al processo del cervello, per esempio `{ "CLAUDE_CONFIG_DIR": "<cartella dell'account>" }` |
 | `cervello.nomeSessione` | il nome della sessione di Claude Code (`--name`), di base `SBK Jarvis`. È una voce a parte da `nome`, quello mostrato nel pannello, e non può cominciare per «Jarvis»: si confonderebbe con la sessione di un altro assistente con quel nome sulla stessa macchina |
 | `modo` | `esempio` oppure `vero` |

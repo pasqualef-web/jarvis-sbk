@@ -721,3 +721,62 @@ test('la sveglia del 27/11: con un\'attesa rimasta dalla sessione di prima, il c
   assert.equal(dati.leggiOrdine(ordine.id).stato, 'fatto');
   assert.equal(await attesaViva(config.cartellaDati), null);
 });
+
+test('il cervello usa il Chrome della persona: di serie solo nell\'installato in modalità vero e a freni spenti', () => {
+  const args = (grezzo, freni = false) => {
+    const config = normalizzaConfig(grezzo, RADICE);
+    return argomentiSessione(freni ? freniAccesiIn(config) : config, 'f.json');
+  };
+  const vero = { modo: 'vero', sbk: { tipo: 'nessuno' } };
+  // l'assistente installato lavora al posto della persona: il suo Chrome c'è di serie
+  assert.equal(normalizzaConfig({ ...vero, installato: true }, RADICE).cervello.chrome, true);
+  assert.deepEqual(args({ ...vero, installato: true }), ['/avvio', '--name', 'SBK Jarvis', '--settings', 'f.json', '--chrome']);
+  // fuori dall'installato, o in modalità esempio, no
+  assert.equal(normalizzaConfig(vero, RADICE).cervello.chrome, false);
+  assert.equal(args(vero).includes('--chrome'), false);
+  assert.equal(args({ installato: true }).includes('--chrome'), false, 'in modalità esempio niente browser');
+  assert.equal(args({ cervello: { chrome: true } }).includes('--chrome'), false, 'nemmeno se scritto, in modalità esempio');
+  // si sceglie a mano
+  assert.equal(args({ ...vero, cervello: { chrome: true } }).includes('--chrome'), true);
+  assert.equal(args({ ...vero, installato: true, cervello: { chrome: false } }).includes('--chrome'), false);
+  // con i freni accesi passano solo letture e bozze: il browser, dove si scrive, resta spento
+  assert.equal(args({ ...vero, installato: true }, true).includes('--chrome'), false);
+  // scritto anche fra gli argomenti: una volta sola, e «--no-chrome» vince
+  assert.deepEqual(args({ ...vero, installato: true, cervello: { argomenti: ['--chrome'] } }).filter((a) => a === '--chrome'), ['--chrome']);
+  assert.equal(args({ ...vero, installato: true, cervello: { argomenti: ['--no-chrome'] } }).includes('--chrome'), false);
+  assert.throws(() => normalizzaConfig({ ...vero, cervello: { chrome: 'si' } }, RADICE), /cervello\.chrome/);
+});
+
+test('«accesso»: il cervello mette da parte un sito con la sessione scaduta, la persona rientra con un clic e lui riprende', async (t) => {
+  const { dati, esecutore, comando } = prepara(t);
+  dati.scriviCervello(process.pid);
+  const lavoro = dati.creaOrdine({ tipo: 'testo', testo: 'Fai il giro di prove su stage' });
+
+  const aperta = await comando('accesso', 'Backoffice di stage', '--link', 'https://backoffice-stage.example.com/login?token=segreto#x', '--perche', 'la prova del pannello clienti', '--ordine', lavoro.id);
+  assert.match(aperta, /^Messo da parte \(dec_[a-z0-9]+\): .*vai avanti con il resto\.$/);
+  const id = aperta.match(/\((dec_[a-z0-9]+)\)/)[1];
+  const d = dati.leggiDecisioni().find((x) => x.id === id);
+  assert.deepEqual([d.tipo, d.domanda, d.dettaglio, d.link, d.ordini], ['accesso', 'Rientra su Backoffice di stage: serve il tuo accesso.', 'la prova del pannello clienti', 'https://backoffice-stage.example.com/login', [lavoro.id]],
+    'nel pannello niente di quello che sta dopo «?» o «#»');
+  // lo stesso sito una volta sola: un altro passo bloccato lì si aggiunge alla stessa richiesta, una volta
+  const altro = dati.creaOrdine({ tipo: 'testo', testo: 'Controlla gli utenti' });
+  assert.match(await comando('accesso', 'Backoffice', '--link', 'https://backoffice-stage.example.com/utenti', '--perche', 'la lista utenti', '--ordine', altro.id), /c'era già una richiesta aperta .*ci ho aggiunto questo passo/);
+  assert.match(await comando('accesso', 'Backoffice', '--link', 'https://backoffice-stage.example.com/utenti', '--perche', 'la lista utenti', '--ordine', altro.id), /questo passo c'era già/);
+  const unita = dati.leggiDecisioni().find((x) => x.id === id);
+  assert.deepEqual([unita.dettaglio, unita.ordini], ['la prova del pannello clienti · la lista utenti', [lavoro.id, altro.id]]);
+  assert.equal(dati.leggiDecisioni().length, 1);
+  // la porta conta: due programmi diversi sullo stesso computer sono due siti
+  assert.match(await comando('accesso', 'Locale', '--link', 'https://backoffice-stage.example.com:8443/', '--perche', 'p'), /^Messo da parte/);
+
+  dati.rispondiDecisione(id, 'si');
+  const ordine = dati.creaOrdine({ tipo: 'decisione', decisione: { id, risposta: 'si' } });
+  await esecutore.esegui();
+  assert.ok(dati.ordiniPerCervello().some((o) => o.id === ordine.id), 'la risposta va al cervello');
+  const testo = await comando('ordini');
+  assert.match(testo, /Avevi messo da parte: la prova del pannello clienti · la lista utenti \(ordini [A-Za-z0-9_-]+, [A-Za-z0-9_-]+\)\n {2}La persona è rientrata \(https:\/\/backoffice-stage\.example\.com\/login\)\. Riprendi/);
+
+  await assert.rejects(() => comando('accesso', 'X'), (e) => e.codice === 2);
+  await assert.rejects(() => comando('accesso', 'X', '--link', 'javascript:alert(1)', '--perche', 'p'), /http o https/);
+  await assert.rejects(() => comando('accesso', 'X', '--link', 'non è un link', '--perche', 'p'), /non è un indirizzo/);
+  await assert.rejects(() => comando('accesso', 'X', '--link', 'https://a.it', '--perche', 'p', '--ordine', '../x'), /non è valido/);
+});

@@ -1249,18 +1249,25 @@ function schedaDecisione(d, ui) {
   // la conferma di un comando: quello che conta è il comando esatto, così com'è stato fermato. La spiegazione è
   // del cervello, e si dice: la persona decide guardando il comando, non il racconto.
   const conferma = d.tipo === 'conferma' && testo(d.comando);
+  // un accesso da rifare: il link al sito, e due risposte che dicono cosa succede
+  const accesso = d.tipo === 'accesso';
   const corpo = conferma
     ? `<pre class="decisione-comando" data-k="comando">${esc(d.comando)}</pre>` +
       (testo(d.cartella) ? `<p class="decisione-dove" data-k="dove">nella cartella ${esc(d.cartella)}</p>` : '') +
       (testo(d.dettaglio) ? `<p class="decisione-dettaglio" data-k="dettaglio">Il cervello dice: ${esc(d.dettaglio)}</p>` : '')
-    : (testo(d.dettaglio) ? `<p class="decisione-dettaglio">${esc(d.dettaglio)}</p>` : '');
+    : accesso
+      ? (testo(d.dettaglio) ? `<p class="decisione-dettaglio">Messo da parte: ${esc(d.dettaglio)}</p>` : '') +
+        (testo(d.link) ? `<p class="decisione-dove" data-k="indirizzo">${esc(d.link)}</p>` : '') +
+        '<p class="decisione-dove">Entra tu da Chrome, lo stesso dove lavora il cervello (se «Apri il sito» apre un altro browser, copia l\'indirizzo in Chrome), poi premi «Fatto»: intanto il cervello va avanti con il resto.</p>'
+      : (testo(d.dettaglio) ? `<p class="decisione-dettaglio">${esc(d.dettaglio)}</p>` : '');
   return `<article class="scheda decisione" data-k="${esc(d.id)}">` +
     `<p class="decisione-domanda">${esc(d.domanda)}</p>` +
     corpo +
     '<div class="azioni">' +
-    bottone({ azione: 'decisione-si', id: d.id, etichetta: conferma ? 'Sì, una volta' : 'Sì', icona: 'spunta', classe: 'bottone-pieno', fermo,
+    (accesso ? linkEsterno(d.link, 'Apri il sito', { chiave: 'sito', conIcona: true }) : '') +
+    bottone({ azione: 'decisione-si', id: d.id, etichetta: conferma ? 'Sì, una volta' : accesso ? 'Fatto, sono dentro' : 'Sì', icona: 'spunta', classe: 'bottone-pieno', fermo,
       dati: { risposta: 'si' } }) +
-    bottone({ azione: 'decisione-no', id: d.id, etichetta: 'No', icona: 'chiudi', fermo, dati: { risposta: 'no' } }) +
+    bottone({ azione: 'decisione-no', id: d.id, etichetta: accesso ? 'Lascia perdere' : 'No', icona: 'chiudi', fermo, dati: { risposta: 'no' } }) +
     (persona ? `<a class="collegamento" data-k="scheda" href="${esc(hrefPersona(persona))}">Apri la scheda di ${esc(persona)}</a>` : '') +
     '</div>' + errore(ui, chiave) + '</article>';
 }
@@ -1632,7 +1639,7 @@ function contenutoDecidere(dati, forma, u) {
     const chi = nomeDi(decisioni[0].persona);
     return piccolo({
       cifra: decisioni.length, cosa: plurale(decisioni.length, 'domanda per te', 'domande per te'), tono: 'ambra',
-      dettaglio: chi ? `su ${chi}` : (decisioni[0].tipo === 'conferma' ? 'un comando da confermare' : ''),
+      dettaglio: chi ? `su ${chi}` : (decisioni[0].tipo === 'conferma' ? 'un comando da confermare' : decisioni[0].tipo === 'accesso' ? 'un sito dove rientrare' : ''),
       azione: `<a class="q-azione" href="${esc(hrefRiquadro('decidere'))}">Rispondi</a>`,
     });
   }

@@ -1475,7 +1475,9 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
       if (conferma) rispondiRichiesta(dati, decisione.richiesta, corpo.risposta === 'si', orologio());
       // in chat resta scritto a cosa si è risposto: per una conferma è il comando, non la domanda uguale per tutte
       const aCosa = conferma ? String(decisione.comando ?? '').replace(/\s+/g, ' ').slice(0, 200) : decisione.domanda;
-      dati.aggiungiMessaggio({ da: 'tu', testo: `${corpo.risposta === 'si' ? (conferma ? 'Sì, una volta' : 'Sì') : 'No'} · ${aCosa}` });
+      const accesso = decisione.tipo === 'accesso';
+      const parole = corpo.risposta === 'si' ? (conferma ? 'Sì, una volta' : accesso ? 'Fatto, sono dentro' : 'Sì') : (accesso ? 'Lascia perdere' : 'No');
+      dati.aggiungiMessaggio({ da: 'tu', testo: `${parole} · ${aCosa}` });
       dati.creaOrdine({ tipo: 'decisione', decisione: { id: decisione.id, risposta: corpo.risposta } });
       ricalcola();
       dopoAzione();

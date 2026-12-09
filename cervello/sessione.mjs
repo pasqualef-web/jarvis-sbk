@@ -77,13 +77,18 @@ export function impostazioniDiModo(config) {
  * Gli argomenti con cui parte Claude Code. In modalità esempio i connettori non si caricano nemmeno.
  * Il nome della sessione è `cervello.nomeSessione`, non il nome mostrato nel pannello: la configurazione
  * garantisce che non cominci per «Jarvis» (vedi lib/config.mjs).
+ * Con `cervello.chrome` il cervello usa il Chrome della persona, con le sue sessioni già aperte (Claude in Chrome):
+ * solo a freni spenti, perché nel browser si scrive e i freni lasciano passare solo letture e bozze.
  */
 export function argomentiSessione(config, fileImpostazioni) {
+  const chrome = config.cervello.chrome === true && config.modo === 'vero' && !freniAccesi(config)
+    && !config.cervello.argomenti.some((a) => a === '--chrome' || a === '--no-chrome');
   return [
     '/avvio',
     '--name', config.cervello.nomeSessione,
     '--settings', fileImpostazioni,
     ...(config.modo === 'vero' ? [] : ['--strict-mcp-config']),
+    ...(chrome ? ['--chrome'] : []),
     ...config.cervello.argomenti,
   ];
 }
