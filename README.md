@@ -221,7 +221,9 @@ un piccolo avviatore, `AssistenteAI.exe`. Crea il collegamento nel menu Start e,
     comando per entrare (`CLAUDE_CONFIG_DIR="<cartella>" claude auth login`). Sotto l'elenco, **«Cambia da solo»**
     (`cervello.cambioAutomatico`, spento di serie): ogni minuto il pannello guarda se il cervello acceso si è fermato
     perché il suo account ha finito il limite d'uso o il login (l'errore che il gancio scrive in
-    `cervello-errore.json`, dopo l'accensione). Se sì, segna quell'account fermo fino all'ora di ritorno («resets
+    `cervello-errore.json`, dopo l'accensione) e se da allora, per 2 minuti, non ha più usato nessuno strumento (il segno
+    di vita del gancio): un limite di un aiutante, per esempio di un altro modello, non ferma il cervello e non fa
+    cambiare account. Se sì, segna quell'account fermo fino all'ora di ritorno («resets
     2:20pm», «resets Dec 17 at 2pm»), prova gli altri a partire dal successivo con una domanda minima a Haiku
     (`claude -p --model haiku --max-turns 1 --strict-mcp-config "Rispondi solo: ok"`) e riaccende il cervello con il
     primo che risponde. Se con l'account nuovo il cervello non dà un segno di vita entro 5 minuti, quell'account si

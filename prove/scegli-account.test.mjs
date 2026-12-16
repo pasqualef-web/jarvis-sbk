@@ -221,7 +221,7 @@ test('la fiducia nella cartella del cervello: si aggiunge una volta sola, il res
  * e un cervello finto: «acceso» è il segno con il pid di questa prova; quando il pannello chiede di spegnerlo, il segno
  * si toglie; «Accendi» lo riscrive.
  */
-async function pannello(t, { automatico = false, login = null, prova = null, acceso = true } = {}) {
+async function pannello(t, { automatico = false, login = null, prova = null, acceso = true, attesaErrore = 0 } = {}) {
   const cartella = cartellaTemporanea(t);
   const file = path.join(cartella, 'config.json');
   const memoria = path.join(cartella, 'memoria-cervello');
@@ -263,6 +263,7 @@ async function pannello(t, { automatico = false, login = null, prova = null, acc
       provaAccount: prova ?? (async () => ({ ok: true })),
       chiudiFinestre: () => finestre.push('chiuse'),
       attesaCambioMs: 5,
+      attesaErroreMs: attesaErrore,
       passoAccountMs: 40,
       rileggiAccountMs: 0,
     },
@@ -422,6 +423,21 @@ test('il cambio da solo per un login perso: l\'account si lascia stare per qualc
   assert.match(p.cambio().testo, /a@studio\.example aveva perso il login/);
   assert.equal(leggiLimiti(p.config.cartellaDati)['di-serie'].perche, 'login scaduto');
   assert.equal(p.scritto().cervello.ambiente.CLAUDE_CONFIG_DIR, p.b);
+});
+
+test('il cambio da solo: se dopo l\'errore il cervello lavora ancora, il limite non era del suo account e non cambia niente', async (t) => {
+  const p = await pannello(t, { automatico: true });
+  fermaPerLimite(p);
+  // il gancio lascia un segno di vita qualche secondo dopo l'errore: il cervello sta lavorando
+  const dal = Date.parse(p.dati.leggiCervello().dal);
+  fs.writeFileSync(path.join(p.config.cartellaDati, 'cervello-vivo.json'), JSON.stringify({ quando: new Date(dal + 30_000).toISOString() }));
+  await pausa(250);
+  assert.deepEqual([p.aperte.length, p.cambioC(), leggiLimiti(p.config.cartellaDati)], [0, false, {}]);
+  // appena successo, senza segni di vita: si aspetta ancora
+  const q = await pannello(t, { automatico: true, attesaErrore: 60_000 });
+  fermaPerLimite(q);
+  await pausa(250);
+  assert.deepEqual([q.aperte.length, q.cambioC()], [0, false]);
 });
 
 test('il cambio da solo: se con l\'account nuovo il cervello non parte in 5 minuti, si passa al prossimo', async (t) => {

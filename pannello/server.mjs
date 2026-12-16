@@ -30,7 +30,7 @@ import { mattinoDaSbk } from '../lib/sbk/mattino.mjs';
 import { avvisiDaJarvis } from '../lib/sbk/avvisi.mjs';
 import { azioneMemoriaSbk, statoMemoriaSbk } from '../lib/sbk/collega-sbk.mjs';
 import { arricchisciScheda, leggiMemoria, voceDellaMemoria } from '../lib/sbk/memoria.mjs';
-import { cervelloPartito, leggiErroreCervello, leggiSveglia } from '../lib/sveglia.mjs';
+import { cervelloPartito, leggiErroreCervello, leggiSveglia, leggiVita } from '../lib/sveglia.mjs';
 import { giornoLocale } from '../lib/ore.mjs';
 import { applicaAspetto, baseDi, icoDaPagina, leggiScelte, salvaScelte, scriviIconaDesktop } from '../lib/aspetto.mjs';
 import { capito, collegataNelFile, creaLettoreDiretto, credenzialiDi, ioDalleDirette, provaDiretta, scollegaDiretta, statoDirette } from '../lib/collega/dirette.mjs';
@@ -946,6 +946,8 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
   const provaDi = (account) => (collegamento.provaAccount ?? ((a) => provaAccount(claudeConAccount(config, a.cartella))))(account);
   const elencoCartelle = () => (collegamento.cartelleAccount ?? (() => cartelleDelComputer(config)))();
   const attesaCambioMs = Number.isFinite(collegamento.attesaCambioMs) ? collegamento.attesaCambioMs : 1000;
+  // dopo l'errore del limite si aspetta un poco: se il cervello continua a lavorare, il limite non era del suo account
+  const attesaErroreMs = Number.isFinite(collegamento.attesaErroreMs) ? collegamento.attesaErroreMs : 2 * 60_000;
   const pausa = (ms) => new Promise((r) => { setTimeout(r, ms).unref?.(); });
   const fileCambio = () => path.join(config.cartellaDati, FILE_CAMBIO);
   const inUsoOra = () => chiaveDi(config.cervello.ambiente.CLAUDE_CONFIG_DIR);
@@ -1049,6 +1051,12 @@ end tell`], { timeout: 15000 }, () => {});
     const errore = leggiErroreCervello(dati);
     if (!errore || ![...ERRORI_LIMITE, ...ERRORI_LOGIN].includes(errore.errore)) return;
     if (!(Date.parse(errore.quando) >= Date.parse(stato.dal))) return; // un errore di prima di questa accensione
+    // il limite di un aiutante (un altro modello, per esempio) non ferma il cervello: se dopo l'errore ha usato ancora
+    // uno strumento (il segno di vita del gancio), il suo account funziona e non si cambia niente. Successo davvero il
+    // 16/12: «You've hit your 5-hour limit» alle 12:34 e il cervello su t2 ha lavorato fino a sera
+    const vita = Date.parse(leggiVita(dati) ?? '');
+    if (Number.isFinite(vita) && vita > Date.parse(errore.quando) + 5000) return;
+    if (adesso.getTime() - Date.parse(errore.quando) < attesaErroreMs) return;
     const login = ERRORI_LOGIN.includes(errore.errore);
     const perche = login ? 'aveva perso il login' : 'aveva finito il limite';
     // lo stesso errore già visto (tutti gli account erano fermi): si riprova solo quando uno è tornato, e l'account
