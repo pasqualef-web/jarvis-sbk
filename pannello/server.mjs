@@ -981,6 +981,8 @@ end tell`], { timeout: 15000 }, () => {});
       const comando = account.cartella ? `CLAUDE_CONFIG_DIR="${account.cartella}" claude auth login` : 'claude auth login';
       throw new ErroreJarvis(`Con questo account ${l?.motivo === 'scaduto' ? 'il login è scaduto' : 'non sei entrato'}: rifallo con «${comando}» nel ${SU_MAC ? 'Terminale' : 'PowerShell'}, poi riprova.`, { http: 409 });
     }
+    // mentre si chiedeva il login può essere partito il cambio da solo: un cambio alla volta
+    if (cambioInCorso) throw new ErroreJarvis('Sto già cambiando account: aspetta qualche secondo.', { http: 429 });
     const nome = l.email ?? nomeAccount(chiave);
     const acceso = statoCervello(dati).acceso;
     cambioInCorso = true;

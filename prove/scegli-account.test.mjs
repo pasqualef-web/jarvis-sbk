@@ -417,7 +417,8 @@ test('Personalizza: «Cambia» apre l\'elenco degli account con lo stato e «Usa
   assert.match(aperta, /~\/\.claude-c login scaduto Usa questo/);
   assert.match(aperta, /d@studio\.example ~\/\.claude-d fermo fino il 17\/12 alle 14:00 Usa questo/);
   assert.equal((html.match(/data-azione="account-usa"/g) ?? []).length, 3, 'quello in uso non ha «Usa questo»');
-  assert.match(html, /data-azione="account-usa" data-chiave="\/u\/\.claude-c" disabled/, 'senza login non si sceglie');
+  assert.match(html, /data-azione="account-usa" data-chiave="\/u\/\.claude-c">/, 'anche senza login si clicca: la risposta dice il comando per rientrare');
+  assert.equal((V.vistaPersonalizza(d, ADESSO, { claudeCambia: true, inCorso: { cervello: true } }).match(/data-azione="account-usa"[^>]*disabled/g) ?? []).length, 3, 'mentre cambia, fermi');
   assert.match(aperta, /il cervello si ferma finché non ne scegli un altro\. Cambia da solo/);
   assert.match(html, /data-azione="account-automatico" data-acceso="true"/);
   assert.match(aperta, /Per un account che non è in elenco, di' questo alla sessione di Claude Code che lo usa:/);

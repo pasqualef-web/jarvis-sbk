@@ -3680,7 +3680,8 @@ function bloccoScegliAccount(claude, u, adesso = Date.now()) {
     `<span class="account-nome">${a.inUso === true ? icona('spunta') : ''}<strong>${esc(testo(a.email) || testo(a.nome) || 'account')}</strong>` +
     `${testo(a.email) && testo(a.nome) ? ` <span class="campo-aiuto">${esc(a.nome)}</span>` : ''}</span>` +
     `<span class="account-stato" data-k="account-stato">${esc(statoAccount(a, adesso))}</span>` +
-    (a.inUso === true ? '' : bottone({ azione: 'account-usa', etichetta: 'Usa questo', classe: 'bottone-quieto', dati: { chiave: a.chiave }, fermo: fermo || a.collegato !== true })) +
+    // anche senza login: il clic dice il comando per rientrare con quell'account
+    (a.inUso === true ? '' : bottone({ azione: 'account-usa', etichetta: 'Usa questo', classe: 'bottone-quieto', dati: { chiave: a.chiave }, fermo })) +
     '</li>').join('');
   const automatico = claude.account.automatico === true;
   return `<div class="account-scegli" data-k="account-elenco"><p class="altra-sessione-titolo">Gli account di Claude Code di questo computer:</p>` +
