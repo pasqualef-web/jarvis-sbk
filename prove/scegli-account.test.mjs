@@ -8,8 +8,9 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import {
-  assicuraFiducia, cartelleAccount, chiaveDi, fermoFino, FILE_CAMBIO, FILE_LIMITI, leggiLimiti, leggiRicordate, percheBreve, primoCheTorna, provaAccount,
-  quandoTorna, ricordaCartella, scegliProssimo, scriviAccount, scriviCambioAutomatico, segnaLimite,
+  assicuraFiducia, cartelleAccount, chiaveDi, daRiprovare, fermoFino, FILE_CAMBIO, FILE_LIMITI, leggiLimiti, leggiRicordate, liberaSeLavora, percheBreve,
+  primoCheTorna, prossimaRiprova, provaAccount, quandoTorna, ricordaCartella, RIPROVA_MS, scegliProssimo, scriviAccount, scriviCambioAutomatico, segnaLimite,
+  segnaRiprovato, togliLimite,
 } from '../lib/scegli-account.mjs';
 import { FILE_SPEGNI_CERVELLO } from '../lib/accensione.mjs';
 import { normalizzaConfig } from '../lib/config.mjs';
@@ -122,6 +123,69 @@ test('i limiti: si segnano, si leggono, scadono; il primo che torna', (t) => {
   assert.deepEqual(leggiLimiti(dati), {});
 });
 
+test('un account fermo torna buono da solo: il cervello su quell\'account usa ancora uno strumento dopo il segno', (t) => {
+  const dati = cartellaTemporanea(t);
+  // le ore vicine a adesso: segnaLimite toglie i segni tornati da più di un giorno (con l'orologio vero)
+  const segnato = new Date(Math.floor(Date.now() / 60_000) * 60_000);
+  const acceso = new Date(segnato.getTime() - 7 * 60_000);
+  const adesso = new Date(segnato.getTime() + 20 * 60_000);
+  const s = (ms) => new Date(segnato.getTime() + ms).toISOString();
+  segnaLimite(dati, '/b', new Date(segnato.getTime() + 70 * 60_000), 'limite di 5 ore finito', segnato);
+  assert.equal(leggiLimiti(dati)['/b'].dal, segnato.toISOString(), 'il segno dice quando è stato messo');
+  const base = { chiave: '/b', dal: acceso.toISOString(), adesso };
+  // un segno di vita di prima del segno, o di pochi secondi dopo (uno strumento partito prima): resta fermo
+  assert.equal(liberaSeLavora(dati, { ...base, vita: s(-60_000) }), false);
+  assert.equal(liberaSeLavora(dati, { ...base, vita: s(3000) }), false);
+  assert.equal(liberaSeLavora(dati, { ...base, vita: null }), false);
+  assert.equal(liberaSeLavora(dati, { ...base, dal: null, vita: s(60_000) }), false, 'senza la sessione accesa non si sa di chi è');
+  // dopo il segno ma prima di un errore venuto dopo: resta fermo; dopo l'errore: torna buono
+  assert.equal(liberaSeLavora(dati, { ...base, vita: s(60_000), errore: s(120_000) }), false);
+  assert.ok(fermoFino(leggiLimiti(dati), '/b', adesso));
+  assert.equal(liberaSeLavora(dati, { ...base, vita: s(130_000), errore: s(120_000) }), true);
+  assert.equal(leggiLimiti(dati)['/b'], undefined, 'il segno si toglie');
+  assert.equal(liberaSeLavora(dati, { ...base, vita: s(200_000) }), false, 'già tolto');
+  // un segno di prima, senza `dal`: vale l'accensione della sessione (e l'errore, se c'è)
+  fs.writeFileSync(path.join(dati, FILE_LIMITI), JSON.stringify({ 'di-serie': { fino: s(90 * 60_000), perche: 'limite di 5 ore finito' } }));
+  assert.equal(liberaSeLavora(dati, { ...base, chiave: 'di-serie', vita: new Date(acceso.getTime() + 2000).toISOString() }), false);
+  assert.equal(liberaSeLavora(dati, { ...base, chiave: 'di-serie', vita: new Date(acceso.getTime() + 60_000).toISOString() }), true);
+  // un segno già scaduto non si tocca (lo toglie segnaLimite dopo un giorno)
+  segnaLimite(dati, '/c', new Date(adesso.getTime() - 60_000), 'limite', segnato);
+  assert.equal(liberaSeLavora(dati, { ...base, chiave: '/c', vita: s(60_000) }), false);
+  assert.ok(leggiLimiti(dati)['/c']);
+});
+
+test('riprovare gli account fermi: ogni 15 minuti dal segno o dall\'ultima prova, e quando si riprova', (t) => {
+  const dati = cartellaTemporanea(t);
+  assert.equal(RIPROVA_MS, 15 * 60_000);
+  const segnato = new Date(Math.floor(Date.now() / 60_000) * 60_000);
+  const min = (n) => new Date(segnato.getTime() + n * 60_000);
+  segnaLimite(dati, 'a', min(70), 'limite di 5 ore finito', segnato);
+  segnaLimite(dati, 'b', min(10), 'limite di 5 ore finito', segnato);
+  let limiti = leggiLimiti(dati);
+  assert.equal(daRiprovare(limiti, 'a', min(14)), false, 'segnato da meno di 15 minuti');
+  assert.equal(daRiprovare(limiti, 'a', min(15)), true);
+  assert.equal(daRiprovare(limiti, 'c', min(30)), false, 'non è fermo: niente da riprovare');
+  assert.equal(daRiprovare(limiti, 'b', min(15)), false, 'già tornato da solo dopo 10 minuti');
+  segnaRiprovato(dati, 'a', min(16));
+  limiti = leggiLimiti(dati);
+  assert.deepEqual([limiti.a.fino, limiti.a.perche, limiti.a.provato], [min(70).toISOString(), 'limite di 5 ore finito', min(16).toISOString()], 'l\'ora segnata e il perché restano');
+  assert.equal(daRiprovare(limiti, 'a', min(30)), false, 'riprovato da 14 minuti');
+  assert.equal(daRiprovare(limiti, 'a', min(31)), true);
+  segnaRiprovato(dati, 'nessuno', min(16));
+  assert.equal(leggiLimiti(dati).nessuno, undefined, 'un account senza segno non si segna');
+  // un segno di prima, senza `dal` né `provato`: si riprova subito
+  assert.equal(daRiprovare({ x: { fino: min(70).toISOString() } }, 'x', min(1)), true);
+  // quando si riprova: la prima riprova o il primo ritorno, il più vicino
+  const elenco = [{ chiave: 'a' }, { chiave: 'b' }];
+  assert.deepEqual(prossimaRiprova(limiti, elenco, min(5)), min(10), 'b torna dopo 10 minuti, prima della sua riprova dopo 15');
+  assert.deepEqual(prossimaRiprova(limiti, [{ chiave: 'a' }], min(17)), min(31));
+  assert.deepEqual(prossimaRiprova(limiti, [{ chiave: 'a' }], min(40)), min(40), 'già da riprovare: adesso');
+  assert.equal(prossimaRiprova(limiti, [{ chiave: 'c' }], min(5)), null);
+  assert.equal(togliLimite(dati, 'a'), true);
+  assert.equal(togliLimite(dati, 'a'), false);
+  assert.deepEqual(Object.keys(leggiLimiti(dati)), ['b']);
+});
+
 test('il prossimo account: dopo l\'attuale, saltando i fermi, chi non è entrato e chi non risponde alla prova', async () => {
   const elenco = ['a', 'b', 'c', 'd'].map((chiave) => ({ chiave, cartella: `/${chiave}` }));
   const adesso = new Date('2026-12-16T10:30:00Z');
@@ -145,6 +209,41 @@ test('il prossimo account: dopo l\'attuale, saltando i fermi, chi non è entrato
   assert.equal(r.scelto, null);
   assert.deepEqual(visti, ['b', 'a']);
   assert.equal(r.scartati.length, 2);
+});
+
+test('il prossimo account con la riprova: prima i liberi, poi i fermi da riprovare, uno alla volta, nello stesso ordine', async () => {
+  const elenco = ['a', 'b', 'c', 'd'].map((chiave) => ({ chiave, cartella: `/${chiave}` }));
+  const adesso = new Date('2026-12-16T12:30:00Z');
+  const limiti = { a: { fino: '2026-12-16T14:00:00Z' }, b: { fino: '2026-12-16T14:00:00Z' }, c: { fino: '2026-12-16T14:00:00Z' } };
+  const provati = [];
+  let insieme = 0;
+  let massimo = 0;
+  const prova = (risponde) => async (a) => {
+    insieme += 1;
+    massimo = Math.max(massimo, insieme);
+    provati.push(a.chiave);
+    await pausa(5);
+    insieme -= 1;
+    return risponde.includes(a.chiave) ? { ok: true } : { ok: false, fino: new Date('2026-12-17T14:00:00Z'), perche: 'weekly limit' };
+  };
+  const login = async (a) => (a.chiave === 'b' ? { collegato: false, motivo: 'scaduto' } : { collegato: true });
+  // d è libero ma non risponde; poi si riprovano i fermi scelti da `riprova` (c no), a partire da quello dopo l'attuale
+  const r = await scegliProssimo({ elenco, attuale: 'a', limiti, adesso, login, prova: prova([]), riprova: (a) => a.chiave !== 'c' });
+  assert.equal(r.scelto, null);
+  assert.deepEqual(provati, ['d', 'a'], 'b non è entrato: niente prova; c non è da riprovare; l\'attuale per ultimo');
+  assert.equal(massimo, 1, 'mai due prove insieme');
+  assert.deepEqual(r.scartati.map((s) => [s.chiave, s.riprovato === true]), [['d', false], ['b', true], ['a', true]]);
+  // un fermo riprovato che risponde viene scelto; un libero che risponde viene prima di ogni riprova
+  provati.length = 0;
+  assert.equal((await scegliProssimo({ elenco, attuale: 'd', limiti, adesso, login, prova: prova(['c']), riprova: () => true })).scelto.chiave, 'c');
+  assert.deepEqual(provati, ['d', 'a', 'c'], 'd è libero e si prova per primo anche se è l\'attuale');
+  provati.length = 0;
+  assert.equal((await scegliProssimo({ elenco, attuale: 'a', limiti, adesso, login, prova: prova(['d', 'c']), riprova: () => true })).scelto.chiave, 'd');
+  assert.deepEqual(provati, ['d']);
+  // senza `riprova` (com'era): i fermi si saltano
+  provati.length = 0;
+  assert.equal((await scegliProssimo({ elenco, attuale: 'a', limiti, adesso, login, prova: prova(['c']) })).scelto, null);
+  assert.deepEqual(provati, ['d']);
 });
 
 test('la prova di un account: una domanda minima a Haiku, senza connettori; il limite con la sua ora di ritorno', async () => {
@@ -221,7 +320,7 @@ test('la fiducia nella cartella del cervello: si aggiunge una volta sola, il res
  * e un cervello finto: «acceso» è il segno con il pid di questa prova; quando il pannello chiede di spegnerlo, il segno
  * si toglie; «Accendi» lo riscrive.
  */
-async function pannello(t, { automatico = false, login = null, prova = null, acceso = true, attesaErrore = 0 } = {}) {
+async function pannello(t, { automatico = false, login = null, prova = null, acceso = true, attesaErrore = 0, riprova = undefined } = {}) {
   const cartella = cartellaTemporanea(t);
   const file = path.join(cartella, 'config.json');
   const memoria = path.join(cartella, 'memoria-cervello');
@@ -264,6 +363,7 @@ async function pannello(t, { automatico = false, login = null, prova = null, acc
       chiudiFinestre: () => finestre.push('chiuse'),
       attesaCambioMs: 5,
       attesaErroreMs: attesaErrore,
+      riprovaAccountMs: riprova,
       passoAccountMs: 40,
       rileggiAccountMs: 0,
     },
@@ -453,6 +553,103 @@ test('il cambio da solo: se con l\'account nuovo il cervello non parte in 5 minu
   fs.writeFileSync(path.join(q.config.cartellaDati, FILE_CAMBIO), JSON.stringify({ quando: adesso, testo: 'cambiato', inProva: { chiave: 'di-serie', dal: adesso } }));
   await pausa(200);
   assert.deepEqual([q.aperte.length, q.cambio().inProva.chiave], [0, 'di-serie']);
+});
+
+test('il segno di un account si toglie da solo se il cervello ci lavora: la pagina non dice più «fermo»', async (t) => {
+  // il caso del 16/12: tutti fermi, il cervello resta sull'account del limite, il limite torna prima dell'ora segnata
+  const p = await pannello(t, { automatico: true, prova: async () => ({ ok: false, fino: new Date(Date.now() + ORA), perche: 'limit' }) });
+  fermaPerLimite(p);
+  assert.ok(await finche(() => p.cambioC() && /tutti gli account erano fermi/.test(p.cambio().testo)));
+  assert.ok(fermoFino(leggiLimiti(p.config.cartellaDati), 'di-serie'), 'segnato fermo');
+  let account = (await p.chiedi('/api/tutto')).json.claudeCode.account;
+  assert.match(account.elenco[0].fermoFino ?? '', /\d/, 'la pagina lo dice fermo');
+  // il gancio lascia un segno di vita: il cervello ha usato uno strumento dopo il segno
+  segnaVita(p.dati, new Date(Date.now() + 10_000));
+  assert.ok(await finche(() => !leggiLimiti(p.config.cartellaDati)['di-serie']), 'il segno si toglie');
+  assert.ok(await finche(() => /a@studio\.example è tornato prima dell'ora segnata: il cervello lavora di nuovo/.test(p.cambio().testo)));
+  account = (await p.chiedi('/api/tutto')).json.claudeCode.account;
+  assert.equal(account.elenco[0].inUso, true);
+  assert.equal(account.elenco[0].fermoFino, undefined, 'la pagina non lo dice più fermo');
+  assert.match(account.ultimoCambio.testo, /è tornato prima dell'ora segnata/);
+  await pausa(150);
+  assert.equal(p.aperte.length, 0, 'il cervello lavora già: non si riaccende');
+  assert.ok(leggiLimiti(p.config.cartellaDati)[p.b], 'gli altri restano fermi: di loro non c\'è una prova');
+});
+
+test('il segno si toglie anche con il cambio da solo spento, ma solo con un segno di vita dopo il segno', async (t) => {
+  const p = await pannello(t, { automatico: false });
+  segnaLimite(p.config.cartellaDati, 'di-serie', new Date(Date.now() + 2 * ORA), 'limite di 5 ore finito');
+  segnaLimite(p.config.cartellaDati, p.b, new Date(Date.now() + 2 * ORA), 'limite di 5 ore finito');
+  segnaVita(p.dati, new Date(Date.now() - 60_000));
+  await pausa(200);
+  assert.ok(leggiLimiti(p.config.cartellaDati)['di-serie'], 'un segno di vita di prima del segno non basta');
+  segnaVita(p.dati, new Date(Date.now() + 10_000));
+  assert.ok(await finche(() => !leggiLimiti(p.config.cartellaDati)['di-serie']));
+  assert.ok(leggiLimiti(p.config.cartellaDati)[p.b], 'b non è l\'account del cervello: resta');
+  assert.equal(p.aperte.length, 0);
+});
+
+test('tutti fermi e il cervello aspetta: i segnati si riprovano da soli, uno alla volta, e il primo che risponde lo fa ripartire', async (t) => {
+  const RIPROVA = 300;
+  const prove = [];
+  let insieme = 0;
+  let massimo = 0;
+  let cRisponde = false;
+  const p = await pannello(t, {
+    automatico: true, riprova: RIPROVA,
+    prova: async (a) => {
+      insieme += 1;
+      massimo = Math.max(massimo, insieme);
+      prove.push({ chiave: a.chiave, quando: Date.now() });
+      await pausa(10);
+      insieme -= 1;
+      return cRisponde && a.chiave === p.c ? { ok: true } : { ok: false, fino: new Date(Date.now() + 2 * ORA), perche: 'You\'ve hit your 5-hour limit' };
+    },
+  });
+  fermaPerLimite(p);
+  assert.ok(await finche(() => p.cambioC() && /tutti gli account erano fermi: riprovo da solo alle \d\d:\d\d/.test(p.cambio().testo)));
+  const prime = prove.length;
+  assert.equal(prime, 2, 'b e c provati una volta');
+  // ognuno dei segnati si riprova da solo, attuale compreso, senza aspettare l'ora segnata (fra due ore)
+  const riprovati = () => {
+    const l = leggiLimiti(p.config.cartellaDati);
+    return [p.b, p.c, 'di-serie'].every((k) => l[k]?.provato);
+  };
+  assert.ok(await finche(riprovati, 3000), 'riprovati tutti');
+  const limiti = leggiLimiti(p.config.cartellaDati);
+  assert.ok(fermoFino(limiti, p.b) && Date.parse(limiti[p.b].fino) > Date.now() + ORA, 'ancora fermo, con l\'ora segnata di prima');
+  assert.equal(limiti[p.b].perche, 'You\'ve hit your 5-hour limit', 'il perché di prima resta');
+  assert.equal(p.aperte.length, 0);
+  // c torna prima dell'ora segnata: alla prossima riprova il cervello riparte con c
+  cRisponde = true;
+  assert.ok(await finche(() => p.aperte.length === 1 && p.cambio().inProva, 3000), 'ripartito');
+  assert.equal(p.scritto().cervello.ambiente.CLAUDE_CONFIG_DIR, p.c);
+  assert.equal(p.dati.leggiCervello().account, p.c);
+  assert.match(p.cambio().testo, /sono passato da a@studio\.example a c@studio\.example: a@studio\.example aveva finito il limite.*, e c@studio\.example è tornato prima dell'ora segnata\./);
+  const dopo = leggiLimiti(p.config.cartellaDati);
+  assert.equal(dopo[p.c], undefined, 'c non è più fermo');
+  assert.ok(dopo[p.b] && dopo['di-serie'], 'gli altri restano fermi');
+  // mai due prove insieme, e mai lo stesso account due volte prima di RIPROVA millisecondi
+  assert.equal(massimo, 1);
+  for (const chiave of ['di-serie', p.b, p.c]) {
+    const tempi = prove.filter((x) => x.chiave === chiave).map((x) => x.quando);
+    for (let i = 1; i < tempi.length; i++) assert.ok(tempi[i] - tempi[i - 1] >= RIPROVA, `${chiave}: ${tempi[i] - tempi[i - 1]} ms fra due prove`);
+  }
+});
+
+test('tutti fermi: se a tornare è l\'account del cervello, riparte con lo stesso account', async (t) => {
+  let aRisponde = false;
+  const p = await pannello(t, {
+    automatico: true, riprova: 250,
+    prova: async (a) => (aRisponde && a.chiave === 'di-serie' ? { ok: true } : { ok: false, fino: new Date(Date.now() + 2 * ORA), perche: 'limit' }),
+  });
+  fermaPerLimite(p);
+  assert.ok(await finche(() => p.cambioC() && /tutti gli account erano fermi/.test(p.cambio().testo)));
+  aRisponde = true;
+  assert.ok(await finche(() => p.aperte.length === 1 && p.cambio().inProva, 3000), 'ripartito');
+  assert.equal(p.scritto().cervello.ambiente.CLAUDE_CONFIG_DIR, undefined, 'lo stesso account, quello di serie');
+  assert.match(p.cambio().testo, /a@studio\.example funziona di nuovo prima dell'ora segnata: il cervello è ripartito con lo stesso account\./);
+  assert.equal(leggiLimiti(p.config.cartellaDati)['di-serie'], undefined);
 });
 
 // ───────────────────────────── la vista ─────────────────────────────

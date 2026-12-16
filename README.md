@@ -230,7 +230,24 @@ un piccolo avviatore, `AssistenteAI.exe`. Crea il collegamento nel menu Start e,
     lascia stare per un'ora e si prova il prossimo. Fino a quando ogni account è fermo sta in `account-limiti.json`,
     l'ultimo cambio in `account-cambio.json` (cartella dati): la pagina mostra la frase («Alle 11:26 sono passato da …
     a …: … aveva finito il limite (torna alle 14:20).») e sul Mac arriva anche un avviso. Se sono fermi tutti lo dice
-    una volta e riprova da solo quando il primo torna. Nelle cartelle degli account scrive una cosa sola: che l'account
+    una volta e riprova da solo quando il primo torna, o prima (sotto). **Un limite può tornare prima dell'ora
+    segnata** (successo due volte il 16/12: il cervello lavorava e la pagina diceva «fermo»), e il segno si toglie da
+    solo appena c'è una prova che l'account funziona: (1) il cervello acceso su quell'account (quello con cui è partita
+    la sessione, scritto in `cervello.json`) usa ancora uno strumento più di 5 secondi dopo il segno, dopo l'accensione
+    e dopo l'ultimo errore: il segno si toglie, la pagina non lo dice più fermo e scrive «Alle … X è tornato prima
+    dell'ora segnata: il cervello lavora di nuovo con questo account.», senza riaccendere niente; vale anche con il
+    cambio da solo spento. (2) Con tutti gli account fermi e il cervello che aspetta (lo stesso errore, già visto),
+    gli account segnati si riprovano da soli con la domanda minima a Haiku **ogni 15 minuti** dal segno o dall'ultima
+    prova, senza aspettare l'ora segnata: un limite tornato prima si vede al più un quarto d'ora dopo, e la domanda a
+    un account ancora fermo viene rifiutata senza usare il piano (con 4 account sono al più 16 domande all'ora, solo
+    mentre sono tutti fermi). Prima si provano gli account liberi, poi i fermi da riprovare, uno alla volta, a partire
+    da quello dopo l'attuale, l'attuale per ultimo. Uno che ancora non risponde tiene l'ora segnata e il perché, e si
+    segna solo quando è stato riprovato (`provato`); il primo che risponde perde il segno e il cervello riparte con lui
+    («…, e X è tornato prima dell'ora segnata.»; se è lo stesso account, «X funziona di nuovo prima dell'ora segnata: il
+    cervello è ripartito con lo stesso account.»). La frase dei fermi dice quando riprova: la prima riprova o il primo
+    ritorno, il più vicino. Ogni segno in `account-limiti.json` porta anche quando è stato messo (`dal`); uno della
+    0.6.3 di prima, senza, vale dall'accensione della sessione e si riprova subito. Nelle cartelle degli account
+    scrive una cosa sola: che l'account
     si fida della cartella del cervello (`projects[<kit>/cervello].hasTrustDialogAccepted` nel suo `.claude.json`, con
     i permessi di prima), la risposta che la persona darebbe a «Is this a project you trust?»; senza, un cambio da solo
     verso un account mai usato dal cervello si fermerebbe su quella domanda. Il cambio da solo gira solo mentre il
@@ -2198,7 +2215,7 @@ quello che serve.
 | `cervello.comando` | il programma della sessione: di base `claude`, oppure il percorso del suo eseguibile |
 | `cervello.argomenti` | opzioni in più per Claude Code, per esempio `["--permission-mode", "acceptEdits"]` |
 | `cervello.ambiente` | variabili date solo al processo del cervello, per esempio `{ "CLAUDE_CONFIG_DIR": "<cartella dell'account>" }` |
-| `cervello.cambioAutomatico` | `true`: quando l'account del cervello finisce il limite d'uso (o il login), il pannello riaccende il cervello con il primo altro account che funziona (dalla 0.6.3, si accende e si spegne anche da Personalizza; di base `false`) |
+| `cervello.cambioAutomatico` | `true`: quando l'account del cervello finisce il limite d'uso (o il login), il pannello riaccende il cervello con il primo altro account che funziona; se sono fermi tutti, li riprova da solo ogni 15 minuti senza aspettare l'ora segnata (dalla 0.6.3, si accende e si spegne anche da Personalizza; di base `false`) |
 | `cervello.nomeSessione` | il nome della sessione di Claude Code (`--name`), di base `SBK Jarvis`. È una voce a parte da `nome`, quello mostrato nel pannello, e non può cominciare per «Jarvis»: si confonderebbe con la sessione di un altro assistente con quel nome sulla stessa macchina |
 | `modo` | `esempio` oppure `vero` |
 | `sbk.tipo` | `comando` (SBK collegato, finto o vero) oppure `nessuno` |

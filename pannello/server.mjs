@@ -59,8 +59,9 @@ import { ambientePulito } from '../cervello/sessione.mjs';
 import { accountNellaConfigurazione, nomeCartella, testoPerAltraSessione } from '../lib/account-claude.mjs';
 import { leggiJson, scriviJson } from '../lib/file.mjs';
 import {
-  cartelleAccount, chiaveDi, ERRORI_LIMITE, ERRORI_LOGIN, FILE_CAMBIO, fermoFino, leggiLimiti, primoCheTorna, provaAccount, quandoTorna, scegliProssimo,
-  assicuraFiducia, leggiRicordate, percheBreve, ricordaCartella, scriviAccount, scriviCambioAutomatico, segnaLimite,
+  cartelleAccount, chiaveDi, daRiprovare, ERRORI_LIMITE, ERRORI_LOGIN, FILE_CAMBIO, fermoFino, leggiLimiti, liberaSeLavora, prossimaRiprova, provaAccount,
+  quandoTorna, RIPROVA_MS, scegliProssimo, assicuraFiducia, leggiRicordate, percheBreve, ricordaCartella, scriviAccount, scriviCambioAutomatico,
+  segnaLimite, segnaRiprovato, togliLimite,
 } from '../lib/scegli-account.mjs';
 import { aspettoPieno } from './pubblico/aspetto.js';
 // «Configurati da solo» e la barra del sync (lib/configura/): lo stato per la pagina e le azioni della persona
@@ -939,8 +940,8 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
 
   // L'account del cervello scelto dalla pagina («Usa questo») o cambiato da solo quando il suo finisce il limite
   // (lib/scegli-account.mjs). Un cambio alla volta. Nelle prove: `collegamento.loginAccount`, `collegamento.provaAccount`,
-  // `collegamento.cartelleAccount`, `collegamento.chiudiFinestre` e `collegamento.attesaCambioMs` al posto delle cose
-  // vere (nessuna prova lancia Claude Code né tocca il Terminale).
+  // `collegamento.cartelleAccount`, `collegamento.chiudiFinestre`, `collegamento.attesaCambioMs` e
+  // `collegamento.riprovaAccountMs` al posto delle cose vere (nessuna prova lancia Claude Code né tocca il Terminale).
   let cambioInCorso = false;
   const loginDi = async (account) => ricordaEmail(account.chiave, await (collegamento.loginAccount ?? ((a) => loginAccount(config, a)))(account));
   const provaDi = (account) => (collegamento.provaAccount ?? ((a) => provaAccount(claudeConAccount(config, a.cartella))))(account);
@@ -948,6 +949,8 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
   const attesaCambioMs = Number.isFinite(collegamento.attesaCambioMs) ? collegamento.attesaCambioMs : 1000;
   // dopo l'errore del limite si aspetta un poco: se il cervello continua a lavorare, il limite non era del suo account
   const attesaErroreMs = Number.isFinite(collegamento.attesaErroreMs) ? collegamento.attesaErroreMs : 2 * 60_000;
+  // con tutti gli account fermi e il cervello che aspetta, ogni quanto si riprovano quelli segnati (lib/scegli-account.mjs)
+  const riprovaMs = Number.isFinite(collegamento.riprovaAccountMs) ? collegamento.riprovaAccountMs : RIPROVA_MS;
   const pausa = (ms) => new Promise((r) => { setTimeout(r, ms).unref?.(); });
   const fileCambio = () => path.join(config.cartellaDati, FILE_CAMBIO);
   const inUsoOra = () => chiaveDi(config.cervello.ambiente.CLAUDE_CONFIG_DIR);
@@ -1029,14 +1032,39 @@ end tell`], { timeout: 15000 }, () => {});
   }
 
   /**
+   * L'account con cui lavora la sessione accesa, se è segnato fermo ma dopo il segno ha usato ancora uno strumento: il
+   * limite è tornato prima dell'ora segnata (successo due volte il 16/12: il cervello lavorava e la pagina diceva
+   * «fermo»). Il segno si toglie e la pagina lo dice. Vale anche con il cambio da solo spento: il segno lo mostra la
+   * pagina comunque.
+   */
+  function liberaAccountCheLavora(stato, errore) {
+    const segno = dati.leggiCervello();
+    const chiave = chiaveDi(segno && Object.hasOwn(segno, 'account') ? segno.account : config.cervello.ambiente.CLAUDE_CONFIG_DIR);
+    if (!liberaSeLavora(config.cartellaDati, { chiave, dal: stato.dal, vita: leggiVita(dati), errore: errore?.quando ?? null, adesso: orologio() })) return;
+    const prima = leggiJson(fileCambio(), null);
+    scriviJson(fileCambio(), {
+      quando: orologio().toISOString(),
+      testo: `Alle ${oraCorta(orologio())} ${nomeAccount(chiave)} è tornato prima dell'ora segnata: il cervello lavora di nuovo con questo account.`,
+      account: chiave,
+      ...(prima?.inProva ? { inProva: prima.inProva } : {}),
+    });
+    dimenticaElenco();
+    dopoAzione();
+  }
+
+  /**
    * Il cambio da solo, ogni minuto («cervello.cambioAutomatico»): se il cervello acceso si è fermato per il limite d'uso
    * (o il login) del suo account, passa al primo account che risponde a una domanda di prova. Se il cervello non parte
-   * con l'account nuovo entro 5 minuti, quell'account si lascia stare per un'ora e si prova il prossimo.
+   * con l'account nuovo entro 5 minuti, quell'account si lascia stare per un'ora e si prova il prossimo. Se sono fermi
+   * tutti, ogni `riprovaMs` riprova quelli segnati, senza aspettare l'ora segnata.
    */
   async function passoCambioAccount() {
-    if (cambioInCorso || config.cervello?.cambioAutomatico !== true) return;
+    if (cambioInCorso) return;
     const stato = statoCervello(dati);
     if (!stato.acceso) return;
+    const errore = leggiErroreCervello(dati);
+    liberaAccountCheLavora(stato, errore);
+    if (config.cervello?.cambioAutomatico !== true) return;
     const adesso = orologio();
     const attuale = chiaveDi(config.cervello.ambiente.CLAUDE_CONFIG_DIR);
     const cambio = leggiJson(fileCambio(), null);
@@ -1048,7 +1076,6 @@ end tell`], { timeout: 15000 }, () => {});
       }
       scriviJson(fileCambio(), { quando: cambio.quando, testo: cambio.testo, ...(typeof cambio.account === 'string' ? { account: cambio.account } : {}) });
     }
-    const errore = leggiErroreCervello(dati);
     if (!errore || ![...ERRORI_LIMITE, ...ERRORI_LOGIN].includes(errore.errore)) return;
     if (!(Date.parse(errore.quando) >= Date.parse(stato.dal))) return; // un errore di prima di questa accensione
     // il limite di un aiutante (un altro modello, per esempio) non ferma il cervello: se dopo l'errore ha usato ancora
@@ -1059,11 +1086,13 @@ end tell`], { timeout: 15000 }, () => {});
     if (adesso.getTime() - Date.parse(errore.quando) < attesaErroreMs) return;
     const login = ERRORI_LOGIN.includes(errore.errore);
     const perche = login ? 'aveva perso il login' : 'aveva finito il limite';
-    // lo stesso errore già visto (tutti gli account erano fermi): si riprova solo quando uno è tornato, e l'account
-    // attuale non si segna di nuovo (il suo «resets 2:20pm» letto dopo le 14:20 vorrebbe dire domani)
+    // lo stesso errore già visto (tutti gli account erano fermi): si riprova quando uno è tornato, oppure, ogni
+    // `riprovaMs`, quelli segnati da almeno tanto (un limite può tornare prima dell'ora segnata); l'account attuale non
+    // si segna di nuovo (il suo «resets 2:20pm» letto dopo le 14:20 vorrebbe dire domani)
     if (cambio?.erroreVisto === errore.quando) {
       const limiti = leggiLimiti(config.cartellaDati);
-      if (elencoCartelle().every((a) => fermoFino(limiti, a.chiave, adesso))) return;
+      const elenco = elencoCartelle();
+      if (elenco.every((a) => fermoFino(limiti, a.chiave, adesso)) && !elenco.some((a) => daRiprovare(limiti, a.chiave, adesso, riprovaMs))) return;
       return cambiaDaSolo(attuale, perche, fermoFino(limiti, attuale, adesso), errore.quando);
     }
     const torna = Date.parse(errore.torna);
@@ -1076,14 +1105,24 @@ end tell`], { timeout: 15000 }, () => {});
     cambioInCorso = true;
     try {
       const elenco = elencoCartelle();
-      const { scelto, scartati } = await scegliProssimo({ elenco, attuale, limiti: leggiLimiti(config.cartellaDati), adesso: orologio(), login: loginDi, prova: provaDi });
-      for (const s of scartati) segnaLimite(config.cartellaDati, s.chiave, s.fino, s.perche);
+      const limiti = leggiLimiti(config.cartellaDati);
+      // se nessuno è libero si riprovano anche i fermi segnati (o riprovati) da almeno `riprovaMs`, uno alla volta
+      const { scelto, scartati } = await scegliProssimo({
+        elenco, attuale, limiti, adesso: orologio(), login: loginDi, prova: provaDi, riprova: (a) => daRiprovare(limiti, a.chiave, orologio(), riprovaMs),
+      });
+      for (const s of scartati) {
+        if (s.riprovato) segnaRiprovato(config.cartellaDati, s.chiave, orologio());
+        else segnaLimite(config.cartellaDati, s.chiave, s.fino, s.perche, orologio());
+      }
+      // ha appena risposto alla prova: il suo segno, se ne aveva uno, non vale più
+      const eraFermo = Boolean(scelto && fermoFino(limiti, scelto.chiave, orologio()));
+      if (scelto) togliLimite(config.cartellaDati, scelto.chiave);
       // per la frase: l'email dell'account di prima, se ancora non la sappiamo (`claude auth status` non usa il piano)
       const prima = elenco.find((a) => a.chiave === attuale);
       if (prima && !emailViste.has(attuale)) await loginDi(prima).catch(() => null);
       const da = nomeAccount(attuale);
       if (!scelto) {
-        const primo = primoCheTorna(leggiLimiti(config.cartellaDati), elenco, orologio());
+        const primo = prossimaRiprova(leggiLimiti(config.cartellaDati), elenco, orologio(), riprovaMs);
         const testo = `Alle ${oraCorta(orologio())} tutti gli account erano fermi: riprovo da solo ${primo ? quandoInParole(primo, orologio()) : 'fra un\'ora'}.`;
         const ultimo = leggiJson(fileCambio(), null);
         if (!quandoErrore || ultimo?.erroreVisto !== quandoErrore) notifica(testo);
@@ -1092,7 +1131,9 @@ end tell`], { timeout: 15000 }, () => {});
       }
       const a = nomeAccount(scelto.chiave);
       await passaAAccount(scelto);
-      const testo = `Alle ${oraCorta(orologio())} sono passato da ${da} a ${a}: ${da} ${perche}${fino ? ` (torna ${quandoInParole(fino, orologio())})` : ''}.`;
+      const testo = scelto.chiave === attuale
+        ? `Alle ${oraCorta(orologio())} ${a} funziona di nuovo${eraFermo ? ' prima dell\'ora segnata' : ''}: il cervello è ripartito con lo stesso account.`
+        : `Alle ${oraCorta(orologio())} sono passato da ${da} a ${a}: ${da} ${perche}${fino ? ` (torna ${quandoInParole(fino, orologio())})` : ''}${eraFermo ? `, e ${a} è tornato prima dell'ora segnata` : ''}.`;
       scriviJson(fileCambio(), { quando: orologio().toISOString(), testo, account: scelto.chiave, inProva: { chiave: scelto.chiave, dal: orologio().toISOString() } });
       notifica(testo);
     } catch (e) {
