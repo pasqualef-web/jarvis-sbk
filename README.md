@@ -209,6 +209,30 @@ un piccolo avviatore, `AssistenteAI.exe`. Crea il collegamento nel menu Start e,
     non lo può lanciare: con il suo segno nell'ambiente (`JARVIS_SBK_SESSIONE`,
     `JARVIS_SBK_CONFIG`) il comando si ferma, e il freno lo nega per nome. In Personalizza c'è una riga sola,
     «Claude Code: account X · Cambia», e «Cambia» mostra la stessa frase.
+  - **Gli account da scegliere con un clic, e il cambio da solo (dalla 0.6.3).** Nell'assistente installato «Cambia»
+    apre l'elenco degli account di Claude Code di questo computer (`lib/scegli-account.mjs`): quello di serie
+    (`~/.claude`) e le cartelle `~/.claude-qualcosa` con un login dentro (`.claude.json`), più quella della
+    configurazione se sta altrove. Accanto a ognuno la mail e lo stato: «in uso», «collegato», «fermo fino alle …»
+    (limite d'uso finito), «login scaduto» o «non sei entrato». Chi sono lo chiede a Claude Code (`claude auth status`,
+    non usa il piano), in sottofondo, al massimo una volta al minuto. **«Usa questo»** controlla subito il login di
+    quell'account, scrive solo `cervello.ambiente.CLAUDE_CONFIG_DIR` (le altre variabili del cervello restano) e, se il
+    cervello è acceso, lo spegne e lo riaccende con quell'account; sul Mac chiude anche le finestre del Terminale dei
+    cervelli di prima rimaste con «[Processo completato]». Un account senza login non si sceglie: la pagina dice il
+    comando per entrare (`CLAUDE_CONFIG_DIR="<cartella>" claude auth login`). Sotto l'elenco, **«Cambia da solo»**
+    (`cervello.cambioAutomatico`, spento di serie): ogni minuto il pannello guarda se il cervello acceso si è fermato
+    perché il suo account ha finito il limite d'uso o il login (l'errore che il gancio scrive in
+    `cervello-errore.json`, dopo l'accensione). Se sì, segna quell'account fermo fino all'ora di ritorno («resets
+    2:20pm», «resets Dec 17 at 2pm»), prova gli altri a partire dal successivo con una domanda minima a Haiku
+    (`claude -p --model haiku --max-turns 1 --strict-mcp-config "Rispondi solo: ok"`) e riaccende il cervello con il
+    primo che risponde. Se con l'account nuovo il cervello non dà un segno di vita entro 5 minuti, quell'account si
+    lascia stare per un'ora e si prova il prossimo. Fino a quando ogni account è fermo sta in `account-limiti.json`,
+    l'ultimo cambio in `account-cambio.json` (cartella dati): la pagina mostra la frase («Alle 11:26 sono passato da …
+    a …: … aveva finito il limite (torna alle 14:20).») e sul Mac arriva anche un avviso. Se sono fermi tutti lo dice
+    una volta e riprova da solo quando il primo torna. Nelle cartelle degli account scrive una cosa sola: che l'account
+    si fida della cartella del cervello (`projects[<kit>/cervello].hasTrustDialogAccepted` nel suo `.claude.json`, con
+    i permessi di prima), la risposta che la persona darebbe a «Is this a project you trust?»; senza, un cambio da solo
+    verso un account mai usato dal cervello si fermerebbe su quella domanda. Il cambio da solo gira solo mentre il
+    pannello è acceso. La frase per un'altra sessione resta sotto, per un account che non è in elenco.
   - Anche la sessione del cervello lo chiede, prima di partire: se Claude Code non è collegato non parte, scrive il
     motivo e il gesto da fare nella sua finestra e nella cartella dati (`cervello-problema.json`), e la pagina lo mostra
     subito, al posto di un cervello «acceso» che non prende ordini.
@@ -2168,6 +2192,7 @@ quello che serve.
 | `cervello.comando` | il programma della sessione: di base `claude`, oppure il percorso del suo eseguibile |
 | `cervello.argomenti` | opzioni in più per Claude Code, per esempio `["--permission-mode", "acceptEdits"]` |
 | `cervello.ambiente` | variabili date solo al processo del cervello, per esempio `{ "CLAUDE_CONFIG_DIR": "<cartella dell'account>" }` |
+| `cervello.cambioAutomatico` | `true`: quando l'account del cervello finisce il limite d'uso (o il login), il pannello riaccende il cervello con il primo altro account che funziona (dalla 0.6.3, si accende e si spegne anche da Personalizza; di base `false`) |
 | `cervello.nomeSessione` | il nome della sessione di Claude Code (`--name`), di base `SBK Jarvis`. È una voce a parte da `nome`, quello mostrato nel pannello, e non può cominciare per «Jarvis»: si confonderebbe con la sessione di un altro assistente con quel nome sulla stessa macchina |
 | `modo` | `esempio` oppure `vero` |
 | `sbk.tipo` | `comando` (SBK collegato, finto o vero) oppure `nessuno` |

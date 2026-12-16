@@ -2827,6 +2827,59 @@ a.fonte-link[aria-current="true"] {
   user-select: all;
 }
 
+/* gli account di Claude Code da scegliere con un clic (Personalizza, «Il cervello» → «Cambia») */
+.account-scegli {
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--bordo);
+  border-radius: 14px;
+  background: var(--sup-2);
+}
+
+.account-righe {
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+
+.account-riga {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 10px;
+  align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--bordo);
+}
+
+.account-riga:last-child {
+  border-bottom: 0;
+}
+
+.account-nome {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.account-stato {
+  font-size: 13px;
+  color: var(--testo-2);
+  white-space: nowrap;
+}
+
+.account-in-uso .account-stato {
+  color: var(--accento);
+  font-weight: 600;
+}
+
+.account-scegli .campo-aiuto {
+  margin: 0;
+}
+
 /* le domande in inglese di Claude Code la prima volta: ben visibili accanto ad «Accendi il cervello» */
 .prima-volta {
   margin-top: 16px;

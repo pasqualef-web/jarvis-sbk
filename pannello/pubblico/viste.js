@@ -3649,6 +3649,46 @@ function bloccoAltraSessione(claude, dove, titolo, u = null) {
     `<button type="button" class="bottone" data-k="copia-altra-sessione" data-azione="claude-copia" data-casella="${dove}-altra-sessione">${icona(copiata ? 'spunta' : 'copia')}<span>${copiata ? 'Copiato' : 'Copia'}</span></button></div></div>`;
 }
 
+/** «alle 14:20», oppure «il 17/12 alle 14:00» se non è oggi. */
+function finoAlle(istante, adesso = Date.now()) {
+  const ms = millisecondi(istante);
+  if (!Number.isFinite(ms)) return '';
+  const d = new Date(ms);
+  const oggi = new Date(millisecondi(adesso));
+  return d.toDateString() === oggi.toDateString() ? `alle ${ora(ms)}` : `il ${d.getDate()}/${d.getMonth() + 1} alle ${ora(ms)}`;
+}
+
+/** Lo stato di un account dell'elenco, in parole. */
+function statoAccount(a, adesso) {
+  const fermo = testo(a.fermoFino) ? finoAlle(a.fermoFino, adesso) : '';
+  if (a.inUso === true) return fermo ? `in uso · fermo fino ${fermo}` : 'in uso';
+  if (a.collegato !== true) return a.motivo === 'scaduto' ? 'login scaduto' : 'non sei entrato';
+  if (fermo) return `fermo fino ${fermo}${testo(a.perche) ? ` (${a.perche})` : ''}`;
+  return 'collegato';
+}
+
+/**
+ * Gli account di Claude Code di questo computer (solo nell'installato, lo manda il server): ognuno con il suo stato e
+ * «Usa questo», che fa ripartire il cervello con quell'account; sotto, il cambio da solo quando uno finisce il limite.
+ */
+function bloccoScegliAccount(claude, u, adesso = Date.now()) {
+  const elenco = Array.isArray(claude?.account?.elenco) ? claude.account.elenco.filter((a) => a && testo(a.chiave)) : null;
+  if (!elenco) return '';
+  if (!elenco.length) return '<p class="campo-aiuto" data-k="account-cerco">Cerco gli account di Claude Code di questo computer…</p>';
+  const fermo = u.inCorso.cervello === true;
+  const righe = elenco.map((a, i) => `<li class="account-riga${a.inUso === true ? ' account-in-uso' : ''}" data-k="account-${i}">` +
+    `<span class="account-nome">${a.inUso === true ? icona('spunta') : ''}<strong>${esc(testo(a.email) || testo(a.nome) || 'account')}</strong>` +
+    `${testo(a.email) && testo(a.nome) ? ` <span class="campo-aiuto">${esc(a.nome)}</span>` : ''}</span>` +
+    `<span class="account-stato" data-k="account-stato">${esc(statoAccount(a, adesso))}</span>` +
+    (a.inUso === true ? '' : bottone({ azione: 'account-usa', etichetta: 'Usa questo', classe: 'bottone-quieto', dati: { chiave: a.chiave }, fermo: fermo || a.collegato !== true })) +
+    '</li>').join('');
+  const automatico = claude.account.automatico === true;
+  return `<div class="account-scegli" data-k="account-elenco"><p class="altra-sessione-titolo">Gli account di Claude Code di questo computer:</p>` +
+    `<ul class="account-righe">${righe}</ul>` +
+    `<p class="campo-aiuto" data-k="account-automatico">${automatico ? 'Quando un account finisce il limite passo da solo al primo che funziona.' : 'Quando un account finisce il limite il cervello si ferma finché non ne scegli un altro.'} ` +
+    `<button type="button" class="collegamento-bottone" data-k="account-automatico-bottone" data-azione="account-automatico" data-acceso="${automatico ? 'false' : 'true'}"${fermo ? ' disabled' : ''}>${automatico ? 'Spegni il cambio da solo' : 'Cambia da solo'}</button></p></div>`;
+}
+
 /**
  * Il cervello è partito davvero: acceso e con un segno di vita da questa accensione (`vivo`, lo manda il server). Un
  * server di prima non manda `vivo`: allora vale «acceso».
@@ -3729,7 +3769,8 @@ function bloccoCervello(dati, ui, dove, adesso = Date.now()) {
   const avanti = '<button type="button" class="bottone bottone-pieno" data-k="avanti" data-azione="benvenuto-avanti">Avanti</button>';
 
   // con quale account (in Personalizza con «Cambia», che mostra la frase per l'altra sessione): una riga sola
-  const cambia = !benv && testo(claude.altraSessione)
+  const conElenco = Array.isArray(claude.account?.elenco);
+  const cambia = !benv && (testo(claude.altraSessione) || conElenco)
     ? ` · <button type="button" class="collegamento-bottone" data-k="claude-cambia" data-azione="claude-cambia" aria-expanded="${u.claudeCambia ? 'true' : 'false'}">Cambia</button>`
     : '';
   // il cervello acceso con un account diverso da quello scritto adesso (cambiato mentre era acceso): quello vero
@@ -3738,9 +3779,12 @@ function bloccoCervello(dati, ui, dove, adesso = Date.now()) {
     (partitoCon
       ? `<p class="nota-riga" data-k="account-dopo">Il cervello acceso usa ancora l'account con cui è partito (${esc(partitoCon)}): ${esc(accountInParole(claude))} vale dalla prossima accensione. Per passare subito, spegnilo e riaccendilo.</p>`
       : '') +
+    // l'ultimo cambio di account (scelto qui o fatto da solo), di oggi
+    (!benv && testo(claude.account?.ultimoCambio?.testo) ? `<p class="nota-riga" role="status" data-k="account-cambio">${esc(claude.account.ultimoCambio.testo)}</p>` : '') +
     (u.claudeCambia && !benv
-      ? bloccoAltraSessione(claude, dove, 'Per usare un altro account, di\' questo alla sessione di Claude Code che lo usa:', u) +
-        (acceso && !partitoCon ? '<p class="campo-aiuto" data-k="cambia-dopo">Il cervello acceso resta con l\'account con cui è partito: quello nuovo vale dalla prossima accensione.</p>' : '')
+      ? bloccoScegliAccount(claude, u, adesso) +
+        bloccoAltraSessione(claude, dove, conElenco ? 'Per un account che non è in elenco, di\' questo alla sessione di Claude Code che lo usa:' : 'Per usare un altro account, di\' questo alla sessione di Claude Code che lo usa:', u) +
+        (acceso && !partitoCon && !conElenco ? '<p class="campo-aiuto" data-k="cambia-dopo">Il cervello acceso resta con l\'account con cui è partito: quello nuovo vale dalla prossima accensione.</p>' : '')
       : '');
   const dal = acceso && testo(dati.cervello.dal) ? ` dalle ${esc(ora(dati.cervello.dal))}` : '';
 

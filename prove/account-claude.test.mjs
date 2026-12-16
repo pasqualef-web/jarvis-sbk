@@ -241,7 +241,8 @@ test('senza riavvio: il pannello acceso rilegge solo l\'account quando il file c
   const visti = [];
   const p = await pannello(t, c, { claudeCode: (config) => { visti.push(config.cervello.ambiente.CLAUDE_CONFIG_DIR ?? null); return { trovato: true, collegato: true }; } });
   let tutto = (await p.chiedi('/api/tutto')).json;
-  assert.deepEqual(tutto.claudeCode.account, { cartella: '~/.claude, quello di serie', diSerie: true });
+  // nell'installato anche l'elenco degli account da scegliere (qui vuoto: Claude Code è finto) e il cambio da solo, spento
+  assert.deepEqual(tutto.claudeCode.account, { cartella: '~/.claude, quello di serie', diSerie: true, elenco: [], automatico: false });
   // fuori dall'app per Mac: Node e lo script, con la cartella dell'assistente
   assert.ok(tutto.claudeCode.altraSessione.endsWith(`usa-questo-claude.mjs" --casa "${c.assistente}"`), tutto.claudeCode.altraSessione);
   // un'altra sessione lancia il comando: il file cambia (e con lui un'altra voce, che il pannello acceso NON prende)

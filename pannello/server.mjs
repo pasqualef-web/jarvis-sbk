@@ -30,7 +30,7 @@ import { mattinoDaSbk } from '../lib/sbk/mattino.mjs';
 import { avvisiDaJarvis } from '../lib/sbk/avvisi.mjs';
 import { azioneMemoriaSbk, statoMemoriaSbk } from '../lib/sbk/collega-sbk.mjs';
 import { arricchisciScheda, leggiMemoria, voceDellaMemoria } from '../lib/sbk/memoria.mjs';
-import { cervelloPartito, leggiSveglia } from '../lib/sveglia.mjs';
+import { cervelloPartito, leggiErroreCervello, leggiSveglia } from '../lib/sveglia.mjs';
 import { giornoLocale } from '../lib/ore.mjs';
 import { applicaAspetto, baseDi, icoDaPagina, leggiScelte, salvaScelte, scriviIconaDesktop } from '../lib/aspetto.mjs';
 import { capito, collegataNelFile, creaLettoreDiretto, credenzialiDi, ioDalleDirette, provaDiretta, scollegaDiretta, statoDirette } from '../lib/collega/dirette.mjs';
@@ -39,7 +39,8 @@ import { prDalRiassunto } from '../lib/collega/github.mjs';
 import { servizio } from '../lib/collega/servizi.mjs';
 import { manifestSlack } from '../lib/collega/slack.mjs';
 import {
-  accendiCervello, ambienteDelCervello, chiediSpegnimentoCervello, claudeCodePronto, claudeCodeQui, comandoPerEntrare, fraseNonCollegato, problemaCervello,
+  accendiCervello, ambienteDelCervello, chiediSpegnimentoCervello, claudeCodePronto, claudeCodeQui, comandoPerEntrare, fraseNonCollegato, loginClaudeCode,
+  problemaCervello,
 } from '../lib/accensione.mjs';
 import { dimenticaArgomento, dimenticaPersona, dimenticaTutto, memoriaPerLaPagina } from '../lib/memoria.mjs';
 import { arriviPerLaPagina, azioneArrivi } from '../lib/arrivi/pagina.mjs';
@@ -56,6 +57,11 @@ import { aRichiestaPerLaPagina, accendiARichiesta, applicaARichiesta, guardaConn
 import { applicaGh, ghPerLaPagina, leggiGh, provaGh, smettiGh, usaGh } from '../lib/collega/gh.mjs';
 import { ambientePulito } from '../cervello/sessione.mjs';
 import { accountNellaConfigurazione, nomeCartella, testoPerAltraSessione } from '../lib/account-claude.mjs';
+import { leggiJson, scriviJson } from '../lib/file.mjs';
+import {
+  cartelleAccount, chiaveDi, ERRORI_LIMITE, ERRORI_LOGIN, FILE_CAMBIO, fermoFino, leggiLimiti, primoCheTorna, provaAccount, quandoTorna, scegliProssimo,
+  assicuraFiducia, scriviAccount, scriviCambioAutomatico, segnaLimite,
+} from '../lib/scegli-account.mjs';
 import { aspettoPieno } from './pubblico/aspetto.js';
 // «Configurati da solo» e la barra del sync (lib/configura/): lo stato per la pagina e le azioni della persona
 import { azioneConfigura, configuraPerLaPagina } from '../lib/configura/pannello.mjs';
@@ -253,10 +259,10 @@ function reteSicura(config) {
  * @param {() => { prossimo?: string|null, inCorso?: boolean }} [cosa.info] quello che sa chi tiene acceso il giro
  * @param {() => Date} [cosa.orologio]
  */
-export function componiTutto({ config, dati, info = () => ({}), orologio = () => new Date(), claude = claudeCodeVisto, connettore = connettoreVisto, gh = ghVisto, fileConfig = process.env.JARVIS_SBK_CONFIG, tunnel = null }) {
+export function componiTutto({ config, dati, info = () => ({}), orologio = () => new Date(), claude = claudeCodeVisto, connettore = connettoreVisto, gh = ghVisto, fileConfig = process.env.JARVIS_SBK_CONFIG, tunnel = null, elenco = claude === claudeCodeVisto ? elencoAccountVisto : () => [] }) {
   // c'è Claude Code su questo computer, ed è collegato all'account che userà il cervello? Con quale account, e (solo
   // nell'installato) la frase da dire a un'altra sessione di Claude Code per fargli usare il suo
-  const claudeCode = conAccount(claude(config), config, fileConfig);
+  const claudeCode = conAccount(claude(config), config, fileConfig, elenco);
   const adesso = orologio();
   const oggi = giornoLocale(adesso);
   const domani = giornoLocale(new Date(adesso.getTime() + 86400000));
@@ -451,16 +457,125 @@ function perLaPagina(c, config) {
  * Con quale account parte il cervello (la cartella di `cervello.ambiente`, o quella di serie), per la pagina. La frase
  * per l'altra sessione porta la cartella dell'assistente (quella della configurazione) quando non è l'app per Mac.
  */
-function conAccount(c, config, fileConfig = process.env.JARVIS_SBK_CONFIG) {
+function conAccount(c, config, fileConfig = process.env.JARVIS_SBK_CONFIG, elenco = elencoAccountVisto) {
   if (!c || typeof c !== 'object') return c;
   const cartella = typeof config?.cervello?.ambiente?.CLAUDE_CONFIG_DIR === 'string' && config.cervello.ambiente.CLAUDE_CONFIG_DIR ? config.cervello.ambiente.CLAUDE_CONFIG_DIR : null;
+  const installato = config?.installato === true;
   return {
     ...c,
-    account: { cartella: nomeCartella(cartella, casaDi(process.env)), diSerie: !cartella },
-    ...(config?.installato === true
+    account: {
+      cartella: nomeCartella(cartella, casaDi(process.env)),
+      diSerie: !cartella,
+      // nell'installato: gli account di Claude Code di questo computer, da scegliere con un clic, e il cambio da solo
+      ...(installato ? { elenco: elencoConStato(config, elenco(config)), automatico: config.cervello?.cambioAutomatico === true, ...ultimoCambioPerLaPagina(config) } : {}),
+    },
+    ...(installato
       ? { altraSessione: testoPerAltraSessione({ casa: process.env.JARVIS_SBK_CASA || (fileConfig ? path.dirname(fileConfig) : undefined) }) }
       : {}),
   };
+}
+
+// Gli account di Claude Code di questo computer, per la pagina: chi sono (`claude auth status`, che non usa il piano) e
+// fino a quando sono fermi. Si chiede in sottofondo, al massimo una volta al minuto: la pagina mostra l'ultima risposta.
+let elencoVisto = { quando: 0, valore: [], inCorso: null };
+const OGNI_ELENCO_MS = 60_000;
+
+/** Claude Code con un altro account (null = quello di serie): il programma, i suoi primi argomenti e l'ambiente. */
+function claudeConAccount(config, cartella) {
+  const suo = { ...(config?.cervello?.ambiente ?? {}) };
+  for (const nome of Object.keys(suo)) if (nome.toLowerCase() === 'claude_config_dir') delete suo[nome];
+  if (cartella) suo.CLAUDE_CONFIG_DIR = cartella;
+  const ambiente = ambientePulito(process.env, process.env.JARVIS_SBK_CONFIG ?? '', suo);
+  // come claudeCodePronto (lib/accensione.mjs): il programma di «cervello.comando», e per «claude» anche ~/.local/bin
+  const [nome, ...primi] = config?.cervello?.comando ?? ['claude'];
+  let programma = null;
+  try {
+    programma = trovaProgramma(nome, { ambiente, piattaforma: process.platform });
+  } catch {
+    programma = null;
+  }
+  if (!programma && nome === 'claude') programma = claudeCodeQui({ ambiente, casa: casaDi(ambiente) }).programma;
+  return { programma, primi, ambiente, cartella: path.join(RADICE, 'cervello') };
+}
+
+/** Il login di un account, chiesto a Claude Code (non usa il piano). */
+async function loginAccount(config, account) {
+  return loginClaudeCode(claudeConAccount(config, account.cartella));
+}
+
+// le email degli account viste dall'ultimo `claude auth status` (elenco, «Usa questo», cambio da solo): per le frasi
+const emailViste = new Map();
+const ricordaEmail = (chiave, login) => {
+  if (login?.email) emailViste.set(chiave, login.email);
+  return login;
+};
+
+/** Il nome di un account per le frasi: la sua email se la sappiamo, altrimenti la cartella. */
+function nomeAccount(chiave) {
+  if (emailViste.has(chiave)) return emailViste.get(chiave);
+  return chiave === 'di-serie' ? '~/.claude' : nomeCartella(chiave, casaDi(process.env));
+}
+
+/** «alle 14:20», oppure «il 17/12 alle 14:00» se non è oggi. */
+function quandoInParole(d, adesso = new Date()) {
+  const x = new Date(d);
+  const ora = x.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+  return x.toDateString() === adesso.toDateString() ? `alle ${ora}` : `il ${x.getDate()}/${x.getMonth() + 1} alle ${ora}`;
+}
+
+function elencoAccountVisto(config) {
+  const ora = Date.now();
+  if (ora - elencoVisto.quando >= OGNI_ELENCO_MS && !elencoVisto.inCorso) {
+    elencoVisto.quando = ora;
+    elencoVisto.inCorso = elencoAccountAdesso(config).catch(() => null).finally(() => { elencoVisto.inCorso = null; });
+  }
+  return elencoVisto.valore;
+}
+
+/** L'elenco per la pagina: quale usa adesso il cervello e fino a quando gli altri sono fermi. */
+function elencoConStato(config, elenco) {
+  if (!Array.isArray(elenco)) return [];
+  const limiti = config?.cartellaDati ? leggiLimiti(config.cartellaDati) : {};
+  const inUso = chiaveDi(config?.cervello?.ambiente?.CLAUDE_CONFIG_DIR);
+  return elenco.map((a) => {
+    ricordaEmail(a.chiave, a);
+    const fino = fermoFino(limiti, a.chiave);
+    return { ...a, inUso: a.chiave === inUso, ...(fino ? { fermoFino: fino.toISOString(), perche: testoCorto(limiti[a.chiave]?.perche) } : {}) };
+  });
+}
+
+const testoCorto = (t) => (typeof t === 'string' ? t.slice(0, 160) : '');
+
+async function elencoAccountAdesso(config) {
+  const casa = casaDi(process.env);
+  const cartelle = cartelleAccount({ casaUtente: casa, configurata: config?.cervello?.ambiente?.CLAUDE_CONFIG_DIR ?? null });
+  const valore = [];
+  for (const a of cartelle) {
+    const l = ricordaEmail(a.chiave, await loginAccount(config, a).catch(() => ({ collegato: null, motivo: 'sconosciuto' })));
+    valore.push({
+      chiave: a.chiave,
+      nome: a.cartella ? nomeCartella(a.cartella, casa) : '~/.claude',
+      collegato: l.collegato === true,
+      motivo: l.motivo,
+      ...(l.email ? { email: l.email } : {}),
+    });
+  }
+  elencoVisto.valore = valore;
+  elencoVisto.quando = Date.now();
+  return valore;
+}
+
+/** Dimentica l'elenco: la prossima pagina lo richiede (un account è cambiato o è appena entrato). */
+function dimenticaElenco() {
+  elencoVisto.quando = 0;
+}
+
+/** L'ultimo cambio di account fatto da solo, per la pagina: solo se è di oggi. */
+function ultimoCambioPerLaPagina(config) {
+  if (!config?.cartellaDati) return {};
+  const c = leggiJson(path.join(config.cartellaDati, FILE_CAMBIO), null);
+  if (!c || !(Date.parse(c.quando) > Date.now() - 12 * 3_600_000)) return {};
+  return { ultimoCambio: { quando: c.quando, testo: testoCorto(c.testo) } };
 }
 
 /** Dimentica l'ultima risposta di Claude Code: la prossima pagina la richiede subito (l'account è cambiato). */
@@ -796,6 +911,166 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
     return true;
   }
 
+  // L'account del cervello scelto dalla pagina («Usa questo») o cambiato da solo quando il suo finisce il limite
+  // (lib/scegli-account.mjs). Un cambio alla volta. Nelle prove: `collegamento.loginAccount`, `collegamento.provaAccount`,
+  // `collegamento.cartelleAccount`, `collegamento.chiudiFinestre` e `collegamento.attesaCambioMs` al posto delle cose
+  // vere (nessuna prova lancia Claude Code né tocca il Terminale).
+  let cambioInCorso = false;
+  const loginDi = async (account) => ricordaEmail(account.chiave, await (collegamento.loginAccount ?? ((a) => loginAccount(config, a)))(account));
+  const provaDi = (account) => (collegamento.provaAccount ?? ((a) => provaAccount(claudeConAccount(config, a.cartella))))(account);
+  const elencoCartelle = () => (collegamento.cartelleAccount ?? (() => cartelleAccount({ casaUtente: casaDi(process.env), configurata: config.cervello.ambiente.CLAUDE_CONFIG_DIR ?? null })))();
+  const attesaCambioMs = Number.isFinite(collegamento.attesaCambioMs) ? collegamento.attesaCambioMs : 1000;
+  const pausa = (ms) => new Promise((r) => { setTimeout(r, ms).unref?.(); });
+  const fileCambio = () => path.join(config.cartellaDati, FILE_CAMBIO);
+  const oraCorta = (d) => new Date(d).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+
+  /** Sul Mac chiude le finestre del Terminale dei cervelli di prima rimaste con «[Processo completato]». */
+  function chiudiFinestreFinite() {
+    if (collegamento.chiudiFinestre) return collegamento.chiudiFinestre();
+    if (!SU_MAC) return undefined;
+    const titolo = `${config.nome} - cervello`.replace(/["\\]/g, '');
+    execFile('osascript', ['-e', `tell application "Terminal"
+  repeat with w in (every window)
+    try
+      if (name of w contains "${titolo}") and not (busy of selected tab of w) then close w
+    end try
+  end repeat
+end tell`], { timeout: 15000 }, () => {});
+    return undefined;
+  }
+
+  /**
+   * Il cervello passa all'account: lo scrive nella configurazione e, se il cervello è acceso, lo spegne e lo riaccende
+   * (la sessione rilegge la configurazione all'accensione).
+   * @returns {Promise<{ riacceso: boolean }>}
+   */
+  async function passaAAccount(account) {
+    const fileConfig = collegamento.fileConfig ?? process.env.JARVIS_SBK_CONFIG;
+    if (!fileConfig) throw new ErroreJarvis('Non so dov\'è la configurazione dell\'assistente.', { http: 500 });
+    try {
+      assicuraFiducia({ cartella: account.cartella, cartellaCervello: path.join(RADICE, 'cervello'), casaUtente: casaDi(process.env) });
+    } catch {
+      // al massimo Claude Code lo chiede nella finestra del cervello
+    }
+    scriviAccount(fileConfig, account.cartella);
+    if (account.cartella) config.cervello.ambiente.CLAUDE_CONFIG_DIR = account.cartella;
+    else delete config.cervello.ambiente.CLAUDE_CONFIG_DIR;
+    dimenticaClaudeVisto();
+    dimenticaConnettore();
+    dimenticaElenco();
+    if (!statoCervello(dati).acceso) return { riacceso: false };
+    chiediSpegnimentoCervello(config.cartellaDati, orologio());
+    for (let i = 0; i < 45 && statoCervello(dati).acceso; i++) await pausa(attesaCambioMs);
+    if (statoCervello(dati).acceso) throw new ErroreJarvis('Il cervello non si spegne: chiudi la sua finestra, poi accendilo da qui.', { http: 409 });
+    await pausa(attesaCambioMs * 2);
+    const c = await (collegamento.claudeCode ?? claudeCodeAdesso)(config);
+    if (!c.collegato) throw new ErroreJarvis(fraseNonCollegato(c, { terminale: TERMINALE, comando: comandoPerEntrare(config.cervello.ambiente) }), { http: 409 });
+    await accendiCervello({ config, fileConfig, apriTerminale });
+    chiudiFinestreFinite();
+    return { riacceso: true };
+  }
+
+  /** «Usa questo» dalla pagina: controlla subito che l'account ci sia e sia entrato, poi cambia in sottofondo. */
+  async function usaAccount(chiave) {
+    if (cambioInCorso) throw new ErroreJarvis('Sto già cambiando account: aspetta qualche secondo.', { http: 429 });
+    const account = elencoCartelle().find((a) => a.chiave === chiave);
+    if (!account) throw new ErroreJarvis('Questo account non c\'è più su questo computer.', { http: 400 });
+    if (chiaveDi(config.cervello.ambiente.CLAUDE_CONFIG_DIR) === chiave) return 'Il cervello usa già questo account.';
+    const l = await loginDi(account);
+    if (l?.collegato !== true) {
+      const comando = account.cartella ? `CLAUDE_CONFIG_DIR="${account.cartella}" claude auth login` : 'claude auth login';
+      throw new ErroreJarvis(`Con questo account ${l?.motivo === 'scaduto' ? 'il login è scaduto' : 'non sei entrato'}: rifallo con «${comando}» nel ${SU_MAC ? 'Terminale' : 'PowerShell'}, poi riprova.`, { http: 409 });
+    }
+    const nome = l.email ?? nomeAccount(chiave);
+    const acceso = statoCervello(dati).acceso;
+    cambioInCorso = true;
+    passaAAccount(account)
+      .then(() => scriviJson(fileCambio(), { quando: orologio().toISOString(), testo: `Alle ${oraCorta(orologio())} hai scelto ${nome}${acceso ? ': il cervello è ripartito con questo account.' : '.'}`, ...(acceso ? { inProva: { chiave, dal: orologio().toISOString() } } : {}) }))
+      .catch((e) => scriviJson(fileCambio(), { quando: orologio().toISOString(), testo: `Non sono riuscito a passare a ${nome}: ${e?.message ?? 'errore'}` }))
+      .finally(() => { cambioInCorso = false; dimenticaElenco(); dopoAzione(); });
+    return acceso ? `Passo a ${nome}: il cervello si spegne e riparte con questo account fra qualche secondo.` : `Fatto: il cervello partirà con ${nome}.`;
+  }
+
+  function notifica(testo) {
+    if (collegamento.chiudiFinestre || !SU_MAC) return; // nelle prove e fuori dal Mac niente avvisi
+    const t = String(testo).replace(/["\\]/g, '').slice(0, 220);
+    execFile('osascript', ['-e', `display notification "${t}" with title "${String(config.nome).replace(/["\\]/g, '')}"`], { timeout: 10000 }, () => {});
+  }
+
+  /**
+   * Il cambio da solo, ogni minuto («cervello.cambioAutomatico»): se il cervello acceso si è fermato per il limite d'uso
+   * (o il login) del suo account, passa al primo account che risponde a una domanda di prova. Se il cervello non parte
+   * con l'account nuovo entro 5 minuti, quell'account si lascia stare per un'ora e si prova il prossimo.
+   */
+  async function passoCambioAccount() {
+    if (cambioInCorso || config.cervello?.cambioAutomatico !== true) return;
+    const stato = statoCervello(dati);
+    if (!stato.acceso) return;
+    const adesso = orologio();
+    const attuale = chiaveDi(config.cervello.ambiente.CLAUDE_CONFIG_DIR);
+    const cambio = leggiJson(fileCambio(), null);
+    if (cambio?.inProva) {
+      if (cambio.inProva.chiave === attuale && !cervelloPartito(dati, stato)) {
+        if (adesso.getTime() - Date.parse(cambio.inProva.dal) < 5 * 60_000) return;
+        segnaLimite(config.cartellaDati, attuale, new Date(adesso.getTime() + 3_600_000), 'il cervello non è partito in 5 minuti');
+        return cambiaDaSolo(attuale, 'non faceva partire il cervello (fermo da 5 minuti)', null);
+      }
+      scriviJson(fileCambio(), { quando: cambio.quando, testo: cambio.testo });
+    }
+    const errore = leggiErroreCervello(dati);
+    if (!errore || ![...ERRORI_LIMITE, ...ERRORI_LOGIN].includes(errore.errore)) return;
+    if (!(Date.parse(errore.quando) >= Date.parse(stato.dal))) return; // un errore di prima di questa accensione
+    const login = ERRORI_LOGIN.includes(errore.errore);
+    const perche = login ? 'aveva perso il login' : 'aveva finito il limite';
+    // lo stesso errore già visto (tutti gli account erano fermi): si riprova solo quando uno è tornato, e l'account
+    // attuale non si segna di nuovo (il suo «resets 2:20pm» letto dopo le 14:20 vorrebbe dire domani)
+    if (cambio?.erroreVisto === errore.quando) {
+      const limiti = leggiLimiti(config.cartellaDati);
+      if (elencoCartelle().every((a) => fermoFino(limiti, a.chiave, adesso))) return;
+      return cambiaDaSolo(attuale, perche, fermoFino(limiti, attuale, adesso), errore.quando);
+    }
+    const torna = Date.parse(errore.torna);
+    const fino = login ? new Date(adesso.getTime() + 6 * 3_600_000) : Number.isFinite(torna) && torna > adesso.getTime() ? new Date(torna) : quandoTorna(errore.messaggio, adesso) ?? new Date(adesso.getTime() + 3_600_000);
+    segnaLimite(config.cartellaDati, attuale, fino, login ? 'login scaduto' : 'limite d\'uso finito');
+    return cambiaDaSolo(attuale, perche, fino, errore.quando);
+  }
+
+  async function cambiaDaSolo(attuale, perche, fino, quandoErrore = null) {
+    cambioInCorso = true;
+    try {
+      const elenco = elencoCartelle();
+      const { scelto, scartati } = await scegliProssimo({ elenco, attuale, limiti: leggiLimiti(config.cartellaDati), adesso: orologio(), login: loginDi, prova: provaDi });
+      for (const s of scartati) segnaLimite(config.cartellaDati, s.chiave, s.fino, s.perche);
+      // per la frase: l'email dell'account di prima, se ancora non la sappiamo (`claude auth status` non usa il piano)
+      const prima = elenco.find((a) => a.chiave === attuale);
+      if (prima && !emailViste.has(attuale)) await loginDi(prima).catch(() => null);
+      const da = nomeAccount(attuale);
+      if (!scelto) {
+        const primo = primoCheTorna(leggiLimiti(config.cartellaDati), elenco, orologio());
+        const testo = `Alle ${oraCorta(orologio())} tutti gli account erano fermi: riprovo da solo ${primo ? quandoInParole(primo, orologio()) : 'fra un\'ora'}.`;
+        const ultimo = leggiJson(fileCambio(), null);
+        if (!quandoErrore || ultimo?.erroreVisto !== quandoErrore) notifica(testo);
+        scriviJson(fileCambio(), { quando: orologio().toISOString(), testo, ...(quandoErrore ? { erroreVisto: quandoErrore } : {}) });
+        return;
+      }
+      const a = nomeAccount(scelto.chiave);
+      await passaAAccount(scelto);
+      const testo = `Alle ${oraCorta(orologio())} sono passato da ${da} a ${a}: ${da} ${perche}${fino ? ` (torna ${quandoInParole(fino, orologio())})` : ''}.`;
+      scriviJson(fileCambio(), { quando: orologio().toISOString(), testo, inProva: { chiave: scelto.chiave, dal: orologio().toISOString() } });
+      notifica(testo);
+    } catch (e) {
+      scriviJson(fileCambio(), { quando: orologio().toISOString(), testo: `Alle ${oraCorta(orologio())} non sono riuscito a cambiare account: ${e?.message ?? 'errore'}`, ...(quandoErrore ? { erroreVisto: quandoErrore } : {}) });
+    } finally {
+      cambioInCorso = false;
+      dimenticaElenco();
+      dopoAzione();
+    }
+  }
+  const timerAccount = config.installato === true && config.modo === 'vero'
+    ? setInterval(() => { passoCambioAccount().catch(() => {}); }, collegamento.passoAccountMs ?? 60_000)
+    : null;
+  timerAccount?.unref?.();
+
   // nell'installato il login di Claude Code si chiede subito, in sottofondo: la prima pagina ha già la risposta di
   // Claude Code e non quella dei file (che sul Mac può dire «collegato» a login scaduto)
   if (config.installato === true && !collegamento.claudeCode) {
@@ -1105,7 +1380,21 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
       });
       return rispondi(res, 200, { ok: true, messaggio: `Si apre ${TERMINALE} con Claude Code: entra con il tuo account. Questa pagina se ne accorge da sola.` });
     }
-    if (corpo.azione !== 'accendi') throw new ErroreJarvis('Sul cervello puoi fare «accendi», «spegni», «entra» oppure «ricontrolla».', { http: 400 });
+    // «Usa questo» accanto a un account dell'elenco: il cervello passa a quell'account (se è acceso, riparte)
+    if (corpo.azione === 'account') {
+      if (typeof corpo.chiave !== 'string' || !corpo.chiave) throw new ErroreJarvis('Quale account?', { http: 400 });
+      return rispondi(res, 200, { ok: true, messaggio: await usaAccount(corpo.chiave) });
+    }
+    // «Cambia da solo quando un account finisce il limite»: acceso o spento
+    if (corpo.azione === 'automatico') {
+      const fileConfig = collegamento.fileConfig ?? process.env.JARVIS_SBK_CONFIG;
+      if (!fileConfig) throw new ErroreJarvis('Non so dov\'è la configurazione dell\'assistente.', { http: 500 });
+      const acceso = corpo.acceso === true;
+      scriviCambioAutomatico(fileConfig, acceso);
+      config.cervello.cambioAutomatico = acceso;
+      return rispondi(res, 200, { ok: true, messaggio: acceso ? 'Quando un account finisce il limite, passo da solo al primo che funziona.' : 'Cambio da solo spento: l\'account lo scegli tu.' });
+    }
+    if (corpo.azione !== 'accendi') throw new ErroreJarvis('Sul cervello puoi fare «accendi», «spegni», «entra», «ricontrolla», «account» oppure «automatico».', { http: 400 });
     if (statoCervello(dati).acceso) throw new ErroreJarvis('Il cervello è già acceso.', { http: 409 });
     // chiesto adesso, con l'ambiente del cervello (la cartella dell'account di «cervello.ambiente» compresa)
     const claude = await (collegamento.claudeCode ?? claudeCodeAdesso)(config);
@@ -1603,7 +1892,7 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
         if (!tokenGiusto(req)) return errore(res, 403, 'Manca il permesso: ricarica la pagina.');
         spegnimento?.visto(); // una richiesta con il token giusto: la pagina è aperta
         if (percorso === '/api/tutto') rileggiAccount();
-        if (percorso === '/api/tutto') return rispondi(res, 200, componiTutto({ config, dati, info, orologio, gh: trovaGh, tunnel, fileConfig: collegamento.fileConfig ?? process.env.JARVIS_SBK_CONFIG, ...(collegamento.claudeCode ? { claude: collegamento.claudeCode } : {}), ...(collegamento.connettoreTask ? { connettore: collegamento.connettoreTask } : {}) }));
+        if (percorso === '/api/tutto') return rispondi(res, 200, componiTutto({ config, dati, info, orologio, gh: trovaGh, tunnel, fileConfig: collegamento.fileConfig ?? process.env.JARVIS_SBK_CONFIG, ...(collegamento.claudeCode ? { claude: collegamento.claudeCode } : {}), ...(collegamento.elencoAccount ? { elenco: collegamento.elencoAccount } : {}), ...(collegamento.connettoreTask ? { connettore: collegamento.connettoreTask } : {}) }));
         if (percorso === '/api/persona') return apiPersona(res, indirizzo);
         if (percorso === '/api/immagine') return apiImmagine(res, indirizzo);
         return errore(res, 404, 'Non trovato.');
@@ -1706,6 +1995,7 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
 
   async function chiudi() {
     if (timerInvii) clearInterval(timerInvii);
+    if (timerAccount) clearInterval(timerAccount);
     spegnimento.ferma();
     // il tunnel aperto da qui si chiude sempre con il pannello (con i programmi che ha lanciato)
     await tunnel.ferma().catch(() => {});

@@ -234,7 +234,8 @@ async function pannello(t, { installato = true, modo = 'vero', claude = { trovat
 test('le rotte del cervello: si accende solo nell\'installato, con Claude Code presente e collegato; si spegne con una richiesta', async (t) => {
   const p = await pannello(t, { claude: { trovato: false, collegato: false } });
   const cc = (await p.chiedi('/api/tutto')).json.claudeCode;
-  assert.deepEqual([cc.trovato, cc.collegato, cc.account], [false, false, { cartella: '~/.claude, quello di serie', diSerie: true }]);
+  // nell'installato anche l'elenco degli account da scegliere (qui vuoto: Claude Code è finto) e il cambio da solo, spento
+  assert.deepEqual([cc.trovato, cc.collegato, cc.account], [false, false, { cartella: '~/.claude, quello di serie', diSerie: true, elenco: [], automatico: false }]);
   // la frase per un'altra sessione di Claude Code, con il comando che la fa usare all'assistente
   assert.match(cc.altraSessione, /^Fai in modo che l'Assistente AI usi il Claude che stiamo usando: lancia ".*" ".*usa-questo-claude\.mjs"/);
   let r = await p.chiedi('/api/cervello', { azione: 'accendi' });

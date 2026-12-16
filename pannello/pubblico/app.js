@@ -1189,10 +1189,11 @@ function azioneTunnel(azione, bersaglio) {
 // La frase del server resta sotto il pulsante per qualche secondo; lo stato vero (acceso o no) arriva da /api/tutto.
 // Il cervello e Claude Code: «Accendi il cervello», «Spegni il cervello», «Entra adesso» (apre Claude Code nel
 // Terminale, con l'account del cervello) e «Ho fatto, ricontrolla» (chiede di nuovo a Claude Code se c'è).
-function azioneCervello(cosa) {
+function azioneCervello(cosa, altro = {}) {
   delete stato.ui.esiti.cervello;
   const fatto = esegui('cervello', async () => {
-    const risposta = await api('/api/cervello', { azione: cosa });
+    // «Usa questo» chiede prima il login dell'account a Claude Code: qualche secondo in più
+    const risposta = await api('/api/cervello', { azione: cosa, ...altro }, cosa === 'account' ? 30000 : 15000);
     // «Ho fatto, ricontrolla» con Claude Code trovato: il caso nuovo lo dice già la pagina, la frase sarebbe doppia
     if (cosa === 'ricontrolla' && risposta?.trovato === true) return;
     if (risposta && typeof risposta.messaggio === 'string') {
@@ -1778,6 +1779,14 @@ function alClic(evento) {
   }
   if (azione === 'claude-copia') {
     copiaCasella(bersaglio.dataset.casella || '', 'cervello');
+    return;
+  }
+  if (azione === 'account-usa') {
+    azioneCervello('account', { chiave: bersaglio.dataset.chiave || '' });
+    return;
+  }
+  if (azione === 'account-automatico') {
+    azioneCervello('automatico', { acceso: bersaglio.dataset.acceso === 'true' });
     return;
   }
   if (azione === 'claude-cambia') {
