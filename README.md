@@ -232,7 +232,11 @@ un piccolo avviatore, `AssistenteAI.exe`. Crea il collegamento nel menu Start e,
     si fida della cartella del cervello (`projects[<kit>/cervello].hasTrustDialogAccepted` nel suo `.claude.json`, con
     i permessi di prima), la risposta che la persona darebbe a «Is this a project you trust?»; senza, un cambio da solo
     verso un account mai usato dal cervello si fermerebbe su quella domanda. Il cambio da solo gira solo mentre il
-    pannello è acceso. La frase per un'altra sessione resta sotto, per un account che non è in elenco.
+    pannello è acceso. La frase per un'altra sessione resta sotto, per un account che non è in elenco: la cartella che
+    quel comando scrive, se non è una `~/.claude-qualcosa` (per esempio il profilo di una sessione di Orca), il pannello
+    la ricorda in `account-altri.json` (le ultime sei) e resta in elenco anche dopo un cambio, finché esiste. Il perché
+    di un account fermo si dice corto e in italiano («limite di 5 ore finito», «limite settimanale finito»), e l'ultimo
+    cambio non si mostra più se nel frattempo il cervello è passato a un altro account.
   - Anche la sessione del cervello lo chiede, prima di partire: se Claude Code non è collegato non parte, scrive il
     motivo e il gesto da fare nella sua finestra e nella cartella dati (`cervello-problema.json`), e la pagina lo mostra
     subito, al posto di un cervello «acceso» che non prende ordini.

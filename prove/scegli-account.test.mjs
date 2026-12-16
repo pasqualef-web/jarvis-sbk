@@ -8,8 +8,8 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import {
-  assicuraFiducia, cartelleAccount, chiaveDi, fermoFino, FILE_CAMBIO, FILE_LIMITI, leggiLimiti, primoCheTorna, provaAccount, quandoTorna,
-  scegliProssimo, scriviAccount, scriviCambioAutomatico, segnaLimite,
+  assicuraFiducia, cartelleAccount, chiaveDi, fermoFino, FILE_CAMBIO, FILE_LIMITI, leggiLimiti, leggiRicordate, percheBreve, primoCheTorna, provaAccount,
+  quandoTorna, ricordaCartella, scegliProssimo, scriviAccount, scriviCambioAutomatico, segnaLimite,
 } from '../lib/scegli-account.mjs';
 import { FILE_SPEGNI_CERVELLO } from '../lib/accensione.mjs';
 import { normalizzaConfig } from '../lib/config.mjs';
@@ -56,6 +56,40 @@ test('gli account di questo computer: quello di serie, le ~/.claude-qualcosa con
   assert.equal(cartelleAccount({ casaUtente: casa, configurata: path.join(casa, '.claude-max') }).length, 3);
   assert.equal(chiaveDi(null), 'di-serie');
   assert.equal(chiaveDi(''), 'di-serie');
+});
+
+test('le cartelle fuori da ~/.claude-qualcosa (una sessione di Orca) si ricordano e restano in elenco finché esistono', (t) => {
+  const casa = cartellaTemporanea(t);
+  const dati = path.join(casa, 'dati');
+  fs.mkdirSync(dati);
+  fs.mkdirSync(path.join(casa, '.claude'));
+  const orca = path.join(casa, 'Library', 'Application Support', 'orca', 'claude-profiles', 'abc', 'home');
+  fs.mkdirSync(orca, { recursive: true });
+  fs.writeFileSync(path.join(orca, '.claude.json'), '{}');
+  assert.equal(ricordaCartella(dati, orca, casa), true);
+  assert.equal(ricordaCartella(dati, orca, casa), false, 'già la prima: non si riscrive');
+  assert.equal(ricordaCartella(dati, path.join(casa, '.claude-lavoro'), casa), false, 'le ~/.claude-qualcosa si trovano da sole');
+  assert.equal(ricordaCartella(dati, path.join(casa, '.claude'), casa), false);
+  assert.equal(ricordaCartella(dati, null, casa), false);
+  assert.deepEqual(leggiRicordate(dati), [orca]);
+  // non è più quella della configurazione, ma resta in elenco
+  assert.deepEqual(cartelleAccount({ casaUtente: casa, ricordate: leggiRicordate(dati) }).map((a) => a.cartella), [null, orca]);
+  // tolta (Orca ha cambiato profilo): sparisce dall'elenco da sola
+  fs.rmSync(path.join(casa, 'Library'), { recursive: true });
+  assert.deepEqual(cartelleAccount({ casaUtente: casa, ricordate: leggiRicordate(dati) }).map((a) => a.cartella), [null]);
+  // al massimo le ultime sei, la più recente prima
+  for (let i = 0; i < 8; i++) ricordaCartella(dati, path.join(casa, `altra-${i}`), casa);
+  assert.equal(leggiRicordate(dati).length, 6);
+  assert.equal(leggiRicordate(dati)[0], path.join(casa, 'altra-7'));
+});
+
+test('il perché di un account fermo, corto e in italiano', () => {
+  assert.equal(percheBreve('You\'ve hit your 5-hour limit · resets 2:20pm (Europe/Rome)'), 'limite di 5 ore finito');
+  assert.equal(percheBreve('You\'ve hit your weekly limit · resets Dec 17 at 2pm'), 'limite settimanale finito');
+  assert.equal(percheBreve('Usage limit reached · limit resets 2:50pm'), 'limite d\'uso finito');
+  assert.equal(percheBreve('login scaduto'), 'login scaduto');
+  assert.equal(percheBreve('Ignoring 2 permissions.allow entries from .claude/settings.json: this workspace has not been trusted. Run Claude Code interactively').length, 58, 'un avviso lungo si accorcia');
+  assert.equal(percheBreve(''), '');
 });
 
 test('quando torna il limite, dalla riga di Claude Code', () => {
@@ -129,7 +163,10 @@ test('la prova di un account: una domanda minima a Haiku, senza connettori; il l
   const limite = await provaAccount({ ...base, esegui: finto([new Error('uscita 1'), 'You\'ve hit your 5-hour limit · resets 2:20pm (Europe/Rome)\n', '']) });
   assert.equal(limite.ok, false);
   assert.deepEqual(limite.fino, new Date(2026, 11, 16, 14, 20));
-  assert.match(limite.perche, /5-hour limit/);
+  assert.equal(limite.perche, 'limite di 5 ore finito');
+  // il limite prima di un avviso: il perché è il limite, non l'avviso (successo davvero il 16/12 con t1 e pasqualef)
+  const conAvviso = await provaAccount({ ...base, esegui: finto([new Error('uscita 1'), 'You\'ve hit your weekly limit · resets Dec 17 at 2pm\n', 'Ignoring 2 permissions.allow entries from .claude/settings.json: this workspace has not been trusted.\n']) });
+  assert.deepEqual([conAvviso.perche, conAvviso.fino], ['limite settimanale finito', new Date(2026, 11, 17, 14, 0)]);
   const altro = await provaAccount({ ...base, esegui: finto([new Error('uscita 1'), '', 'qualcosa non va']) });
   assert.deepEqual([altro.ok, altro.fino.getTime() - adesso().getTime()], [false, 15 * 60_000], 'un altro errore: si riprova fra un quarto d\'ora');
   assert.equal((await provaAccount({ ...base, programma: null })).ok, false);
@@ -301,6 +338,17 @@ test('«Usa questo» a cervello acceso: lo spegne e lo riaccende con l\'account 
   assert.equal(p.cambio().inProva.chiave, p.b);
   // la pagina mostra l'ultimo cambio
   assert.match((await p.chiedi('/api/tutto')).json.claudeCode.account.ultimoCambio.testo, /hai scelto b@studio\.example/);
+});
+
+test('l\'ultimo cambio non si mostra più quando il cervello è passato a un altro account da fuori', async (t) => {
+  const p = await pannello(t, { acceso: false });
+  fs.writeFileSync(path.join(p.config.cartellaDati, FILE_CAMBIO), JSON.stringify({ quando: new Date().toISOString(), testo: 'Alle 12:24 tutti gli account erano fermi.', account: 'di-serie' }));
+  assert.match((await p.chiedi('/api/tutto')).json.claudeCode.account.ultimoCambio.testo, /tutti gli account erano fermi/);
+  // «--usa-questo-claude» da un'altra sessione: la configurazione dice c
+  const grezzo = p.scritto();
+  grezzo.cervello.ambiente.CLAUDE_CONFIG_DIR = p.c;
+  fs.writeFileSync(p.file, JSON.stringify(grezzo));
+  assert.equal((await p.chiedi('/api/tutto')).json.claudeCode.account.ultimoCambio, undefined);
 });
 
 test('«Cambia da solo»: acceso e spento dalla pagina, scritto nella configurazione', async (t) => {

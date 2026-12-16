@@ -2846,7 +2846,8 @@ a.fonte-link[aria-current="true"] {
 
 .account-riga {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  /* la mail non si spezza: il nome ha il suo spazio, lo stato va a capo */
+  grid-template-columns: minmax(16rem, max-content) minmax(0, 1fr) auto;
   gap: 10px;
   align-items: center;
   padding: 6px 0;
@@ -2859,16 +2860,15 @@ a.fonte-link[aria-current="true"] {
 
 .account-nome {
   display: inline-flex;
-  gap: 6px;
-  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  align-items: baseline;
   min-width: 0;
-  overflow-wrap: anywhere;
 }
 
 .account-stato {
   font-size: 13px;
   color: var(--testo-2);
-  white-space: nowrap;
 }
 
 .account-in-uso .account-stato {
@@ -2878,6 +2878,23 @@ a.fonte-link[aria-current="true"] {
 
 .account-scegli .campo-aiuto {
   margin: 0;
+}
+
+/* finestra stretta: lo stato va sotto la mail, il pulsante resta a destra */
+@media (max-width: 640px) {
+  .account-riga {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .account-riga > .account-stato {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .account-riga > .bottone {
+    grid-column: 2;
+    grid-row: 1;
+  }
 }
 
 /* le domande in inglese di Claude Code la prima volta: ben visibili accanto ad «Accendi il cervello» */

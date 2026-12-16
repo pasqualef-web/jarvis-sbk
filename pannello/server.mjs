@@ -60,7 +60,7 @@ import { accountNellaConfigurazione, nomeCartella, testoPerAltraSessione } from 
 import { leggiJson, scriviJson } from '../lib/file.mjs';
 import {
   cartelleAccount, chiaveDi, ERRORI_LIMITE, ERRORI_LOGIN, FILE_CAMBIO, fermoFino, leggiLimiti, primoCheTorna, provaAccount, quandoTorna, scegliProssimo,
-  assicuraFiducia, scriviAccount, scriviCambioAutomatico, segnaLimite,
+  assicuraFiducia, leggiRicordate, percheBreve, ricordaCartella, scriviAccount, scriviCambioAutomatico, segnaLimite,
 } from '../lib/scegli-account.mjs';
 import { aspettoPieno } from './pubblico/aspetto.js';
 // «Configurati da solo» e la barra del sync (lib/configura/): lo stato per la pagina e le azioni della persona
@@ -540,21 +540,38 @@ function elencoConStato(config, elenco) {
   return elenco.map((a) => {
     ricordaEmail(a.chiave, a);
     const fino = fermoFino(limiti, a.chiave);
-    return { ...a, inUso: a.chiave === inUso, ...(fino ? { fermoFino: fino.toISOString(), perche: testoCorto(limiti[a.chiave]?.perche) } : {}) };
+    return { ...a, inUso: a.chiave === inUso, ...(fino ? { fermoFino: fino.toISOString(), perche: percheBreve(limiti[a.chiave]?.perche) } : {}) };
   });
 }
 
 const testoCorto = (t) => (typeof t === 'string' ? t.slice(0, 160) : '');
 
+/**
+ * Gli account di questo computer, con quella della configurazione ricordata se sta fuori da `~/.claude-qualcosa` (per
+ * esempio la cartella di una sessione di Orca scelta con «--usa-questo-claude»): così resta in elenco dopo un cambio.
+ */
+function cartelleDelComputer(config) {
+  const casa = casaDi(process.env);
+  const configurata = config?.cervello?.ambiente?.CLAUDE_CONFIG_DIR ?? null;
+  if (config?.cartellaDati) {
+    try {
+      ricordaCartella(config.cartellaDati, configurata, casa);
+    } catch {
+      // al prossimo giro
+    }
+  }
+  return cartelleAccount({ casaUtente: casa, configurata, ricordate: config?.cartellaDati ? leggiRicordate(config.cartellaDati) : [] });
+}
+
 async function elencoAccountAdesso(config) {
   const casa = casaDi(process.env);
-  const cartelle = cartelleAccount({ casaUtente: casa, configurata: config?.cervello?.ambiente?.CLAUDE_CONFIG_DIR ?? null });
+  const cartelle = cartelleDelComputer(config);
   const valore = [];
   for (const a of cartelle) {
     const l = ricordaEmail(a.chiave, await loginAccount(config, a).catch(() => ({ collegato: null, motivo: 'sconosciuto' })));
     valore.push({
       chiave: a.chiave,
-      nome: a.cartella ? nomeCartella(a.cartella, casa) : '~/.claude',
+      nome: nomeVisibile(a.cartella, casa),
       collegato: l.collegato === true,
       motivo: l.motivo,
       ...(l.email ? { email: l.email } : {}),
@@ -563,6 +580,13 @@ async function elencoAccountAdesso(config) {
   elencoVisto.valore = valore;
   elencoVisto.quando = Date.now();
   return valore;
+}
+
+/** La cartella di un account per la pagina: quella di un profilo di Orca (un percorso lunghissimo) si dice a parole. */
+function nomeVisibile(cartella, casa) {
+  if (!cartella) return '~/.claude';
+  if (/[\\/]orca[\\/]claude-profiles[\\/]/.test(cartella)) return 'profilo di Orca';
+  return nomeCartella(cartella, casa);
 }
 
 /** Dimentica l'elenco: la prossima pagina lo richiede (un account è cambiato o è appena entrato). */
@@ -575,6 +599,8 @@ function ultimoCambioPerLaPagina(config) {
   if (!config?.cartellaDati) return {};
   const c = leggiJson(path.join(config.cartellaDati, FILE_CAMBIO), null);
   if (!c || !(Date.parse(c.quando) > Date.now() - 12 * 3_600_000)) return {};
+  // detto di un altro account: il cervello nel frattempo è passato a un altro (per esempio con «--usa-questo-claude»)
+  if (typeof c.account === 'string' && c.account !== chiaveDi(config?.cervello?.ambiente?.CLAUDE_CONFIG_DIR)) return {};
   return { ultimoCambio: { quando: c.quando, testo: testoCorto(c.testo) } };
 }
 
@@ -918,10 +944,11 @@ export async function avviaServer({ config, dati, sbk, giro, info, dopoAzione = 
   let cambioInCorso = false;
   const loginDi = async (account) => ricordaEmail(account.chiave, await (collegamento.loginAccount ?? ((a) => loginAccount(config, a)))(account));
   const provaDi = (account) => (collegamento.provaAccount ?? ((a) => provaAccount(claudeConAccount(config, a.cartella))))(account);
-  const elencoCartelle = () => (collegamento.cartelleAccount ?? (() => cartelleAccount({ casaUtente: casaDi(process.env), configurata: config.cervello.ambiente.CLAUDE_CONFIG_DIR ?? null })))();
+  const elencoCartelle = () => (collegamento.cartelleAccount ?? (() => cartelleDelComputer(config)))();
   const attesaCambioMs = Number.isFinite(collegamento.attesaCambioMs) ? collegamento.attesaCambioMs : 1000;
   const pausa = (ms) => new Promise((r) => { setTimeout(r, ms).unref?.(); });
   const fileCambio = () => path.join(config.cartellaDati, FILE_CAMBIO);
+  const inUsoOra = () => chiaveDi(config.cervello.ambiente.CLAUDE_CONFIG_DIR);
   const oraCorta = (d) => new Date(d).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
 
   /** Sul Mac chiude le finestre del Terminale dei cervelli di prima rimaste con «[Processo completato]». */
@@ -987,8 +1014,8 @@ end tell`], { timeout: 15000 }, () => {});
     const acceso = statoCervello(dati).acceso;
     cambioInCorso = true;
     passaAAccount(account)
-      .then(() => scriviJson(fileCambio(), { quando: orologio().toISOString(), testo: `Alle ${oraCorta(orologio())} hai scelto ${nome}${acceso ? ': il cervello è ripartito con questo account.' : '.'}`, ...(acceso ? { inProva: { chiave, dal: orologio().toISOString() } } : {}) }))
-      .catch((e) => scriviJson(fileCambio(), { quando: orologio().toISOString(), testo: `Non sono riuscito a passare a ${nome}: ${e?.message ?? 'errore'}` }))
+      .then(() => scriviJson(fileCambio(), { quando: orologio().toISOString(), testo: `Alle ${oraCorta(orologio())} hai scelto ${nome}${acceso ? ': il cervello è ripartito con questo account.' : '.'}`, account: chiave, ...(acceso ? { inProva: { chiave, dal: orologio().toISOString() } } : {}) }))
+      .catch((e) => scriviJson(fileCambio(), { quando: orologio().toISOString(), testo: `Non sono riuscito a passare a ${nome}: ${e?.message ?? 'errore'}`, account: inUsoOra() }))
       .finally(() => { cambioInCorso = false; dimenticaElenco(); dopoAzione(); });
     return acceso ? `Passo a ${nome}: il cervello si spegne e riparte con questo account fra qualche secondo.` : `Fatto: il cervello partirà con ${nome}.`;
   }
@@ -1017,7 +1044,7 @@ end tell`], { timeout: 15000 }, () => {});
         segnaLimite(config.cartellaDati, attuale, new Date(adesso.getTime() + 3_600_000), 'il cervello non è partito in 5 minuti');
         return cambiaDaSolo(attuale, 'non faceva partire il cervello (fermo da 5 minuti)', null);
       }
-      scriviJson(fileCambio(), { quando: cambio.quando, testo: cambio.testo });
+      scriviJson(fileCambio(), { quando: cambio.quando, testo: cambio.testo, ...(typeof cambio.account === 'string' ? { account: cambio.account } : {}) });
     }
     const errore = leggiErroreCervello(dati);
     if (!errore || ![...ERRORI_LIMITE, ...ERRORI_LOGIN].includes(errore.errore)) return;
@@ -1052,16 +1079,16 @@ end tell`], { timeout: 15000 }, () => {});
         const testo = `Alle ${oraCorta(orologio())} tutti gli account erano fermi: riprovo da solo ${primo ? quandoInParole(primo, orologio()) : 'fra un\'ora'}.`;
         const ultimo = leggiJson(fileCambio(), null);
         if (!quandoErrore || ultimo?.erroreVisto !== quandoErrore) notifica(testo);
-        scriviJson(fileCambio(), { quando: orologio().toISOString(), testo, ...(quandoErrore ? { erroreVisto: quandoErrore } : {}) });
+        scriviJson(fileCambio(), { quando: orologio().toISOString(), testo, account: attuale, ...(quandoErrore ? { erroreVisto: quandoErrore } : {}) });
         return;
       }
       const a = nomeAccount(scelto.chiave);
       await passaAAccount(scelto);
       const testo = `Alle ${oraCorta(orologio())} sono passato da ${da} a ${a}: ${da} ${perche}${fino ? ` (torna ${quandoInParole(fino, orologio())})` : ''}.`;
-      scriviJson(fileCambio(), { quando: orologio().toISOString(), testo, inProva: { chiave: scelto.chiave, dal: orologio().toISOString() } });
+      scriviJson(fileCambio(), { quando: orologio().toISOString(), testo, account: scelto.chiave, inProva: { chiave: scelto.chiave, dal: orologio().toISOString() } });
       notifica(testo);
     } catch (e) {
-      scriviJson(fileCambio(), { quando: orologio().toISOString(), testo: `Alle ${oraCorta(orologio())} non sono riuscito a cambiare account: ${e?.message ?? 'errore'}`, ...(quandoErrore ? { erroreVisto: quandoErrore } : {}) });
+      scriviJson(fileCambio(), { quando: orologio().toISOString(), testo: `Alle ${oraCorta(orologio())} non sono riuscito a cambiare account: ${e?.message ?? 'errore'}`, account: inUsoOra(), ...(quandoErrore ? { erroreVisto: quandoErrore } : {}) });
     } finally {
       cambioInCorso = false;
       dimenticaElenco();
